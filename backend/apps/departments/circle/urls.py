@@ -1,0 +1,35 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("", views.CircleHomeView.as_view()),
+    path("mine/", views.MyCircleView.as_view()),
+    path("mine/invites/", views.MyCircleInviteView.as_view()),
+    path("mine/invites/<uuid:request_id>/code/", views.MyCircleInviteCodeView.as_view()),
+    path("mine/requests/<uuid:request_id>/withdraw/", views.MyCircleWithdrawView.as_view()),
+    path("mine/<uuid:account_id>/", views.MyCirclePersonView.as_view()),
+    path("mine/<uuid:account_id>/remove/", views.MyCircleRemovalView.as_view()),
+    path("requests/", views.CircleRequestsView.as_view()),
+    path("requests/<uuid:request_id>/decide/", views.CircleRequestDecideView.as_view()),
+    path("join/", views.CircleJoinView.as_view()),
+    path("get/", views.CircleGetAppView.as_view()),
+    path("get/app.apk", views.CircleAppFileView.as_view()),
+    path("people/", views.CircleDirectoryView.as_view()),
+    path("people/<uuid:account_id>/", views.CirclePersonView.as_view()),
+    path("people/<uuid:account_id>/card/", views.CircleCardView.as_view()),
+    path("people/<uuid:account_id>/photo/", views.CirclePersonPhotoView.as_view()),
+    path("people/<uuid:account_id>/share-business/", views.CircleShareBusinessView.as_view()),
+    path("businesses/", views.CircleBusinessesView.as_view()),
+    path("people/<uuid:account_id>/share-fund/", views.CircleShareFundView.as_view()),
+    path("funds/", views.CircleFundsView.as_view()),
+    path("people/<uuid:account_id>/messages/", views.CircleMessagesView.as_view()),
+    path("me/contacts/", views.CircleMeContactsView.as_view()),
+    path("me/", views.CircleMeView.as_view()),
+    path("me/photo/", views.CircleMePhotoView.as_view()),
+    path("invite/", views.CircleInviteView.as_view()),
+    path("types/", views.CircleTypesView.as_view()),
+    path("types/<uuid:type_id>/", views.CircleTypeView.as_view()),
+    path("shared/", views.CircleSharedView.as_view()),
+    path("shared/<str:kind>/<uuid:share_id>/", views.CircleShareView.as_view()),
+]

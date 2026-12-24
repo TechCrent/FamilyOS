@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Updates from the family's own server: Android still asks the person before anything is installed. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <application>
+    <service android:name="expo.modules.appupdater.UpdateService" android:exported="false"
+      android:foregroundServiceType="dataSync" />
+    <!-- Lets Android's installer read the one downloaded file, and nothing else. -->
+    <provider android:name="expo.modules.appupdater.UpdateFiles" android:authorities="${applicationId}.app-updates"
+      android:exported="false" android:grantUriPermissions="true">
+      <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/app_updates" />
+    </provider>
+  </application>
+</manifest>

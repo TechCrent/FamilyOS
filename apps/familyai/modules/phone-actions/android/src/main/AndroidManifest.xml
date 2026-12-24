@@ -1,0 +1,46 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- Stage 3F. Setting an alarm or timer through the clock app (an ordinary permission, granted at install). -->
+  <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+  <!-- Finding a number in the phone's own contacts, only if the person allows it when first asked. -->
+  <uses-permission android:name="android.permission.READ_CONTACTS" />
+  <!-- Stage 7a: reading received texts, only when the person asks about them and has allowed it (off by default). -->
+  <uses-permission android:name="android.permission.READ_SMS" />
+  <!-- Stage 7b: reading call history, only for a question that needs it and when allowed (off by default). -->
+  <uses-permission android:name="android.permission.READ_CALL_LOG" />
+  <!-- The only named apps FamilyAI may open (Android 11+ hides all others). Nothing here makes calls or sends
+       messages: the dialer and message apps open with the details, and the person presses Call or Send. -->
+  <queries>
+    <package android:name="com.whatsapp" />
+    <package android:name="com.whatsapp.w4b" />
+    <package android:name="com.google.android.youtube" />
+    <package android:name="com.familyos.app" />
+    <!-- Stage 7a, part 2: the names of apps with an icon, so the person can choose whose notifications may be read. -->
+    <intent>
+      <action android:name="android.intent.action.MAIN" />
+      <category android:name="android.intent.category.LAUNCHER" />
+    </intent>
+  </queries>
+  <!-- Stage 7c: FamilyAI's own accessibility service; only the person can turn it on, in Android's settings. -->
+  <application>
+    <!-- Stage 7a, part 2: chosen apps' notifications; only the person can turn it on, in Android's settings. -->
+    <service
+        android:name="expo.modules.phoneactions.FamilyNotificationService"
+        android:label="@string/familyai_notifications_label"
+        android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+      </intent-filter>
+    </service>
+    <service
+        android:name="expo.modules.phoneactions.FamilyAgentService"
+        android:label="@string/familyai_agent_label"
+        android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+        android:exported="true">
+      <intent-filter>
+        <action android:name="android.accessibilityservice.AccessibilityService" />
+      </intent-filter>
+      <meta-data android:name="android.accessibilityservice" android:resource="@xml/familyai_agent" />
+    </service>
+  </application>
+</manifest>

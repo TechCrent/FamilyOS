@@ -1,0 +1,81 @@
+import java.security.MessageDigest
+
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.voice'
+version = '0.1.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useDefaultAndroidSdkVersions()
+useExpoPublishing()
+
+android {
+  namespace "expo.modules.voice"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+// sherpa-onnx's Android library, pinned to one release and checked against a fixed checksum (stage 3E).
+// It is downloaded on the first build into libs/ (not kept in git: 58 MB).
+def sherpaVersion = "2.0.4"
+def sherpaSha256 = "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc"
+def sherpaAar = file("libs/sherpa-onnx-${sherpaVersion}.aar")
+
+def sha256Of = { File f ->
+  def digest = MessageDigest.getInstance("SHA-256")
+  f.withInputStream { input ->
+    byte[] buffer = new byte[1 << 16]
+    int n
+    while ((n = input.read(buffer)) > 0) digest.update(buffer, 0, n)
+  }
+  return digest.digest().encodeHex().toString()
+}
+
+if (!sherpaAar.exists() || sha256Of(sherpaAar) != sherpaSha256) {
+  sherpaAar.parentFile.mkdirs()
+  def part = file("${sherpaAar.path}.part")
+  logger.lifecycle("Downloading sherpa-onnx ${sherpaVersion}")
+  new URL("https://github.com/k2-fsa/sherpa-onnx/releases/download/v${sherpaVersion}/sherpa-onnx-${sherpaVersion}.aar")
+    .withInputStream { input -> part.withOutputStream { out -> out << input } }
+  def got = sha256Of(part)
+  if (got != sherpaSha256) {
+    part.delete()
+    throw new GradleException("sherpa-onnx ${sherpaVersion}: checksum ${got} does not match the pinned ${sherpaSha256}")
+  }
+  part.renameTo(sherpaAar)
+}
+
+// A library module can't depend on a local .aar, so the checked .aar is unpacked: its classes as a jar, and its
+// native libraries as this module's jniLibs (the app keeps only the phone's architecture).
+// Only the chip types this build is for (the app's reactNativeArchitectures): the others would add ~120 MB.
+def sherpaAbis = (rootProject.findProperty("reactNativeArchitectures") ?: "armeabi-v7a,x86,x86_64,arm64-v8a")
+  .toString().split(",").collect { it.trim() }.findAll { it }.sort()
+def sherpaDir = file("libs/sherpa-onnx-${sherpaVersion}")
+def sherpaStamp = file("${sherpaDir}/.from-${sherpaSha256}-${sherpaAbis.join('+')}")
+if (!sherpaStamp.exists()) {
+  delete sherpaDir
+  copy {
+    from zipTree(sherpaAar)
+    include "classes.jar"
+    sherpaAbis.each { abi -> include "jni/${abi}/**" }
+    into sherpaDir
+  }
+  sherpaStamp.text = "ok"
+}
+
+android {
+  sourceSets {
+    main.jniLibs.srcDirs += ["${sherpaDir}/jni"]
+  }
+}
+
+dependencies {
+  implementation files("${sherpaDir}/classes.jar")
+  implementation "org.apache.commons:commons-compress:1.27.1"
+  testImplementation "junit:junit:4.13.2"
+}

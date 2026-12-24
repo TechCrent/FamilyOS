@@ -1,0 +1,577 @@
+/* ------------------------------------------------------------------
+   Holdings: property, business and finance records. Tokens only.
+------------------------------------------------------------------ */
+
+/* The record tab already names the module, so its own first heading is for screen readers only. */
+.property-module > section > h3:first-child,
+.property-module > h3:first-child {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.property .prose {
+  margin: 0 0 16px;
+}
+
+.list-detail-detail .section-nav-buttons {
+  margin-top: 4px;
+}
+
+.property-module .list {
+  margin: 8px 0 16px;
+}
+
+/*
+ * First-pass module forms carry inline flex styles. Inside a record module they are laid out
+ * as one aligned grid on a quiet panel instead; !important is needed only to outrank those
+ * inline styles, and goes away as each module moves onto dialogs.
+ */
+.property-module form {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  align-items: end;
+  gap: 10px 12px !important;
+  margin: 10px 0 18px;
+  padding: 14px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.property-module form > input,
+.property-module form > select,
+.property-module form > textarea,
+.property-module form .field input,
+.property-module form .field select {
+  width: 100%;
+  min-width: 0;
+  background: var(--surface);
+}
+
+.property-module form .field {
+  margin: 0;
+}
+
+.property-module form > label:not(.field) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-compact);
+}
+
+.property-module form > button,
+.property-module form > .btn {
+  justify-self: start;
+}
+
+.property-module details summary {
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--fs-compact);
+  font-weight: 600;
+  margin-top: 12px;
+}
+
+/* Finance: your position as three figures, then ledgers. */
+.figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0 0 40px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.figure {
+  padding: 20px 24px 22px 0;
+}
+
+.figure + .figure {
+  padding-left: 24px;
+  border-left: 1px solid var(--border);
+}
+
+.figure p {
+  margin: 0;
+}
+
+.figure-label {
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.figure-value {
+  margin-top: 6px !important;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.figure-note {
+  margin-top: 4px !important;
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+}
+
+.finance-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 48px;
+  margin-bottom: 40px;
+}
+
+.finance-claims,
+.finance-workspaces {
+  margin-bottom: 40px;
+}
+
+.ledger {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.ledger li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.ledger-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ledger-title {
+  font-weight: 600;
+  font-size: var(--fs-compact);
+}
+
+.ledger-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+}
+
+.ledger-amount {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.row-actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.back-link {
+  margin: -8px 0 12px -10px;
+}
+
+.ws-head {
+  margin-bottom: 8px;
+}
+
+.main .ws-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+
+.ws-head p {
+  margin: 4px 0 0;
+}
+
+.ws-tabs {
+  margin: 16px 0 20px;
+}
+
+.tab-count {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.ws-body h3 {
+  margin-top: 20px;
+}
+
+@media (max-width: 1099px) {
+  .finance-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+}
+
+@media (max-width: 719px) {
+  .figures {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .figure,
+  .figure + .figure {
+    padding: 16px 0;
+    border-left: 0;
+  }
+
+  .figure + .figure {
+    border-top: 1px solid var(--border);
+  }
+
+  .figure-value {
+    font-size: 24px;
+  }
+}
+
+.figures.five {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+
+.figures.four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 16px;
+}
+
+.figures.five .figure-value,
+.figures.four .figure-value {
+  font-size: 22px;
+}
+
+.waiting-list {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 0 0 24px;
+  padding: 0;
+  font-size: var(--fs-compact);
+}
+
+.waiting-list .num {
+  font-weight: 700;
+}
+
+/* First-pass workspace tables: hairline rows, right-aligned money comes from their inline style. */
+.ws-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-compact);
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid var(--border);
+}
+
+.ws-body td,
+.ws-body th {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.ws-body th {
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+@media (max-width: 1279px) {
+  .figures.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .figures.four .figure:nth-child(3) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .figures.four .figure:nth-child(n + 3) {
+    border-top: 1px solid var(--border);
+  }
+
+  .figures.five {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .figures.five .figure:nth-child(4) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .figures.five .figure:nth-child(n + 4) {
+    border-top: 1px solid var(--border);
+  }
+}
+
+/* Documents. */
+.dropzone {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 20px;
+  border: 1px dashed color-mix(in srgb, var(--text) 30%, var(--border));
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 400;
+  cursor: pointer;
+  transition: border-color var(--fast) var(--ease), background-color var(--fast) var(--ease);
+}
+
+.dropzone:hover,
+.dropzone.dragging {
+  border-color: var(--accent);
+}
+
+.dropzone.dragging {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-2));
+}
+
+.dropzone:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.dropzone svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.doc-detail img {
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+.doc-detail pre {
+  border-color: var(--border) !important;
+  background: var(--surface-2);
+  font-size: 12px;
+}
+
+/* An add form tucked under a list until it is wanted. */
+.add-inline {
+  margin-top: 12px;
+}
+
+.add-inline > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: var(--fs-compact);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.add-inline > summary::-webkit-details-marker {
+  display: none;
+}
+
+.add-inline > summary::before {
+  content: "+";
+  color: var(--text-muted);
+}
+
+.add-inline[open] > summary {
+  background: var(--surface-2);
+}
+
+/* A form's own title spans the grid and comes first. */
+.property-module form > strong,
+.property-module form > h3,
+.property-module form > h4,
+.property-module form > p {
+  grid-column: 1 / -1;
+  order: -1;
+  margin: 0;
+}
+
+/* Directly under section tabs, the first panel needs no rule of its own. */
+.section-nav + .property-module > .panel:first-child,
+.section-nav + .property-module > section:first-child > .panel:first-child,
+.section-nav + .panel {
+  border-top: 0;
+  padding-top: 4px;
+}
+
+.property-module form > textarea,
+.property-module form > div,
+.property-module form > fieldset {
+  grid-column: 1 / -1;
+}
+
+.property-module form > textarea {
+  width: 100% !important;
+}
+
+.property-module form > div {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px !important;
+}
+
+.property-module form > div > label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-compact);
+}
+
+/* Analytics: each chart is a distinct object, so it earns a quiet frame. */
+.chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.chart-card {
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.main h2.chart-title {
+  margin: 0 0 8px;
+  font-size: var(--fs-compact);
+  color: var(--text-secondary);
+}
+
+.stat-value {
+  font-size: 40px;
+  margin: 4px 0 !important;
+}
+
+.analytics-sources,
+.analytics-reports {
+  margin-top: 32px;
+}
+
+/* Inline minimum widths from first-pass forms must not push a control out of its grid cell. */
+.property-module form > input,
+.property-module form > select,
+.property-module form > textarea {
+  min-width: 0 !important;
+  max-width: 100%;
+}
+
+/* Tenancies: one block per tenancy with its statement as figures. */
+.tenancies {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.tenancy {
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.main h4.tenancy-name {
+  margin: 0;
+  font-size: var(--fs-body);
+}
+
+.tenancy-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px 16px;
+  margin: 4px 0 12px;
+}
+
+.tenancy-figures dt {
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.tenancy-figures dd {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.fund-picker {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+/* Finance: the two quick-entry forms that stay on the page. */
+.finance-workspace .finance-entry {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-panel);
+}
+.finance-workspace .finance-entry-title {
+  width: 100%;
+  font-size: var(--fs-compact);
+  font-weight: 600;
+}
+.finance-workspace .finance-entry input,
+.finance-workspace .finance-entry select { min-height: 34px; }
+.finance-workspace .plain-list li.is-open { background: var(--selected); }
+.setting-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.finance-workspace .ws-body h3 { margin: 0; }
+.finance-workspace .ws-body .section-head { margin-top: 24px; }
+.finance-workspace .ws-body > div > .section-head:first-child { margin-top: 0; }
+.finance-workspace .finance-entry {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+}
+.finance-workspace .finance-entry > * { width: 100% !important; min-width: 0 !important; flex: none !important; }
+.finance-workspace .finance-entry-title,
+.finance-workspace .finance-entry > p { grid-column: 1 / -1; }
+.finance-workspace .finance-entry > button { width: auto !important; justify-self: start; }
+@media (max-width: 640px) {
+  .finance-workspace .ws-body td,
+  .finance-workspace .ws-body th { white-space: normal !important; padding-left: 4px; padding-right: 4px; }
+  .finance-workspace .ws-body table { display: block; max-width: 100%; overflow-x: auto; }
+}
+.finance-workspace .ws-body table + .finance-entry,
+.finance-workspace .ws-body p + .finance-entry { margin-top: 20px; }
+
+/* Money in green, money out red, expected quieter: the sign always goes with the colour (phase 5). */
+.money-in { color: var(--success); }
+.money-out { color: var(--danger); }
+.money-expected { color: var(--text-muted); }
+
+/* Investments: one fact per row, label beside its value. */
+.inv-facts { display: grid; grid-template-columns: minmax(140px, 220px) 1fr; gap: 6px 16px; margin: 12px 0; }
+.inv-facts dt { color: var(--text-muted); font-size: 13px; }
+.inv-facts dd { margin: 0; }
+@media (max-width: 600px) { .inv-facts { grid-template-columns: 1fr; gap: 2px 0; } .inv-facts dd { margin-bottom: 8px; } }

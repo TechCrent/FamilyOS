@@ -1,0 +1,21 @@
+# Changelog
+
+What changed in each version, for people who use or run FamilyOS. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+First public version (0.1.0), not released yet.
+
+### Added
+
+- The server, the management console, and three Android apps: the family app, Family Circle and FamilyAI.
+- A first-run page that creates your family on a new server.
+- A choice of hosting, email provider, country, currency and AI provider, including a model on your own machine.
+- Phone app updates from your own server.
+
+### Known limits
+
+- No independent security audit yet ([SECURITY.md](SECURITY.md)).
+- The "FamilyAI" wake word has been tested only with computer voices, not on a phone.
+- Android and English only.

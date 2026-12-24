@@ -1,0 +1,35 @@
+# Caddy: HTTPS certificates are obtained and renewed automatically for SITE_DOMAIN.
+{
+	email {$ACME_EMAIL}
+}
+
+{$SITE_DOMAIN} {
+	encode zstd gzip
+
+	# The API, for the phones and the console, on the same address. The console's cookie stays first-party.
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# The Django admin is never served to the internet. Use an SSH tunnel to reach it if ever needed.
+	handle /admin* {
+		respond 404
+	}
+
+	# Everything else is the console.
+	handle {
+		reverse_proxy console:3000
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

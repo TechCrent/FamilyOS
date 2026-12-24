@@ -1,0 +1,90 @@
+/**
+ * One money record and its history: who did what,
+ * when and why, from the fund's finance log. Under-18s see the steps without the details.
+ */
+import { useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import { FONT } from "./fonts";
+import { useTheme } from "./theme";
+import { Body, ErrorNote, Facts, Meta, PrimaryButton, Sheet, Skeleton, moneyColor } from "./ui";
+import { errorText } from "@/lib/api";
+import { formatDate, formatDateTime, labelFor } from "@/lib/format";
+import { signedMoney, txTone, type Tx } from "@/lib/finance";
+import { useSession } from "@/lib/session";
+
+export type HistoryStep = { at: string; by: string | null; action: string; label: string; summary: string | null };
+
+export function History({ steps }: { steps: HistoryStep[] }) {
+  const { colors } = useTheme();
+  if (!steps.length) return <Meta>Nothing recorded about it yet.</Meta>;
+  return (
+    <View style={{ gap: 12 }}>
+      {steps.map((s, i) => (
+        <View key={`${s.at}-${i}`} style={{ flexDirection: "row", gap: 12 }}>
+          <View style={{ alignItems: "center", width: 10 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors["text-muted"], marginTop: 7 }} />
+            {i < steps.length - 1 ? <View style={{ flex: 1, width: 1, backgroundColor: colors.border, marginTop: 4 }} /> : null}
+          </View>
+          <View style={{ flex: 1, paddingBottom: 2 }}>
+            <Text style={{ color: colors.text, fontFamily: FONT.strong, fontSize: 14 }}>{s.label}</Text>
+            <Meta>{[s.by, formatDateTime(s.at)].filter(Boolean).join(" · ")}</Meta>
+            {s.summary ? <Body tone="secondary" style={{ fontSize: 13, marginTop: 2 }}>{s.summary}</Body> : null}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+export function RecordSheet({ tx, base, onClose, onAct }: {
+  tx: Tx | null;
+  base: string;
+  onClose: () => void;
+  /** Expected money: open its actions (it arrived, change it, cancel it). */
+  onAct?: (tx: Tx) => void;
+}) {
+  const { call } = useSession();
+  const { colors } = useTheme();
+  const [steps, setSteps] = useState<HistoryStep[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!tx) return;
+    setSteps(null);
+    setError(null);
+    call<HistoryStep[]>(`${base}/transactions/${tx.id}/history/`).then(setSteps, (e) => setError(errorText(e)));
+  }, [tx, base, call]);
+  if (!tx) return null;
+  const tone = txTone(tx);
+  const canAct = Boolean(onAct && tx.actions && Object.values(tx.actions).some(Boolean));
+  return (
+    <Sheet open title={tx.description || tx.kind_label} onClose={onClose}>
+      {tx.amount !== null ? (
+        <View style={{ marginBottom: 12 }}>
+          <Text style={{ color: tone === "move" ? colors.text : moneyColor(colors, tone), fontFamily: FONT.serif, fontSize: 25 }}>{signedMoney(tx)}</Text>
+          <Meta>{tone === "expected" ? "Expected: not counted until it arrives" : tone === "in" ? "Money in" : tone === "out" ? "Money out" : "Moved between accounts"}</Meta>
+        </View>
+      ) : (
+        <Meta style={{ marginBottom: 12 }}>Amounts aren&apos;t shown to under-18s.</Meta>
+      )}
+      <Facts
+        items={[
+          ["Date", formatDate(tx.date)],
+          ["What", tx.kind_label],
+          ["Status", tx.status === "settled" ? "Happened" : labelFor(tx.status)],
+          ["Account", tx.account],
+          ["Category", tx.category],
+          [tx.direction === "in" ? "From" : "To", tx.counterparty],
+          ["Reference", tx.reference],
+          ["Why", tx.status_reason || null],
+        ]}
+      />
+      {canAct ? (
+        <View style={{ marginTop: 14 }}>
+          <PrimaryButton label="Update this expected money" onPress={() => onAct?.(tx)} />
+        </View>
+      ) : null}
+      <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: FONT.bold, fontSize: 16, marginTop: 20, marginBottom: 10 }}>History</Text>
+      {error ? <ErrorNote message={error} /> : steps ? <History steps={steps} /> : <Skeleton rows={2} />}
+    </Sheet>
+  );
+}

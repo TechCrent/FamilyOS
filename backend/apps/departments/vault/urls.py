@@ -1,0 +1,52 @@
+from django.urls import path
+
+from . import views
+
+urlpatterns = [
+    path("keyset/", views.KeysetView.as_view(), name="vault-keyset"),
+    path("keyset/recovery-confirmed/", views.RecoveryConfirmView.as_view(), name="vault-recovery-confirmed"),
+    path("keyset/device/", views.DeviceWrapView.as_view(), name="vault-device-wrap"),
+    path("keyset/passphrase/", views.PassphraseView.as_view(), name="vault-passphrase"),
+    path("keyset/recovery/", views.RecoveryKeyView.as_view(), name="vault-recovery-key"),
+    path("step-up/", views.StepUpView.as_view(), name="vault-step-up"),
+    path("events/", views.ClientEventView.as_view(), name="vault-events"),
+    path("vaults/", views.VaultListCreateView.as_view(), name="vaults"),
+    path("quiet-key/", views.QuietKeyView.as_view(), name="vault-quiet-key"),
+    path("succession/", views.SuccessionView.as_view(), name="vault-succession"),
+    path("succession/vaults/<uuid:vault_id>/", views.SuccessionVaultLineView.as_view(), name="vault-succession-vault"),
+    path("succession/seal/", views.SuccessionSealView.as_view(), name="vault-succession-seal"),
+    path("succession/releases/", views.SuccessionMineView.as_view(), name="vault-succession-releases"),
+    path("succession/releases/<uuid:release_id>/cancel/", views.SuccessionCancelView.as_view(), name="vault-succession-cancel"),
+    path("succession/reviews/", views.SuccessionReviewView.as_view(), name="vault-succession-reviews"),
+    path("inheritance/", views.InheritanceListView.as_view(), name="vault-inheritance"),
+    path("inheritance/<uuid:release_id>/accept/", views.InheritanceAcceptView.as_view(), name="vault-inheritance-accept"),
+    path("inheritance/<uuid:release_id>/decline/", views.InheritanceDeclineView.as_view(), name="vault-inheritance-decline"),
+    path("inheritance/<uuid:release_id>/package/", views.InheritancePackageView.as_view(), name="vault-inheritance-package"),
+    path("inheritance/<uuid:release_id>/claim/", views.InheritanceClaimView.as_view(), name="vault-inheritance-claim"),
+    path("vaults/<uuid:vault_id>/", views.VaultDetailView.as_view(), name="vault-detail"),
+    path("vaults/<uuid:vault_id>/archive/", views.VaultArchiveView.as_view(), name="vault-archive"),
+    path("vaults/<uuid:vault_id>/restore/", views.VaultRestoreView.as_view(), name="vault-restore"),
+    path("vaults/<uuid:vault_id>/secrets/", views.SecretListCreateView.as_view(), name="vault-secrets"),
+    path("vaults/<uuid:vault_id>/secrets/<uuid:secret_id>/files/", views.SecretFilesView.as_view(), name="vault-secret-files"),
+    path("vaults/<uuid:vault_id>/files/<uuid:file_id>/", views.VaultFileView.as_view(), name="vault-file"),
+    path("vaults/<uuid:vault_id>/files/<uuid:file_id>/export/", views.VaultFileExportView.as_view(), name="vault-file-export"),
+    path("vaults/<uuid:vault_id>/usage/", views.VaultUsageView.as_view(), name="vault-usage"),
+    path("vaults/<uuid:vault_id>/history/", views.AccessHistoryView.as_view(), name="vault-history"),
+    path("vaults/<uuid:vault_id>/rotate/", views.VaultRotateView.as_view(), name="vault-rotate"),
+    path("vaults/<uuid:vault_id>/secrets/<uuid:secret_id>/", views.SecretDetailView.as_view(), name="vault-secret"),
+    path(
+        "vaults/<uuid:vault_id>/secrets/<uuid:secret_id>/archive/",
+        views.SecretArchiveView.as_view(),
+        name="vault-secret-archive",
+    ),
+    path(
+        "vaults/<uuid:vault_id>/secrets/<uuid:secret_id>/restore/",
+        views.SecretRestoreView.as_view(),
+        name="vault-secret-restore",
+    ),
+    path(
+        "vaults/<uuid:vault_id>/secrets/<uuid:secret_id>/reveal/",
+        views.SecretRevealView.as_view(),
+        name="vault-secret-reveal",
+    ),
+]

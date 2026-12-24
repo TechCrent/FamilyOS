@@ -1,0 +1,106 @@
+import { useState } from "react";
+import { View } from "react-native";
+import { router } from "expo-router";
+import { BellRing } from "lucide-react-native";
+import {
+  ActionSheet, CheckRow, Dropdown, Empty, ErrorNote, Meta, Rows, Row, Screen, SecondaryButton, SectionHead, Skeleton,
+  ToggleRow, useToast,
+} from "@/design/ui";
+import { errorText } from "@/lib/api";
+import type { ProactiveSettings, Reminder } from "@/lib/assistant";
+import { formatDateTime } from "@/lib/format";
+import { useSession } from "@/lib/session";
+import { useApi } from "@/lib/useApi";
+
+const TIMES = ["05:30", "06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00"];
+const STATUS: Record<Reminder["status"], string> = { scheduled: "Waiting", sent: "Sent", cancelled: "Cancelled" };
+
+/** Briefing and reminders (stage 6): each off until you turn it on. Both come as notifications, and quiet hours apply. */
+export default function AssistantProactiveScreen() {
+  const data = useApi<ProactiveSettings>("/assistant/proactive/");
+  const reminders = useApi<Reminder[]>("/assistant/reminders/");
+  const { call } = useSession();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState<Reminder | null>(null);
+
+  async function save(body: object, done?: string) {
+    setBusy(true);
+    try {
+      await call("/assistant/proactive/", { method: "PUT", body: JSON.stringify(body) });
+      if (done) toast(done);
+      await Promise.all([data.reload(), reminders.reload()]);
+    } catch (err) {
+      toast(errorText(err, "That didn't work. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancel(r: Reminder) {
+    try {
+      await call(`/assistant/reminders/${r.id}/`, { method: "DELETE" });
+      toast("Reminder cancelled.");
+      await reminders.reload();
+    } catch (err) {
+      toast(errorText(err));
+    }
+  }
+
+  const d = data.data;
+  const b = d?.briefing;
+  const times = b && !TIMES.includes(b.time) ? [...TIMES, b.time].sort() : TIMES;
+  return (
+    <Screen back title="FamilyAI briefing and reminders" onRefresh={() => void Promise.all([data.reload(), reminders.reload()])}
+      refreshing={data.loading}>
+      {data.loading && !d ? <Skeleton rows={4} /> : data.error ? <ErrorNote message={data.error} onRetry={data.reload} /> : d && b ? (
+        <View>
+          {!d.available ? <Meta>Turn the assistant on first.</Meta> : null}
+          <SectionHead title="Daily briefing" />
+          <ToggleRow label="Send me a daily briefing" value={b.enabled} disabled={busy || !d.available}
+            onChange={(on) => void save({ briefing: { enabled: on } }, on ? `Your briefing comes at ${b.time}.` : "Briefing off.")} />
+          {b.enabled ? (
+            <View style={{ marginTop: 12, gap: 12 }}>
+              <Dropdown label="Time" value={b.time} options={times.map((t) => ({ id: t, label: t }))}
+                onChange={(t) => void save({ briefing: { time: t } })} />
+              <Meta>What it covers</Meta>
+              {d.sections.map((s) => {
+                const on = b.covers.includes(s.key);
+                return (
+                  <CheckRow key={s.key} label={s.label} checked={on} disabled={busy || (on && b.covers.length === 1)}
+                    onToggle={() => void save({ briefing: { covers: on ? b.covers.filter((c) => c !== s.key) : [...b.covers, s.key] } })} />
+                );
+              })}
+              <ToggleRow label="Add a one-line summary" value={b.summary} disabled={busy}
+                onChange={(on) => void save({ briefing: { summary: on } })} />
+              <Meta>The summary counts towards the family's monthly limit.</Meta>
+              <SecondaryButton label="See the latest briefing" onPress={() => router.push("/assistant-briefing")} />
+            </View>
+          ) : <Meta style={{ marginTop: 6 }}>{`One notification a day with what's on today.`}</Meta>}
+
+          <SectionHead title="Reminders" />
+          <ToggleRow label={'Let me ask for reminders ("remind me to…")'} value={d.reminders.enabled} disabled={busy || !d.available}
+            onChange={(on) => void save({ reminders: { enabled: on } }, on ? "Reminders on." : "Reminders off. Waiting ones are cancelled.")} />
+          <Meta style={{ marginTop: 6 }}>
+            {d.reminders.enabled ? "You confirm each one first." : "Off. Waiting reminders are cancelled."}
+          </Meta>
+          {reminders.data?.length ? (
+            <View style={{ marginTop: 12 }}>
+              <Rows>
+                {reminders.data.map((r) => (
+                  <Row key={r.id} title={r.text} meta={`${formatDateTime(r.remind_at)} · ${STATUS[r.status]}`}
+                    onPress={r.status === "scheduled" ? () => setCancelling(r) : undefined} />
+                ))}
+              </Rows>
+            </View>
+          ) : d.reminders.enabled ? (
+            <View style={{ marginTop: 12 }}><Empty icon={BellRing}>No reminders yet.</Empty></View>
+          ) : null}
+        </View>
+      ) : null}
+
+      <ActionSheet open={cancelling !== null} title={cancelling?.text || "Reminder"} onClose={() => setCancelling(null)}
+        actions={[{ label: "Cancel this reminder", destructive: true, onPress: () => { if (cancelling) void cancel(cancelling); setCancelling(null); } }]} />
+    </Screen>
+  );
+}

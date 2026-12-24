@@ -1,0 +1,8 @@
+from django.apps import AppConfig
+
+
+class NavigationConfig(AppConfig):
+    default_auto_field = "django.db.models.BigAutoField"
+    name = "apps.platform.navigation"
+    label = "navigation"
+    verbose_name = "D01 Navigation: pins and recently opened"

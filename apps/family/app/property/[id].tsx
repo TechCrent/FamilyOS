@@ -1,0 +1,451 @@
+import { AskAboutThis } from "@/design/AskAboutThis";
+import { useCallback, useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert } from "lucide-react-native";
+import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
+import { LocalPages } from "@/design/PagedList";
+import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Facts, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, StatusDot, TextField, Title, useToast, type SheetAction } from "@/design/ui";
+import { FONT } from "@/design/fonts";
+import { useTheme } from "@/design/theme";
+import { FormSheet, type FormField } from "@/design/forms";
+import { RecordDocuments } from "@/design/RecordDocuments";
+import { errorText, loadError } from "@/lib/api";
+import { formatDate, formatPercent, labelFor, statusTone, toDateParam } from "@/lib/format";
+import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, PRIORITIES, PROBLEMS, shareProblem, workSteps, type Property } from "@/lib/property";
+import { useMemberNames } from "@/lib/members";
+import { useSession } from "@/lib/session";
+import { useRecordNav } from "@/lib/navigation";
+import { useRefocus } from "@/lib/useRefocus";
+import { dateProblem } from "@/lib/households";
+
+type Section = "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents";
+type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
+
+/** One property: its record, upkeep and tenancies, with only the actions the server allows this person. */
+export default function PropertyScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const nav = useRecordNav("Property", id);
+  const { call } = useSession();
+  const toast = useToast();
+  const { nameOf } = useMemberNames();
+  const [p, setP] = useState<Property | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [section, setSection] = useAreaPage<Section>("property", ["about", "maintenance", "tenancies", "ownership", "parts", "documents"]);
+  const [form, setForm] = useState<Form | null>(null);
+  const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const [claiming, setClaiming] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      setP(await call<Property>(`/properties/${id}/`));
+      setError(null);
+    } catch (err) {
+      setError(loadError(err, "Could not load the property"));
+    }
+  }, [call, id]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+  // A decision made in the console shows when you come back.
+  useRefocus(() => void load());
+
+  /** Write, then show the record the server sends back (or reload it). */
+  const send = useCallback(
+    async (path: string, body: object, done: string) => {
+      const out = await call<Property | null>(`/properties/${id}/${path}`, { method: "POST", body: JSON.stringify(body) });
+      if (out && typeof out === "object" && "public_id" in out) setP(out);
+      else await load();
+      toast(done);
+    },
+    [call, id, load, toast],
+  );
+
+  if (!p) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={4} />}</Screen>;
+
+  const approved = p.review_status === "approved";
+  const manager = canDo(p, "maintenance");
+  // The area's pages; the parts sit on Record.
+  const sections: AreaPage<Section>[] = [
+    { id: "about", label: "Record", icon: FileText },
+    { id: "maintenance", label: "Upkeep", icon: Hammer },
+    ...(p.tenancies ? [{ id: "tenancies" as const, label: "Tenancies", icon: KeyRound }] : []),
+    ...(p.interests ? [{ id: "ownership" as const, label: "Ownership", icon: Scale }] : []),
+    // Titles, plans, permits and the rest: for people
+    // who may see more than the basic details, as the server decides.
+    ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
+  ];
+  const current = sections.some((s) => s.id === section) ? section : "about";
+  const resubmit = p.can_resubmit ?? (p.review_status === "needs_information" && p.my_access.includes("view") && !p.my_access.includes("review"));
+  const review = (decision: "approve" | "needs_information" | "reject") => decision === "approve"
+    ? void send("actions/review/", { decision }, "Registration approved.")
+    : setForm({
+      title: decision === "reject" ? "Reject the registration" : "Ask for more information",
+      submitLabel: decision === "reject" ? "Reject" : "Ask",
+      fields: [{ name: "note", label: decision === "reject" ? "Why?" : "What's needed?", required: true, multiline: true }],
+      run: (v) => send("actions/review/", { decision, note: v.note }, decision === "reject" ? "Rejected." : "Asked for more information."),
+    });
+  const cur = p.currency || "";
+
+  function workMenu(r: NonNullable<Property["maintenance"]>[number]) {
+    const steps = workSteps(r, manager);
+    if (!steps.length) return undefined;
+    const actions: SheetAction[] = steps.map((s) =>
+      s === "plan"
+        ? {
+            label: "Price and send for approval",
+            onPress: () =>
+              setForm({
+                title: "Price the work",
+                intro: p!.maintenance_limit ? `Managers approve up to ${cur} ${p!.maintenance_limit}; above that needs the owner's authority.` : undefined,
+                submitLabel: "Send for approval",
+                fields: [
+                  { name: "cost", label: `Estimated cost${cur ? ` (${cur})` : ""}`, required: true, keyboard: "decimal-pad", check: (v) => moneyProblem(v) },
+                  { name: "contractor", label: "Contractor", hint: "Optional." },
+                ],
+                run: (v) => send(`maintenance/${r.id}/plan/`, { estimated_cost: v.cost, contractor_name: v.contractor }, "Sent for approval."),
+              }),
+          }
+        : s === "start"
+          ? { label: "Mark started", onPress: () => setForm({ title: "Mark the work started?", submitLabel: "Mark started", fields: [], run: () => send(`maintenance/${r.id}/start/`, {}, "Marked started.") }) }
+          : {
+              label: "Mark complete",
+              onPress: () =>
+                setForm({
+                  title: "Mark the work complete",
+                  intro: "Someone else verifies it afterwards.",
+                  submitLabel: "Mark complete",
+                  fields: [
+                    { name: "note", label: "What was done?", required: true, multiline: true },
+                    { name: "cost", label: `Actual cost${cur ? ` (${cur})` : ""}`, required: true, keyboard: "decimal-pad", check: (v) => moneyProblem(v) },
+                  ],
+                  run: (v) => send(`maintenance/${r.id}/complete/`, { note: v.note, actual_cost: v.cost }, "Marked complete; someone else verifies it."),
+                }),
+            },
+    );
+    return () => setMenu({ title: r.description, actions });
+  }
+
+  return (
+    <Screen
+      back
+      pin={nav}
+      onRefresh={async () => {
+        setRefreshing(true);
+        await load();
+        setRefreshing(false);
+      }}
+      refreshing={refreshing}
+      footer={<AreaBar pages={sections} value={current} onChange={setSection} action={approved ? { label: "Report", icon: TriangleAlert, onPress: () => setReporting(true) } : undefined} />}
+    >
+      <Title size={25}>{p.name}</Title>
+      <AskAboutThis area="properties" type="Property" id={String(p.id)} />
+      <View style={{ flexDirection: "row", gap: 12, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <StatusDot label={p.status_label || labelFor(p.status)} tone={statusTone(p.status)} />
+        {!approved ? <StatusDot label={labelFor(p.review_status)} tone="warning" /> : null}
+      </View>
+      <Meta style={{ marginTop: 6 }}>{[labelFor(p.property_type), p.city || null, p.public_id].filter(Boolean).join(" · ")}</Meta>
+      {error ? (
+        <View style={{ marginTop: 12 }}>
+          <ErrorNote message={error} />
+        </View>
+      ) : null}
+      {p.can_review ? (
+        <Card style={{ padding: 16, marginTop: 16, gap: 10 }}>
+          <Body>This registration is waiting for review.</Body>
+          <PrimaryButton label="Approve registration" onPress={() => review("approve")} />
+          <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} />
+          <SecondaryButton danger label="Reject" onPress={() => review("reject")} />
+        </Card>
+      ) : null}
+      {resubmit ? (
+        <View style={{ marginTop: 16 }}>
+          <PrimaryButton
+            label="Resubmit for review"
+            onPress={() =>
+              setForm({
+                title: "Resubmit for review",
+                intro: p.review_note ? `Asked for: ${p.review_note}` : undefined,
+                submitLabel: "Resubmit",
+                fields: [{ name: "note", label: "What did you add?", required: true, multiline: true }],
+                run: (v) => send("actions/resubmit/", { note: v.note }, "Resubmitted."),
+              })
+            }
+          />
+        </View>
+      ) : null}
+
+      {current === "about" ? (
+        <>
+          <SectionHead title="The record" />
+          {p.description ? <Body style={{ marginBottom: 12 }}>{p.description}</Body> : null}
+          <Facts
+            items={[
+              ["Ownership", ownershipWords(p.ownership)],
+              ["Owner", p.owner],
+              ["Address", [p.address_line, p.city].filter(Boolean).join(", ") || null],
+              ["Title reference", p.title_reference || null],
+              ["Registered by", p.proposed_by ? nameOf(p.proposed_by) : null],
+              ["Registration", `${labelFor(p.review_status)}${p.review_note ? ` (${p.review_note})` : ""}`],
+              ["Maintenance limit", p.maintenance_limit ? `${cur} ${p.maintenance_limit}`.trim() : null],
+            ]}
+          />
+        </>
+      ) : null}
+
+      {current === "maintenance" ? (
+        <>
+          <SectionHead title="Maintenance" aside={p.maintenance?.length || undefined} action={approved ? { label: "Report a problem", onPress: () => setReporting(true) } : undefined} />
+          {p.maintenance?.length ? (
+            <LocalPages rows={p.maintenance}>{(rows) => (
+            <Rows>
+              {rows.map((r) => (
+                <Row
+                  key={r.id}
+                  icon={Hammer}
+                  title={r.description}
+                  meta={[
+                    r.category_label || labelFor(r.category),
+                    labelFor(r.priority),
+                    r.estimated_cost ? `estimate ${r.currency || cur} ${r.estimated_cost}` : null,
+                    r.approved_cost ? `approved ${r.currency || cur} ${r.approved_cost}` : null,
+                    r.actual_cost ? `actual ${r.currency || cur} ${r.actual_cost}` : null,
+                    r.contractor || null,
+                  ].filter(Boolean).join(" · ")}
+                  status={{ label: r.status_label || labelFor(r.status), tone: statusTone(r.status) }}
+                  onPress={workMenu(r)}
+                />
+              ))}
+            </Rows>
+            )}</LocalPages>
+          ) : (
+            <Empty icon={Hammer}>No problems reported.</Empty>
+          )}
+        </>
+      ) : null}
+
+      {current === "tenancies" && p.tenancies ? (
+        <>
+          <SectionHead title="Tenancies" aside={p.tenancies.length || undefined} />
+          {p.tenancies.length ? (
+            <LocalPages rows={p.tenancies}>{(rows) => rows.map((t) => (
+              <Card key={t.id} style={{ marginBottom: 12 }}>
+                <View style={{ padding: 16, gap: 6 }}>
+                  <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <Body style={{ flex: 1, fontFamily: FONT.bold }}>{t.tenant_name}</Body>
+                    <StatusDot label={labelFor(t.status)} tone={statusTone(t.status)} />
+                  </View>
+                  <Meta>{`${t.currency} ${t.rent_amount} ${labelFor(t.frequency).toLowerCase()} · from ${formatDate(t.starts_on)}${t.ends_on ? ` to ${formatDate(t.ends_on)}` : ""}`}</Meta>
+                  <Statement t={t} />
+                  {t.payments.length ? (
+                    <View style={{ marginTop: 6, gap: 2 }}>
+                      {t.payments.slice(-3).map((pay) => (
+                        <Meta key={pay.id}>{`${formatDate(pay.paid_on)} · ${t.currency} ${pay.amount} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
+                      ))}
+                    </View>
+                  ) : null}
+                  {canRecordPayment(t, p) ? (
+                    <View style={{ marginTop: 8 }}>
+                      <PrimaryButton
+                        label="Record a payment"
+                        onPress={() =>
+                          setForm({
+                            title: `Payment from ${t.tenant_name}`,
+                            intro: "Someone else verifies it before it counts as paid.",
+                            submitLabel: "Record payment",
+                            fields: [
+                              { name: "amount", label: `Amount received (${t.currency})`, required: true, keyboard: "decimal-pad", check: (v) => moneyProblem(v) },
+                              { name: "reference", label: "Reference", hint: "Receipt or transaction number." },
+                              // A payment received earlier can be dated.
+                              { name: "paid_on", label: "Received on", initial: toDateParam(new Date()), required: true, date: true, check: dateProblem },
+                            ],
+                            run: (v) => send(`tenancies/${t.id}/payment/`, { amount: v.amount, reference: v.reference, paid_on: v.paid_on || toDateParam(new Date()) }, "Payment recorded; someone else verifies it."),
+                          })
+                        }
+                      />
+                    </View>
+                  ) : null}
+                </View>
+              </Card>
+            ))}</LocalPages>
+          ) : (
+            <Empty icon={KeyRound}>No tenancies.</Empty>
+          )}
+        </>
+      ) : null}
+
+      {current === "ownership" && p.interests ? (
+        <>
+          <SectionHead title="Ownership and other interests" action={p.my_access.includes("view") ? { label: "Record a claim", onPress: () => setClaiming(true) } : undefined} />
+          {p.interests.length ? (
+            <Rows>
+              {p.interests.map((i) => (
+                <Row
+                  key={i.id}
+                  icon={Scale}
+                  title={i.holder_name}
+                  meta={[i.interest_label, i.share_percentage ? formatPercent(i.share_percentage) : null, i.recorded_by ? `reported by ${nameOf(i.recorded_by)}` : null, i.verified_by ? `${i.verified_by}: ${i.verification_basis}` : null].filter(Boolean).join(" · ")}
+                  status={{ label: labelFor(i.verification_status), tone: statusTone(i.verification_status) }}
+                />
+              ))}
+            </Rows>
+          ) : (
+            <Empty icon={Scale}>No interests recorded.</Empty>
+          )}
+          <Meta style={{ marginTop: 8 }}>A claim needs independent verification before it counts.</Meta>
+        </>
+      ) : null}
+
+      {current === "about" && p.components?.length ? (
+        <>
+          <SectionHead title="Parts" aside={p.components.length} />
+          <Rows>
+            {p.components.map((c) => (
+              <Row key={c.id} icon={Layers} strong={false} title={c.name} meta={labelFor(c.component_type)} />
+            ))}
+          </Rows>
+        </>
+      ) : null}
+
+      {current === "documents" ? <RecordDocuments recordType="Property" recordId={p.id} /> : null}
+
+
+      <FormSheet
+        open={Boolean(form)}
+        title={form?.title || ""}
+        intro={form?.intro}
+        fields={form?.fields || []}
+        submitLabel={form?.submitLabel || ""}
+        onSubmit={async (v) => {
+          await form?.run(v);
+        }}
+        onClose={() => setForm(null)}
+      />
+      <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
+      <ProblemSheet open={reporting} onClose={() => setReporting(false)} onSend={(body) => send("maintenance/", body, "Reported.")} />
+      <ClaimSheet open={claiming} onClose={() => setClaiming(false)} onSend={(body) => send("interests/", body, "Claim recorded; it needs independent verification.")} />
+    </Screen>
+  );
+}
+
+/** What is owed and paid on a tenancy, from the server's statement. */
+function Statement({ t }: { t: NonNullable<Property["tenancies"]>[number] }) {
+  const { colors } = useTheme();
+  const cells: [string, string, boolean?][] = [
+    ["Due so far", t.statement.due_to_date],
+    ["Paid (verified)", t.statement.paid_verified],
+    ["Arrears", t.statement.arrears, Number(t.statement.arrears) > 0],
+  ];
+  if (t.statement.awaiting_verification !== "0.00") cells.push(["Awaiting verification", t.statement.awaiting_verification]);
+  return (
+    <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 16, marginTop: 6 }}>
+      {cells.map(([label, value, warn]) => (
+        <View key={label}>
+          <Meta>{label}</Meta>
+          <Text style={{ color: warn ? colors.danger : colors.text, fontFamily: FONT.bold, fontSize: 15 }}>{`${t.currency} ${value}`}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Label({ children }: { children: string }) {
+  const { colors } = useTheme();
+  return <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 13, marginBottom: 6 }}>{children}</Text>;
+}
+
+/** Report a maintenance problem (same payload as the console). */
+function ProblemSheet({ open, onClose, onSend }: { open: boolean; onClose: () => void; onSend: (body: object) => Promise<void> }) {
+  const [category, setCategory] = useState<string>("plumbing");
+  const [priority, setPriority] = useState<string>("normal");
+  const [what, setWhat] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setCategory("plumbing");
+      setPriority("normal");
+      setWhat("");
+      setError(null);
+    }
+  }, [open]);
+  return (
+    <Sheet open={open} title="Report a problem" onClose={onClose}>
+      <Label>Problem</Label>
+      <Chips label="Problem" value={category} options={PROBLEMS.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setCategory} />
+      <View style={{ height: 16 }} />
+      <Label>Priority</Label>
+      <Chips label="Priority" value={priority} options={PRIORITIES.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setPriority} />
+      <View style={{ height: 16 }} />
+      <TextField label="What's wrong" value={what} onChangeText={setWhat} multiline style={{ minHeight: 80, textAlignVertical: "top" }} error={error} />
+      <PrimaryButton
+        label="Report"
+        busy={busy}
+        onPress={async () => {
+          if (!what.trim()) return setError("Say what's wrong.");
+          setBusy(true);
+          setError(null);
+          try {
+            await onSend({ category, description: what.trim(), priority });
+            onClose();
+          } catch (err) {
+            setError(errorText(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </Sheet>
+  );
+}
+
+/** Record an ownership claim or interest; it needs independent verification before it counts. */
+function ClaimSheet({ open, onClose, onSend }: { open: boolean; onClose: () => void; onSend: (body: object) => Promise<void> }) {
+  const [kind, setKind] = useState<string>("legal_ownership");
+  const [holder, setHolder] = useState("");
+  const [share, setShare] = useState("");
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open) {
+      setKind("legal_ownership");
+      setHolder("");
+      setShare("");
+      setNotes("");
+      setError(null);
+    }
+  }, [open]);
+  return (
+    <Sheet open={open} title="Record an ownership claim" onClose={onClose}>
+      <Body tone="secondary" style={{ marginBottom: 12 }}>A claim needs independent verification before it counts.</Body>
+      <Label>Interest</Label>
+      <Chips label="Interest" value={kind} options={INTERESTS.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setKind} />
+      <View style={{ height: 16 }} />
+      <TextField label="Holder" value={holder} onChangeText={setHolder} />
+      <TextField label="Share (%)" hint="Optional." value={share} onChangeText={setShare} keyboardType="decimal-pad" />
+      <TextField label="Notes or evidence" value={notes} onChangeText={setNotes} multiline style={{ minHeight: 72, textAlignVertical: "top" }} error={error} />
+      <PrimaryButton
+        label="Record claim"
+        busy={busy}
+        onPress={async () => {
+          if (!holder.trim()) return setError("Say who holds it.");
+          const problem = shareProblem(share);
+          if (problem) return setError(problem);
+          setBusy(true);
+          setError(null);
+          try {
+            await onSend({ interest_type: kind, holder_name: holder.trim(), share_percentage: share.trim(), notes: notes.trim() });
+            onClose();
+          } catch (err) {
+            setError(errorText(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </Sheet>
+  );
+}

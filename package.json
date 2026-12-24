@@ -1,0 +1,17 @@
+{
+  "name": "familyos",
+  "private": true,
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "scripts": {
+    "backend:test": "cd backend && python -m pytest",
+    "backend:seed": "cd backend && python manage.py seed_dev_data",
+    "backend:wipe": "cd backend && python manage.py wipe_database --yes",
+    "backend:run": "cd backend && python manage.py runserver",
+    "console:dev": "npm --prefix apps/console run dev",
+    "console:build": "npm --prefix apps/console run build",
+    "family:start": "npm --prefix apps/family start",
+    "outsider:start": "npm --prefix apps/outsider start",
+    "familyai:start": "npm --prefix apps/familyai start"
+  }
+}

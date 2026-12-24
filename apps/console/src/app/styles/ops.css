@@ -1,0 +1,116 @@
+/* ------------------------------------------------------------------
+   Operations overview. Tokens only; every animation
+   stops under reduced motion (bottom of this file).
+------------------------------------------------------------------ */
+.ops-overview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; }
+.ops-ok { --ops-c: var(--success); }
+.ops-warning { --ops-c: var(--warning); }
+.ops-danger { --ops-c: var(--danger); }
+.ops-muted { --ops-c: var(--text-muted); }
+.ops-empty { --ops-c: var(--border); }
+
+/* ---------- Status bar ---------- */
+.ops-bar { display: flex; align-items: center; gap: 14px; padding: 16px 20px; border-radius: var(--r-card); background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--ops-c, var(--border)) 35%, transparent); animation: ops-pulse 600ms var(--ease); }
+.ops-bar p { margin: 0; flex: 1; min-width: 0; font-weight: 600; }
+.ops-bar-checked { font-weight: 400; color: var(--text-muted); }
+.ops-run { display: inline-flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.ops-spin { animation: ops-spin 900ms linear infinite; }
+
+.ops-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--ops-c); }
+.ops-bar .ops-dot { width: 12px; height: 12px; }
+.ops-live { animation: ops-breathe 2.8s ease-in-out infinite; }
+
+/* ---------- Sections ---------- */
+.ops-section h2 { font-size: var(--fs-section); margin: 0 0 12px; display: flex; align-items: center; gap: 8px; }
+.ops-section h3 { font-size: var(--fs-body); margin: 18px 0 8px; }
+.ops-count { font-size: var(--fs-micro); font-family: var(--font-body); padding: 1px 8px; border-radius: 999px; background: var(--surface-2); color: var(--text-muted); }
+.ops-no-issues { margin: 0; color: var(--text-muted); }
+
+/* ---------- Issues ---------- */
+.ops-issues { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ops-issue { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: start; padding: 12px 16px; border-radius: var(--r-row);
+  background: var(--surface); animation: ops-slide 320ms var(--spring) backwards; }
+.ops-issue p { margin: 2px 0 0; color: var(--text-muted); font-size: var(--fs-compact); }
+.ops-issue time { color: var(--text-muted); font-size: var(--fs-meta); white-space: nowrap; }
+.ops-issue-icon { display: flex; padding-top: 1px; }
+.ops-issue-down .ops-issue-icon { color: var(--danger); }
+.ops-issue-attention .ops-issue-icon { color: var(--warning); }
+.ops-issue-resolved .ops-issue-icon { color: var(--success); }
+.ops-issue-resolved strong { font-weight: 500; }
+
+/* ---------- Service cards ---------- */
+.ops-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.ops-card { appearance: none; font: inherit; color: inherit; text-align: left; cursor: pointer; display: grid; gap: 10px; padding: 16px;
+  border: 1px solid transparent; border-radius: var(--r-card); background: var(--surface); min-height: 150px;
+  animation: ops-rise 360ms var(--spring) backwards;
+  transition: transform var(--slow) var(--spring), border-color var(--fast) var(--ease), box-shadow var(--slow) var(--ease); }
+.ops-card:hover { transform: translateY(-2px); border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  box-shadow: 0 8px 24px color-mix(in srgb, #000 18%, transparent); }
+.ops-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ops-card-warning, .ops-card-danger { border-color: color-mix(in srgb, var(--ops-c) 45%, transparent); }
+.ops-card-head { display: flex; align-items: center; gap: 10px; }
+.ops-card-head strong { flex: 1; }
+.ops-card-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--surface-2); color: var(--accent); }
+.ops-card-line { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-section); font-weight: 600; min-height: 44px; }
+.ops-card-meta { display: flex; gap: 12px; flex-wrap: wrap; font-size: var(--fs-meta); color: var(--text-muted); }
+.ops-flash { animation: ops-flash 900ms var(--ease); }
+.ops-skeleton { cursor: default; background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%);
+  background-size: 300% 100%; animation: ops-shimmer 1.4s ease-in-out infinite; }
+
+/* ---------- Uptime bar ---------- */
+.ops-uptime-bar { display: flex; gap: 1px; height: 18px; align-items: stretch; animation: ops-fill 700ms var(--ease) backwards; }
+.ops-uptime-tall .ops-uptime-bar { height: 36px; }
+.ops-seg { flex: 1; min-width: 0; border-radius: 1px; background: var(--ops-c); opacity: 0.85; transition: transform var(--fast) var(--ease), opacity var(--fast) var(--ease); }
+.ops-seg.ops-empty { opacity: 0.5; }
+.ops-seg:hover { transform: scaleY(1.35); opacity: 1; }
+.ops-uptime-readout { display: flex; justify-content: space-between; margin-top: 4px; font-size: var(--fs-micro); color: var(--text-muted); min-height: 16px; }
+
+/* ---------- Rings ---------- */
+.ops-ring { flex-shrink: 0; transform: rotate(-90deg); }
+.ops-ring circle { fill: none; stroke-width: 4; }
+.ops-ring-track { stroke: var(--surface-2); }
+.ops-ring-value { stroke: var(--ops-c); stroke-linecap: round; animation: ops-ring 800ms var(--ease) backwards; }
+.ops-ring text { transform: rotate(90deg); transform-origin: 22px 22px; fill: var(--text); font-size: 10px; font-weight: 600; }
+.ops-inline { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ---------- Plans table ---------- */
+.ops-table-wrap { overflow-x: auto; border-radius: var(--r-card); background: var(--surface); }
+.ops-table { width: 100%; border-collapse: collapse; font-size: var(--fs-compact); }
+.ops-table th, .ops-table td { padding: 12px 16px; text-align: left; vertical-align: middle; }
+.ops-table thead th { font-size: var(--fs-meta); font-weight: 600; color: var(--text-muted); }
+.ops-table tbody tr { border-top: 1px solid var(--border); transition: background-color var(--fast) var(--ease); }
+.ops-table tbody tr:hover { background: var(--hover); }
+.ops-table tfoot tr { border-top: 1px solid var(--border); font-weight: 600; }
+.ops-pill { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: var(--fs-micro); background: var(--surface-2); color: var(--text-muted); }
+.ops-pill-free { background: color-mix(in srgb, var(--success) 16%, transparent); color: var(--success); }
+.ops-chart { margin-top: 8px; padding: 16px; border-radius: var(--r-card); background: var(--surface); }
+.ops-chart h3 { margin-top: 0; }
+
+/* ---------- Drawer detail ---------- */
+.ops-detail-state { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: 0 0 4px; }
+.ops-detail-list { display: grid; gap: 6px; margin: 0; }
+.ops-detail-list div { display: grid; grid-template-columns: 40% 1fr; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.ops-detail-list dt { color: var(--text-muted); text-transform: capitalize; }
+.ops-detail-list dd { margin: 0; overflow-wrap: anywhere; }
+
+@media (max-width: 720px) {
+  .ops-bar { flex-wrap: wrap; }
+  .ops-run { width: 100%; justify-content: center; }
+}
+
+/* ---------- Motion ---------- */
+@keyframes ops-rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes ops-slide { from { opacity: 0; transform: translateX(-12px); } }
+@keyframes ops-fill { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes ops-ring { from { stroke-dashoffset: 100.53; } }
+@keyframes ops-spin { to { transform: rotate(360deg); } }
+@keyframes ops-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ops-breathe { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ops-c) 45%, transparent); } 50% { box-shadow: 0 0 0 6px transparent; } }
+@keyframes ops-pulse { 0% { transform: scale(0.99); } 40% { transform: scale(1.005); } 100% { transform: none; } }
+@keyframes ops-flash { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ops-overview *, .ops-overview { animation: none !important; transition: none !important; }
+  .ops-card:hover { transform: none; }
+}

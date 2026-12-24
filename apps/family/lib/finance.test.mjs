@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { hideAmount, isAmount, money, paymentActions, signedMoney, totals, txTone } from "./finance.ts";
+
+assert.equal(hideAmount("−GHS 1,250.00"), "GHS *****", "no sign, no size");
+assert.equal(hideAmount("+GHS 4.00"), "GHS *****");
+assert.equal(hideAmount("GHS 10.00 · USD 5.00"), "GHS ***** · USD *****");
+assert.equal(hideAmount("12"), "*****");
+
+assert.equal(money("1250", "GHS"), "GHS 1,250.00");
+assert.equal(money(null, "GHS"), "–");
+assert.deepEqual(totals([{ amount: "10.50", currency: "GHS" }, { amount: "4.50", currency: "GHS" }, { amount: "2", currency: "USD" }]), ["GHS 15.00", "USD 2.00"]);
+assert.equal(totals([]), null);
+assert.equal(totals([{ amount: "0.00", currency: "GHS" }]), null, "nothing owed reads as nothing");
+
+assert.deepEqual(paymentActions({ status: "pending_approval", prepared_by_me: false }, { approve: true }), { approve: true, reject: true });
+assert.deepEqual(paymentActions({ status: "pending_approval", prepared_by_me: true }, { approve: true }), { approve: false, reject: false }, "nobody approves what they prepared");
+assert.deepEqual(paymentActions({ status: "approved", prepared_by_me: false }, { approve: true }), { approve: false, reject: false });
+
+assert.ok(isAmount("12"));
+assert.ok(isAmount("12.5"));
+assert.ok(!isAmount("12.555"));
+assert.ok(!isAmount("0"));
+assert.ok(!isAmount("-3"));
+
+assert.equal(signedMoney({ direction: "in", amount: "40", currency: "GHS" }), "+GHS 40.00");
+assert.equal(signedMoney({ direction: "out", amount: "12", currency: "GHS" }), "−GHS 12.00");
+assert.equal(signedMoney({ direction: "move", amount: "5", currency: "GHS" }), "GHS 5.00");
+assert.equal(signedMoney({ direction: "in", amount: null, currency: "GHS" }), "", "under-18s see no amount");
+assert.equal(txTone({ direction: "in", status: "expected" }), "expected");
+assert.equal(txTone({ direction: "out", status: "settled" }), "out");
+
+console.log("finance ok");

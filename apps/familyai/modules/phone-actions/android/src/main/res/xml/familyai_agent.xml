@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Stage 7c (ADR 0005 C23-C27): FamilyAI's own accessibility service. It reads and acts only while a task the
+     person confirmed is running, in that task's app; no screenshots (canTakeScreenshot is off).
+     Key events: only to notice volume up or down pressed 3 times quickly, which opens FamilyAI;
+     every press still reaches the phone as usual. -->
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/familyai_agent_description"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+    android:accessibilityFeedbackType="feedbackGeneric"
+    android:accessibilityFlags="flagIncludeNotImportantViews|flagReportViewIds|flagRequestFilterKeyEvents"
+    android:canRequestFilterKeyEvents="true"
+    android:canRetrieveWindowContent="true"
+    android:canPerformGestures="true"
+    android:notificationTimeout="100" />

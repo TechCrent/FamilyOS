@@ -1,0 +1,248 @@
+"""Operations overview stage 3: GET /ops/overview/ puts the status bar, the service cards with 7-day uptime, plans
+and costs, and the issues list in one reply."""
+
+import datetime
+import json
+
+import pytest
+from django.utils import timezone
+
+from apps.departments.ops import checks, costs, overview
+from apps.departments.ops.models import (
+    BackupRun,
+    HealthSnapshot,
+    JobRun,
+    TechnicalIncident,
+)
+
+from .test_ops import _account, _client
+
+URL = "/api/v1/ops/overview/"
+CARD_KEYS = ["server", "database", "redis", "worker", "storage", "email", "push", "familyai", "console"]
+ALL_KEYS = ["application", "runtime", "platform-keys", "database", "redis", "celery-workers", "file-storage",
+            "email", "push", "familyai", "console"]
+
+def _snap(key, status="ok", minutes_ago=1, detail=None, latency=3.0):
+    snap = HealthSnapshot.objects.create(component_key=key, status=status, latency_ms=latency, detail=detail or {},
+                                         environment="testing")
+    HealthSnapshot.objects.filter(id=snap.id).update(created_at=timezone.now() - datetime.timedelta(minutes=minutes_ago))
+    return snap
+
+
+def _all_well(minutes_ago=1):
+    for key in ALL_KEYS:
+        _snap(key, minutes_ago=minutes_ago)
+
+
+def _verified_backup(days_ago=1):
+    started = timezone.now() - datetime.timedelta(days=days_ago)
+    BackupRun.objects.create(kind="database", location="nightly", started_at=started, finished_at=started,
+                             status="verified")
+
+
+@pytest.fixture
+def providers(monkeypatch, settings):
+    """A family that pays for two things and has spent a little on FamilyAI."""
+    settings.MONTHLY_COSTS = "Small server=6, Domain=1.25"
+    settings.LOCAL_CURRENCY_RATE = ""
+    monkeypatch.setattr(costs, "ai_spend", lambda: {"spent_usd": 1.84, "questions": 40, "month_end_estimate_usd": 4.1})
+
+
+def _issue_keys(body):
+    return [issue["key"] for issue in body["issues"]]
+
+
+# ---- access ------------------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+@pytest.mark.phones_already_approved
+def test_only_technical_operators_see_the_overview(family_group, providers):
+    _all_well()
+    _account("ada", family_group)
+    _account("tech", family_group, staff=True)
+    assert _client("ada", family_group).get(URL).status_code == 403
+    r = _client("tech", family_group).get(URL)
+    assert r.status_code == 200
+    assert set(r.json()) == {"status", "cards", "plans", "issues"}
+
+
+# ---- status bar and cards -------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_recent_snapshots_are_used_without_running_checks(providers, monkeypatch):
+    _all_well(minutes_ago=2)
+    monkeypatch.setattr(checks, "run_all", lambda: pytest.fail("recent results must be reused"))
+    body = overview.build()
+    assert [c["key"] for c in body["cards"]] == CARD_KEYS
+    assert body["status"]["overall"] == "ok"
+    assert body["status"]["deployment"]["label"]
+    assert body["status"]["checked_at"]
+
+
+@pytest.mark.django_db
+def test_without_recent_results_the_checks_run_and_are_recorded(providers, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    _all_well(minutes_ago=60)
+    before = HealthSnapshot.objects.count()
+    overview.build()
+    assert HealthSnapshot.objects.count() > before
+
+
+@pytest.mark.django_db
+def test_a_card_shows_its_worst_part(providers):
+    _all_well()
+    _snap("platform-keys", "degraded", minutes_ago=0)
+    cards = {c["key"]: c for c in overview.build()["cards"]}
+    assert cards["server"]["status"] == "degraded"
+    assert cards["database"]["status"] == "ok"
+
+
+@pytest.mark.django_db
+def test_skipped_parts_do_not_count_against_a_card_or_the_whole(providers):
+    _all_well()
+    _snap("redis", "skipped", minutes_ago=0)
+    body = overview.build()
+    cards = {c["key"]: c for c in body["cards"]}
+    assert cards["redis"]["status"] == "skipped"
+    assert body["status"]["overall"] == "ok"
+
+
+@pytest.mark.django_db
+def test_the_whole_is_the_worst_card(providers):
+    _all_well()
+    _snap("database", "down", minutes_ago=0)
+    body = overview.build()
+    assert body["status"]["overall"] == "down"
+    assert body["status"]["attention"] >= 1
+
+
+@pytest.mark.django_db
+def test_uptime_has_one_slot_per_hour_for_seven_days(providers):
+    _all_well()
+    _snap("database", "down", minutes_ago=150)
+    _snap("database", "ok", minutes_ago=200)
+    card = next(c for c in overview.build()["cards"] if c["key"] == "database")
+    slots = card["uptime"]["hours"]
+    assert len(slots) == overview.UPTIME_HOURS == 7 * 24
+    assert slots[-1]["status"] == "ok"
+    assert "down" in {s["status"] for s in slots[-4:-1]}
+    assert slots[0]["status"] is None  # no data a week ago
+    assert 0 < card["uptime"]["percent"] < 100
+
+
+# ---- plans and costs ----------------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_costs_are_the_family_s_own_list_and_what_familyai_spent(providers):
+    _all_well()
+    plans = overview.build()["plans"]
+    assert [(r["name"], r["spent_usd"]) for r in plans["rows"]] == [("Small server", 6.0), ("Domain", 1.25), ("FamilyAI", 1.84)]
+    assert plans["totals"]["spent_usd"] == 9.09 and plans["totals"]["month_end_estimate_usd"] == 11.35
+    assert plans["local_currency"] is None and plans["totals"]["spent_local"] is None
+
+
+@pytest.mark.django_db
+def test_a_rate_adds_the_family_s_own_currency(providers, settings):
+    settings.HOME_CURRENCY, settings.LOCAL_CURRENCY_RATE = "KES", "130"
+    plans = overview.build()["plans"]
+    assert plans["local_currency"] == "KES" and plans["rows"][0]["spent_local"] == 780.0
+
+
+# ---- issues -------------------------------------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_all_well_means_no_issues(providers):
+    _all_well()
+    _verified_backup()
+    assert overview.build()["issues"] == []
+
+
+@pytest.mark.django_db
+def test_a_down_service_is_the_first_issue(providers):
+    _all_well()
+    _verified_backup()
+    _snap("redis", "down", minutes_ago=0)
+    issues = overview.build()["issues"]
+    assert issues[0]["key"] == "card:redis" and issues[0]["severity"] == "down"
+    assert "Redis" in issues[0]["title"]
+
+
+@pytest.mark.django_db
+def test_a_recent_outage_that_ended_is_reported_as_resolved(providers):
+    _all_well()
+    _verified_backup()
+    _snap("database", "ok", minutes_ago=200)
+    _snap("database", "down", minutes_ago=180)
+    _snap("database", "down", minutes_ago=175)
+    _snap("database", "ok", minutes_ago=168)
+    issue = next(i for i in overview.build()["issues"] if i["key"].startswith("outage:database"))
+    assert issue["severity"] == "resolved"
+    assert issue["title"] == "Database was unreachable for 12 minutes"
+
+
+@pytest.mark.django_db
+def test_failed_emails_and_waiting_database_changes_are_named(providers):
+    _all_well()
+    _verified_backup()
+    _snap("email", "degraded", minutes_ago=0, detail={"sender": "brevo", "sent_24h": 39, "failed_24h": 2})
+    _snap("database", "degraded", minutes_ago=0, detail={"pending_migrations": 3})
+    titles = {i["key"]: i["title"] for i in overview.build()["issues"]}
+    assert titles["card:email"] == "2 emails didn't send in the last 24 h"
+    assert titles["card:database"] == "3 database changes are waiting to be applied"
+
+
+@pytest.mark.django_db
+def test_failed_background_jobs(providers):
+    _all_well()
+    _verified_backup()
+    now = timezone.now()
+    JobRun.objects.create(task_name="apps.x.tasks.send", status="failed", started_at=now - datetime.timedelta(hours=2))
+    JobRun.objects.create(task_name="apps.x.tasks.old", status="failed", started_at=now - datetime.timedelta(days=3))
+    issue = next(i for i in overview.build()["issues"] if i["key"] == "jobs")
+    assert issue["title"] == "1 background job failed in the last 24 h"
+
+
+@pytest.mark.django_db
+def test_a_cost_that_cannot_be_read_is_pointed_out_and_left_out(providers, settings):
+    settings.MONTHLY_COSTS = "Server=6, Domain: 1, Odd=nan, Refund=-4"
+    _all_well()
+    _verified_backup()
+    body = overview.build()
+    assert [r["name"] for r in body["plans"]["rows"]] == ["Server", "FamilyAI"]
+    issue = next(i for i in body["issues"] if i["key"] == "costs")
+    assert "Domain: 1; Odd=nan; Refund=-4" in issue["body"]
+
+
+@pytest.mark.django_db
+def test_no_verified_backup_in_a_week(providers):
+    _all_well()
+    assert "backups" in _issue_keys(overview.build())
+    _verified_backup(days_ago=10)
+    assert "backups" in _issue_keys(overview.build())
+    _verified_backup(days_ago=2)
+    assert "backups" not in _issue_keys(overview.build())
+
+
+@pytest.mark.django_db
+def test_open_incidents_only(providers):
+    _all_well()
+    _verified_backup()
+    TechnicalIncident.objects.create(reference="INC-1", summary="Slow uploads", severity="high", status="investigating")
+    TechnicalIncident.objects.create(reference="INC-2", summary="Fixed thing", severity="low", status="resolved")
+    issues = [i for i in overview.build()["issues"] if i["key"].startswith("incident:")]
+    assert [i["key"] for i in issues] == ["incident:INC-1"]
+    assert issues[0]["severity"] == "down"
+
+
+@pytest.mark.django_db
+def test_the_reply_never_carries_keys(providers, settings, family_group):
+    settings.ANYMAIL = {"BREVO_API_KEY": "xkeysib-secret-value"}
+    settings.EMAIL_PROVIDER = "brevo"
+    _all_well()
+    _account("tech", family_group, staff=True)
+    text = json.dumps(_client("tech", family_group).get(URL).json())
+    assert "xkeysib" not in text

@@ -1,0 +1,24 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.familyailink'
+version = '0.1.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useDefaultAndroidSdkVersions()
+useExpoPublishing()
+
+android {
+  namespace "expo.modules.familyailink"
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+dependencies {
+  // The link secret is kept encrypted with a key in the phone's hardware keystore.
+  implementation "androidx.security:security-crypto:1.0.0"
+}

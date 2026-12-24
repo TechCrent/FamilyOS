@@ -1,0 +1,185 @@
+"use client";
+
+/**
+ * D07 Finance. "Mine" shows what concerns you in any fund (your dues, claims,
+ * loans) without access to the fund's books. Each financial entity you can see
+ * opens into a workspace; tabs appear only for what your access allows, and
+ * the server enforces it regardless.
+ */
+import { useCallback, useEffect, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Lock } from "lucide-react";
+import { askForm } from "@/components/ui/ask";
+import { text, type FormValues } from "@/components/ui/FormDialog";
+import { LoadState } from "@/components/ui/LoadState";
+import { NewButton } from "@/components/ui/NewButton";
+import { Notice } from "@/components/ui/Notice";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { RecordList } from "@/components/ui/RecordList";
+import { getToken } from "@/lib/session";
+import { CURRENCIES, HOME_CURRENCY } from "@/lib/choices";
+import { type Access, type Entity, send } from "./lib";
+import { EntityWorkspace } from "./workspace";
+import { InvestmentsOverview } from "./investments";
+import { PermissionsPage } from "./permissions";
+import { useRecordOpened } from "@/lib/navigation";
+import { SectionNav } from "@/components/ui/SectionNav";
+
+type Run = (fn: () => Promise<unknown>, done?: string, fromDialog?: boolean) => Promise<void>;
+
+const ENTITY_TYPES = [
+  { value: "household", label: "Household" },
+  { value: "family_fund", label: "Family fund" },
+  { value: "purpose_fund", label: "Purpose fund" },
+  { value: "branch", label: "Family branch" },
+  { value: "trust", label: "Trust" },
+];
+
+function accessLabel(a: Access) {
+  if (a.owner) return "Owner";
+  const parts = [a.manage ? "Manage" : a.view ? "View" : "Totals only", a.approve ? "approve" : ""].filter(Boolean);
+  return parts.join(" and ") + (a.via_emergency ? " (emergency, read-only)" : "");
+}
+
+
+export default function FinancePage() {
+  const [entities, setEntities] = useState<Entity[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const open = params.get("id");
+  useRecordOpened("FinancialEntity", open);
+
+  function setOpen(id: string | null) {
+    const query = new URLSearchParams(params.toString());
+    if (id) query.set("id", id);
+    else query.delete("id");
+    const next = query.toString();
+    const url = next ? `${pathname}?${next}` : pathname;
+    if (id) router.push(url, { scroll: false });
+    else router.replace(url, { scroll: false });
+  }
+
+  const load = useCallback(async () => {
+    try {
+      // The console has no finances of its own, so "your position" isn't loaded.
+      setEntities(await send<Entity[]>("/entities/", "GET"));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load finance");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (getToken()) void Promise.resolve().then(load);
+  }, [load]);
+
+  const run: Run = async (fn, done, fromDialog = false) => {
+    setError(null);
+    setNotice(null);
+    try {
+      await fn();
+    } catch (err) {
+      if (fromDialog) throw err;
+      setError(err instanceof Error ? err.message : "Something went wrong");
+      return;
+    }
+    if (done) setNotice(done);
+    await load();
+  };
+
+  function newWorkspace() {
+    void askForm({
+      title: "New financial workspace",
+      intro: "Each workspace keeps its own books. Nobody sees a personal one unless you share it.",
+      submitLabel: "Create workspace",
+      fields: [
+        { name: "name", label: "Name", type: "text", required: true, placeholder: "For example, My money" },
+        { name: "entity_type", label: "Kind", type: "select", required: true, defaultValue: "family_fund", options: ENTITY_TYPES },
+        { name: "primary_currency", label: "Currency", type: "select", required: true, defaultValue: HOME_CURRENCY, options: CURRENCIES },
+        { name: "purpose", label: "Purpose", type: "text", help: "For a fund." },
+        { name: "restricted", label: "Restricted to its purpose", type: "checkbox", help: "For a fund." },
+      ],
+      onSubmit: (v: FormValues) => {
+        // The console holds no position of its own, so there is no Person kind here.
+        return run(() => send("/entities/", "POST", {
+          name: text(v, "name"), entity_type: text(v, "entity_type"), primary_currency: text(v, "primary_currency").toUpperCase(),
+          purpose: text(v, "purpose"), restricted: v.restricted === true,
+        }), `Created ${text(v, "name")}.`, true);
+      },
+    });
+  }
+
+  const current = entities?.find((e) => e.id === open) || null;
+  // Workspaces, or every investment across them.
+  // ...and who can do what in each fund (finance plan, Part B).
+  const view = params.get("view") === "investments" ? "investments" : params.get("view") === "permissions" ? "permissions" : "workspaces";
+  function setView(next: string) {
+    const query = new URLSearchParams(params.toString());
+    if (next === "investments" || next === "permissions") query.set("view", next);
+    else query.delete("view");
+    const qs = query.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
+
+  if (current) {
+    return (
+      <div>
+        <button type="button" className="ui-btn quiet small back-link" onClick={() => setOpen(null)}>
+          <ArrowLeft size={16} aria-hidden="true" />
+          Finance
+        </button>
+        {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
+        <EntityWorkspace key={current.id} entity={current} onChanged={load} />
+      </div>
+    );
+  }
+
+
+  return (
+    <div className="finance">
+      <PageHeader
+        title="Finance"
+        intro="Every family fund and its books: dues, claims, loans and payments for anyone in the family."
+        note={<><Lock size={12} aria-hidden="true" /><span>Personal books stay private unless their owner grants you read-only access. Expected amounts never count as money received.</span></>}
+        action={
+          <div className="cluster">
+            <NewButton onClick={newWorkspace}>New workspace</NewButton>
+          </div>
+        }
+      />
+      {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
+      {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
+
+      <SectionNav label="Finance views" value={view} onChange={(id) => setView(id as typeof view)}
+        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "permissions", label: "Permissions" }]} />
+      {view === "permissions" ? <PermissionsPage /> : null}
+      {view === "investments" ? (
+        entities ? <InvestmentsOverview books={entities.filter((e) => e.access.view).map((e) => ({ id: e.id, name: e.name, primary_currency: e.primary_currency }))} /> : <LoadState label="Loading investments" />
+      ) : null}
+
+      {view === "workspaces" ? <>
+      {/* The console has no finances of its own: each fund's
+          Contributions, Claims and Loans tabs show everyone's, with a person filter. */}
+
+      <section aria-label="Financial workspaces" className="finance-workspaces">
+        <div className="section-head"><h2>Workspaces</h2></div>
+        {!entities ? <LoadState label="Loading workspaces" /> : (
+          <RecordList
+            label="Financial workspaces"
+            onOpen={setOpen}
+            empty="No family funds yet."
+            items={entities.map((e) => ({
+              id: e.id,
+              title: e.name,
+              facts: [e.owner ? `${e.owner}'s` : e.entity_type_label, e.primary_currency, accessLabel(e.access), e.restricted ? "Restricted fund" : null],
+              status: e.status !== "active" ? e.status : null,
+            }))}
+          />
+        )}
+      </section>
+      </> : null}
+    </div>
+  );
+}

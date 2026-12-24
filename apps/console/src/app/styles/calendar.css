@@ -1,0 +1,474 @@
+/* ------------------------------------------------------------------
+   Calendar: a month you can read at a glance, the chosen day beside it,
+   events in a drawer. Tokens only.
+------------------------------------------------------------------ */
+.cal-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.main h2.cal-month {
+  margin: 0 12px 0 8px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  min-width: 190px;
+}
+
+.cal-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 40px;
+  align-items: start;
+}
+
+.cal-main {
+  min-width: 0;
+}
+
+/* Month grid. */
+.month {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.month-head {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+
+.month-head span {
+  padding: 6px 10px;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0;
+  border: 0;
+}
+
+.month-cell {
+  appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 0;
+  min-height: 108px;
+  padding: 6px 6px 8px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+
+.month-cell:nth-child(7n) {
+  border-right: 0;
+}
+
+.month-cell:nth-last-child(-n + 7) {
+  border-bottom: 0;
+}
+
+.month-cell:hover {
+  background: var(--hover);
+}
+
+.month-cell.outside {
+  background: color-mix(in srgb, var(--surface-2) 50%, var(--surface));
+}
+
+.month-cell.outside .month-num {
+  color: var(--text-muted);
+}
+
+.month-cell[aria-pressed="true"] {
+  background: var(--selected);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 30%, var(--border));
+}
+
+.month-cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.month-num {
+  align-self: flex-start;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 12px;
+  font-size: var(--fs-meta);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-cell.today .month-num {
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.month-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--surface-2);
+  font-size: var(--fs-micro);
+  font-weight: 500;
+  color: var(--text);
+}
+
+.month-title.busy {
+  background: transparent;
+  border: 1px dashed var(--border);
+  color: var(--text-muted);
+}
+
+.month-time {
+  margin-right: 4px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.month-more {
+  padding: 0 6px;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+}
+
+/* Side column. */
+.cal-side {
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  min-width: 0;
+}
+
+.main h3.cal-day-title {
+  margin: 0 0 8px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+}
+
+.cal-events {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--border);
+}
+
+.cal-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.cal-event-time {
+  flex-basis: 100%;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+  font-weight: 600;
+}
+
+.cal-event-main {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.cal-event-main:hover .cal-event-title {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.cal-event-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-compact);
+  font-weight: 600;
+}
+
+.cal-repeat {
+  color: var(--text-muted);
+}
+
+.cal-event-meta {
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+}
+
+.cal-toggle-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cal-toggle-list .check {
+  align-items: flex-start;
+}
+
+.cal-toggle-list input {
+  margin-top: 3px;
+}
+
+.cal-toggle-name {
+  display: block;
+  font-size: var(--fs-compact);
+  font-weight: 600;
+}
+
+.cal-toggle-meta {
+  display: block;
+  color: var(--text-muted);
+  font-size: var(--fs-micro);
+}
+
+.cal-side .section-head h3 {
+  margin: 0;
+  font-size: var(--fs-compact);
+}
+
+/* Agenda view: a large date numeral beside each day's events. */
+.cal-agenda {
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-agenda-day {
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 24px;
+  padding: 16px 0;
+  border-top: 1px solid var(--border);
+}
+
+.main h3.cal-agenda-date {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+  font-size: var(--fs-compact);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.cal-agenda-num {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--text);
+}
+
+.cal-agenda-day .cal-events {
+  border-top: 0;
+}
+
+.cal-agenda-day .cal-event:last-child {
+  border-bottom: 0;
+}
+
+.cal-agenda-day .cal-event:first-child {
+  padding-top: 2px;
+}
+
+/* Event detail (inside the drawer). */
+.event-head {
+  margin-bottom: 16px;
+}
+
+.event-date {
+  margin: 0 0 4px;
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.main .event-title,
+.event-title {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.event-facts {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--fs-compact);
+  color: var(--text-secondary);
+}
+
+.event-facts li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.event-facts svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.rsvp-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 14px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+
+.rsvp-block .segmented {
+  align-self: flex-start;
+  background: var(--surface);
+}
+
+.rsvp-question {
+  margin: 0;
+  font-weight: 600;
+}
+
+.setting-rows {
+  margin: 0;
+}
+
+.setting-rows > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.setting-rows > div:last-child {
+  border-bottom: 0;
+}
+
+.setting-rows dt {
+  color: var(--text-muted);
+  font-size: var(--fs-meta);
+}
+
+.setting-rows dd {
+  margin: 0;
+  font-size: var(--fs-compact);
+}
+
+.occurrence-actions {
+  margin-top: 16px;
+}
+
+.occurrence-actions p {
+  margin: 0 0 8px;
+}
+
+.planner-results {
+  margin-top: 20px;
+}
+
+@media (max-width: 1279px) {
+  .cal-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .cal-side {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 32px;
+  }
+}
+
+@media (max-width: 719px) {
+  .month-cell {
+    min-height: 56px;
+    padding: 4px;
+    align-items: center;
+  }
+
+  .month-num {
+    align-self: center;
+  }
+
+  .month-title,
+  .month-more {
+    display: none;
+  }
+
+  .month-cell:has(.month-title)::after {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+  }
+
+  .month-head span {
+    padding: 6px 0;
+    text-align: center;
+  }
+
+  .main h2.cal-month {
+    min-width: 0;
+    font-size: 20px;
+  }
+
+  .cal-agenda-day {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+}

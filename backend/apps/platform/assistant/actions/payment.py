@@ -1,0 +1,104 @@
+"""Record a payment received against a contribution due (Sensitive; stage 4.6). Runs finance's
+own `pay_due` as the person, which needs manage access to the fund. Nothing is paid: it notes money that has already
+arrived in one of the fund's accounts. Confirm needs the password or the phone's lock (ADR 0004, A5)."""
+
+from __future__ import annotations
+
+from decimal import Decimal, InvalidOperation
+
+from django.utils import timezone
+
+from . import Action, ActionError, Prepared, date, text
+
+
+def _manageable_entities(account, family_group):
+    from apps.departments.finance.services import access_of, visible_entities
+
+    out = []
+    for entity in visible_entities(account=account, family_group=family_group):
+        a = access_of(account, entity)
+        if a.manage and not a.via_emergency:
+            out.append(entity)
+    return out
+
+
+def _words(value) -> list[str]:
+    return [w for w in " ".join(str(value or "").split()).lower().split() if w]
+
+
+class RecordDuePayment(Action):
+    code = "record_due_payment"
+    kind = "sensitive"
+    label = "Record a contribution payment"
+    done = "Payment recorded"
+
+    def prepare(self, *, account, family_group, contributor="", fund="", amount="", into_account="", paid_on="",
+                due_date="", reference="", **kw) -> Prepared:
+        from apps.departments.finance.models import ContributionDue, FinancialAccount
+
+        entities = _manageable_entities(account, family_group)
+        if not entities:
+            raise ActionError("You don't manage any fund's money, so you can't record payments.")
+        dues = list(ContributionDue.objects.filter(
+            plan__entity__in=entities, status__in=(ContributionDue.Status.DUE, ContributionDue.Status.PARTIALLY_PAID))
+            .select_related("plan", "plan__entity", "contributor"))
+        who, which = _words(contributor), _words(fund)
+        if not who:
+            raise ActionError("Say who the payment is from.")
+        dues = [d for d in dues if all(w in str(d.contributor).lower() for w in who)]
+        if which:
+            dues = [d for d in dues if all(w in f"{d.plan.entity.name} {d.plan.name}".lower() for w in which)]
+        if due_date:
+            day = date(due_date, what="due date", allow_past=True)
+            dues = [d for d in dues if d.due_on == day]
+        if not dues:
+            raise ActionError("No unpaid contribution you manage matches that.")
+        if len(dues) > 1:
+            listed = "; ".join(f"{d.plan.entity.name} ({d.plan.name}), due {d.due_on:%d %b %Y}" for d in dues[:6])
+            raise ActionError(f"More than one unpaid contribution matches: {listed}. Say which fund and due date.")
+        due = dues[0]
+        try:
+            value = Decimal(str(amount).replace(",", "").strip()) if str(amount or "").strip() else due.outstanding
+        except InvalidOperation as exc:
+            raise ActionError("The amount must be a number.") from exc
+        if value <= 0:
+            raise ActionError("The amount must be more than zero.")
+        if value > due.outstanding:
+            raise ActionError(f"That's more than the {due.outstanding} {due.plan.currency} still owed.")
+        accounts = list(FinancialAccount.objects.filter(entity=due.plan.entity, is_archived=False,
+                                                        currency=due.plan.currency)
+                        .exclude(status__in=(FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)))
+        named = _words(into_account)
+        if named:
+            accounts = [a for a in accounts if all(w in a.name.lower() for w in named)]
+        if len(accounts) != 1:
+            if not accounts:
+                raise ActionError(f"{due.plan.entity.name} has no open {due.plan.currency} account by that name.")
+            raise ActionError("Say which account it went into: " + ", ".join(a.name for a in accounts[:8]) + ".")
+        into = accounts[0]
+        day = date(paid_on, what="date received", allow_past=True) if paid_on else timezone.localdate()
+        if day > timezone.localdate():
+            raise ActionError("The date received can't be in the future.")
+        ref = text(reference, what="reference", limit=128, required=False)
+        rows = [("Fund", due.plan.entity.name), ("Contribution", due.plan.name), ("From", str(due.contributor)),
+                ("Due", f"{due.due_on:%a %d %b %Y}, {due.outstanding} {due.plan.currency} owed"),
+                ("Amount received", f"{value} {due.plan.currency}"), ("Into", into.name),
+                ("Date received", f"{day:%a %d %b %Y}")] + ([("Reference", ref)] if ref else []) + [
+                ("Note", "This records money already received. Nothing is paid or sent.")]
+        return Prepared(title="Record this payment?", rows=rows, values={
+            "due_id": str(due.id), "amount": str(value), "account_id": str(into.id), "date": day.isoformat(),
+            "reference": ref})
+
+    def run(self, *, account, family_group, values) -> dict:
+        from apps.departments.finance.models import ContributionDue
+        from apps.departments.finance.services import pay_due
+        from apps.platform.common.exceptions import ValidationPlatformError
+
+        due = ContributionDue.objects.select_related("plan", "plan__entity").filter(
+            id=values["due_id"], plan__entity__family_group=family_group).first()
+        if due is None:
+            raise ValidationPlatformError("That contribution is no longer there.")
+        pay_due(actor=account, due=due, amount=Decimal(values["amount"]), account_id=values["account_id"],
+                date=values["date"], external_reference=values["reference"])
+        return {"type": "FinancialEntity", "id": str(due.plan.entity_id),
+                "label": f"{values['amount']} {due.plan.currency} from {due.contributor}"}

@@ -1,0 +1,42 @@
+# Running FamilyAI on your own model
+
+FamilyAI talks to any server that speaks the OpenAI chat API. With a local model, no family data leaves your
+machine and nothing is billed.
+
+## 1. Start a model server
+
+Pick one:
+
+| Server | Start it | Address to use |
+|---|---|---|
+| [Ollama](https://ollama.com) | `ollama pull llama3.1:8b` then `ollama serve` | `http://localhost:11434/v1` |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | `llama-server -m model.gguf --port 8080` | `http://localhost:8080/v1` |
+| [vLLM](https://docs.vllm.ai) | `vllm serve <model> --port 8000` (move the backend to another port) | `http://localhost:8000/v1` |
+
+Choose a model that supports tool calling (for example Llama 3.1 8B, Qwen 3 or Mistral Small). Bigger models
+follow the family's rules more reliably. If the server runs on another computer in the house, use its local
+address, e.g. `http://192.168.1.20:11434/v1`.
+
+## 2. Point the backend at it
+
+In the backend's settings file (the one copied from `.env.example`):
+
+```
+ASSISTANT_PROVIDER=local
+ASSISTANT_LOCAL_URL=http://localhost:11434/v1
+ASSISTANT_MODEL=llama3.1:8b
+```
+
+Restart the backend. The console's AI page shows the provider as ready. If it says "needs a model name" or
+"needs its address on the server", one of the lines above is missing.
+
+## 3. Optional: cloud providers
+
+A cloud provider can take some jobs while the rest stay local. Set its key on the server (for example
+`ASSISTANT_KEY_MISTRAL`), then choose which jobs it may do on the console's AI page. A provider the console
+hasn't marked as trusted with family data only gets jobs that carry no family data. Keys never reach the apps.
+
+## Voice
+
+Speech runs on the phone (sherpa-onnx): the wake word, speech to text, reading aloud and the check that the
+voice is the owner's. No audio is sent to the server.

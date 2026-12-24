@@ -1,0 +1,24 @@
+from django.urls import path
+
+from . import views
+
+P = "<uuid:property_id>/"
+
+urlpatterns = [
+    path("", views.PropertyListCreateView.as_view(), name="property-list"),
+    path("contractors/", views.ContractorListCreateView.as_view(), name="property-contractors"),
+    path("contractors/<uuid:contractor_id>/<str:action>/", views.ContractorStatusView.as_view(), name="property-contractor-status"),
+    path(P, views.PropertyDetailView.as_view(), name="property-detail"),
+    path(P + "interests/", views.PropertyInterestCreateView.as_view(), name="property-interests"),
+    path(P + "tenancies/", views.TenancyCreateView.as_view(), name="property-tenancies"),
+    path(P + "maintenance/", views.MaintenanceCreateView.as_view(), name="property-maintenance"),
+    path(P + "inspections/", views.InspectionCreateView.as_view(), name="property-inspections"),
+    path(P + "engagements/", views.EngagementCreateView.as_view(), name="property-engagements"),
+    path(P + "valuations/", views.ValuationCreateView.as_view(), name="property-valuations"),
+    path(P + "insurance/", views.InsuranceCreateView.as_view(), name="property-insurance"),
+    path(P + "utilities/", views.UtilityCreateView.as_view(), name="property-utilities"),
+    path(P + "farms/", views.FarmCreateView.as_view(), name="property-farms"),
+    path(P + "livestock/", views.LivestockCreateView.as_view(), name="property-livestock"),
+    path(P + "actions/<str:action>/", views.PropertyActionView.as_view(), name="property-action"),
+    path(P + "<str:kind>/<uuid:item_id>/<str:action>/", views.ItemActionView.as_view(), name="property-item-action"),
+]

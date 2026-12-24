@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "FamilyAI",
+    "slug": "familyos-familyai",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "familyai",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/brand/icon.png",
+    "platforms": [
+      "android"
+    ],
+    "android": {
+      "package": "com.familyos.ai",
+      "adaptiveIcon": { "foregroundImage": "./assets/brand/adaptive-foreground.png", "backgroundColor": "#000000" },
+      "allowBackup": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "./plugins/withTextSize",
+      "expo-router",
+      "expo-secure-store",
+      "expo-asset",
+      "./plugins/withReleaseSigning",
+      "./plugins/withPanelWindow",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/fraunces/400Regular/Fraunces_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf"
+          ]
+        }
+      ]
+    ]
+  }
+}

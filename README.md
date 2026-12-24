@@ -1,0 +1,170 @@
+<p align="center">
+  <img src="docs/assets/banner.png" alt="FamilyOS: a private home for your family's shared life, on a server you control" width="100%">
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache_2.0-52B788?style=flat-square" alt="licence Apache 2.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-52B788?style=flat-square" alt="version 0.1.0"></a>
+  <a href="backend/"><img src="https://img.shields.io/badge/Django-5.2-0b3d2e?style=flat-square&logo=django&logoColor=white" alt="Django 5.2"></a>
+  <a href="apps/console/"><img src="https://img.shields.io/badge/Next.js-console-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js console"></a>
+  <a href="apps/family/"><img src="https://img.shields.io/badge/React_Native-Android-20232a?style=flat-square&logo=react" alt="React Native Android"></a>
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/contributions-welcome-52B788?style=flat-square" alt="contributions welcome"></a>
+</p>
+
+<p align="center">
+  <a href="#try-it-on-your-computer"><b>Try it</b></a> ·
+  <a href="docs/hosting.md"><b>Host it</b></a> ·
+  <a href="docs/README.md"><b>Documentation</b></a> ·
+  <a href="CONTRIBUTING.md"><b>Take part</b></a> ·
+  <a href="SECURITY.md"><b>Security</b></a>
+</p>
+
+FamilyOS keeps tasks, calendar, messages, money, documents, property, education, care, the family tree and a password
+vault in one place. Everyone sees only what they are allowed to see. You choose where it runs, so you decide who holds
+your family's records.
+
+> [!IMPORTANT]
+> **Early release (0.1.0).** It works and has a large test suite, but no outside security auditor has reviewed it. Read
+> [what to know first](#what-to-know-first) before you put real records in it.
+
+## A look inside
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/family-tree-light.png">
+  <img src="docs/assets/family-tree-dark.png" alt="The family tree in the console, five generations of a made-up family" width="100%">
+</picture>
+
+<table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/calendar-light.png">
+        <img src="docs/assets/calendar-dark.png" alt="The calendar for a month, with the day's events and task deadlines" width="100%">
+      </picture>
+      <p align="center"><b>Calendar</b><br>Events, invitations and task deadlines together</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/analytics-light.png">
+        <img src="docs/assets/analytics-dark.png" alt="Charts for property, family funds, spending and coming events" width="100%">
+      </picture>
+      <p align="center"><b>Analytics</b><br>Only from the records you are allowed to see</p>
+    </td>
+  </tr>
+</table>
+
+<p align="center"><sub>The console, with the made-up sample family. The pictures follow your light or dark setting.</sub></p>
+
+## What's in it
+
+| | Part | What it is |
+|:-:|---|---|
+| <img src="docs/assets/icon-family.png" width="48" alt=""> | **Family app**<br>[`apps/family`](apps/family) | Android app for family members: everything from day to day |
+| <img src="docs/assets/icon-outsider.png" width="48" alt=""> | **Family Circle**<br>[`apps/outsider`](apps/outsider) | Android app for people outside the family, who see only what is shared with them |
+| <img src="docs/assets/icon-familyai.png" width="48" alt=""> | **FamilyAI**<br>[`apps/familyai`](apps/familyai) | Optional Android assistant that answers from the records you may see |
+| <img src="docs/assets/icon-console.svg" width="48" alt=""> | **Console**<br>[`apps/console`](apps/console) | Next.js website for the one person who manages the system |
+| <img src="docs/assets/icon-backend.svg" width="48" alt=""> | **Backend**<br>[`backend`](backend) | The server: Django, Django REST Framework, PostgreSQL, Celery and Redis |
+
+The family app and Family Circle can't be used on the same phone.
+
+### How it fits together
+
+```mermaid
+flowchart LR
+    F["Family app"] --> S
+    C["Family Circle"] --> S
+    A["FamilyAI"] --> S
+    W["Console"] --> S
+    subgraph H["Your server"]
+        S["FamilyOS backend"] --> P[("PostgreSQL")]
+        S --> R[("Redis")]
+        R --> K["Background jobs"]
+        K --> P
+    end
+    S -.->|"only if you choose"| O["Email, phone alerts, AI"]
+    style S fill:#52B788,color:#0b0f0d,stroke:#2d6a4f
+```
+
+### A few things it does
+
+- **Family:** members, relationships, a drawn family tree, households, welfare and emergencies.
+- **Everyday:** tasks, calendar, messages with photos and files, reminders, quiet hours.
+- **Money:** family funds, requests and approvals, loans, investments. It is a ledger: it never moves real money.
+- **Records:** documents, property, businesses, education, and reports you can export.
+- **Vault:** passwords and secrets, encrypted on the phone. The server can't read them.
+- **Private by default:** the person managing the system can't open someone's private records without their permission or
+  a family vote, and both are recorded.
+
+## Your choice, not ours
+
+| Choose | Options |
+|---|---|
+| Where it runs | One Linux server ([guide](docs/hosting.md)), or any platform that runs containers ([guide](docs/hosting-platforms.md)) |
+| Email | Any SMTP server, or one of eight providers ([guide](docs/setup/email.md)) |
+| Phone alerts | Off, or on with your own Firebase and Expo projects ([guide](docs/setup/push-notifications.md)) |
+| Country and currency | Set for the server ([guide](docs/setup/region.md)) |
+| AI | Off, a model on your own machine ([guide](docs/local-ai.md)), or a cloud provider with your own key |
+
+## Try it on your computer
+
+You need Python 3.13, Node.js 22.6 or newer, and Docker.
+
+```bash
+git clone https://github.com/TechCrent/FamilyOS.git
+cd FamilyOS
+cp .env.example .env              # Windows: copy .env.example .env
+docker compose up -d db redis mailpit
+cd backend
+python -m venv .venv
+. .venv/bin/activate              # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py seed_dev_data    # a made-up family to explore
+python manage.py runserver
+```
+
+In a second terminal:
+
+```bash
+cd apps/console
+npm ci
+npm run dev                       # http://localhost:3000
+```
+
+The sample accounts and their passwords, running without Docker, and building the Android apps are all in
+[docs/setup.md](docs/setup.md). They are for your own computer only: never load the sample family on a real server.
+
+## What to know first
+
+- **Security:** the vault was reviewed by an AI assistant, not by an independent auditor. It shows a "Test data only"
+  notice until you decide that is enough for you ([SECURITY.md](SECURITY.md)).
+- **You are the administrator.** Backups, updates and the encryption keys are yours to keep. If someone loses every way
+  into their vault, nobody can recover it.
+- **Phones:** Android only. The apps aren't in an app store: you build them, and people install them from you.
+- **Language:** the screens are in English only.
+- **FamilyAI's wake word:** starting it by saying "FamilyAI" worked in about 8 of 10 tries with computer voices, and
+  hasn't been tried with real people on a phone yet. Its button doesn't need it.
+
+## Documentation
+
+Everything is listed in [docs/README.md](docs/README.md). Good places to start:
+
+- [How it fits together](docs/architecture/overview.md)
+- [Set up for development](docs/setup.md)
+- [Host it for your family](docs/hosting.md)
+- [What changed](CHANGELOG.md)
+
+## Taking part
+
+Bug reports, ideas, documentation and code are all welcome.
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to make a change
+- [docs/git-workflow.md](docs/git-workflow.md): branches, commits and releases
+- [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): how we treat each other
+- [SUPPORT.md](SUPPORT.md): where to ask for help
+- [SECURITY.md](SECURITY.md): report a vulnerability privately, never in an issue
+
+## Licence
+
+[Apache License 2.0](LICENSE): use it, change it and share it, for any purpose, as long as you keep the notices.
+Libraries, voice models and fonts keep their own licences: [docs/third-party.md](docs/third-party.md).

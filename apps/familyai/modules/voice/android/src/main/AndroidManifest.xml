@@ -1,0 +1,40 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.RECORD_AUDIO" />
+  <!-- Stage 7d, wake word: an ongoing notification while it listens, lighting the screen and opening FamilyAI's
+       panel when it hears its name, Android's "let it run in the background" question, and starting again after
+       the phone restarts. -->
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+  <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+  <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+  <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+  <!-- A short buzz when FamilyAI is ready to hear you. -->
+  <uses-permission android:name="android.permission.VIBRATE" />
+  <application>
+    <!-- Its own process, so closing FamilyAI doesn't stop it. -->
+    <service android:name="expo.modules.voice.WakeService" android:exported="false"
+      android:process=":wake" android:stopWithTask="false"
+      android:foregroundServiceType="microphone" />
+    <!-- Live minimised to the floating orb: the microphone stays allowed while other apps are in front. -->
+    <service android:name="expo.modules.voice.LiveService" android:exported="false"
+      android:foregroundServiceType="microphone" />
+    <!-- A question worked on in the background: keeps its pill up to date over other apps (stage 9). -->
+    <service android:name="expo.modules.voice.JobService" android:exported="false"
+      android:foregroundServiceType="dataSync" />
+    <!-- Voice files downloading: carries on in the background, with Cancel. -->
+    <service android:name="expo.modules.voice.DownloadService" android:exported="false"
+      android:foregroundServiceType="dataSync" />
+    <receiver android:name="expo.modules.voice.WakeBoot" android:exported="false" android:process=":wake">
+      <intent-filter>
+        <action android:name="android.intent.action.BOOT_COMPLETED" />
+        <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+      </intent-filter>
+    </receiver>
+    <activity android:name="expo.modules.voice.WakeStarter" android:exported="false" android:process=":wake"
+      android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true"
+      android:noHistory="true" android:taskAffinity="com.familyos.ai.wake" />
+  </application>
+</manifest>

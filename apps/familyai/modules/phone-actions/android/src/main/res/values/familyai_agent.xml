@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="familyai_notifications_label">FamilyAI: read notifications</string>
+  <string name="familyai_agent_label">FamilyAI: use other apps</string>
+  <string name="familyai_agent_description">Lets FamilyAI tap and type in an app for you, only for a task you confirmed, while a banner with Stop shows. It never works in banking, MoMo, payment or password apps, never types into password fields, and asks you again before anything final like sending. Pressing volume up or down 3 times quickly opens FamilyAI.</string>
+</resources>

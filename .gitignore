@@ -1,0 +1,80 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Django
+backend/media/
+backend/staticfiles/
+*.sqlite3
+local_settings.py
+
+# Node
+node_modules/
+.next/
+dist/
+.expo/
+web-build/
+*.tsbuildinfo
+
+# Env / secrets
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# IDE / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Docker volumes / logs
+*.log
+docker-data/
+
+# Coverage / tooling
+coverage/
+.turbo/
+
+# Django's shared development cache (settings.CACHES)
+backend/.cache/
+
+# Firebase project files for push notifications : add yours locally, never commit them.
+apps/family/google-services.json
+apps/outsider/google-services.json
+apps/familyai/google-services.json
+
+# Hosting: the server's filled-in settings, keys and any local backup copies are never committed.
+deploy/.env.production
+deploy/backup.env
+backups/
+deploy/secrets/*
+!deploy/secrets/README.md
+*.dump
+*.dump.gpg
+*.tar.gz.gpg
+
+# Android signing keys
+*.jks
+*.keystore
+!**/debug.keystore
+signing.properties
+
+# Gradle build caches (machine-local)
+.gradle/
+
+# FamilyAI voice: the sherpa-onnx library is downloaded by the build (checksum-pinned)
+apps/familyai/modules/voice/android/libs/

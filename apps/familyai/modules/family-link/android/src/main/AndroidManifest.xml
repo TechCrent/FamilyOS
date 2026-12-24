@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- ADR 0005, C2: ask the family app on this phone, through its link service (same signing key only). -->
+  <uses-permission android:name="com.familyos.permission.FAMILYAI_LINK" />
+  <queries>
+    <provider android:authorities="com.familyos.app.familyai-link" />
+  </queries>
+</manifest>

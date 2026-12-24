@@ -1,0 +1,253 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { AppState } from "react-native";
+import * as SecureStore from "expo-secure-store";
+import { API_BASE, apiFetch, apiPicture, setSessionProblemHandler } from "./api";
+import { whenResumed } from "./paused";
+import { clearLink, setLink } from "@/modules/familyai-link";
+import { getDeviceId } from "./device";
+import { parseStoredSession, type Session } from "./sessionData";
+import { forgetSessionKey, loadSessionKey } from "./deviceKey";
+import { forgetLoadedData } from "./useApi";
+import { moveKept } from "./rename";
+import { forgetOffline } from "./offline";
+import { useTheme } from "@/design/theme";
+
+export type { Session } from "./sessionData";
+export type SessionStatus = "loading" | "signed-out" | "signed-in" | "locked";
+
+/** One key in the phone's secure storage holds the whole session. */
+const STORE_KEY = "fos.session.v1";
+
+/** What the server says about who is signed in. */
+type Named = { username?: string; former_usernames?: string[]; first_time?: boolean; two_step_blocked?: boolean };
+
+type SessionContextValue = {
+  status: SessionStatus;
+  session: Session | null;
+  /** Why the last session ended, shown once on the sign-in screen. */
+  notice: string | null;
+  start: (session: Session, account?: Named, password?: string) => Promise<void>;
+  /** They haven't yet checked their own details: that screen comes before the app. */
+  firstTime: boolean;
+  /** The password they signed in with, in memory only and only until they've checked their details. */
+  givenPassword: string;
+  detailsSeen: () => void;
+  /** Past the deadline for two-step sign-in: only its set-up opens, until it's finished. */
+  twoStepBlocked: boolean;
+  twoStepDone: () => void;
+  /** The account's username changed: this phone carries on under the new one. */
+  renamed: (info: Named) => Promise<void>;
+  signOut: () => Promise<void>;
+  unlocked: () => void;
+  call: <T>(path: string, init?: RequestInit) => Promise<T>;
+  /** A picture from the server, as a data address. */
+  picture: (path: string) => Promise<string>;
+};
+
+const SessionContext = createContext<SessionContextValue | null>(null);
+
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const { setAccount } = useTheme();
+  const [status, setStatus] = useState<SessionStatus>("loading");
+  const [session, setSession] = useState<Session | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [firstTime, setFirstTime] = useState(false);
+  const [givenPassword, setGivenPassword] = useState("");
+  const [twoStepBlocked, setTwoStepBlocked] = useState(false);
+  const sessionRef = useRef<Session | null>(null);
+  sessionRef.current = session;
+
+  const detailsSeen = useCallback(() => {
+    setFirstTime(false);
+    setGivenPassword("");
+  }, []);
+
+  const twoStepDone = useCallback(() => setTwoStepBlocked(false), []);
+
+  const forget = useCallback(
+    async (message: string | null) => {
+      // Nothing the last person loaded stays in memory, whatever screens are mounted.
+      forgetLoadedData();
+      setSession(null);
+      setAccount(null);
+      detailsSeen();
+      setNotice(message);
+      setStatus("signed-out");
+      // The FamilyAI app on this phone stops working once the family app is signed out (ADR 0005).
+      try { clearLink(); } catch { /* not on this platform */ }
+      await SecureStore.deleteItemAsync(STORE_KEY).catch(() => undefined);
+      await forgetSessionKey();
+      await forgetOffline();
+    },
+    [setAccount, detailsSeen],
+  );
+
+  // Calls from any screen report a locked or ended session here.
+  useEffect(() => {
+    setSessionProblemHandler((problem) => {
+      if (!sessionRef.current) return;
+      if (problem === "locked") setStatus("locked");
+      else if (problem === "two_step") setTwoStepBlocked(true); // the gate opens the set-up
+      else void forget("Your session ended. Sign in again.");
+    });
+    return () => setSessionProblemHandler(null);
+  }, [forget]);
+
+  /** The same session under the username the server gives, with what the phone kept under the old one. */
+  const renamed = useCallback(async (info: Named) => {
+    const current = sessionRef.current;
+    if (!current || !info?.username || info.username === current.username) return;
+    await moveKept([...(info.former_usernames || []), current.username], info.username);
+    if (sessionRef.current?.token !== current.token) return; // signed out meanwhile
+    const next = { ...current, username: info.username };
+    await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ version: 1, ...next }));
+    sessionRef.current = next;
+    setSession(next);
+    setAccount(next.username);
+  }, [setAccount]);
+
+  // On launch: restore the stored session, then ask the server whether it is still good.
+  useEffect(() => {
+    let live = true;
+    (async () => {
+      const stored = parseStoredSession(await SecureStore.getItemAsync(STORE_KEY).catch(() => null));
+      if (!live) return;
+      if (!stored) {
+        setStatus("signed-out");
+        return;
+      }
+      sessionRef.current = stored;
+      setSession(stored);
+      setAccount(stored.username);
+      await loadSessionKey();
+      // Paused (emergency shutdown): stay on the loading screen, signed in, and ask again once it is on.
+      for (let again = true; again;) {
+      again = false;
+      try {
+        const info = await apiFetch<{ is_locked?: boolean } & Named>("/auth/session/", {
+          token: stored.token,
+          familyGroupId: stored.familyGroupId,
+        });
+        await renamed(info); // changed on another device
+        if (live) setFirstTime(Boolean(info?.first_time));
+        if (live) setTwoStepBlocked(Boolean(info?.two_step_blocked));
+        if (live) setStatus(info?.is_locked ? "locked" : "signed-in");
+      } catch (error) {
+        const code = (error as { code?: string }).code;
+        if (!live) return;
+        if (code === "service_paused") {
+          await whenResumed();
+          again = live;
+        } else if (code === "session_idle_locked") setStatus("locked");
+        else if (code === "network_error") setStatus("signed-in"); // Offline: screens show their own errors.
+        else if (code === "authentication_failed" || code === "not_authenticated") void forget("Your session ended. Sign in again.");
+        else setStatus("signed-in");
+      }
+      }
+    })();
+    return () => {
+      live = false;
+    };
+  }, [forget, setAccount, renamed]);
+
+  const start = useCallback(
+    async (next: Session, account?: Named, password?: string) => {
+      await moveKept(account?.former_usernames, next.username);
+      await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ version: 1, ...next }));
+      setSession(next);
+      setAccount(next.username);
+      setNotice(null);
+      setFirstTime(Boolean(account?.first_time));
+      setTwoStepBlocked(Boolean(account?.two_step_blocked));
+      setGivenPassword(account?.first_time ? password || "" : "");
+      setStatus("signed-in");
+    },
+    [setAccount],
+  );
+
+  const signOut = useCallback(async () => {
+    const current = sessionRef.current;
+    if (current) {
+      // The local sign-out happens even if the server can't be reached.
+      await apiFetch("/auth/logout/", { method: "POST", token: current.token }).catch(() => undefined);
+    }
+    await forget(null);
+  }, [forget]);
+
+  const unlocked = useCallback(() => setStatus("signed-in"), []);
+
+  // Back in front after a while: ask the server whether the hour without use has passed (the screen may be
+  // showing what it loaded before, with nothing to fetch). The check itself is a quiet refresh.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      const current = sessionRef.current;
+      if (state !== "active" || !current || status !== "signed-in") return;
+      void apiFetch<{ is_locked?: boolean } & Named>("/auth/session/", { token: current.token, familyGroupId: current.familyGroupId })
+        .then(async (info) => {
+          await renamed(info);
+          if (info?.is_locked) setStatus("locked");
+          // Only ever on here: finishing the set-up is what turns it off, once the backup codes are saved.
+          else if (info?.two_step_blocked) setTwoStepBlocked(true);
+        })
+        .catch(() => undefined); // a lock or an ended session reaches the handler in apiFetch
+    });
+    return () => sub.remove();
+  }, [status, renamed]);
+
+  // Every phone quietly gets a vault succession key once signed in.
+  const quietFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (status !== "signed-in" || !session || quietFor.current === session.token) return;
+    quietFor.current = session.token;
+    void import("./vault/quiet").then((m) => m.ensureQuietKey(session.username, session.token, session.familyGroupId));
+  }, [status, session]);
+
+  // The link service the FamilyAI app asks (FamilyAI stage 3; ADR 0005, C2) gets a fresh secret for this
+  // session, also while auto-locked: an auto-lock still counts as signed in.
+  const linkFor = useRef<string | null>(null);
+  useEffect(() => {
+    if ((status !== "signed-in" && status !== "locked") || !session || linkFor.current === session.token) return;
+    linkFor.current = session.token;
+    void (async () => {
+      try {
+        const res = await apiFetch<{ secret: string }>("/auth/familyai/link-secret/", {
+          method: "POST", token: session.token, familyGroupId: session.familyGroupId,
+        });
+        setLink(API_BASE, res.secret, await getDeviceId());
+      } catch {
+        linkFor.current = null; // try again next time
+      }
+    })();
+  }, [status, session]);
+
+  const call = useCallback(<T,>(path: string, init: RequestInit = {}) => {
+    const current = sessionRef.current;
+    return apiFetch<T>(path, { ...init, token: current?.token, familyGroupId: current?.familyGroupId });
+  }, []);
+
+  const picture = useCallback((path: string) => {
+    const current = sessionRef.current;
+    return apiPicture(path, { token: current?.token, familyGroupId: current?.familyGroupId });
+  }, []);
+
+  const value = useMemo(
+    () => ({ status, session, notice, start, renamed, signOut, unlocked, call, picture, firstTime, givenPassword, detailsSeen, twoStepBlocked, twoStepDone }),
+    [status, session, notice, start, renamed, signOut, unlocked, call, picture, firstTime, givenPassword, detailsSeen, twoStepBlocked, twoStepDone],
+  );
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}
+
+export function useSession() {
+  const value = useContext(SessionContext);
+  if (!value) throw new Error("SessionProvider is missing");
+  return value;
+}

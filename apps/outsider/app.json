@@ -1,0 +1,51 @@
+{
+  "expo": {
+    "name": "Family Circle",
+    "slug": "familyos-outsider",
+    "version": "0.1.0",
+    "orientation": "default",
+    "scheme": "familyos-outsider",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/brand/icon.png",
+    "platforms": [
+      "android"
+    ],
+    "android": {
+      "adaptiveIcon": { "foregroundImage": "./assets/brand/adaptive-foreground.png", "backgroundColor": "#000000" },
+      "package": "com.familyos.outsider"
+    },
+    "plugins": [
+      "./plugins/withTextSize",
+      "./plugins/withOtherApp",
+      "./plugins/withReleaseSigning",
+      "expo-router",
+      "expo-secure-store",
+      "expo-asset",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo to send in a chat or for your profile.",
+          "cameraPermission": "Take a photo to send in a chat."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Record voice notes to send in your chats."
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/fraunces/400Regular/Fraunces_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/fraunces/600SemiBold/Fraunces_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/source-sans-3/400Regular/SourceSans3_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/source-sans-3/600SemiBold/SourceSans3_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/source-sans-3/700Bold/SourceSans3_700Bold.ttf"
+          ]
+        }
+      ]
+    ]
+  }
+}

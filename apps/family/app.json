@@ -1,0 +1,53 @@
+{
+  "expo": {
+    "name": "FamilyOS",
+    "slug": "familyos",
+    "version": "0.1.0",
+    "orientation": "default",
+    "scheme": "familyos",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/brand/icon.png",
+    "platforms": [
+      "ios",
+      "android",
+      "web"
+    ],
+    "android": {
+      "adaptiveIcon": { "foregroundImage": "./assets/brand/adaptive-foreground.png", "backgroundColor": "#000000" },
+      "package": "com.familyos.app"
+    },
+    "ios": {
+      "bundleIdentifier": "com.familyos.app"
+    },
+    "web": { "favicon": "./assets/brand/favicon.png" },
+    "plugins": [
+      "./plugins/withTextSize",
+      "./plugins/withOtherApp",
+      "expo-router",
+      "expo-dev-client",
+      "./plugins/withHiddenRecents",
+      "./plugins/withReleaseSigning",
+      "react-native-libsodium",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Unlock your FamilyOS vault with Face ID."
+        }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take a photo of a paper document to keep it in FamilyOS.",
+          "photosPermission": "Choose a photo of a document to keep it in FamilyOS."
+        }
+      ],
+      [
+        "expo-av",
+        {
+          "microphonePermission": "Record voice notes to send in your family chats."
+        }
+      ]
+    ]
+  }
+}

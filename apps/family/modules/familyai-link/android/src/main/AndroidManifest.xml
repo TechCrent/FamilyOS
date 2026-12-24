@@ -1,0 +1,16 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- FamilyAI stage 3 (ADR 0005, C2): only apps signed with the same key as the family app may ask it. -->
+  <permission
+    android:name="com.familyos.permission.FAMILYAI_LINK"
+    android:label="Link FamilyAI to the family app"
+    android:protectionLevel="signature" />
+
+  <application>
+    <provider
+      android:name="expo.modules.familyailink.LinkProvider"
+      android:authorities="com.familyos.app.familyai-link"
+      android:exported="true"
+      android:readPermission="com.familyos.permission.FAMILYAI_LINK"
+      android:writePermission="com.familyos.permission.FAMILYAI_LINK" />
+  </application>
+</manifest>
