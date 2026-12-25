@@ -21,7 +21,11 @@ This applies in issues, pull requests, discussions and anywhere someone speaks f
 
 ## Reporting
 
-Tell a maintainer privately, using the contact on the project's GitHub page. Say what happened and where. Your report is
-kept confidential, and a maintainer who is involved won't handle it. You can also report content to GitHub directly.
+Report it privately on GitHub: open this repository's **Security** tab, choose **Report a vulnerability**, and start the
+title with "Conduct:". That form is mainly for security problems, but only the maintainers can read what you send. Say
+what happened and where. Please don't open a public issue about it.
+
+Your report is kept confidential. If it is about a maintainer, or you'd rather not write to us,
+[report it to GitHub](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam).
 
 Depending on what happened, maintainers may ask for a change, remove content, or block someone for a time or for good.
