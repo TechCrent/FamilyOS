@@ -14,7 +14,7 @@ cryptography>=43,<47
 anthropic>=2.17,<3
 # FamilyAI's engine. Pinned exactly: upgraded on purpose,
 # with the Claude adapter's parity tests run each time.
-pydantic-ai-slim[anthropic]==2.82.0
+pydantic-ai-slim[anthropic]==2.83.0
 # The other providers' shared interface (stage 8). Imported only when the console gives one of them a job.
 openai>=3.67,<4
 # PDF exports (A9, X.3).
