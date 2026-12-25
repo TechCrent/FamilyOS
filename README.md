@@ -136,6 +136,7 @@ The sample accounts and their passwords, running without Docker, and building th
 
 ## What to know first
 
+- **How it was made:** almost all of the code was written with an AI assistant, Claude, under the maintainer's direction.
 - **Security:** the vault was reviewed by an AI assistant, not by an independent auditor. It shows a "Test data only"
   notice until you decide that is enough for you ([SECURITY.md](SECURITY.md)).
 - **You are the administrator.** Backups, updates and the encryption keys are yours to keep. If someone loses every way
