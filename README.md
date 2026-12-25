@@ -168,3 +168,15 @@ Bug reports, ideas, documentation and code are all welcome.
 
 [Apache License 2.0](LICENSE): use it, change it and share it, for any purpose, as long as you keep the notices.
 Libraries, voice models and fonts keep their own licences: [docs/third-party.md](docs/third-party.md).
+
+## Why it exists
+
+FamilyOS began at home. After a loss in my own family, we had to learn together how much it takes to keep a household
+going, and I built this to help us. I'm sharing it in the hope that it helps your family too.
+
+If something in your life could work better, build it. Software doesn't have to be grand to matter to someone.
+
+<p align="center">
+  <b>Merry Christmas and happy holidays, from my family to yours.</b> 🎄<br>
+  <sub>Christmas Day, 2026</sub>
+</p>
