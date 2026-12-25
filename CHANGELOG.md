@@ -5,7 +5,9 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
-First public version (0.1.0), not released yet.
+## [0.1.0] - 2026-12-25
+
+The first public version.
 
 ### Added
 
