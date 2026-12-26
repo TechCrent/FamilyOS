@@ -196,12 +196,12 @@ test("secrets round-trip, and ciphertexts can't be swapped or altered", () => {
   const a = { id: crypto.randomUUID(), ...v.encryptSecret(s, vaultId, vaultKey, 1, "", {}, {}) };
   const id1 = crypto.randomUUID();
   const id2 = crypto.randomUUID();
-  const one = { id: id1, ...v.encryptSecret(s, vaultId, vaultKey, 1, id1, { title: "Bank", username: "ada" }, { password: "hunter2-Long!" }) };
+  const one = { id: id1, ...v.encryptSecret(s, vaultId, vaultKey, 1, id1, { title: "Bank", username: "ada.lovelace" }, { password: "hunter2-Long!" }) };
   const two = { id: id2, ...v.encryptSecret(s, vaultId, vaultKey, 1, id2, { title: "Email" }, { password: "other" }) };
-  assert.deepEqual(v.decryptMeta(s, vaultId, vaultKey, one), { title: "Bank", username: "ada" });
+  assert.deepEqual(v.decryptMeta(s, vaultId, vaultKey, one), { title: "Bank", username: "ada.lovelace" });
   assert.deepEqual(v.decryptPayload(s, vaultId, vaultKey, one), { password: "hunter2-Long!" });
   const sent = JSON.stringify(one);
-  assert.ok(!sent.includes("hunter2") && !sent.includes("Bank") && !sent.includes("ada"));
+  assert.ok(!sent.includes("hunter2-Long!") && !sent.includes("ada.lovelace") && !sent.includes("title"));
   // Swapping one secret's encrypted title or values into another fails.
   assert.throws(() => v.decryptMeta(s, vaultId, vaultKey, { ...two, meta_nonce: one.meta_nonce, meta_ct: one.meta_ct }), v.VaultCryptoError);
   assert.throws(() => v.decryptPayload(s, vaultId, vaultKey, { ...two, payload_nonce: one.payload_nonce, payload_ct: one.payload_ct }), v.VaultCryptoError);
