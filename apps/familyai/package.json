@@ -35,5 +35,14 @@
     "@types/react": "~18.3.12",
     "babel-preset-expo": "~12.0.0",
     "typescript": "~5.3.3"
+  },
+  "overrides": {
+    "postcss": "^8.5.35",
+    "@expo/plist": {
+      "@xmldom/xmldom": "^0.8.15"
+    },
+    "expo-router": {
+      "semver": "^7.8.6"
+    }
   }
 }
