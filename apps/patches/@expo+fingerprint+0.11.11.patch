@@ -1,0 +1,13 @@
+diff --git a/node_modules/@expo/fingerprint/build/utils/Path.js b/node_modules/@expo/fingerprint/build/utils/Path.js
+index f815dbb..0307b69 100644
+--- a/node_modules/@expo/fingerprint/build/utils/Path.js
++++ b/node_modules/@expo/fingerprint/build/utils/Path.js
+@@ -4,7 +4,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
+ };
+ Object.defineProperty(exports, "__esModule", { value: true });
+ exports.toPosixPath = exports.normalizeFilePath = exports.isIgnoredPathWithMatchObjects = exports.buildDirMatchObjects = exports.buildPathMatchObjects = exports.isIgnoredPath = void 0;
+-const minimatch_1 = __importDefault(require("minimatch"));
++const minimatch_1 = { default: require("minimatch") };
+ const node_process_1 = __importDefault(require("node:process"));
+ const path_1 = __importDefault(require("path"));
+ /**

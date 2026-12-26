@@ -1,0 +1,11 @@
+diff --git a/node_modules/node-dir/lib/readfilesstream.js b/node_modules/node-dir/lib/readfilesstream.js
+index b318ccf..54bcc9e 100644
+--- a/node_modules/node-dir/lib/readfilesstream.js
++++ b/node_modules/node-dir/lib/readfilesstream.js
+@@ -1,5 +1,5 @@
+ var fs = require('fs'),
+-    mm = require('minimatch'),
++    mm = require('minimatch').minimatch,
+     path = require('path');
+ 
+ /**

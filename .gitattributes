@@ -1,3 +1,5 @@
 # Server scripts and configs must keep Unix line endings (R6).
 *.sh text eol=lf
 deploy/** text eol=lf
+# patch-package needs Unix line endings.
+apps/patches/*.patch text eol=lf

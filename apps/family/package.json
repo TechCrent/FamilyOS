@@ -10,7 +10,8 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings lib/touchActivity.test.mjs && node --experimental-strip-types --no-warnings lib/pickRecord.test.mjs && node --experimental-strip-types --no-warnings lib/signInFlow.test.mjs && node --experimental-strip-types --no-warnings lib/sessionData.test.mjs && node --experimental-strip-types --no-warnings lib/tasks.test.mjs && node --experimental-strip-types --no-warnings lib/calendar.test.mjs && node --experimental-strip-types --no-warnings lib/contacts.test.mjs && node --experimental-strip-types --no-warnings lib/finance.test.mjs && node --experimental-strip-types --no-warnings lib/dates.test.mjs && node --experimental-strip-types --no-warnings lib/paging.test.mjs && node --experimental-strip-types --no-warnings lib/mentions.test.mjs && node --experimental-strip-types --no-warnings lib/familyTree.test.mjs && node --experimental-strip-types --no-warnings lib/investments.test.mjs && node --experimental-strip-types --no-warnings --test lib/treeLayout.test.mjs && node --experimental-strip-types --no-warnings lib/documents.test.mjs && node --experimental-strip-types --no-warnings lib/welfare.test.mjs && node --experimental-strip-types --no-warnings lib/households.test.mjs && node --experimental-strip-types --no-warnings lib/property.test.mjs && node --experimental-strip-types --no-warnings lib/business.test.mjs && node --experimental-strip-types --no-warnings lib/education.test.mjs && node --experimental-strip-types --no-warnings lib/chartModel.test.mjs && node --experimental-strip-types --no-warnings lib/vault/items.test.mjs && node --experimental-strip-types --no-warnings lib/circle.test.mjs && node --experimental-strip-types --no-warnings lib/relationships.test.mjs && node --experimental-strip-types --no-warnings lib/comeBack.test.mjs && node --experimental-strip-types --no-warnings lib/paused.test.mjs && node --experimental-strip-types --no-warnings lib/tour.test.mjs && node --experimental-strip-types --no-warnings lib/guides.test.mjs && node --experimental-strip-types --no-warnings lib/updateLogic.test.mjs && node --experimental-strip-types --no-warnings lib/noticePlace.test.mjs"
+    "test": "node --experimental-strip-types --no-warnings lib/touchActivity.test.mjs && node --experimental-strip-types --no-warnings lib/pickRecord.test.mjs && node --experimental-strip-types --no-warnings lib/signInFlow.test.mjs && node --experimental-strip-types --no-warnings lib/sessionData.test.mjs && node --experimental-strip-types --no-warnings lib/tasks.test.mjs && node --experimental-strip-types --no-warnings lib/calendar.test.mjs && node --experimental-strip-types --no-warnings lib/contacts.test.mjs && node --experimental-strip-types --no-warnings lib/finance.test.mjs && node --experimental-strip-types --no-warnings lib/dates.test.mjs && node --experimental-strip-types --no-warnings lib/paging.test.mjs && node --experimental-strip-types --no-warnings lib/mentions.test.mjs && node --experimental-strip-types --no-warnings lib/familyTree.test.mjs && node --experimental-strip-types --no-warnings lib/investments.test.mjs && node --experimental-strip-types --no-warnings --test lib/treeLayout.test.mjs && node --experimental-strip-types --no-warnings lib/documents.test.mjs && node --experimental-strip-types --no-warnings lib/welfare.test.mjs && node --experimental-strip-types --no-warnings lib/households.test.mjs && node --experimental-strip-types --no-warnings lib/property.test.mjs && node --experimental-strip-types --no-warnings lib/business.test.mjs && node --experimental-strip-types --no-warnings lib/education.test.mjs && node --experimental-strip-types --no-warnings lib/chartModel.test.mjs && node --experimental-strip-types --no-warnings lib/vault/items.test.mjs && node --experimental-strip-types --no-warnings lib/circle.test.mjs && node --experimental-strip-types --no-warnings lib/relationships.test.mjs && node --experimental-strip-types --no-warnings lib/comeBack.test.mjs && node --experimental-strip-types --no-warnings lib/paused.test.mjs && node --experimental-strip-types --no-warnings lib/tour.test.mjs && node --experimental-strip-types --no-warnings lib/guides.test.mjs && node --experimental-strip-types --no-warnings lib/updateLogic.test.mjs && node --experimental-strip-types --no-warnings lib/noticePlace.test.mjs",
+    "postinstall": "patch-package --patch-dir ../patches --error-on-fail"
   },
   "dependencies": {
     "@expo-google-fonts/fraunces": "^0.4.1",
@@ -52,6 +53,26 @@
     "@babel/core": "^7.25.2",
     "@types/react": "~18.3.12",
     "babel-preset-expo": "~12.0.0",
+    "patch-package": "^8.0.1",
     "typescript": "~5.3.3"
+  },
+  "overrides": {
+    "postcss": "^8.5.35",
+    "@expo/plist": {
+      "@xmldom/xmldom": "^0.8.15"
+    },
+    "expo-router": {
+      "semver": "^7.8.6"
+    },
+    "tar": "^8.2.1",
+    "image-size": "^2.4.0",
+    "glob": "^15.0.15",
+    "minimatch": "^11.0.27",
+    "rimraf": "3.0.2",
+    "test-exclude": "^8.0.0",
+    "uuid": "^11.1.1",
+    "css-select": "^7.0.0",
+    "decode-uri-component": "^0.5.1",
+    "ajv": "^8.20.0"
   }
 }
