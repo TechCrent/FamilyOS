@@ -8,7 +8,8 @@
     "start": "expo start",
     "android": "expo start --android",
     "test": "node --experimental-strip-types --no-warnings lib/invite.test.mjs && node --experimental-strip-types --no-warnings lib/paused.test.mjs && node --experimental-strip-types --no-warnings lib/tour.test.mjs && node --experimental-strip-types --no-warnings lib/guides.test.mjs && node --experimental-strip-types --no-warnings lib/updateLogic.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "postinstall": "patch-package --patch-dir ../patches --error-on-fail"
   },
   "dependencies": {
     "@expo-google-fonts/fraunces": "^0.4.1",
@@ -43,6 +44,7 @@
     "@babel/core": "^7.25.2",
     "@types/react": "~18.3.12",
     "babel-preset-expo": "~12.0.0",
+    "patch-package": "^8.0.1",
     "typescript": "~5.3.3"
   },
   "overrides": {
@@ -52,6 +54,15 @@
     },
     "expo-router": {
       "semver": "^7.8.6"
-    }
+    },
+    "tar": "^8.2.1",
+    "image-size": "^2.4.0",
+    "glob": "^15.0.15",
+    "minimatch": "^11.0.27",
+    "rimraf": "3.0.2",
+    "test-exclude": "^8.0.0",
+    "uuid": "^11.1.1",
+    "css-select": "^7.0.0",
+    "decode-uri-component": "^0.5.1"
   }
 }
