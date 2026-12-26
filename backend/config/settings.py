@@ -266,7 +266,7 @@ REST_FRAMEWORK = {
 SPECTACULAR_SETTINGS = {
     "TITLE": "FamilyOS API",
     "DESCRIPTION": "Private multi-family management platform API.",
-    "VERSION": "0.1.0",
+    "VERSION": "0.1.1",
     "SERVE_INCLUDE_SCHEMA": False,
 }
 

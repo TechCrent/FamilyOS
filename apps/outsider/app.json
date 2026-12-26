@@ -2,7 +2,7 @@
   "expo": {
     "name": "Family Circle",
     "slug": "familyos-outsider",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "default",
     "scheme": "familyos-outsider",
     "userInterfaceStyle": "automatic",
@@ -11,8 +11,12 @@
       "android"
     ],
     "android": {
-      "adaptiveIcon": { "foregroundImage": "./assets/brand/adaptive-foreground.png", "backgroundColor": "#000000" },
-      "package": "com.familyos.outsider"
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "backgroundColor": "#000000"
+      },
+      "package": "com.familyos.outsider",
+      "versionCode": 2
     },
     "plugins": [
       "./plugins/withTextSize",
