@@ -5,6 +5,11 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+### Security
+
+- Updated the npm packages with known security problems in the console and the three phone apps. The apps stay on
+  Expo 52; see [apps/patches](apps/patches/README.md).
+
 ## [0.1.0] - 2026-12-25
 
 The first public version.
