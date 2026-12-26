@@ -2,7 +2,7 @@
   "expo": {
     "name": "FamilyOS",
     "slug": "familyos",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "orientation": "default",
     "scheme": "familyos",
     "userInterfaceStyle": "automatic",
@@ -13,13 +13,19 @@
       "web"
     ],
     "android": {
-      "adaptiveIcon": { "foregroundImage": "./assets/brand/adaptive-foreground.png", "backgroundColor": "#000000" },
-      "package": "com.familyos.app"
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/brand/adaptive-foreground.png",
+        "backgroundColor": "#000000"
+      },
+      "package": "com.familyos.app",
+      "versionCode": 2
     },
     "ios": {
       "bundleIdentifier": "com.familyos.app"
     },
-    "web": { "favicon": "./assets/brand/favicon.png" },
+    "web": {
+      "favicon": "./assets/brand/favicon.png"
+    },
     "plugins": [
       "./plugins/withTextSize",
       "./plugins/withOtherApp",

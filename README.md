@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache_2.0-52B788?style=flat-square" alt="licence Apache 2.0"></a>
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.0-52B788?style=flat-square" alt="version 0.1.0"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-0.1.1-52B788?style=flat-square" alt="version 0.1.1"></a>
   <a href="backend/"><img src="https://img.shields.io/badge/Django-5.2-0b3d2e?style=flat-square&logo=django&logoColor=white" alt="Django 5.2"></a>
   <a href="apps/console/"><img src="https://img.shields.io/badge/Next.js-console-111111?style=flat-square&logo=nextdotjs&logoColor=white" alt="Next.js console"></a>
   <a href="apps/family/"><img src="https://img.shields.io/badge/React_Native-Android-20232a?style=flat-square&logo=react" alt="React Native Android"></a>
@@ -24,7 +24,7 @@ vault in one place. Everyone sees only what they are allowed to see. You choose 
 your family's records.
 
 > [!IMPORTANT]
-> **Early release (0.1.0).** It works and has a large test suite, but no outside security auditor has reviewed it. Read
+> **Early release (0.1.1).** It works and has a large test suite, but no outside security auditor has reviewed it. Read
 > [what to know first](#what-to-know-first) before you put real records in it.
 
 ## A look inside

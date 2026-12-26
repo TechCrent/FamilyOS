@@ -5,6 +5,8 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-26
+
 ### Security
 
 - Updated the npm packages with known security problems in the console and the three phone apps. The apps stay on
