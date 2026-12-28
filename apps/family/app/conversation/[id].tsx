@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, ActivityIndicator, AppState, Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, AppState, Pressable, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
@@ -12,6 +12,7 @@ import { appendFile } from "@/lib/formFile";
 import { handOver, takeForward, takeSent, type Picked } from "@/lib/outbox";
 import { ActionSheet, Empty, ErrorNote, greenText, GUTTER, IconButton, Meta, Row, Rows, Sheet, TextField, Title, useToast, type SheetAction } from "@/design/ui";
 import { Linked } from "@/design/Linked";
+import { MentionInput } from "@/design/MentionInput";
 import { insertMention, mentionAt, mentionParts, suggest } from "@/lib/mentions";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
@@ -614,6 +615,10 @@ export default function ConversationScreen() {
         onContentSizeChange={() => {
           if (atBottom.current) scroller.current?.scrollToEnd({ animated: false });
         }}
+        // The message box or the keyboard took some of its room: keep the last message in sight.
+        onLayout={() => {
+          if (atBottom.current) scroller.current?.scrollToEnd({ animated: false });
+        }}
         onScroll={({ nativeEvent: e }) => {
           atBottom.current = e.contentOffset.y + e.layoutMeasurement.height >= e.contentSize.height - 80;
           if (atBottom.current) setNewBelow(false);
@@ -836,7 +841,10 @@ export default function ConversationScreen() {
             onCancel={() => void recorder.stop(false)} onFinish={() => void recorder.finish()} /> : null}
           {recorder.review ? <ReviewStrip uri={recorder.review.uri} ms={recorder.review.ms} onCancel={() => void recorder.stop(false)} /> : null}
           {!editing && !voice ? <IconButton icon={Paperclip} label="Send a photo or file" onPress={() => setAttaching(true)} /> : null}
-          {voice ? null : <TourTarget id="chat.box" style={{ flex: 1 }}><TextInput
+          {voice ? null : <TourTarget id="chat.box" style={{ flex: 1 }}><MentionInput
+            names={[...members.map((x) => x.username), ...(detail?.ai_available ? ["ai"] : [])]}
+            everyone={Boolean(detail?.can_mention_everyone)}
+            green={greenText(colors)}
             accessibilityLabel="Message"
             value={draft}
             onChangeText={onDraftChange}
@@ -849,7 +857,7 @@ export default function ConversationScreen() {
             placeholderTextColor={colors["text-muted"]}
             selectionColor={colors.accent}
             multiline
-            style={{ flex: 1, minHeight: 48, maxHeight: 140, borderRadius: 24, borderWidth: 1, borderColor: colors.bg === "#090909" ? colors.surface : colors.border, backgroundColor: colors.surface, paddingHorizontal: 18, paddingTop: 13, paddingBottom: 13, fontSize: 15, fontFamily: FONT.body, color: colors.text }}
+            style={{ minHeight: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.bg === "#090909" ? colors.surface : colors.border, backgroundColor: colors.surface, paddingHorizontal: 18, paddingTop: 13, paddingBottom: 13, fontSize: 15, fontFamily: FONT.body, color: colors.text }}
           /></TourTarget>}
           {voice || (!draft.trim() && !editing && !sending) ? (
             <TourTarget id="chat.mic"><MicButton live={recorder.live} locked={recorder.locked || Boolean(recorder.review)} onStart={() => void recorder.start()} onStop={() => void recorder.stop()} onCancel={() => void recorder.stop(false)} onLock={recorder.lock} /></TourTarget>

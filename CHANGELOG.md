@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.62.2] - 2026-12-28
+
+### Fixed
+- The message box **grows as you type**, up to about six lines, then scrolls inside itself. The last message stays in sight. It works the same on the phone, in a browser and in the console.
+- @names turn green while you type them on the phone too, as they already did in the console.
+
 ## [0.62.1] - 2026-12-28
 
 ### Fixed
