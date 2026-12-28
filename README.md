@@ -39,9 +39,9 @@ your family's records.
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/calendar-light.png">
-        <img src="docs/assets/calendar-dark.png" alt="The calendar for a month, with the day's events and task deadlines" width="100%">
+        <img src="docs/assets/calendar-dark.png" alt="The calendar for a month, with the family's events and birthdays" width="100%">
       </picture>
-      <p align="center"><b>Calendar</b><br>Events, invitations and task deadlines together</p>
+      <p align="center"><b>Calendar</b><br>Events, invitations and birthdays together, and in your own calendar app too</p>
     </td>
     <td width="50%">
       <picture>
@@ -81,14 +81,17 @@ flowchart LR
         R --> K["Background jobs"]
         K --> P
     end
-    S -.->|"only if you choose"| O["Email, phone alerts, AI"]
+    S -.->|"only if you choose"| O["Email, phone alerts, AI, Google Calendar"]
     style S fill:#52B788,color:#0b0f0d,stroke:#2d6a4f
 ```
 
 ### A few things it does
 
 - **Family:** members, relationships, a drawn family tree, households, welfare and emergencies.
-- **Everyday:** tasks, calendar, messages with photos and files, reminders, quiet hours. Add several people to anything at once.
+- **Everyday:** tasks, calendar, messages with photos and files, quiet hours. Add several people to anything at once.
+- **Reminders:** a day, hours or minutes before, in each person's own time zone. They can ring and fill the phone's screen, and
+  show the way there ([phone permissions](docs/phone-permissions.md)).
+- **Calendar:** birthdays by day and month only, and private links that put the family calendar into any calendar app.
 - **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
 - **Money:** family funds, requests and approvals, loans, investments. It is a ledger: it never moves real money.
 - **Records:** documents, property, businesses, education, and reports you can export.
@@ -103,6 +106,7 @@ flowchart LR
 | Where it runs | One Linux server ([guide](docs/hosting.md)), or any platform that runs containers ([guide](docs/hosting-platforms.md)) |
 | Email | Any SMTP server, or one of eight providers ([guide](docs/setup/email.md)) |
 | Phone alerts | Off, or on with your own Firebase and Expo projects ([guide](docs/setup/push-notifications.md)) |
+| Google Calendar | Off, or a two-way link with your own Google project ([guide](docs/setup/google-calendar.md)) |
 | Country and currency | Set for the server ([guide](docs/setup/region.md)) |
 | AI | Off, a model on your own machine ([guide](docs/local-ai.md)), or a cloud provider with your own key |
 
