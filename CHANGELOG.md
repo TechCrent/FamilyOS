@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-28
+
+### Fixed
+
+- Two people acting on the same approval at once no longer clash. The second is told it is already decided or withdrawn, and a
+  withdrawn vote can't open again.
+
 ## [0.1.10] - 2026-12-28
 
 ### Added

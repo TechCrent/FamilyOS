@@ -129,6 +129,8 @@ def outcome(approval: ApprovalRequest) -> str | None:
 
 def settle(approval: ApprovalRequest) -> str | None:
     """Close the vote if its result is known, and fix the request's status to match."""
+    if approval.status in (ApprovalRequest.Status.WITHDRAWN, ApprovalRequest.Status.CLOSED):
+        return None  # called off: a late hook must not bring it back to life
     result = outcome(approval)
     if result is None:
         if approval.status != ApprovalRequest.Status.IN_REVIEW:
