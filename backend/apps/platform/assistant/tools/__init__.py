@@ -65,6 +65,8 @@ class Ctx:
     tool_calls: int = 0
     private_locked: bool = False  # the family app is locked and the phone's lock wasn't given since (C79)
     need_unlock: bool = False  # something private was held back: the phone asks for its lock and asks again
+    private_note: str = ""  # in a family chat: why something couldn't be done, told only to the person who asked
+    audience: list | None = None  # in a family chat (in_chat.py): everyone in it; a row is shown only if all of them may see it
 
     def check(self, area_label: str) -> None:
         if area_label not in self.checked:
@@ -132,6 +134,10 @@ def respond(ctx, *, tool: str, area: str, rows: list[Row], note: str = "", empty
         if len(kept) < len(rows):
             deps.need_unlock = True
         rows = kept
+    if deps.audience is not None:  # a family chat (in_chat.py): only what everyone in it may see
+        from ..in_chat import shared_rows
+
+        rows = shared_rows(rows, deps.audience, deps.family_group)
     total = len(rows)
     start = min(max(0, int(offset or 0)), total)
     out, capped = [], False
@@ -167,6 +173,10 @@ def respond(ctx, *, tool: str, area: str, rows: list[Row], note: str = "", empty
 def nothing(ctx, *, tool: str, area: str, message: str) -> str:
     """A refusal or a not-found, worded for the AI to pass on plainly. Never says why something isn't visible."""
     ctx.deps.tool_calls += 1
+    if ctx.deps.audience is not None:
+        from ..pending import for_asker_only
+
+        return for_asker_only(ctx.deps, message)
     return f"<data tool={quoteattr(tool)} area={quoteattr(area)}><empty>{escape(message)}</empty></data>"
 
 

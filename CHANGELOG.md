@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.39.0] - 2026-12-28
+
+### Added
+
+- Write `@ai` and a question in a family chat, and FamilyAI answers there, for everyone in it.
+- It can prepare a task, an event or a reminder from the chat. Only the person who asked sees the whole card and can confirm it.
+
+### Security
+
+- In a chat FamilyAI uses only what every person in that chat may see, checked again just before it answers.
+- It isn't offered in chats with someone from Family Circle.
+
 ## [0.38.0] - 2026-12-28
 
 ### Added

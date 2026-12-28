@@ -627,3 +627,11 @@ input.composer-extra {
 .chat-saved > .chat-row { flex: 1; min-width: 0; }
 .thread-info { border-bottom: 1px solid var(--border); padding: 10px 16px; background: var(--surface); }
 @media (prefers-reduced-motion: reduce) { .rec-dot, .typing-dots i { animation: none; } }
+
+/* FamilyAI in a conversation (@ai). Move and fade only; still when motion is reduced. */
+.ai-msg { display: grid; gap: 8px; margin: 10px 0 10px 20px; max-width: 640px; animation: rise-in 160ms var(--ease); }
+.ai-bubble, .ai-card { background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+.ai-bubble p { margin: 4px 0 0; }
+.ai-head { display: flex; align-items: center; gap: 6px; color: var(--accent); }
+.ai-card { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+@media (prefers-reduced-motion: reduce) { .ai-msg { animation: none; } }

@@ -25,6 +25,7 @@ import { useSession } from "@/lib/session";
 import { useUnread } from "@/lib/unread";
 import { MicButton, RecordingStrip, ReviewStrip, useRecorder, VoiceNotePlayer } from "@/design/VoiceNote";
 import { TypingBubbles } from "@/design/TypingBubbles";
+import { AiMessage, type AiInfo } from "@/design/ChatAI";
 import { Appear, Tap } from "@/design/Motion";
 import { ReasonSheet } from "@/design/forms";
 import { useRecordNav } from "@/lib/navigation";
@@ -54,11 +55,13 @@ type Message = {
   reply_to?: { id: string; author: string | null; snippet: string; hidden: boolean } | null;
   reactions?: Reaction[];
   attachments?: Attachment[];
+  /** FamilyAI's reply (kind "ai"): who called it and its cards. */
+  ai?: AiInfo;
 };
 type Detail = { id: string; title: string; kind: string; status: string; can_post?: boolean; can_mention_everyone?: boolean; unread?: number;
-  observer?: boolean; last_read_at?: string | null };
+  observer?: boolean; last_read_at?: string | null; ai_available?: boolean };
 type Member = { username: string; name: string; role: string };
-type Live = { now: string; messages: Message[]; typing: string[]; reads?: { id: string; status: "sent" | "read"; read_by: string[]; read_by_all: boolean }[] };
+type Live = { now: string; messages: Message[]; typing: string[]; ai?: { writing: boolean; notice: { id: string; text: string } | null }; reads?: { id: string; status: "sent" | "read"; read_by: string[]; read_by_all: boolean }[] };
 
 const QUICK_REACTIONS = ["👍", "❤️", "😂", "🙏", "😮", "😢"];
 const CHECK_EVERY_MS = 3000;
@@ -109,6 +112,9 @@ export default function ConversationScreen() {
   const [cursor, setCursor] = useState(0);
   const [pending, setPending] = useState<number | null>(null);
   const [typing, setTyping] = useState<string[]>([]);
+  // FamilyAI is writing in this chat; and why a call of yours got no answer (only you are told).
+  const [aiWriting, setAiWriting] = useState(false);
+  const noticed = useRef("");
   const [replyTo, setReplyTo] = useState<Message | null>(null);
   const [editing, setEditing] = useState<Message | null>(null);
   const [menu, setMenu] = useState<Message | null>(null);
@@ -205,6 +211,11 @@ export default function ConversationScreen() {
       const after = new Date(new Date(since.current).getTime() - 2000).toISOString();
       const live = await call<Live>(`/messages/conversations/${id}/live/?after=${encodeURIComponent(after)}`);
       since.current = live.now;
+      setAiWriting(Boolean(live.ai?.writing));
+      if (live.ai?.notice && live.ai.notice.id !== noticed.current) {
+        noticed.current = live.ai.notice.id;
+        toast(live.ai.notice.text);
+      }
       // Kept in the order people started: newcomers go to the bottom, earlier typers move up.
       setTyping((prev) => {
         const next = [...prev.filter((n) => live.typing.includes(n)), ...live.typing.filter((n) => !prev.includes(n))];
@@ -295,11 +306,13 @@ export default function ConversationScreen() {
   }
 
   async function postMessage(body: string, documentIds: string[], replyToId?: string) {
-    await call(`/messages/conversations/${id}/messages/`, {
+    const sent = await call<{ ai_call?: { writing?: boolean; notice?: string } }>(`/messages/conversations/${id}/messages/`, {
       method: "POST",
       // A per-send id so a retry after a dropped connection isn't stored twice.
       body: JSON.stringify({ body, client_id: `${Date.now()}-${Math.random().toString(36).slice(2)}`, reply_to: replyToId, document_ids: documentIds }),
     });
+    if (sent?.ai_call?.writing) setAiWriting(true);
+    if (sent?.ai_call?.notice) toast(sent.ai_call.notice);
   }
 
   async function send() {
@@ -445,6 +458,7 @@ export default function ConversationScreen() {
   const candidates = [
     ...(detail?.can_mention_everyone ? [{ username: "everyone", name: "Everyone in this group", role: "" }] : []),
     ...members.filter((m) => m.username !== me),
+    ...(detail?.ai_available && detail.can_post !== false ? [{ username: "ai", name: "FamilyAI", role: "" }] : []),
   ];
   const suggestions = at ? suggest(candidates, at.query) : [];
   function pick(username: string) {
@@ -616,6 +630,15 @@ export default function ConversationScreen() {
               ) : null}
             </>
           );
+          if (m.kind === "ai") {
+            return (
+              <View key={m.id} onLayout={(e) => { positions.current[m.id] = e.nativeEvent.layout.y; }}>
+                {head}
+                <AiMessage body={m.body} ai={m.ai} askedBy={m.ai?.mine ? "you" : nameOf(m.ai?.asked_by)} time={formatTime(new Date(m.created_at))}
+                  onChange={() => void poll().then(() => load())} />
+              </View>
+            );
+          }
           if (m.kind === "system") {
             return (
               <View key={m.id} onLayout={(e) => { positions.current[m.id] = e.nativeEvent.layout.y; }}>
@@ -745,7 +768,7 @@ export default function ConversationScreen() {
           );
         })}
       </ScrollView>
-      <TypingBubbles names={typing} showNames={isGroup} />
+      <TypingBubbles names={aiWriting ? [...typing, "FamilyAI"] : typing} showNames={isGroup || aiWriting} />
       </View>
 
       {newBelow ? (

@@ -4,8 +4,9 @@ import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Bookmark, Pin, Search, Users, X } from "lucide-react";
 import { RecordDocuments } from "@/components/RecordDocuments";
-import { SavedMessages } from "./SavedMessages";
 import { TypingLine, dayLabel } from "./media";
+import { AiMessage } from "./AiMessage";
+import { SavedMessages } from "./SavedMessages";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { askConfirm, askForm } from "@/components/ui/ask";
@@ -40,6 +41,8 @@ type Conversation = {
   /** The group's rule: new members may see earlier messages (then the adder chooses). */
   history_visible_to_new_members?: boolean;
   can_post?: boolean;
+  /** FamilyAI can be asked here with @ai. */
+  ai_available?: boolean;
   /** May use @everyone here (the group's setting). */
   can_mention_everyone?: boolean;
   /** May remove other people's messages (from the chat's details). */
@@ -377,6 +380,7 @@ function Thread({
 }) {
   const isAdmin = conv.my_role === "admin";
   const [typing, setTyping] = useState<string[]>([]);
+  const [aiWriting, setAiWriting] = useState(false);
   const [view, setView] = useState("chat");
   const [asked, setAsked] = useState<string | null>(null);
   if (goTo !== asked) {
@@ -398,9 +402,10 @@ function Thread({
       busy = true;
       try {
         const after = since.current ? `?after=${encodeURIComponent(new Date(new Date(since.current).getTime() - 2000).toISOString())}` : "";
-        const live = await apiFetch<{ now: string; messages: Msg[]; typing: string[] }>(`/messages/conversations/${conv.id}/live/${after}`, ctx());
+        const live = await apiFetch<{ now: string; messages: Msg[]; typing: string[]; ai?: { writing: boolean } }>(`/messages/conversations/${conv.id}/live/${after}`, ctx());
         if (stop) return;
         since.current = live.now;
+        setAiWriting(Boolean(live.ai?.writing));
         if (after) onLive(live.messages);
         setTyping((prev) => {
           const next = [...prev.filter((n) => live.typing.includes(n)), ...live.typing.filter((n) => !prev.includes(n))];
@@ -551,7 +556,10 @@ function Thread({
               return (
                 <Fragment key={m.id}>
                   {divider}
-                  {m.kind === "system" ? (
+                  {m.kind === "ai" ? (
+                    <AiMessage m={m} askedByName={m.ai?.mine ? "you" : (members.find((x) => x.username === m.ai?.asked_by)?.name ?? "")}
+                      onChanged={changed} />
+                  ) : m.kind === "system" ? (
                     <li className="msg-system">{m.body}</li>
                   ) : (
                     <MessageItem m={m} base={`/conversations/${conv.id}/messages/`} isAdmin={isAdmin} onReply={setReplyTo} onChanged={changed} onError={onError}
@@ -563,7 +571,7 @@ function Thread({
             {!messages.length ? <li className="msg-system">{searching ? "Nothing matches." : "No messages yet. Say hello."}</li> : null}
             <li ref={endRef} className="thread-end" aria-hidden="true" />
           </ol>
-          <TypingLine names={typing} />
+          <TypingLine names={aiWriting ? [...typing, "FamilyAI"] : typing} />
           {conv.status === "active" ? (
             <Composer
               convId={conv.id}
@@ -571,6 +579,7 @@ function Thread({
               canPost={conv.can_post ?? true}
               members={members}
               canMentionEveryone={Boolean(conv.can_mention_everyone)}
+              aiAvailable={Boolean(conv.ai_available)}
               replyTo={replyTo}
               clearReply={() => setReplyTo(null)}
               onSent={() => { setSent((n) => n + 1); onReload(); }}

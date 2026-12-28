@@ -114,6 +114,14 @@ def make(action, p, *, account, family_group) -> tuple[dict, str]:
     return card, PendingAction.Kind.SENSITIVE if p.sensitive else action.kind
 
 
+def for_asker_only(deps, reason: str) -> str:
+    """In a family chat (in_chat.py) the reason something can't be done may name the asker's own calendars or people
+    others can't see, so the AI, who answers everyone, isn't told it: the asker is, privately."""
+    deps.private_note = reason
+    return ("<data><empty>That couldn't be done. The person who asked is told why, privately. Say only that you couldn't "
+            "do it here.</empty></data>")
+
+
 def prepare(deps, code: str, inputs: dict) -> str:
     """Called by an AI action tool. Makes a card, or says plainly why it can't. Never runs anything."""
     from xml.sax.saxutils import escape
@@ -133,6 +141,8 @@ def prepare(deps, code: str, inputs: dict) -> str:
     except TypeError:
         return "<data><empty>Those details don't fit this action.</empty></data>"
     except (ValidationPlatformError, PermissionDeniedError) as exc:
+        if getattr(deps, "audience", None) is not None:
+            return for_asker_only(deps, str(exc))
         return f"<data><empty>{escape(str(exc))}</empty></data>"
     card, kind = make(action, p, account=deps.account, family_group=deps.family_group)
     easy = not p.missing and _runs_easily(deps, action)
@@ -147,6 +157,9 @@ def prepare(deps, code: str, inputs: dict) -> str:
         card=card, fingerprint=fingerprint(action=code, values=p.values, card=card),
         expires_at=timezone.now() + EXPIRES_AFTER)
     deps.cards.append(pa.id)
+    if getattr(deps, "audience", None) is not None:  # a family chat: what the card holds is the asker's, not the chat's
+        return (f"<data tool=\"{code}\"><done>A card is ready for the person who asked, and only they see what is on it. "
+                "Nothing has been done. Say only that a card is ready for them to check.</done></data>")
     shown = "; ".join(f"{label}: {value}" for label, value in card["rows"])
     if card.get("proof_only"):
         return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone asks for their fingerprint and then "

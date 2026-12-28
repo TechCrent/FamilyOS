@@ -144,6 +144,7 @@ class Message(UUIDPrimaryKeyModel, TimeStampedModel):
         SYSTEM = "system", "System notice"
         ANNOUNCEMENT = "announce", "Announcement"
         POLL = "poll", "Poll"
+        AI = "ai", "FamilyAI"  # an answer from FamilyAI, called with @ai (author is empty; `ai_asked_by` called it)
 
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     author = models.ForeignKey(
@@ -168,6 +169,10 @@ class Message(UUIDPrimaryKeyModel, TimeStampedModel):
     # A copy of a message from another chat. Where it came from isn't kept:
     # the other chat's members and content stay private to it.
     forwarded = models.BooleanField(default=False)
+    # FamilyAI's replies (kind "ai"): who called it, the cards it prepared for them (assistant
+    # PendingAction ids).
+    ai_asked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    ai_cards = models.JSONField(default=list, blank=True)
 
     @property
     def hidden(self) -> bool:
@@ -292,3 +297,25 @@ class ScheduledMessage(UUIDPrimaryKeyModel, TimeStampedModel):
     publish_at = models.DateTimeField(db_index=True)
     status = models.CharField(max_length=12, default="pending")  # pending | published | cancelled
     message = models.OneToOneField(Message, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+
+class ChatAIRun(UUIDPrimaryKeyModel, TimeStampedModel):
+    """One call of FamilyAI in a chat with @ai. Shows "FamilyAI is writing..." while it works. The
+    question is kept only until it is answered."""
+
+    class Status(models.TextChoices):
+        WORKING = "working", "Working"
+        DONE = "done", "Done"
+        REFUSED = "refused", "Refused"
+        FAILED = "failed", "Failed"
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="ai_runs")
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    message = models.ForeignKey(Message, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.WORKING, db_index=True)
+    question = models.TextField(blank=True)
+    # Shown only to the person who asked, when it didn't answer ("Your usage for this month is finished.").
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
