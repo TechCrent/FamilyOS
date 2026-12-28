@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-28
+
+### Fixed
+
+- Daily jobs, such as reminders and tidying up, run at set times. Before, each restart of the server put them off, so with
+  frequent restarts they might never run.
+
+### Added
+
+- `HOME_TIME_ZONE`: the time zone those times are in ([guide](docs/setup/region.md)). UTC if not set.
+
 ## [0.1.1] - 2026-12-26
 
 ### Security
