@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import { PageStack } from "@/design/PageStack";
@@ -17,6 +17,7 @@ import { PushListener } from "@/design/PushListener";
 import { PausedScreen } from "@/design/PausedScreen";
 import { TourProvider } from "@/design/Tour";
 import { UpdateAsk } from "@/design/UpdateAsk";
+import { NoticesAsk } from "@/design/NoticesAsk";
 import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
 import { AlarmAsk } from "@/design/AlarmAsk";
@@ -82,6 +83,7 @@ function RootStack() {
   const status = useSessionGate();
   const { firstTime, twoStepBlocked } = useSession();
   const otherApp = useOtherAppInstalled();
+  const [noticesSettled, setNoticesSettled] = useState(false);
   const light = colors.bg !== "#090909";
   if (status === "loading") {
     return (
@@ -109,7 +111,8 @@ function RootStack() {
       </PageStack>
       <PushListener />
       <RingKeeper />
-      <TourOffer homePath="/home" />
+      <NoticesAsk homePath="/home" onSettled={() => setNoticesSettled(true)} />
+      <TourOffer homePath="/home" wait={!noticesSettled} />
       <AlarmAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked} />
       <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />

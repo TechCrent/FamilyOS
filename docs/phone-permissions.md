@@ -26,6 +26,18 @@ without it. The apps work without the ones you can refuse.
 
 On some phones Android asks about full-screen notices too. Without them the reminder still rings, as a notification.
 
+## When you are asked
+
+Nothing is asked all at once when an app opens for the first time. Each question comes where it matters, once:
+
+- **Notifications:** on Home after signing in, and only if your server sends them. Switch them on later in **Me → Notifications**.
+- **Reminders over other apps:** the first time you open Tasks or the calendar.
+- **Microphone and camera:** when you record or take something.
+- **Installing updates:** on the page for a new version.
+
+In the family app, **Me** lists whatever the phone still holds back, under "Not allowed yet on this phone". One tap opens the
+right page of the phone's settings.
+
 ## Reminders that ring
 
 - Switch it off for the whole phone in **Me → Alarm** (family app) or **Settings → Briefing and reminders** (FamilyAI).

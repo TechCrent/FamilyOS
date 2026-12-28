@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import { PageStack } from "@/design/PageStack";
@@ -17,6 +17,7 @@ import { PushListener } from "@/design/PushListener";
 import { PausedScreen } from "@/design/PausedScreen";
 import { TourProvider } from "@/design/Tour";
 import { UpdateAsk } from "@/design/UpdateAsk";
+import { NoticesAsk } from "@/design/NoticesAsk";
 import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
 import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
@@ -68,6 +69,7 @@ function RootStack() {
   const status = useSessionGate();
   const { firstTime } = useSession();
   const otherApp = useOtherAppInstalled();
+  const [noticesSettled, setNoticesSettled] = useState(false);
   const light = colors.bg !== "#090909";
   if (status === "loading") {
     return (
@@ -90,7 +92,8 @@ function RootStack() {
         <PageStack.Screen name="(tabs)" options={{ animation: "fade" }} />
       </PageStack>
       <PushListener />
-      <TourOffer homePath="/home" />
+      <NoticesAsk homePath="/home" onSettled={() => setNoticesSettled(true)} />
+      <TourOffer homePath="/home" wait={!noticesSettled} />
       <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && otherApp === false} />
       {/* C82: the screens stay mounted (navigation needs them); the notice covers them while the other app is here. */}
