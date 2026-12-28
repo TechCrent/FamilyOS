@@ -12,7 +12,7 @@ export function phoneLockUsable(): boolean {
     return false;
   }
 }
-import { apiFetch, apiPicture, setApiBase, setSessionProblemHandler } from "./api";
+import { apiFetch, apiPicture, CHECK_NEEDED, isSignInProblem, setApiBase, setSessionProblemHandler } from "./api";
 import { subscribePaused } from "./paused";
 import { bindSessionKey, forgetSessionKey, loadSessionKey, newSessionKey } from "./deviceKey";
 import { clearCallPrefs } from "./callsPhone";
@@ -61,7 +61,16 @@ type Ctx = {
 const STORE = "familyai.session.v1";
 const UNLINKED = "familyai.unlinked";
 const CHECK_EVERY_MS = 5 * 60 * 1000;
+const ASK_AGAIN_MS = 1_500;
 const SessionContext = createContext<Ctx | null>(null);
+
+/** Ask the family app; a "signed out" is asked once more, because while it is starting it may be between two links. */
+async function askFamily(what: "status" | "code") {
+  const first = await FamilyLink!.ask(what);
+  if (!first.installed || first.error || first.signed_in !== false) return first;
+  await new Promise((done) => setTimeout(done, ASK_AGAIN_MS));
+  return FamilyLink!.ask(what);
+}
 
 async function readStored(): Promise<Stored | null> {
   const raw = await SecureStore.getItemAsync(STORE).catch(() => null);
@@ -129,7 +138,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setApiBase(stored.current.apiBase);
       await loadSessionKey();
     }
-    const here = await FamilyLink.ask("status");
+    const here = await askFamily("status");
     if (!here.installed || here.error === "not_allowed") {
       await forget();
       setStatus("no-family-app");
@@ -146,7 +155,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStatus("family-signed-out");
       return;
     }
-    const fresh = await FamilyLink.ask("code");
+    const fresh = await askFamily("code");
     if (!fresh.error && fresh.signed_in === false) {
       await forget();
       setStatus("family-signed-out");
@@ -185,7 +194,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
         // The server refused the old link (a new sign-in in the family app, say): link again with a new code.
         await forget();
-        const again = await FamilyLink.ask("code");
+        const again = await askFamily("code");
         if (!again.code || !again.device_id || !again.api_base) {
           if (!again.error && again.signed_in === false) {
             setStatus("family-signed-out");
@@ -241,14 +250,32 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => setSessionProblemHandler(null);
   }, [recheck]);
 
-  const call = useCallback(<T,>(path: string, init: RequestInit = {}) => {
-    const s = stored.current;
-    return apiFetch<T>(path, { ...init, token: s?.token, familyGroupId: s?.familyGroupId });
-  }, []);
+  const call = useCallback(async <T,>(path: string, init: RequestInit = {}) => {
+    const send = () => {
+      const s = stored.current;
+      return apiFetch<T>(path, { ...init, token: s?.token, familyGroupId: s?.familyGroupId });
+    };
+    // Linking again right now: wait for the new link instead of asking without one.
+    if (!stored.current && busy.current) await busy.current;
+    const token = stored.current?.token;
+    try {
+      return await send();
+    } catch (err) {
+      // The link needs checking, or has just been replaced: look at it, then ask once more.
+      if (!isSignInProblem(err)) throw err;
+      await recheck();
+      if (!stored.current) throw err;
+      // A change is sent again only when it can't have been done the first time: a check was due, or the link is new.
+      const reading = (init.method || "GET").toUpperCase() === "GET";
+      if (!reading && (err as { code?: string }).code !== CHECK_NEEDED && stored.current.token === token) throw err;
+      return send();
+    }
+  }, [recheck]);
 
   const access = useCallback(() => ({ token: stored.current?.token, familyGroupId: stored.current?.familyGroupId }), []);
 
-  const picture = useCallback((path: string) => {
+  const picture = useCallback(async (path: string) => {
+    if (!stored.current && busy.current) await busy.current;
     const s = stored.current;
     return apiPicture(path, { token: s?.token, familyGroupId: s?.familyGroupId });
   }, []);

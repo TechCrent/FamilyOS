@@ -12,7 +12,7 @@ import { AppState } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { API_BASE, apiFetch, apiPicture, setSessionProblemHandler } from "./api";
 import { whenResumed } from "./paused";
-import { clearLink, setLink } from "@/modules/familyai-link";
+import { clearLink, hasLinkFor, setLink } from "@/modules/familyai-link";
 import { getDeviceId } from "./device";
 import { parseStoredSession, type Session } from "./sessionData";
 import { forgetSessionKey, loadSessionKey } from "./deviceKey";
@@ -161,6 +161,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback(
     async (next: Session, account?: Named, password?: string) => {
+      try { clearLink(); } catch { /* not on this platform */ } // it belonged to the session before this one
       await moveKept(account?.former_usernames, next.username);
       await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ version: 1, ...next }));
       setSession(next);
@@ -211,23 +212,34 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void import("./vault/quiet").then((m) => m.ensureQuietKey(session.username, session.token, session.familyGroupId));
   }, [status, session]);
 
-  // The link service the FamilyAI app asks (FamilyAI stage 3; ADR 0005, C2) gets a fresh secret for this
-  // session, also while auto-locked: an auto-lock still counts as signed in.
-  const linkFor = useRef<string | null>(null);
+  // The link service the FamilyAI app asks (FamilyAI stage 3; ADR 0005, C2) gets a secret for this session, also
+  // while auto-locked: an auto-lock still counts as signed in. The one it has is kept while it works: a new one each
+  // time this app opened cut FamilyAI off for a moment. Looked at again on coming back, in case the server refused it
+  // meanwhile.
+  const linking = useRef<string | null>(null);
+  const keepLink = useCallback(async () => {
+    if (!session || linking.current === session.token) return;
+    linking.current = session.token;
+    try {
+      if (hasLinkFor(API_BASE, session.username)) return;
+      const res = await apiFetch<{ secret: string }>("/auth/familyai/link-secret/", {
+        method: "POST", token: session.token, familyGroupId: session.familyGroupId,
+      });
+      const device = await getDeviceId();
+      if (sessionRef.current?.token !== session.token) return; // signed out meanwhile
+      setLink(API_BASE, res.secret, device, session.username);
+    } catch {
+      // No connection, usually: tried again when the app is next opened.
+    } finally {
+      if (linking.current === session.token) linking.current = null;
+    }
+  }, [session]);
   useEffect(() => {
-    if ((status !== "signed-in" && status !== "locked") || !session || linkFor.current === session.token) return;
-    linkFor.current = session.token;
-    void (async () => {
-      try {
-        const res = await apiFetch<{ secret: string }>("/auth/familyai/link-secret/", {
-          method: "POST", token: session.token, familyGroupId: session.familyGroupId,
-        });
-        setLink(API_BASE, res.secret, await getDeviceId());
-      } catch {
-        linkFor.current = null; // try again next time
-      }
-    })();
-  }, [status, session]);
+    if (status !== "signed-in" && status !== "locked") return;
+    void keepLink();
+    const sub = AppState.addEventListener("change", (state) => { if (state === "active") void keepLink(); });
+    return () => sub.remove();
+  }, [status, keepLink]);
 
   const call = useCallback(<T,>(path: string, init: RequestInit = {}) => {
     const current = sessionRef.current;

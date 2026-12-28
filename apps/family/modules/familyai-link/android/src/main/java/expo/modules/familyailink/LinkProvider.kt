@@ -58,7 +58,7 @@ class LinkProvider : ContentProvider() {
       val status = conn.responseCode
       if (status == 401 || status == 403) {
         // The family session has ended (signed out elsewhere, phone removed): forget the secret.
-        LinkStore.clear(context!!)
+        LinkStore.forgetRefused(context!!, secret)
         return Bundle().apply { putBoolean("signed_in", false) }
       }
       if (status !in 200..299) return error("server_$status")

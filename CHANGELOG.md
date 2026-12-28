@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-28
+
+### Fixed
+
+- FamilyAI no longer says "You don't have access to this" for a moment when it opens. It links again and asks once more.
+- Opening the family app no longer cuts FamilyAI off for a moment.
+
 ## [0.1.6] - 2026-12-28
 
 ### Fixed
