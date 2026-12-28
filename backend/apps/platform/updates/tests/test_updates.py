@@ -668,7 +668,8 @@ def test_a_link_for_familyai_alone(office, account, family_group):
     full = links.make()
     assert anyone.get(f"/get/{full}/familyai/page/").status_code == 404
     assert anyone.get(f"/api/v1/apps/get/{full}/familyai/").status_code == 200  # the page with both apps gives it too
-    assert anyone.get(f"/get/{token[:-1]}0/familyai/page/").status_code == 404
+    changed = token[:-1] + ("1" if token.endswith("0") else "0")  # one link in 16 already ends in 0
+    assert anyone.get(f"/get/{changed}/familyai/page/").status_code == 404
 
 
 @pytest.mark.django_db

@@ -358,7 +358,10 @@ def test_birthdays_have_a_day_and_month_but_no_year_of_birth(family_group, ada, 
     body = _fetch(_secret(made["url"])).content.decode()
     _, events = events_of(body, birthdays=True)
     birthday = next(e for e in events if "birthday" in prop(e, "SUMMARY"))
-    assert "1951" not in body and prop(birthday, "CATEGORIES") == "Birthday"
+    # Stamps and ids are left out: at 19:51 every stamp holds "1951". The whole date is looked for everywhere.
+    said = [line for line in body.splitlines() if not line.startswith(("DTSTAMP", "LAST-MODIFIED", "UID"))]
+    assert "1951" not in "\n".join(said) and f"1951{_base().month:02d}15" not in body
+    assert prop(birthday, "CATEGORIES") == "Birthday"
     off = _make(ada, family_group, include_birthdays=False)[1]
     assert "birthday" not in _fetch(_secret(off["url"])).content.decode()
 
