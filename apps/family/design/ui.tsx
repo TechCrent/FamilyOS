@@ -1,6 +1,8 @@
 import { Children, createContext, Fragment, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import {
   Animated,
+  AppState,
+  Easing,
   KeyboardAvoidingView,
   Image,
   Modal,
@@ -19,9 +21,9 @@ import {
   type ViewStyle,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { router } from "expo-router";
-import { noteTouch } from "@/lib/touchActivity";
+import { router, useFocusEffect } from "expo-router";
 import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Eye, EyeOff, Lock, X, type LucideProps, RefreshCw } from "lucide-react-native";
+import { noteTouch } from "@/lib/touchActivity";
 import { ON_WEB } from "@/lib/onWeb";
 import { NO_ACCESS } from "@/lib/api";
 import { useTheme } from "./theme";
@@ -488,7 +490,60 @@ export function Tag({ label }: { label: string }) {
   );
 }
 
-/** The one green card on a home screen: what to do next. */
+const SHINE_EVERY_MS = 6000;
+const SHINE_SWEEP_MS = 1400;
+// Nested bars of the same faint white: where they overlap it is brighter, so the middle glows without a gradient
+// (Android draws faint alpha gradients badly).
+const SHINE_BARS = [{ width: 70, alpha: 0.07 }, { width: 44, alpha: 0.07 }, { width: 20, alpha: 0.07 }];
+
+/** A soft diagonal shine that sweeps across its card about every 6 seconds. Still when "reduce motion" is on, when the
+ * screen isn't in front, and while the app is in the background. It takes no touches and a screen reader skips it. The
+ * card clips it to its rounded corners. */
+function Shine() {
+  const still = useReducedMotion();
+  const [width, setWidth] = useState(0);
+  const [focused, setFocused] = useState(true);
+  const [active, setActive] = useState(AppState.currentState === "active");
+  const sweep = useRef(new Animated.Value(0)).current;
+  useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => setActive(state === "active"));
+    return () => sub.remove();
+  }, []);
+  const on = !still && focused && active && width > 0;
+  useEffect(() => {
+    if (!on) return;
+    sweep.setValue(0);
+    const loop = Animated.loop(Animated.sequence([
+      Animated.timing(sweep, { toValue: 1, duration: SHINE_SWEEP_MS, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
+      Animated.delay(SHINE_EVERY_MS - SHINE_SWEEP_MS),
+      Animated.timing(sweep, { toValue: 0, duration: 0, useNativeDriver: true }),
+    ]));
+    loop.start();
+    return () => loop.stop();
+  }, [on, sweep]);
+  const reach = width + 160;
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+      style={StyleSheet.absoluteFill}
+    >
+      {on ? (
+        <Animated.View style={{ position: "absolute", top: -60, bottom: -60, left: -80, width: 70, alignItems: "center", justifyContent: "center", transform: [{ translateX: sweep.interpolate({ inputRange: [0, 1], outputRange: [0, reach] }) }, { rotate: "20deg" }] }}>
+          {SHINE_BARS.map((bar, i) => (
+            <View key={i} style={{ position: "absolute", top: 0, bottom: 0, width: bar.width, backgroundColor: `rgba(255,255,255,${bar.alpha})` }} />
+          ))}
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+/** The one green card on a home screen: what to do next. Used only for "Next up", so the shine lives here. */
 export function Hero({ overline, title, detail, button, onPress }: { overline: string; title: string; detail?: string | null; button: string; onPress: () => void }) {
   return (
     <Appear>
@@ -497,8 +552,9 @@ export function Hero({ overline, title, detail, button, onPress }: { overline: s
         accessibilityLabel={[title, detail, button].filter(Boolean).join(". ")}
         onPress={onPress}
         to={0.98}
-        style={{ backgroundColor: BRAND, borderRadius: 22, padding: 18 }}
+        style={{ backgroundColor: BRAND, borderRadius: 22, padding: 18, overflow: "hidden" }}
       >
+        <Shine />
         <Text style={{ color: INK, fontFamily: FONT.bold, fontSize: 11, letterSpacing: 1.2 }}>{overline.toUpperCase()}</Text>
         <Text style={{ color: INK, fontFamily: FONT.serif, fontSize: 23, lineHeight: 27, marginTop: 8 }}>{title}</Text>
         {detail ? <Text numberOfLines={2} style={{ color: INK, fontFamily: FONT.body, fontSize: 14, lineHeight: 20, marginTop: 6 }}>{detail}</Text> : null}
