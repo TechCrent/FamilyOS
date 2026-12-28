@@ -61,15 +61,21 @@ def get(*, account, family_group, workflow_id) -> WorkflowInstance:
 def start(*, account, family_group, template: str, title: str = "", participants=()) -> WorkflowInstance:
     """Anyone in the family may start one: the first steps are things any member can do in their area."""
     from apps.platform.identity.models import UserAccount
+    from apps.surfaces.console import is_console_office
 
     _member(account, family_group)
     definition, t = _definition(template)
+    if not isinstance(participants or [], list | tuple) or not all(isinstance(u, str) for u in participants or []):
+        raise ValidationPlatformError("Choose who takes part as a list of people.")
     people = []
-    for username in participants or []:
+    for username in dict.fromkeys(participants or []):
         who = UserAccount.objects.filter(username=username, is_active=True).first()
         if who is None or not has_active_membership(person=who.person, family_group=family_group):
             raise ValidationPlatformError(f"{username} isn't in this family.")
-        people.append(str(who.id))
+        if is_console_office(who):
+            raise ValidationPlatformError("The console can't take part. Choose a family member.")
+        if who.id != account.id:  # whoever starts it is in it already
+            people.append(str(who.id))
     with transaction.atomic():
         w = WorkflowInstance.objects.create(family_group=family_group, definition=definition, created_by=account,
                                             title=(title or t["title"]).strip()[:255], status=I.ACTIVE,
@@ -258,6 +264,15 @@ def _link_view(account, w, step) -> dict | None:
             "fund_id": str(pr.entity_id)}
 
 
+def _people_names(w) -> list[str]:
+    """Everyone taking part besides whoever started it."""
+    from apps.platform.identity.models import UserAccount
+    from apps.surfaces.console import name_of
+
+    ids = [i for i in (w.metadata or {}).get("participants", []) if i != str(w.created_by_id)]
+    return sorted((name_of(a) for a in UserAccount.objects.filter(id__in=ids).select_related("person")), key=str.lower)
+
+
 def present(account, w, refresh: bool = True) -> dict:
     from apps.surfaces.console import name_of
 
@@ -279,7 +294,7 @@ def present(account, w, refresh: bool = True) -> dict:
     return {"id": str(w.id), "title": w.title, "template": meta.get("template"), "status": w.status,
             "status_label": w.get_status_display(), "started_by": name_of(w.created_by) if w.created_by_id else None,
             "started_at": w.created_at, "stopped_because": meta.get("stopped_because"),
-            "cancelled_because": meta.get("cancelled_because"), "steps": steps,
+            "cancelled_because": meta.get("cancelled_because"), "steps": steps, "people": _people_names(w),
             "done": sum(1 for s in steps if s["status"] == S.DONE), "total": len(steps)}
 
 

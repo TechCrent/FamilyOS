@@ -16,6 +16,8 @@ type Step = {
 type Run = {
   id: string; title: string; status: string; status_label: string; started_by: string | null; started_at: string;
   stopped_because?: string | null; cancelled_because?: string | null; steps: Step[]; done: number; total: number;
+  /** Who takes part besides whoever started it. */
+  people?: string[];
 };
 type Candidate = { id: string; reference: string; description: string; amount: string; currency: string; fund: string; status: string };
 
@@ -79,6 +81,7 @@ export default function WorkflowScreen() {
     <Screen back onRefresh={() => void load()}>
       <Title size={25}>{run.title}</Title>
       <Meta style={{ marginTop: 6 }}>{`${run.status_label} · ${run.done} of ${run.total} steps done · started by ${run.started_by || "someone"} ${formatDateTime(run.started_at)}`}</Meta>
+      {run.people?.length ? <Meta style={{ marginTop: 4 }}>{`Taking part: ${run.people.join(", ")}`}</Meta> : null}
       {run.stopped_because ? <View style={{ marginTop: 12 }}><ErrorNote message={`Stopped: ${run.stopped_because}.`} /></View> : null}
       {run.cancelled_because ? <Meta style={{ marginTop: 12 }}>{`Cancelled: ${run.cancelled_because}`}</Meta> : null}
 

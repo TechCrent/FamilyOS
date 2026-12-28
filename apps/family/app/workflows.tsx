@@ -1,8 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { View } from "react-native";
 import { router } from "expo-router";
 import { ListChecks, Play } from "lucide-react-native";
-import { Empty, ErrorNote, Meta, Row, Rows, Screen, SectionHead, Sheet, Skeleton, useToast } from "@/design/ui";
+import { PeopleSheet } from "@/design/PeopleSheet";
+import { Empty, ErrorNote, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, useToast } from "@/design/ui";
 import { errorText } from "@/lib/api";
+import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
@@ -20,13 +23,22 @@ export default function WorkflowsScreen() {
   const runs = useApi<Run[]>("/workflows/runs/");
   const templates = useApi<Template[]>("/workflows/templates/");
   const [choosing, setChoosing] = useState(false);
+  const [chosen, setChosen] = useState<Template | null>(null);
+  const { members, me } = useMemberNames();
+  const people = useMemo(() => (members.data || []).filter((m) => m.username && m.username !== me && !m.is_deceased)
+    .map((m) => ({ username: m.username as string, name: m.display_name })), [members.data, me]);
   useRefocus(() => void runs.reload());
 
-  async function start(t: Template) {
-    setChoosing(false);
+  async function start(t: Template, participants: string[]) {
+    const made = await call<Run>("/workflows/runs/", { method: "POST", body: JSON.stringify({ template: t.code, participants }) });
+    setChosen(null);
+    router.push({ pathname: "/workflow/[id]", params: { id: made.id } });
+  }
+
+  async function startAlone(t: Template) {
+    setChosen(null);
     try {
-      const made = await call<Run>("/workflows/runs/", { method: "POST", body: JSON.stringify({ template: t.code }) });
-      router.push({ pathname: "/workflow/[id]", params: { id: made.id } });
+      await start(t, []);
     } catch (err) {
       toast(errorText(err));
     }
@@ -64,10 +76,15 @@ export default function WorkflowsScreen() {
       <Sheet open={choosing} title="Start a workflow" onClose={() => setChoosing(false)}>
         {(templates.data || []).map((t) => (
           <Rows key={t.code}>
-            <Row icon={Play} title={t.title} meta={t.description} onPress={() => void start(t)} />
+            <Row icon={Play} title={t.title} meta={t.description} onPress={() => { setChoosing(false); setChosen(t); }} />
           </Rows>
         ))}
       </Sheet>
+      <PeopleSheet open={Boolean(chosen)} title="Who is taking part?" intro="They're told, and can see it and do its steps." people={people}
+        submitLabel={(n) => (n ? `Start with ${n} ${n === 1 ? "person" : "people"}` : "Choose people")}
+        onClose={() => setChosen(null)} onSubmit={(usernames) => start(chosen!, usernames)}>
+        <View style={{ marginTop: 12 }}><SecondaryButton label="Start on my own" onPress={() => void startAlone(chosen!)} /></View>
+      </PeopleSheet>
     </Screen>
   );
 }

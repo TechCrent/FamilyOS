@@ -502,7 +502,7 @@ export const GUIDE_AREAS: GuideArea[] = [
       { id: "workflow", title: "Start a step-by-step checklist", words: "workflow process", steps: [
         ...more("workflows", "Workflows"),
         tap("Start a workflow", "Tap Start a workflow, at the top."),
-        see("row", "Choose one. Its steps are made for you."),
+        see("row", "Choose one, then who takes part, or start on your own."),
       ] },
       { id: "family-log", title: "See or dispute what an admin changed", words: "log history", steps: [
         ...more("family-log", "Family log"),
