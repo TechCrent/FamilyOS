@@ -8,7 +8,7 @@ import { ActionSheet, Row, Rows, SectionHead, useToast } from "./ui";
 
 type Linked = { id: string; app: string; linked_at: string; last_used_at: string };
 
-/** "Linked apps" in Me (FamilyAI stage 3): the FamilyAI app on this phone, and Unlink. Hidden when none. */
+/** "Linked apps" on FamilyAI's page (FamilyAI stage 3): the FamilyAI app on this phone, and Unlink. Hidden when none. */
 export function LinkedApps() {
   const { call } = useSession();
   const toast = useToast();

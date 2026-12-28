@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-28
+
+### Changed
+
+- FamilyAI has a card in More, with one page for everything: asking, what waits for you, briefings, reminders, memory, what it did,
+  what it may do, and the linked apps. It is no longer a tab or in Me, so the bottom bar has five places.
+- "Waiting for you" and "Your past questions" open by themselves instead of at the bottom of the Ask page.
+
 ## [0.27.0] - 2026-12-28
 
 ### Added

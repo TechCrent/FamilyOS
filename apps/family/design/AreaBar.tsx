@@ -64,7 +64,7 @@ export function AreaBar<K extends string>({ pages, value, onChange, action }: { 
             toTop();
           }
         }}
-        style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 52 }}
+        style={{ alignItems: "center", justifyContent: "center", minHeight: 52 }}  // no flex here: without a centre button the bar would lose its height
       >
         <TabPill on={on}>
           <I size={22} color={on ? colors["accent-text"] : color} strokeWidth={on ? 2.1 : 1.75} />

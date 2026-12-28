@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { router } from "expo-router";
 import { errorText } from "@/lib/api";
 import type { AssistantStatus } from "@/lib/assistant";
 import { useAssistantStatus } from "@/lib/assistant";
 import { useSession } from "@/lib/session";
-import { LinkButton, Meta, ToggleRow, useToast } from "./ui";
+import { Meta, ToggleRow, useToast } from "./ui";
 
 /**
- * The assistant's switches, in the Assistant tab and in Me (Batch 11). Off by default. While the assistant is "Coming soon", or off for the
- * family, the switch shows but can't be used. `links`: to memory and briefings, where the page doesn't show them itself.
+ * The assistant's switches, on FamilyAI's page. Off by default. While the assistant is "Coming soon", or off for the
+ * family, the switch shows but can't be used.
  */
-export function AssistantToggle({ links = true, onChanged }: { links?: boolean; onChanged?: () => void }) {
+export function AssistantToggle({ onChanged }: { onChanged?: () => void }) {
   const { call } = useSession();
   const toast = useToast();
   const status = useAssistantStatus();
@@ -57,8 +56,6 @@ export function AssistantToggle({ links = true, onChanged }: { links?: boolean; 
               ? "Nothing happens until you tap Confirm."
               : "Off until you turn it on."}
           </Meta>
-          {links ? <LinkButton label="Memory" onPress={() => router.push("/assistant-memory")} /> : null}
-          {links ? <LinkButton label="Briefing and reminders" onPress={() => router.push("/assistant-proactive")} /> : null}
         </>
       ) : null}
     </>

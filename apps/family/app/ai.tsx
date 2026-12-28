@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { BellRing, Bot, Brain, CircleCheck, History, MessageCircleQuestion, Settings2, Sunrise } from "lucide-react-native";
 import { AssistantToggle } from "@/design/AssistantToggle";
+import { LinkedApps } from "@/design/LinkedApps";
 import { FONT } from "@/design/fonts";
 import { Tap } from "@/design/Motion";
 import { useTheme } from "@/design/theme";
@@ -15,9 +16,9 @@ import { useApi } from "@/lib/useApi";
 /** How many of each list show here; the rest are one tap away. */
 const FEW = 3;
 
-/** The Assistant tab: everything FamilyAI in one place. Asking, what waits for you, briefings,
- *  reminders, what it remembers, what it did, and what it may do. The linked apps stay in Me. */
-export default function AssistantTab() {
+/** FamilyAI's page, opened from its card in More: everything FamilyAI in one place. Asking, what waits for you, briefings,
+ *  reminders, what it remembers, what it did, what it may do, and the linked FamilyAI apps. Nothing of it is in Me. */
+export default function AssistantPage() {
   const status = useAssistantStatus();
   const s = status.data;
   const on = Boolean(s?.available);
@@ -39,7 +40,7 @@ export default function AssistantTab() {
   const daily = proactive.data?.briefing;
 
   return (
-    <Screen title="Assistant" onRefresh={reload} refreshing={status.loading && Boolean(s)}>
+    <Screen back title="FamilyAI" onRefresh={reload} refreshing={status.loading && Boolean(s)}>
       {!s ? (status.error ? <ErrorNote message={status.error} onRetry={status.refresh} /> : <Skeleton rows={5} />) : (
         <>
           {on ? (
@@ -47,7 +48,7 @@ export default function AssistantTab() {
               <AskBar />
               {waiting ? (
                 <View style={{ marginTop: 12 }}>
-                  <Rows><Row icon={CircleCheck} title="Waiting for you" meta="Confirm or cancel" badge={waiting} onPress={() => router.push("/assistant")} /></Rows>
+                  <Rows><Row icon={CircleCheck} title="Waiting for you" meta="Confirm or cancel" badge={waiting} onPress={() => router.push("/assistant?show=waiting")} /></Rows>
                 </View>
               ) : null}
 
@@ -87,13 +88,14 @@ export default function AssistantTab() {
               <SectionHead title="History" />
               <Rows>
                 <Row icon={History} title="What it has done" meta="Only you see this" onPress={() => router.push("/assistant-activity")} />
-                <Row icon={MessageCircleQuestion} title="Your past questions" meta="Kept for 30 days" onPress={() => router.push("/assistant")} />
+                <Row icon={MessageCircleQuestion} title="Your past questions" meta="Kept for 30 days" onPress={() => router.push("/assistant?show=past")} />
               </Rows>
             </>
           ) : null}
 
           <SectionHead title="What it may do" />
-          <AssistantToggle links={false} onChanged={reload} />
+          <AssistantToggle onChanged={reload} />
+          <LinkedApps />
         </>
       )}
     </Screen>
