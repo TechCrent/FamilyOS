@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-28
+
+### Fixed
+
+- A very long name no longer stops an event, a notice or an activity entry from being saved. Its title is cut to fit.
+
 ## [0.1.2] - 2026-12-28
 
 ### Fixed
