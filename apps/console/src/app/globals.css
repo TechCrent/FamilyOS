@@ -1307,6 +1307,12 @@ input[type="radio"] {
   .section-nav-select { display: grid; gap: 4px; margin: 12px 0; }
 }
 
+/* Public pages (sign in, reset, invitation): the card eases in, a press answers the finger, a saved answer fades in. */
+.login-card { animation: rise-in 180ms var(--ease); }
+.login-card .btn { transition: transform var(--fast) var(--ease), background-color var(--fast) var(--ease); }
+.login-card .btn:active { transform: scale(0.98); }
+.login-card [role="status"] { animation: fade-in 200ms var(--ease); }
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

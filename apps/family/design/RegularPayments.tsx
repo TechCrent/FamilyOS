@@ -9,6 +9,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { CalendarClock, Check, CircleAlert, CircleCheck, Pencil, Wallet, X } from "lucide-react-native";
 import { ActionSheet, Chips, Empty, Meta, PrimaryButton, Row, Rows, SectionHead, Sheet, TextField, useToast, type SheetAction } from "./ui";
+import { MoneyField } from "./MoneyField";
 import { ReasonSheet } from "./forms";
 import { DateField } from "./DateField";
 import { LocalPages } from "./PagedList";
@@ -135,7 +136,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
   return (
     <Sheet open title={`Pay ${due.payee}`} onClose={onClose}>
       <Meta style={{ marginBottom: 12 }}>{due.name}, due {formatDate(due.due_on)}. Saving records it as money out.</Meta>
-      <TextField label={`Amount paid (${due.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" error={error} />
+      <MoneyField label={`Amount paid (${due.currency})`} value={amount} onChangeText={setAmount} error={error} />
       {less ? <TextField label="Why not the full amount" value={reason} onChangeText={setReason} /> : null}
       <DateField label="Date paid" value={date} onChange={setDate} max={toDateParam(new Date())} />
       {from.length > 1 ? (
@@ -250,7 +251,7 @@ function PlanForm({ plan, accounts, categories, defaultAccount, onClose, onSave 
     <Sheet open title={plan ? "Change the payment" : "New regular payment"} onClose={onClose}>
       <TextField label="What it is" value={name} onChangeText={setName} placeholder="e.g. Gardener's wage" error={error} />
       <TextField label="Who is paid" value={payee} onChangeText={setPayee} />
-      <TextField label={`Amount each time (${currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+      <MoneyField label={`Amount each time (${currency})`} value={amount} onChangeText={setAmount} />
       {plan ? null : (
         <>
           <Meta style={{ marginBottom: 2 }}>How often</Meta>

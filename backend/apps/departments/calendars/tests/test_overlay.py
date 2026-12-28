@@ -87,3 +87,17 @@ def test_a_whole_family_meeting_shows_for_every_member_and_nobody_else(family_gr
         assert [(x["id"], x["body"]) for x in out["meetings"]] == [(str(m.id), "Whole family")]
     Meeting.objects.filter(id=m.id).update(status=Meeting.Status.CANCELLED)
     assert overlay.also_on(account=people["ama"], **window)["meetings"] == []
+
+
+@pytest.mark.django_db
+def test_a_calendar_says_who_can_see_it(family_group, people):
+    mine = cal.create_calendar(account=people["ama"], family_group=family_group, name="Mine", category="personal", timezone_name="UTC")
+    assert overlay.who_sees(mine, people["ama"]) == "Only me"
+    assert overlay.who_sees(mine, people["kofi"]) == "Some people"
+    cal.grant_calendar_access(account=people["ama"], calendar=mine, recipient=people["kofi"], level="view")
+    assert overlay.who_sees(mine, people["ama"]) == "Some people"
+    cal.update_calendar(account=people["ama"], calendar=mine, changes={"visibility": "family"})
+    mine.refresh_from_db()
+    assert overlay.who_sees(mine, people["ama"]) == "Family"
+    rows = _client("ama", family_group).get("/api/v1/calendar/calendars/").json()
+    assert {r["name"]: r["who_sees"] for r in rows}["Mine"] == "Family"

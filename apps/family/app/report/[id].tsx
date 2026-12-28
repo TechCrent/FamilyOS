@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { PersonSheet } from "@/design/forms";
+import { PeopleSheet } from "@/design/PeopleSheet";
+import { addEach } from "@/lib/addMany";
 import { ReportRows, type ReportRow } from "@/design/ReportRows";
 import type { HomeWidget } from "@/design/HomeExtras";
 import { ActionSheet, Body, Card, ErrorNote, Meta, PrimaryButton, Screen, SecondaryButton, SectionHead, Skeleton, Tag, Title, ToggleRow, useToast } from "@/design/ui";
@@ -137,16 +138,11 @@ export default function ReportScreen() {
         <SecondaryButton label="Delete this report" danger onPress={() => setDeleting(true)} />
       </View>
 
-      <PersonSheet open={sharing} title="Share with" people={people} onClose={() => setSharing(false)}
-        onPick={async (u) => {
-          setSharing(false);
-          if (!u) return;
-          try {
-            await call(`/analytics/reports/${id}/share/`, { method: "POST", body: JSON.stringify({ username: u }) });
-            toast("Shared");
-          } catch (err) {
-            toast(errorText(err));
-          }
+      <PeopleSheet open={sharing} title="Share with" people={people} submitLabel={(n) => (n > 1 ? `Share with ${n} people` : "Share")} onClose={() => setSharing(false)}
+        onSubmit={async (usernames) => {
+          const names = new Map(people.map((p) => [p.username, p.name]));
+          await addEach(usernames, (k) => names.get(k) || k, (username) => call(`/analytics/reports/${id}/share/`, { method: "POST", body: JSON.stringify({ username }) }), errorText);
+          toast("Shared");
         }} />
       <ActionSheet open={deleting} title="Delete this report?" onClose={() => setDeleting(false)} actions={[{
         label: "Delete", destructive: true, onPress: async () => {

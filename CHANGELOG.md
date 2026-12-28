@@ -5,6 +5,24 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.1] - 2026-12-28
+
+### Added
+- Family app: a slow shine on the **Next up** card, still when your phone asks for less movement.
+- Family app: choose several people at once to watch a request or read a report.
+### Changed
+- Amounts have commas and two decimals everywhere, also while you type them.
+- The middle priority of a task or repair is called **Medium**. Nothing stored changes.
+- In a group, **@all** is for everyone. The older @everyone still works. Names stand out in colour once a message is sent.
+- Each calendar says who can really see it: Family, Only me or Some people.
+- A date more than a week away shows its month instead of the weekday.
+- Console: the finance permissions page is laid out again, by fund, by person, approvers and children.
+### Fixed
+- An error in technical words is shown in plain ones, and a dropped connection says so.
+- Analytics no longer shows internal codes such as "D09".
+- Family app and Circle: links in the light theme are green, not brown.
+- Console: photos on stories and the archive, and the drawer of calendar links, have their proper look.
+
 ## [0.72.0] - 2026-12-28
 
 ### Added

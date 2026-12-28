@@ -10,9 +10,34 @@ from __future__ import annotations
 
 import datetime
 
+from django.utils import timezone
+
+from apps.platform.authz.models import DelegatedAuthority
+
 from . import planning
+from .models import Calendar, CalendarAccess
 
 MEETING_LENGTH = datetime.timedelta(hours=1)
+
+
+def _delegated(cal, now) -> bool:
+    """Someone has been given the owner's calendars to look after."""
+    return DelegatedAuthority.objects.filter(
+        family_group=cal.family_group_id, represented=cal.owner_person_id, status=DelegatedAuthority.Status.APPROVED,
+        scopes__department="D08", scopes__resource_type="Calendar").exclude(expires_at__lte=now).exists()
+
+
+def who_sees(cal, account=None) -> str:
+    """Who can really see a calendar, for its label: 'Family' for every active member, 'Only me' when it is the
+    viewer's own and shared with nobody, otherwise 'Some people'."""
+    if cal.visibility == Calendar.Visibility.FAMILY:
+        return "Family"
+    now = timezone.now()
+    shared = CalendarAccess.objects.filter(calendar=cal).exclude(expires_at__lte=now)
+    mine = account is not None and cal.owner_type == Calendar.OwnerType.PERSONAL and cal.owner_person_id == account.person_id
+    if mine and not shared.exists() and not _delegated(cal, now):
+        return "Only me"
+    return "Some people"
 
 
 def reminders_due(*, account, family_group, start, end) -> list[dict]:

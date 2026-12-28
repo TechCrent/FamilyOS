@@ -21,6 +21,7 @@ import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
 import { GroupFilter, groupQuery, MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
 import { Segmented } from "@/design/ui";
+import { MoneyField } from "@/design/MoneyField";
 import { DateField } from "@/design/DateField";
 import { ISO_DATE } from "@/lib/dates";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
@@ -510,7 +511,7 @@ function FinanceScreen() {
         <Meta style={{ marginBottom: 2 }}>Fund and category</Meta>
         <Chips label="Fund and category" value={target} onChange={setTarget} options={targets} />
         <View style={{ height: 12 }} />
-        <TextField label="Amount" value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={formError} />
+        <MoneyField label="Amount" value={amount} onChangeText={setAmount} error={formError} />
         <DateField label="Date spent" value={spentOn} onChange={setSpentOn} max={toDateParam(new Date())} />
         <TextField label="What was it for?" value={what} onChangeText={setWhat} />
         <PrimaryButton label="Submit claim" onPress={submitClaim} busy={busy} />
@@ -547,7 +548,7 @@ function FinanceScreen() {
         open={Boolean(choosingWhere)}
         title="Where did you pay it?"
         onClose={() => setChoosingWhere(null)}
-        actions={(choosingWhere?.accounts || []).map((a) => ({ label: a.name, hint: a.keeper ? `Kept by ${a.keeper}` : undefined,
+        actions={(choosingWhere?.accounts || []).map((a) => ({ label: a.name, hint: a.held_by ? `Held by ${a.held_by}` : a.keeper ? `Kept by ${a.keeper}` : undefined,
           onPress: () => { setPaidInto(a.id); setPaying(choosingWhere); } }))}
       />
       <FormSheet
@@ -555,7 +556,7 @@ function FinanceScreen() {
         title="I've paid this"
         intro={paying ? `${paying.plan} for ${paying.fund}. It counts once ${paidTo?.keeper || "the keeper"} confirms the money arrived.` : undefined}
         fields={paying ? [
-          { name: "amount", label: `Amount paid (${paying.currency})`, initial: paying.outstanding, keyboard: "decimal-pad", required: true },
+          { name: "amount", label: `Amount paid (${paying.currency})`, initial: paying.outstanding, money: true, required: true },
           { name: "date", label: "Date paid", date: true, initial: toDateParam(new Date()), required: true },
           { name: "reference", label: "Reference (optional)", hint: "A mobile money or bank reference helps the keeper find it" },
         ] : []}

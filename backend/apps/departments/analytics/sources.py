@@ -64,7 +64,7 @@ def _label(value: str) -> str:
 
 @source(code="d09.tasks.by_status", chart="donut", department="D09", title="Tasks by status", unit="tasks",
         description="Tasks you can see, grouped by where they are in their lifecycle.",
-        method="Count of tasks visible to you (D09 rules), excluding archived, grouped by status.")
+        method="Count of tasks visible to you, excluding archived, grouped by status.")
 def tasks_by_status(account, family_group):
     from apps.departments.tasks.services import visible_tasks
 
@@ -92,7 +92,7 @@ def tasks_overdue(account, family_group):
 @source(code="d08.events.next_8_weeks", department="D08", title="Events in the next 8 weeks", unit="events",
         chart="columns",
         description="How busy the coming weeks are, across every calendar you can see.",
-        method="Count of events overlapping each week (Monday start) in the next 56 days, using D08 visibility; "
+        method="Count of events overlapping each week (Monday start) in the next 56 days, counting only events you can see; "
                "events you see only as 'busy' are counted but never named.")
 def events_next_weeks(account, family_group):
     from apps.departments.calendars.services import list_events
@@ -114,7 +114,7 @@ def events_next_weeks(account, family_group):
 @source(code="d11.documents.by_category", department="D11", title="Documents by category", unit="documents",
         chart="ranked",
         description="Documents you can see, by category.",
-        method="Count of documents visible to you (D11 rules), excluding archived, grouped by category.")
+        method="Count of documents visible to you, excluding archived, grouped by category.")
 def documents_by_category(account, family_group):
     from apps.departments.documents.services import visible_documents
 
@@ -126,7 +126,7 @@ def documents_by_category(account, family_group):
 @source(code="d14.offices.occupancy", department="D14", title="Governance offices filled", unit="seats",
         chart="meter",
         description="Seats in the governance offices you can see: filled or vacant.",
-        method="For each active office visible to you, its seats minus current holders (D14: current means within term, not suspended).")
+        method="For each active office visible to you, its seats minus current holders (current means within term, not suspended).")
 def offices_occupancy(account, family_group):
     from apps.departments.governance.models import Office
     from apps.departments.governance.services import Ctx, can_see_body, is_current
@@ -178,7 +178,7 @@ def household_occupants(account, family_group):
 
 @source(code="d18.applications.by_status", chart="donut", department="D18", title="Applications by catalogue status", unit="applications",
         description="Applications in the family directory you can see, by catalogue status.",
-        method="Count of application listings visible to you (D18 scopes), excluding archived, grouped by status.")
+        method="Count of application listings visible to you, excluding archived, grouped by status.")
 def applications_by_status(account, family_group):
     from apps.departments.directory.models import ApplicationListing
     from apps.departments.directory.services import visible

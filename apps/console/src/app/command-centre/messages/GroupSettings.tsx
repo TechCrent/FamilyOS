@@ -25,7 +25,7 @@ const WHO_AT_ALL = [{ id: "everyone", label: "Everyone" }, { id: "admins", label
 
 const RULES: { field: "posting_policy" | "mention_everyone_policy" | "add_members_policy" | "edit_info_policy"; label: string; options: { id: string; label: string }[] }[] = [
   { field: "posting_policy", label: "Send messages", options: MEMBERS_OR_ADMINS },
-  { field: "mention_everyone_policy", label: "Use @everyone", options: WHO_AT_ALL },
+  { field: "mention_everyone_policy", label: "Use @all", options: WHO_AT_ALL },
   { field: "add_members_policy", label: "Add members", options: MEMBERS_OR_ADMINS },
   { field: "edit_info_policy", label: "Change the name and description", options: MEMBERS_OR_ADMINS },
 ];

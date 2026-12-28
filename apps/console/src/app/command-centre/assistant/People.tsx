@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { askConfirm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/MoneyInput";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 
@@ -88,8 +89,8 @@ function Limit({ p, busy, onSave }: { p: Person; busy: boolean; onSave: (value: 
   const [value, setValue] = useState(was);
   return (
     <form style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }} onSubmit={(e) => { e.preventDefault(); onSave(value); }}>
-      <input type="number" min="0" max="1000" step="0.01" value={value} aria-label={`${p.name}'s monthly limit in US dollars`}
-        placeholder={p.on ? `Equal share, ${p.limit_usd}` : "Equal share"} onChange={(e) => setValue(e.target.value)} style={{ width: 170 }} />
+      <MoneyInput value={value} aria-label={`${p.name}'s monthly limit in US dollars`}
+        placeholder={p.on ? `Equal share, ${p.limit_usd}` : "Equal share"} onChange={setValue} style={{ width: 170 }} />
       {value !== was ? <Button variant="secondary" size="small" type="submit" disabled={busy}>Save</Button> : null}
     </form>
   );

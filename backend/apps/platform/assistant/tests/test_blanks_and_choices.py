@@ -75,4 +75,4 @@ def test_the_category_fits_or_is_left_to_pick(family_group, people):  # noqa: F8
 
 def test_medium_is_understood(family_group, people):  # noqa: F811
     pa = _card(people["ama"], family_group, "create_task", {"title": "x", "priority": "medium"})
-    assert pa.values["priority"] == "normal"
+    assert pa.values["priority"] == "normal" and ["Priority", "Medium"] in pa.card["rows"]

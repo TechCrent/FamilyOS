@@ -5,7 +5,7 @@ import { CircleCheck, CircleDashed, CircleMinus, Clock, Hourglass, Link2, Lock, 
 import { ReasonSheet } from "@/design/forms";
 import { ActionSheet, Body, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, Title, useToast, type SheetAction } from "@/design/ui";
 import { errorText, loadError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useRefocus } from "@/lib/useRefocus";
 
@@ -114,7 +114,7 @@ export default function WorkflowScreen() {
         {linking?.options.length ? (
           <Rows>
             {linking.options.map((c) => (
-              <Row key={c.id} icon={Link2} title={`${c.description} · ${c.currency} ${c.amount}`} meta={`${c.fund} · ${c.reference} · ${c.status}`}
+              <Row key={c.id} icon={Link2} title={`${c.description} · ${formatMoney(c.amount, c.currency)}`} meta={`${c.fund} · ${c.reference} · ${c.status}`}
                 onPress={() => { const step = linking.step; setLinking(null); void act(step, "link", { id: c.id }); }} />
             ))}
           </Rows>

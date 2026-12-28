@@ -1,0 +1,86 @@
+/* Finance → Permissions. Everything here is scoped to this page; colours come from the design tokens. */
+.root { --perm-touch: 36px; display: block; min-width: 0; }
+.status { min-height: 20px; margin: 4px 0 8px; font-size: var(--fs-meta); color: var(--text-muted); }
+.intro { margin: 0 0 12px; max-width: 70ch; color: var(--text-muted); font-size: var(--fs-compact); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin: 12px 0; }
+.toolbar > label { flex: 1 1 240px; max-width: 420px; }
+.search { width: 100%; min-height: 40px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  min-height: var(--perm-touch); padding: 0 12px; border: 1px solid var(--border); border-radius: 999px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-meta); cursor: pointer;
+}
+.chip[aria-pressed="true"] { background: var(--selected); border-color: var(--text-muted); font-weight: 600; }
+.chip:focus-visible, .head:focus-visible, .switch:focus-visible, .pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.list { display: grid; gap: 10px; }
+.card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); min-width: 0; }
+.head {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; width: 100%;
+  padding: 12px 14px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius);
+}
+.head:hover { background: var(--surface-2); }
+.title { font-size: var(--fs-body); font-weight: 600; overflow-wrap: anywhere; }
+.sub { font-size: var(--fs-meta); color: var(--text-muted); }
+.caret { transition: transform 0.15s; color: var(--text-muted); }
+.head[aria-expanded="true"] .caret { transform: rotate(180deg); }
+.flags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.flag { font-size: var(--fs-micro); padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); }
+.flag.warn { border-color: var(--warning); color: var(--warning); background: transparent; }
+.glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 16px; padding: 0 14px 12px; margin: 0; }
+.glance dt { font-size: var(--fs-micro); color: var(--text-muted); }
+.glance dd { margin: 0; font-size: var(--fs-compact); overflow-wrap: anywhere; }
+.body { border-top: 1px solid var(--border); padding: 12px 14px 14px; display: grid; gap: 16px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.group h4 { margin: 0 0 4px; font-size: var(--fs-compact); }
+.group p { margin: 0; font-size: var(--fs-meta); color: var(--text-muted); }
+.rows { list-style: none; margin: 0; padding: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.row:last-child { border-bottom: 0; }
+.who { min-width: 0; overflow-wrap: anywhere; }
+.who small { display: block; color: var(--text-muted); font-size: var(--fs-micro); }
+.rowTools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pick { min-height: 32px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-meta); padding: 0 6px; max-width: 100%; }
+.empty { padding: 20px 4px; color: var(--text-muted); }
+.note { margin: 12px 0 0; font-size: var(--fs-meta); color: var(--text-muted); }
+
+/* By person */
+.split { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.names { display: grid; gap: 4px; max-height: 60vh; overflow: auto; }
+.nameBtn { display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: var(--perm-touch); padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nameBtn[aria-pressed="true"] { background: var(--selected); border-color: var(--text-muted); font-weight: 600; }
+.nameBtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.roleList { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+
+/* Children */
+.kids { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 12px; align-items: start; }
+.kidHead { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.kidBody { padding: 12px 14px 14px; display: grid; gap: 16px; }
+.switchRow { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.switchRow:last-child { border-bottom: 0; }
+.switch {
+  position: relative; width: 44px; height: 26px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); cursor: pointer; padding: 0; flex: none;
+}
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-muted); transition: transform 0.15s; }
+.switch[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.switch[aria-checked="true"]::after { transform: translateX(18px); background: var(--accent-text); }
+.switch:disabled { opacity: 0.5; cursor: default; }
+.switchHit { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
+.people { display: flex; flex-wrap: wrap; gap: 6px; }
+.person { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 4px 2px 12px; background: var(--surface-2); font-size: var(--fs-compact); }
+
+@media (max-width: 760px) {
+  .split { grid-template-columns: minmax(0, 1fr); }
+  .names { max-height: 30vh; }
+  .head { padding: 12px; }
+  .glance { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 12px 12px; }
+  .groups { grid-template-columns: minmax(0, 1fr); }
+  .body, .kidBody { padding-left: 12px; padding-right: 12px; }
+  .root { --perm-touch: 44px; }
+  .root :global(.ui-btn.small) { min-height: 44px; }
+  .pick { min-height: 44px; }
+  .search { min-height: 44px; }
+  .actions > * { flex: 1 1 auto; }
+  .switchHit { min-height: 44px; }
+}

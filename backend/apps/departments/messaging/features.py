@@ -107,7 +107,7 @@ MENTION = re.compile(r"(?<![\w@.])@([A-Za-z0-9][A-Za-z0-9_.\-]*)")
 
 
 def can_mention_everyone(conversation, member) -> bool:
-    """The group's "who can use @everyone" setting; never in one-to-one chats."""
+    """The group's "who can use @all" setting; never in one-to-one chats."""
     if conversation.kind != Conversation.Kind.GROUP or member is None:
         return False
     policy = conversation.mention_everyone_policy
@@ -115,7 +115,7 @@ def can_mention_everyone(conversation, member) -> bool:
 
 
 def find_mentions(conversation, member, account, body: str):
-    """The members a message @mentions, and whether it's @everyone (and allowed).
+    """The members a message @mentions, and whether it's @all (and allowed). @everyone, its older name, still works.
 
     Only current members count: mentioning anyone else is plain text, so a mention never
     tells someone about a conversation they aren't in. The author is never mentioned.
@@ -194,7 +194,7 @@ def post_message(*, account, conversation, member, body: str, client_id="", repl
             _notify_members(conversation, account, f"New message from {_name(account)} in {where}", only=others)
         if everyone:
             # The tag is set, not guessed from the title (a group called "Elders vote" isn't a vote).
-            _notify_members(conversation, account, f"{_name(account)} mentioned you (@everyone) in {where}", exclude_muted=False,
+            _notify_members(conversation, account, f"{_name(account)} mentioned you (@all) in {where}", exclude_muted=False,
                             only=told - {a.id for a in mentioned}, tag="mentions", says="Mentioned everyone", metadata={"message_id": str(msg.id)})
         if mentioned:
             _notify_members(conversation, account, f"{_name(account)} mentioned you in {where}", exclude_muted=False,
@@ -526,7 +526,7 @@ def update_policy(*, account, conversation, member, posting_policy=None, edit_wi
     # The group permissions, like WhatsApp's group settings.
     if mention_everyone_policy is not None:
         if mention_everyone_policy not in ("everyone", "admins", "nobody"):
-            raise ValidationPlatformError("@everyone is for every member, administrators only, or no one.")
+            raise ValidationPlatformError("@all is for every member, administrators only, or no one.")
         conversation.mention_everyone_policy = mention_everyone_policy
     for field, value in (("add_members_policy", add_members_policy), ("edit_info_policy", edit_info_policy)):
         if value is not None:

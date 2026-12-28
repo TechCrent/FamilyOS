@@ -416,7 +416,7 @@ function SourceBody({ result }: { result: SourceResult }) {
           {result.suppressed_groups} group{result.suppressed_groups > 1 ? "s" : ""} hidden. The total is hidden too.
         </p>
       ) : result.total !== null && !["kpi", "donut", "meter", "tiles"].includes(result.chart) ? (
-        <p className="muted" style={{ fontSize: 13 }}>Total: {Number(result.total).toLocaleString("en-GB", { maximumFractionDigits: 2 })}{result.unit && result.unit !== "amount" ? ` ${result.unit}` : ""}</p>
+        <p className="muted" style={{ fontSize: 13 }}>Total: {Number(result.total).toLocaleString("en-GB", { minimumFractionDigits: result.unit === "amount" ? 2 : 0, maximumFractionDigits: 2 })}{result.unit && result.unit !== "amount" ? ` ${result.unit}` : ""}</p>
       ) : null}
       <p className="muted" style={{ fontSize: 12 }}>
         From {result.records_considered} record{result.records_considered === 1 ? "" : "s"} you can see · v{result.definition_version ?? "?"}

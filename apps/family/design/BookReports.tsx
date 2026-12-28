@@ -6,6 +6,7 @@ import { ChoiceSheet } from "./ChoiceSheet";
 import { ReportRows, type Provenance, type ReportRow } from "./ReportRows";
 import { Card, Empty, ErrorNote, Meta, Row, Rows, SectionHead, Skeleton, useToast } from "./ui";
 import { errorText } from "@/lib/api";
+import { formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 
@@ -68,7 +69,7 @@ export function BookReports({ bookId, currency, canSetAlert }: { bookId: string;
           onPress={() => router.push({ pathname: "/whatif", params: { book: bookId } })} />
         {canSetAlert && alert.data?.can_change ? (
           <Row icon={BellRing} title="Tell people about large payments"
-            meta={alert.data.threshold ? `Any payment out over ${currency} ${alert.data.threshold}` : "Off"}
+            meta={alert.data.threshold ? `Any payment out over ${formatMoney(alert.data.threshold, currency)}` : "Off"}
             onPress={() => setSettingAlert(true)} />
         ) : null}
       </Rows>

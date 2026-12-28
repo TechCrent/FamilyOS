@@ -4,7 +4,7 @@ import { mentionParts } from "@/lib/mentions";
 
 export type MentionInputProps = Omit<TextInputProps, "value" | "children"> & {
   value: string;
-  /** Usernames that count here, and whether @everyone does. */
+  /** Usernames that count here, and whether @all does. */
   names: string[];
   everyone: boolean;
   green: string;

@@ -32,6 +32,7 @@ class Field:
     reload: bool = False  # choosing another one changes what the fields marked `depends` can be
     depends: bool = False
     extra: bool = False  # not on the card yet: shown under "More details"
+    money: bool = False  # a number that is an amount of money: the box shows commas
 
 
 @dataclass

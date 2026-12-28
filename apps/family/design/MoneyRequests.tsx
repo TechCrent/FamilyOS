@@ -10,6 +10,7 @@ import { DocumentsSheet } from "./DocumentsSheet";
 import { View } from "react-native";
 import { HandCoins } from "lucide-react-native";
 import { ActionSheet, Body as BodyText, Chips, ErrorNote, Meta, PrimaryButton, Row, Rows, Sheet, TextField, ToggleRow, useToast, type SheetAction } from "./ui";
+import { MoneyField } from "./MoneyField";
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
@@ -308,7 +309,7 @@ export function AskForMoney({ open, funds, fixedFund, onClose, onDone }: {
         // One fund: it's named, so it's clear where the request goes.
         <BodyText style={{ marginBottom: 12 }}>{`From ${funds.find((f) => f.id === chosen)?.name || "this fund"}`}</BodyText>
       ) : null}
-      <TextField label={`Amount${cur ? ` (${cur})` : ""}`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={error} />
+      <MoneyField label={`Amount${cur ? ` (${cur})` : ""}`} value={amount} onChangeText={setAmount} placeholder="0.00" error={error} />
       <TextField label="What it's for" value={what} onChangeText={setWhat} />
       <DateField label="Needed by (optional)" value={needed} onChange={setNeeded} min={toDateParam(new Date())} />
       <ToggleRow label="I'll pay it back" value={loan} onChange={setLoan} style={{ marginBottom: 8 }} />

@@ -8,10 +8,10 @@ import {
 } from "@/design/ui";
 import { TimeField } from "@/design/TimeField";
 import { errorText } from "@/lib/api";
+import { setRings } from "@/lib/rings";
 import { TIME } from "@/lib/clock";
 import type { ProactiveSettings, Reminder } from "@/lib/assistant";
 import { directionsTo } from "@/lib/directions";
-import { setRings } from "@/lib/rings";
 import { AlarmSettings } from "@/design/AlarmSettings";
 import { ReminderAlarm } from "@/modules/reminder-alarm";
 import { formatDateTime } from "@/lib/format";
@@ -113,7 +113,7 @@ export default function AssistantProactiveScreen() {
             <View style={{ marginTop: 12 }}>
               <Rows>
                 {reminders.data.map((r) => (
-                  <Row key={r.id} title={r.text} meta={[formatDateTime(r.remind_at), r.place, STATUS[r.status], r.status === "scheduled" ? r.when : null].filter(Boolean).join(" · ")}
+                  <Row key={r.id} title={r.text} meta={[formatDateTime(r.remind_at), r.place, STATUS[r.status], r.status === "scheduled" ? r.when : null, r.ring && r.status === "scheduled" ? "Rings" : null].filter(Boolean).join(" · ")}
                     onPress={r.status === "scheduled" || r.place ? () => setCancelling(r) : undefined} />
                 ))}
               </Rows>

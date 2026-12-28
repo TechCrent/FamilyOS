@@ -37,7 +37,7 @@ def calendar_dict(family_group) -> dict:
         "description": "Everyone's birthday, every year.",
         "category": "family", "colour": COLOUR, "timezone": "UTC", "visibility": "family", "owner_type": "family",
         "owner_person_id": None, "owner_object_id": None, "is_archived": False, "my_access": "view",
-        "read_only": True, "kind": "birthdays",
+        "read_only": True, "kind": "birthdays", "who_sees": "Family",
     }
 
 

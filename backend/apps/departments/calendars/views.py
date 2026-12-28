@@ -16,7 +16,7 @@ from . import birthdays, overlay, services
 from .models import Calendar, CalendarAccess, Event, EventOrganiser
 
 
-def _calendar(cal: Calendar, level: str) -> dict:
+def _calendar(cal: Calendar, level: str, account=None) -> dict:
     return {
         "id": str(cal.id),
         "name": cal.name,
@@ -30,6 +30,7 @@ def _calendar(cal: Calendar, level: str) -> dict:
         "owner_object_id": cal.owner_object_id or None,
         "is_archived": cal.is_archived,
         "my_access": level,
+        "who_sees": overlay.who_sees(cal, account),
     }
 
 
@@ -185,7 +186,7 @@ class CalendarListCreateView(APIView):
             family_group=family,
             include_archived=_bool(request.query_params.get("archived")),
         )
-        out = [_calendar(c, lvl) for c, lvl in rows]
+        out = [_calendar(c, lvl, request.user) for c, lvl in rows]
         # The Birthdays calendar is worked out, not stored: it exists for every family member to see.
         if not _bool(request.query_params.get("archived")) and has_active_membership(person=request.user.person, family_group=family):
             out.append(birthdays.calendar_dict(family))
@@ -219,7 +220,7 @@ class CalendarDetailView(APIView):
     def get(self, request, calendar_id):
         family = resolve_family_group(request)
         cal, level = services.get_calendar(account=request.user, calendar_id=calendar_id, family_group=family)
-        return Response(_calendar(cal, level))
+        return Response(_calendar(cal, level, request.user))
 
     def patch(self, request, calendar_id):
         family = resolve_family_group(request)

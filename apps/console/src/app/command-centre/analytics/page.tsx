@@ -271,7 +271,7 @@ function DatasetView({ d }: { d: Dataset }) {
         </p>
       ) : d.total !== null && !["kpi", "donut", "meter", "tiles"].includes(d.chart) ? (
         <p className="muted" style={{ fontSize: 13 }}>
-          Total: {Number(d.total).toLocaleString("en-GB", { maximumFractionDigits: 2 })}{d.unit && d.unit !== "amount" ? ` ${d.unit}` : ""}
+          Total: {Number(d.total).toLocaleString("en-GB", { minimumFractionDigits: d.unit === "amount" ? 2 : 0, maximumFractionDigits: 2 })}{d.unit && d.unit !== "amount" ? ` ${d.unit}` : ""}
         </p>
       ) : null}
       <p className="muted" style={{ fontSize: 12, margin: "6px 0 0" }} title={d.provenance.method}>

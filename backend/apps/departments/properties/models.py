@@ -473,7 +473,7 @@ class MaintenanceRequest(UUIDPrimaryKeyModel, TimeStampedModel):
     class Priority(models.TextChoices):
         EMERGENCY = "emergency", "Emergency"
         URGENT = "urgent", "Urgent"
-        NORMAL = "normal", "Normal"
+        NORMAL = "normal", "Medium"
         LOW = "low", "Low"
 
     class Status(models.TextChoices):

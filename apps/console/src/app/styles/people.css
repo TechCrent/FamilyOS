@@ -821,3 +821,22 @@ pre.code {
 @keyframes relation-in { from { opacity: 0; transform: translateY(8px); } }
 @keyframes relation-draw-down { from { opacity: 0; transform: scaleY(0); } }
 @keyframes relation-draw-across { from { opacity: 0; transform: scaleX(0); } }
+
+/* Photos on archive items and stories. */
+.photo-strip { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.photo-strip li { margin: 0; }
+.photo-strip button { display: block; width: 88px; height: 88px; padding: 0; border: 0; border-radius: 10px; overflow: hidden; background: var(--surface-2); cursor: pointer; transition: transform var(--fast) var(--ease); }
+.photo-strip button:hover { transform: scale(1.03); }
+.photo-strip button:active { transform: scale(0.97); }
+.photo-strip img, .photo-strip .photo-wait { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photo-strip .photo-add { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 1px dashed var(--border); font-size: 12px; color: var(--text); background: transparent; }
+.photo-in { animation: fade-in var(--fast) var(--ease); }
+.photo-view { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.photo-view img { max-width: 100%; max-height: 70vh; border-radius: 10px; }
+.photo-view p { margin: 0; }
+.photo-queue { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.photo-queue li { display: flex; gap: 10px; align-items: center; animation: rise-in 160ms var(--ease); transition: opacity var(--fast) var(--ease); }
+.photo-queue li[data-state="sending"] { opacity: 0.6; }
+.photo-queue li[data-state="done"] img { outline: 2px solid var(--accent); }
+.photo-queue img { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; flex: none; }
+.photo-queue li > div { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }

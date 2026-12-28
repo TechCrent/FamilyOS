@@ -35,6 +35,9 @@ import { useRecordNav } from "@/lib/navigation";
 import { useDetailParams, useInPane } from "@/design/Split";
 import { TourTarget } from "@/design/Tour";
 
+/** Behind an @name in your own green bubble, so green still reads. */
+const ON_BRAND = "#0B1F16";
+
 type Reaction = { emoji: string; count: number; mine: boolean };
 type Attachment = { id?: string; document_id: string | null; title: string | null; accessible: boolean; filename?: string; content_type?: string; size_bytes?: number; sent_as?: string | null };
 type Message = {
@@ -469,7 +472,7 @@ export default function ConversationScreen() {
   // @mentions: who to suggest for the @word being typed.
   const at = mentionAt(draft, cursor);
   const candidates = [
-    ...(detail?.can_mention_everyone ? [{ username: "everyone", name: "Everyone in this group", role: "" }] : []),
+    ...(detail?.can_mention_everyone ? [{ username: "all", name: "Everyone in this group", role: "" }] : []),
     ...members.filter((m) => m.username !== me),
     ...(detail?.ai_available && detail.can_post !== false ? [{ username: "ai", name: "FamilyAI", role: "" }] : []),
   ];
@@ -756,7 +759,7 @@ export default function ConversationScreen() {
                         ? m.retracted ? "This message was deleted" : m.body
                         : mentionParts(m.body, m.mentions || [], Boolean(m.mentions_everyone), me).map((p, i) =>
                             p.kind === "plain" ? <Linked key={i} text={p.text} /> : (
-                              <Text key={i} style={{ fontFamily: FONT.bold, color: mine ? colors["accent-text"] : p.kind === "me" ? greenText(colors) : colors.text }}>{p.text}</Text>
+                              <Text key={i} style={{ fontFamily: FONT.bold, ...(mine ? { color: colors.accent, backgroundColor: ON_BRAND } : { color: greenText(colors) }) }}>{mine ? `\u00a0${p.text}\u00a0` : p.text}</Text>
                             ),
                           )}
                     </Text>

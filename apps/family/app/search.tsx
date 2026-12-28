@@ -167,12 +167,12 @@ function AskRow({ status, question }: { status?: string; question: string }) {
   const soon = status === "coming_soon";
   const meta = soon ? "Questions about your records, answered from what you can see"
     : status === "available" ? (question ? `Ask: “${question}”` : "Questions about records you can see")
-    : status === "off_for_you" ? "Turn it on in Me" : status === "paused_cap" ? "Paused for this month" : status === "blocked" ? "Not available" : "Off for the family";
+    : status === "off_for_you" ? "Turn it on first" : status === "paused_cap" ? "Paused for this month" : status === "blocked" ? "Not available" : "Off for the family";
   return (
     <View style={{ marginTop: 12 }}>
       <Rows>
-        <Row icon={MessageCircleQuestion} title="Ask the assistant" meta={meta} aside={soon ? "Coming soon" : null}
-          muted={soon} accessibilityLabel={soon ? "Ask the assistant, coming soon" : undefined}
+        <Row icon={MessageCircleQuestion} title="Ask FamilyAI" meta={meta} aside={soon ? "Coming soon" : null}
+          muted={soon} accessibilityLabel={soon ? "Ask FamilyAI, coming soon" : undefined}
           onPress={soon ? undefined : () => router.push({ pathname: "/assistant", params: question ? { q: question } : {} })} />
       </Rows>
     </View>

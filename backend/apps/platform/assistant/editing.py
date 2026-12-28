@@ -62,7 +62,7 @@ def fields(*, account, family_group, action_id, session=None, phone=False, chose
     if chosen:
         found = _fields(pa, action, more, chosen)
     return {"fields": [{"name": f.name, "label": f.label, "kind": f.kind, "value": f.value, "required": f.required, "reload": f.reload,
-                        "depends": f.depends, "extra": f.extra, "options": [{"id": i, "label": label} for i, label in f.options]} for f in found]}
+                        "depends": f.depends, "extra": f.extra, "money": f.money, "options": [{"id": i, "label": label} for i, label in f.options]} for f in found]}
 
 
 def _said(f: actions.Field, value):

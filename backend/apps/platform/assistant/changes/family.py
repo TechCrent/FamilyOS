@@ -123,7 +123,7 @@ CHANGES = {
     "archive_event": Change("calendar", "Put this event in the archive?", "Event archived", "calendar/events/{id}/archive/", (),
         on="event", sensitive=True),
     "restore_event": Change("calendar", "Bring this event back?", "Event restored", "calendar/events/{id}/restore/", (), on="archived_event"),
-    "remind_before_event": Change("calendar", "Remind everyone before this event?", "Reminders set", "calendar/events/{id}/reminders/", (
+    "remind_before_event": Change("calendar", "Change when everyone is reminded of this event?", "Reminders set", "calendar/events/{id}/reminders/", (
         F("minutes", "Minutes before", "numbers", required=True),), on="event"),
     "answer_invitation": Change("calendar", "Send this reply?", "Reply sent", "calendar/events/{id}/rsvp/", (
         F("response", "Reply", "choice", required=True, choices=("accepted", "declined", "tentative")), F("note", "Note", limit=500)),

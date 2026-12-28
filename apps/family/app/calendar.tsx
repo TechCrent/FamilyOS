@@ -483,11 +483,11 @@ export default function CalendarScreen() {
         <>
           <Meta style={{ marginTop: 4, marginBottom: 8 }}>Choose which calendars show.</Meta>
           {calendars.loading ? <Skeleton rows={3} /> : calendars.error ? <ErrorNote message={calendars.error} onRetry={calendars.refresh} /> : (calendars.data || []).length ? (
-            <Card>
+            <Card style={{ paddingHorizontal: 14 }}>
               {(calendars.data || []).map((c) => (
                 <ToggleRow
                   key={c.id}
-                  label={`${c.name}${c.my_access === "busy" ? " (busy times only)" : c.my_access === "manage" ? " · you manage it" : ""}`}
+                  label={`${c.name}${c.who_sees ? ` · ${c.who_sees}` : ""}${c.my_access === "busy" ? " (busy times only)" : c.my_access === "manage" ? " · you manage it" : ""}`}
                   value={!hidden.includes(c.id)}
                   onChange={() => toggle(c.id)}
                 />

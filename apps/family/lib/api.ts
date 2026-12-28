@@ -1,3 +1,4 @@
+import { plainError } from "./plainError";
 import { ON_WEB } from "./onWeb";
 import { isQuiet } from "./touchActivity";
 import { phoneId } from "./phoneId";
@@ -145,7 +146,7 @@ export function loadError(error: unknown, fallback?: string) {
 }
 
 export function errorText(error: unknown, fallback = "Something went wrong. Try again.") {
-  return error instanceof Error && error.message ? error.message : fallback;
+  return plainError(error, fallback);
 }
 
 export { API_BASE };

@@ -44,7 +44,7 @@ type Conversation = {
   can_post?: boolean;
   /** FamilyAI can be asked here with @ai. */
   ai_available?: boolean;
-  /** May use @everyone here (the group's setting). */
+  /** May use @all here (the group's setting). */
   can_mention_everyone?: boolean;
   description?: string;
   mention_everyone_policy?: string;

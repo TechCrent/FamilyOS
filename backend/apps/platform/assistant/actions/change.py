@@ -341,7 +341,7 @@ class MakeChange(Action):
         elif not isinstance(value, str):
             value = str(value)
         return Field(DETAIL + f.name, f.label, value, kind, choose, required=f.required, depends=depends,
-                     extra=f.name not in sent and not f.required)
+                     extra=f.name not in sent and not f.required, money=f.kind == "money")
 
     def corrected(self, inputs, values) -> dict:
         spec = CHANGES[values["change"]]

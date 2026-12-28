@@ -5,7 +5,7 @@ import { CircleCheck, Hourglass, ListTodo, Plus, UserRound, Users } from "lucide
 import { Chips, Empty, ErrorNote, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
 import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { errorText } from "@/lib/api";
-import { formatDue, formatDueAt, labelFor, statusTone, toDateParam } from "@/lib/format";
+import { formatDue, formatDueAt, priorityLabel, toDateParam } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { anyOf, doers, newSubtaskBody, PRIORITIES, statusLabel, type NewSubtask, type Task } from "@/lib/tasks";
@@ -184,7 +184,7 @@ function TasksScreen() {
       <OfflineNote at={list.offlineAt} />
       <View style={{ marginTop: 4, gap: 8 }}>
         <Chips inlineLabel label="When" value={when} onChange={setWhen} options={WHEN} />
-        <Chips inlineLabel label="Priority" value={onlyPriority} onChange={setOnlyPriority} options={[{ id: "", label: "Any priority" }, ...PRIORITIES.map((p) => ({ id: p, label: labelFor(p) }))]} />
+        <Chips inlineLabel label="Priority" value={onlyPriority} onChange={setOnlyPriority} options={[{ id: "", label: "Any priority" }, ...PRIORITIES.map((p) => ({ id: p, label: priorityLabel(p) }))]} />
       </View>
       <View style={{ marginTop: 12 }}>
         <PagedList load={list} empty={onlyPriority || when ? "No tasks match. Try another filter." : EMPTY[page]} emptyIcon={ListTodo}>
@@ -221,7 +221,7 @@ function TasksScreen() {
           </View>
         ) : null}
         <Meta style={{ marginTop: 16, marginBottom: 2 }}>Priority</Meta>
-        <Chips label="Priority" value={priority} onChange={setPriority} options={PRIORITIES.map((p) => ({ id: p, label: labelFor(p) }))} />
+        <Chips label="Priority" value={priority} onChange={setPriority} options={PRIORITIES.map((p) => ({ id: p, label: priorityLabel(p) }))} />
         {proposal ? <View style={{ marginTop: 16 }} /> : (
           <View style={{ marginTop: 16, marginBottom: 16 }}>
             <Row title="For" meta={forWhom.length ? anyOf(forWhom.map(nameOf)) : "Nobody yet (optional)"} onPress={() => setChoosing(true)} />
