@@ -5,10 +5,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
-import * as Sharing from "expo-sharing";
 import { Bell, Cake, CalendarDays, CalendarRange, CalendarSync, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout, Users } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
+import { shareCalendar } from "@/lib/calendarFile";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
 import { Body, Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
@@ -18,7 +18,7 @@ import { Appear } from "@/design/Motion";
 import { ReminderTimes } from "@/design/ReminderParts";
 import { TimeField } from "@/design/TimeField";
 import { DateField } from "@/design/DateField";
-import { checkDownload, errorText, fileUrl } from "@/lib/api";
+import { errorText } from "@/lib/api";
 import { byDay, isTime, isoDate, monthGrid, startOf, timeRange, type CalEvent, type Calendar, type Conflict } from "@/lib/calendar";
 import { ISO_DATE } from "@/lib/dates";
 import { useMemberNames } from "@/lib/members";
@@ -359,13 +359,7 @@ export default function CalendarScreen() {
   // ---------------------------------------------------------------- calendars
   async function exportIcs() {
     try {
-      const folder = `${FileSystem.cacheDirectory}calendar/${Date.now()}/`;
-      await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
-      const res = await FileSystem.downloadAsync(await fileUrl("/calendar/export.ics", session?.token, session?.familyGroupId), `${folder}family-family.ics`);
-      await checkDownload(res.status);
-      if (res.status !== 200) throw new Error("The calendar file could not be made.");
-      if (!(await Sharing.isAvailableAsync())) throw new Error("This phone can't open files from apps.");
-      await Sharing.shareAsync(res.uri, { mimeType: "text/calendar", dialogTitle: "Add family events to your calendar" });
+      await shareCalendar(session);
     } catch (err) {
       toast(errorText(err, "Could not export the calendar"));
     }
@@ -500,10 +494,10 @@ export default function CalendarScreen() {
               ))}
             </Card>
           ) : <Empty icon={Layers}>No calendars you can see.</Empty>}
-          <SectionHead title="On your phone's calendar" />
+          <SectionHead title={ON_WEB ? "In your own calendar" : "On your phone's calendar"} />
           <Rows>
             <Row icon={CalendarSync} title="Calendar on other apps" meta="Google Calendar, Apple Calendar and more. Stays up to date." onPress={() => router.push("/calendar-links")} />
-            <Row icon={CalendarDays} title="Add family events to my phone's calendar" meta="A one-time copy; it doesn't stay in sync." onPress={() => void exportIcs()} />
+            <Row icon={CalendarDays} title={ON_WEB ? "Get family events as a calendar file" : "Add family events to my phone's calendar"} meta="A one-time copy; it doesn't stay in sync." onPress={() => void exportIcs()} />
           </Rows>
         </>
       )}

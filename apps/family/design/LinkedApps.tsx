@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Bot } from "lucide-react-native";
 import { errorText } from "@/lib/api";
 import { formatDateTime } from "@/lib/format";
+import { ON_WEB } from "@/lib/onWeb";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { ActionSheet, Row, Rows, SectionHead, useToast } from "./ui";
@@ -12,7 +13,7 @@ type Linked = { id: string; app: string; linked_at: string; last_used_at: string
 export function LinkedApps() {
   const { call } = useSession();
   const toast = useToast();
-  const linked = useApi<Linked[]>("/auth/familyai/linked/");
+  const linked = useApi<Linked[]>(ON_WEB ? null : "/auth/familyai/linked/");
   const [unlinking, setUnlinking] = useState<Linked | null>(null);
   if (!linked.data?.length) return null;
 

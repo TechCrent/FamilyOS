@@ -9,17 +9,26 @@ business or personal records.
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.platform.audit.services import record_audit
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import checks
+from . import checks, service_checks
 from .logging import redact
 from .models import HealthSnapshot, InfrastructureComponent, JobRun, Status
+
+logger = logging.getLogger(__name__)
+WEB_SERVER_EVERY_SECONDS = 4 * 60  # a little under the worker's 5 minutes
+JOB_KEEP_DAYS = 2  # runs that worked or were cut off: the jobs list only needs recent ones
+JOB_FAILED_KEEP_DAYS = 14  # failures are kept longer, so a problem can still be looked into
+JOB_DELETE_BATCH = 500  # deleted in small pieces so a small database is never locked for long
 
 
 def is_technical_operator(account) -> bool:
@@ -71,11 +80,51 @@ def record(results: list[checks.CheckResult]) -> None:
             },
         )
     HealthSnapshot.objects.filter(created_at__lt=now - datetime.timedelta(days=history_days())).delete()
+    trim_job_history(now)
 
 
-def run_and_record() -> list[checks.CheckResult]:
-    results = checks.run_all()
+def trim_job_history(now=None) -> int:
+    """Delete old job records in batches. Worked runs go after 2 days and failed ones after 14, but the newest
+    successful run of every job is always kept: the Overview shows when each job last worked. Returns how many went."""
+    now = now or timezone.now()
+    worked = JobRun.objects.filter(status=JobRun.Status.SUCCEEDED)
+    keep = [worked.filter(task_name=name).order_by("-started_at").values_list("id", flat=True).first()
+            for name in worked.order_by().values_list("task_name", flat=True).distinct()]
+    old = Q(status=JobRun.Status.FAILED, started_at__lt=now - datetime.timedelta(days=JOB_FAILED_KEEP_DAYS)) | (
+        ~Q(status=JobRun.Status.FAILED) & Q(started_at__lt=now - datetime.timedelta(days=JOB_KEEP_DAYS)))
+    removed = 0
+    while True:
+        ids = list(JobRun.objects.filter(old).exclude(id__in=keep).values_list("id", flat=True)[:JOB_DELETE_BATCH])
+        if not ids:
+            return removed
+        removed += JobRun.objects.filter(id__in=ids).delete()[0]
+
+
+def run_and_record(keys=None) -> list[checks.CheckResult]:
+    """Every check, or only the ones named."""
+    results = checks.run_all() if keys is None else checks.run(keys)
     record(results)
+    return results
+
+
+def record_web_server() -> None:
+    """The web server records its own state when it is asked whether it is ready, at most every few minutes."""
+    try:
+        if cache.add("ops:web-server-recorded", True, WEB_SERVER_EVERY_SECONDS):
+            run_and_record(checks.WEB_SERVER_CHECKS)
+    except Exception as exc:  # noqa: BLE001 - keeping history must never make a ready server look unready
+        logger.warning("The server's own state couldn't be recorded: %s", type(exc).__name__)
+
+
+def run_from_worker() -> list[checks.CheckResult]:
+    """The scheduled checks. The worker can't see the web server's settings or disk, so it calls the server from
+    outside, as a phone would, and the server records its own part. No answer is recorded as down."""
+    results = run_and_record([key for key in checks.CHECKS if key not in checks.WEB_SERVER_CHECKS])
+    if service_checks.server_answers() is False:
+        down = checks.CheckResult(key="application", name="Backend application", status=Status.DOWN,
+                                  kind=InfrastructureComponent.Kind.APPLICATION, detail={"error": "no answer"})
+        record([down])
+        results = [*results, down]
     return results
 
 

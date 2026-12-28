@@ -6,7 +6,8 @@ advice: check the source before you publish builds.
 ## Libraries
 
 Listed in `backend/requirements.txt` and each app's `package.json`. Nearly all are MIT, BSD, ISC or Apache-2.0. Worth knowing:
-Psycopg and the image library behind Next.js (libvips) are LGPL, and `certifi` is MPL-2.0.
+Psycopg and the image library behind Next.js (libvips) are LGPL, and `certifi` is MPL-2.0. For backups, the server's
+image also holds GnuPG (GPL-3.0 or later) and PostgreSQL's own tools, run as separate programs.
 
 ## Voice (FamilyAI only)
 

@@ -20,7 +20,9 @@ class IsAuthenticatedAndUnlocked(BasePermission):
         if not getattr(view, "allowed_before_two_step", False):
             from .two_step import must_set_up_now
 
-            if must_set_up_now(request.user):
+            # A passkey is already two steps, so the web version has nothing more to set up (ADR 0007).
+            on_web = getattr(getattr(request, "auth_session", None), "surface", "") == "family_web"
+            if not on_web and must_set_up_now(request.user):
                 raise TwoStepRequiredError(
                     "Turn on two-step sign-in to carry on. It's required for every adult in the family."
                 )

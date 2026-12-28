@@ -302,7 +302,11 @@ def logout(*, request) -> None:
     if session is None:
         return
     session.revoke()
-    # Searches are forgotten on sign-out (Batch 15, G6).
+    if session.surface == AuthSession.Surface.FAMILY_WEB and session.device_id:
+        from apps.platform.family_web import push as web_push
+
+        web_push.switch_off(device=session.device)
+    # Searches are forgotten on sign-out.
     from apps.platform.search.services import clear_history
 
     clear_history(account=session.account)
@@ -453,6 +457,9 @@ def _trust_device(*, request, account, fingerprint, label, second_factor_used, i
     device = RegisteredDevice.objects.filter(
         account=account, device_fingerprint_hash=fingerprint_hash
     ).first()
+    if device is not None and device.web_links.exists():
+        # A browser approved for the web version is not an approved phone (ADR 0007).
+        raise PermissionDeniedError("This device can't be used to sign in here.")
     created = device is None
     if device is None and RegisteredDevice.objects.filter(account=account, status=RegisteredDevice.Status.PENDING).count() \
             >= MAX_PENDING_DEVICES:
@@ -615,6 +622,12 @@ def _audit_device(account, device, verb, how):
 
 
 def _require_password(account, password, request=None):
+    session = getattr(request, "auth_session", None)
+    if session is not None and session.surface == AuthSession.Surface.FAMILY_WEB:
+        # People on the web have no password there: a recent passkey check stands in for it (ADR 0007).
+        from apps.platform.family_web.actions import require_fresh
+
+        return require_fresh(session)
     if not password or authenticate(request, username=account.username, password=password) is None:
         raise PermissionDeniedError("Password is incorrect.")
 
@@ -653,6 +666,8 @@ def authorise_device(*, request, account, device_id, password: str, replace_old:
             raise PermissionDeniedError("Approve a new console device from another console that's already signed in.")
     if device.status == RegisteredDevice.Status.AUTHORISED:
         return device
+    if device.web_links.exists():
+        raise ValidationPlatformError("Approve a browser with the six-digit number on its screen, under Web version.")
     old = None
     if replace_old:
         from .one_app import earlier_install

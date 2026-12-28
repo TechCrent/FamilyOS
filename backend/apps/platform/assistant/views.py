@@ -331,7 +331,8 @@ class ActionConfirmView(APIView):
         d = request.data
         # In the FamilyAI app a Sensitive card may be confirmed with the fingerprint (ADR 0005, C7): the
         # server's one-time challenge signed with the phone's key. Checked here, before the card is touched.
-        fingerprint_ok = False
+        # On the web the passkey has already signed this very request (family_web/actions.py).
+        fingerprint_ok = getattr(getattr(request, "auth_session", None), "surface", "") == "family_web"
         if d.get("signature") and _in_familyai(request):
             from apps.platform.authn import familyai
 

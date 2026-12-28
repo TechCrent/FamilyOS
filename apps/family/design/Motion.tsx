@@ -124,7 +124,8 @@ export function TabPill({ on, children }: { on: boolean; children: ReactNode }) 
   return (
     <View style={{ width: 52, height: 30, alignItems: "center", justifyContent: "center" }}>
       <Animated.View style={{ position: "absolute", top: 0, bottom: 0, left: 0, right: 0, borderRadius: 15, backgroundColor: colors.accent, opacity: open, transform: [{ scaleX: open.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] }} />
-      {children}
+      {/* In a browser a bare icon is drawn under the pill; inside a View it stays on top. */}
+      <View>{children}</View>
     </View>
   );
 }

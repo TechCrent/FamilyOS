@@ -21,7 +21,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { noteTouch } from "@/lib/touchActivity";
-import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Eye, EyeOff, Lock, X, type LucideProps } from "lucide-react-native";
+import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Eye, EyeOff, Lock, X, type LucideProps, RefreshCw } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
 import { NO_ACCESS } from "@/lib/api";
 import { useTheme } from "./theme";
 import { FONT } from "./fonts";
@@ -166,6 +167,7 @@ export function Screen({
             {inPane ? <View /> : <IconButton icon={ArrowLeft} label="Back" onPress={goBack} />}
             <View style={{ flexDirection: "row" }}>
               {pin ? <IconButton icon={pin.icon} label={pin.label} onPress={pin.onPress} /> : null}
+              {ON_WEB && onRefresh ? <IconButton icon={RefreshCw} label="Refresh" onPress={onRefresh} /> : null}
               {action ? <TourTarget id="screen.action"><IconButton icon={action.icon} label={action.label} onPress={action.onPress} /></TourTarget> : null}
               {bell ? <TourTarget id="screen.bell"><NotificationBell /></TourTarget> : null}
             </View>
@@ -174,6 +176,7 @@ export function Screen({
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: GUTTER, paddingRight: 8, minHeight: 54 }}>
             <TourTarget id="screen.title" style={{ flexShrink: 1 }}>{title ? <Title size={27}>{title}</Title> : null}</TourTarget>
             <View style={{ flexDirection: "row" }}>
+              {ON_WEB && onRefresh ? <IconButton icon={RefreshCw} label="Refresh" onPress={onRefresh} /> : null}
               {action ? <TourTarget id="screen.action"><IconButton icon={action.icon} label={action.label} onPress={action.onPress} /></TourTarget> : null}
               {bell ? <TourTarget id="screen.bell"><NotificationBell /></TourTarget> : null}
             </View>
@@ -798,7 +801,7 @@ export function Sheet({ open, title, onClose, children, footer }: { open: boolea
         <Pressable accessibilityLabel="Close" onPress={onClose} style={[StyleSheet.absoluteFill, { backgroundColor: colors.overlay }]} />
         <Rise
           open={open}
-          style={{ backgroundColor: colors.elevated, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 20 + insets.bottom, maxHeight: "88%" }}
+          style={{ backgroundColor: colors.elevated, borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 20 + insets.bottom, maxHeight: "88%", ...(ON_WEB ? { width: "100%", maxWidth: 640, alignSelf: "center" as const } : {}) }}
         >
           <View style={{ alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border, marginBottom: 4 }} />
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { Mail } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
 import { ActionSheet, ErrorNote, LinkButton, Row, Rows, Skeleton, useToast } from "./ui";
 import { FormSheet } from "./forms";
 import { errorText } from "@/lib/api";
@@ -44,19 +45,19 @@ export function RecoveryEmail() {
               key={c.id}
               icon={Mail}
               title={c.address}
-              meta={c.verified ? "Password reset links come here" : c.code_waiting === false ? "Send yourself a code to confirm it" : "Enter the code we emailed to confirm it"}
+              meta={c.verified ? (ON_WEB ? "Your notices can come here" : "Password reset links come here") : c.code_waiting === false ? "Send yourself a code to confirm it" : "Enter the code we emailed to confirm it"}
               status={{ label: c.verified ? "Confirmed" : "Not confirmed", tone: c.verified ? "success" : "warning" }}
               onPress={() => setChosen(c)}
             />
           ))}
         </Rows>
       ) : null}
-      <LinkButton label={emails.length ? "Add another email" : "Add an email for password resets"} onPress={() => setAdding(true)} />
+      <LinkButton label={emails.length ? "Add another email" : ON_WEB ? "Add an email" : "Add an email for password resets"} onPress={() => setAdding(true)} />
 
       <FormSheet
         open={adding}
         title="Add an email"
-        intro="We'll send a code to confirm it's yours. Password reset links only go to confirmed addresses."
+        intro={ON_WEB ? "We'll send a code to confirm it's yours." : "We'll send a code to confirm it's yours. Password reset links only go to confirmed addresses."}
         fields={[{ name: "address", label: "Email address", required: true, hint: "For example you@example.com" }]}
         submitLabel="Send code"
         onSubmit={async (v) => {

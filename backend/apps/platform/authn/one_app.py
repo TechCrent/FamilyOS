@@ -52,6 +52,8 @@ def earlier_install(device):
     for old in (RegisteredDevice.objects.filter(account_id=device.account_id, metadata__phone=phone,
                                                 status=RegisteredDevice.Status.AUTHORISED)
                 .exclude(id=device.id).order_by("-last_seen_at", "-created_at")):
+        if old.web_links.exists():
+            continue
         if old.platform and device.platform and old.platform != device.platform:
             continue
         return old

@@ -7,10 +7,10 @@ import datetime
 
 from django.utils import timezone
 
-from .models import BackupRun, JobRun, Status, TechnicalIncident
+from . import backup_state, jobs, records
+from .models import Status, TechnicalIncident
 
 DAY = datetime.timedelta(hours=24)
-BACKUP_WINDOW = datetime.timedelta(days=7)
 ORDER = {"down": 0, "attention": 1, "resolved": 2}
 OPEN_INCIDENT_EXCLUDED = (TechnicalIncident.Status.RESOLVED, TechnicalIncident.Status.REVIEWED)
 SERIOUS = (TechnicalIncident.Severity.HIGH, TechnicalIncident.Severity.CRITICAL)
@@ -28,23 +28,26 @@ def _issue(key, severity, title, body="", at=None) -> dict:
 def _card_title(card: dict) -> str | None:
     """A specific sentence for what is wrong with this card, if there is one."""
     key, detail = card["key"], card["detail"]
-    failed = detail.get("failed_24h") or 0
     if key == "email":
         if detail.get("sender") == "none":
             return "Email isn't set up"
-        if failed:
-            return f"{_plural(failed, 'email', 'emails')} didn't send in the last 24 h"
+        if detail.get("last_failed"):
+            return "The last email didn't send"
     if key == "push":
         if not detail.get("provider"):
             return "Push notifications aren't set up"
-        if failed:
-            return f"{_plural(failed, 'push notification', 'push notifications')} didn't send in the last 24 h"
+        if detail.get("last_failed"):
+            return "The last push notification didn't send"
     if key == "database" and (waiting := detail.get("pending_migrations")):
         return f"{_plural(waiting, 'database change is', 'database changes are')} waiting to be applied"
     if key == "storage" and detail.get("free_percent") is not None:
         return f"File storage is almost full ({detail['free_percent']}% free)"
     if key == "familyai" and detail.get("reason"):
         return f"FamilyAI isn't ready: {detail['reason']}"
+    if key == "familyai" and detail.get("last_error"):
+        return "FamilyAI couldn't answer the last question"
+    if key == "server" and detail.get("development_key"):
+        return "The server is using a test encryption key"
     if key == "console" and detail.get("http_status"):
         return f"The console answers with an error ({detail['http_status']})"
     if key == "server" and detail.get("configuration_warnings"):
@@ -60,6 +63,10 @@ def _cards(cards: list[dict]) -> list[dict]:
         down = card["status"] == Status.DOWN
         title = _card_title(card) or (f"{card['name']} is down" if down else f"{card['name']} needs attention")
         body = " ".join(card["detail"].get("configuration_warnings") or [])
+        if card["key"] == "email" and card["detail"].get("address_refused"):
+            body = "The email service is refusing this server's address. Add it to the addresses the service accepts."
+        if card["key"] == "familyai" and not card["detail"].get("reason"):
+            body = card["detail"].get("last_error") or ""
         found.append(_issue(f"card:{card['key']}", "down" if down else "attention", title, body))
     return found
 
@@ -81,21 +88,31 @@ def _outages(cards: list[dict], history: dict[str, list]) -> list[dict]:
             elif start is not None:
                 minutes = max(1, round((row["created_at"] - start).total_seconds() / 60))
                 found.append(_issue(f"outage:{part}:{start.isoformat()}", "resolved",
-                                    f"{name} was unreachable for {_plural(minutes, 'minute', 'minutes')}",
-                                    "It came back by itself.", start))
+                                    f"{name} was down for about {_plural(minutes, 'minute', 'minutes')}",
+                                    "Working again." if row["status"] == Status.OK else "", start))
                 start = None
     return found
 
 
+def _names(rows: list[dict]) -> str:
+    shown = ", ".join(row["name"] for row in rows[:3])
+    return f"{shown} and {len(rows) - 3} more" if len(rows) > 3 else shown
+
+
 def _jobs() -> list[dict]:
-    failed = JobRun.objects.filter(status=JobRun.Status.FAILED, started_at__gte=timezone.now() - DAY)
-    count = failed.count()
-    if not count:
-        return []
-    names = sorted({name.rsplit(".", 1)[-1] for name in failed.values_list("task_name", flat=True)[:20]})
-    latest = failed.order_by("-started_at").values_list("started_at", flat=True).first()
-    return [_issue("jobs", "attention", f"{_plural(count, 'background job', 'background jobs')} failed in the last 24 h",
-                   ", ".join(names[:3]), latest)]
+    """Jobs whose newest run failed, and jobs that are late. One that has since worked is not an issue any more."""
+    rows = jobs.summary()
+    failed = [row for row in rows if row["state"] == "failed"]
+    late = [row for row in rows if row["state"] in ("late", "never")]
+    found = []
+    if failed:
+        found.append(_issue("jobs", "attention", f"{_plural(len(failed), 'background job', 'background jobs')} failed last time",
+                            _names(failed), max(row["last_run_at"] for row in failed)))
+    if late:
+        verb = "isn't running on time" if len(late) == 1 else "aren't running on time"
+        found.append(_issue("jobs:late", "attention", f"{_plural(len(late), 'background job', 'background jobs')} {verb}",
+                            _names(late)))
+    return found
 
 
 def _costs(plan_rows: dict) -> list[dict]:
@@ -105,12 +122,30 @@ def _costs(plan_rows: dict) -> list[dict]:
                    f"Write MONTHLY_COSTS like \"Server=6, Domain=1\". Not understood: {'; '.join(plan_rows['unread'])}.")]
 
 
+_BACKUP_TITLES = {
+    "missing": "The newest {} backup is gone from the storage", "failed": "The last {} backup failed",
+    "late": "Last night's {} backup wasn't made", "none": "No {} backup has been made yet",
+    "unknown": "The backup storage isn't answering, so the backups can't be checked",
+}
+
+
 def _backups() -> list[dict]:
-    good = (BackupRun.Status.VERIFIED, BackupRun.Status.RESTORE_TESTED)
-    if BackupRun.objects.filter(status__in=good, started_at__gte=timezone.now() - BACKUP_WINDOW).exists():
+    nightly = backup_state.current()
+    if nightly["set_up"]:
+        found, silent = [], False
+        for part in nightly["parts"]:
+            if part["state"] == "ok" or (part["state"] == "unknown" and silent):
+                continue
+            silent = silent or part["state"] == "unknown"
+            what = "uploaded files" if part["key"] == "storage" else "database"
+            since = f" Last good copy: {part['copied_at']:%d %b, %H:%M}." if part["copied_at"] else ""
+            found.append(_issue(f"backups:{part['key']}", "attention", _BACKUP_TITLES[part["state"]].format(what),
+                                f"{part['line']}{since}"))
+        return found
+    if not records.recovery_not_demonstrated():
         return []
-    return [_issue("backups", "attention", "No verified backup in the last 7 days",
-                   "Record and verify a backup in Records, Backups.")]
+    return [_issue("backups", "attention", "No checked database backup in the last 7 days",
+                   "See Records, Backups.")]
 
 
 def _incidents() -> list[dict]:

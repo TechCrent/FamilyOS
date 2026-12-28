@@ -5,6 +5,99 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-28
+
+### Added
+- **Notices in a browser**, switched on under Me in each one. They carry nothing: they only say "You have a new notice".
+- New setting `WEB_PUSH_KEY`. Make one with `python manage.py generate_web_push_key`. Without it, notices can't be switched on. [How](docs/setup/web-app.md#notices-in-the-browser).
+- They stop when someone signs out, the browser is removed or the web version is switched off. On a shared computer they move to whoever switched them on last.
+
+## [0.55.0] - 2026-12-28
+
+### Added
+- In a browser you can add and save **documents and photos**, edit photos before sending, and record and play **voice notes**.
+- Exports and the family's events as a calendar file save to Downloads.
+
+### Security
+- A saved copy leaves the page a minute after use. Only pictures, PDFs, sound, video and plain text open in a tab. Web pages and drawings are only ever saved, because they could run as part of the app.
+
+## [0.54.0] - 2026-12-28
+
+### Added
+- In a browser, **money, votes, approvals and private access need your passkey each time**. It signs that exact request, so a changed amount or person is refused, and each answer works once. Adding what FamilyAI prepared counts too.
+- Exports, private files, deleting, sharing and contact details need a passkey check from the last 5 minutes.
+- The rules are on the server, and a new money or voting address is covered by itself.
+
+The Android app is unchanged.
+
+## [0.53.0] - 2026-12-28
+
+### Added
+- **The family app in a browser**, on phones, tablets and computers, for the people the console lets in. It is the same app, at a web address of its own. [How to set it up](docs/setup/web-app.md).
+- On a wide screen, lists and records sit side by side. The family tree stands upright.
+- On a phone it offers to add itself to the home screen, once per visit. "Not now" lasts 14 days.
+- Me shows your passkeys, and can make new recovery codes.
+- Someone who uses the web version gets a link to their notices in emails.
+- `deploy/deploy.sh` builds and starts it when `FAMILY_WEB_ORIGIN` is set. Other hosts: any that serve plain files.
+
+### Known limits
+- The vault, app updates and working offline aren't on the web.
+- Money, votes and approvals don't ask for the passkey again until 0.54.0. Don't let people in before then.
+- Files and voice notes come in 0.55.0, and notices in 0.56.0.
+
+## [0.52.0] - 2026-12-28
+
+### Added
+- The server and console are ready for the family app in a browser, for people the console chooses. **It is off for everyone** until the console switches it on in Security → Web version. The pages themselves come in the next version.
+- Sign-in there is with a passkey only. The first time also needs a one-time code from the console, and a six-digit number read out to it.
+- Every session is tied to its browser, locks after 10 minutes without use and ends after 12 hours. A shared computer gets 5 minutes and one hour.
+- An optional daily limit for people who also have the Android app. There is none to begin with.
+- Ten recovery codes, for someone who loses every passkey. The console must approve them again.
+- New settings: `FAMILY_WEB_ORIGIN` (the https address people open) and `FAMILY_WEB_NAME`. The web version can't be switched on without the address.
+
+### Changed
+- ADR 0003 said family members have no web access. [ADR 0007](docs/adr/0007-family-app-on-the-web.md) changes that for chosen people. The vault stays off the web.
+
+## [0.51.0] - 2026-12-28
+
+### Added
+- The server can back itself up every night, with settings only. The database and uploaded files go, encrypted, to any storage with an S3 address.
+- Each copy is downloaded again and opened before it counts. The console looks in the storage and says if a copy is safe, late, failed or missing.
+- `python manage.py offsite_backup --restore-test` loads the newest copy into a throwaway database, checks it and deletes it.
+- New settings: `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, `BACKUP_S3_KEY_ID`, `BACKUP_S3_SECRET`, `BACKUP_PASSPHRASE`, `BACKUP_TIME`, `BACKUP_KEEP_DAYS` and `BACKUP_BY_WORKER`. All are optional.
+
+### Changed
+- `deploy/backup.sh` still works as before, and gives way when the server makes its own copies.
+- The backend image now holds `gpg` and PostgreSQL 16's copying tools. Build with `POSTGRES_VERSION` for another version.
+
+## [0.50.0] - 2026-12-28
+
+### Added
+- The Records tab opens on five short answers: background jobs, backups, problems, versions and equipment.
+- Background jobs have plain names, how often they run, and which are late or never ran. Press one for its latest runs.
+
+### Changed
+- A job counts as a problem only while its newest run failed, or when it is late.
+- Records of jobs that worked are kept 2 days, and failed ones 14. The newest success of each job always stays. The database stays smaller.
+- The health list on the Records tab is gone, because Overview shows it.
+
+## [0.49.0] - 2026-12-28
+
+### Added
+- Each service on the Operations page has its own Check now button, which spins, then shows a tick.
+- The FamilyAI card asks its service whether it answers and takes the key, for any provider. It costs nothing.
+
+### Changed
+- A service's state follows its newest result: an email, notification or answer that works ends the warning.
+- Every email counts, sign-in and reset codes included. An email service that refuses the server's address is named.
+- The web server reports its own disk and settings, and the worker calls it from outside, so a server that is down shows.
+- "Checked" shows the oldest result on the page, and only results that are out of date are checked again.
+- Details are in plain words, with sizes in MB or GB.
+- Reading kept text costs what newer Claude models charge, so FamilyAI's spending is no longer overcounted.
+
+### Fixed
+- A console that answers with an error no longer shows as working.
+
 ## [0.48.0] - 2026-12-28
 
 ### Added

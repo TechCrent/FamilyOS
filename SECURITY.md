@@ -25,6 +25,7 @@ Only the latest release gets security fixes. The project is before 1.0, so pleas
 ## What we most want to hear about
 
 - **Server:** sign-in, sessions, two-step sign-in, the phone's own lock, the idle lock, permissions, uploaded files, the first set-up page.
+- **The family app in a browser:** passkeys, the browser approval, and what the web may open (docs/adr/0007-family-app-on-the-web.md).
 - **Vault:** anything that lets the server, or another person, read a secret.
 - **Apps:** how sign-ins are stored, the link between the family app and FamilyAI, web links that open the apps, updates.
 - **FamilyAI:** reading or doing anything beyond what the person allowed, including through hidden instructions in a message,

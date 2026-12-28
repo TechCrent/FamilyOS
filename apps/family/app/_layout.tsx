@@ -10,12 +10,16 @@ import { Mark, ToastProvider } from "@/design/ui";
 import { SessionProvider, useSession } from "@/lib/session";
 import { UnreadProvider } from "@/lib/unread";
 import { lockPhonesUpright } from "@/lib/orientation";
+import { useFitScreen } from "@/lib/fitScreen";
 import { useOtherAppInstalled } from "@/lib/otherApp";
 import { noteTouch } from "@/lib/touchActivity";
 import { OtherAppBlock } from "@/design/OtherAppBlock";
 import { PushListener } from "@/design/PushListener";
 import { PausedScreen } from "@/design/PausedScreen";
 import { TourProvider } from "@/design/Tour";
+import { PasskeyAsk } from "@/design/PasskeyAsk";
+import { HomeScreenAsk } from "@/design/HomeScreenAsk";
+import { TimeUp } from "@/design/TimeUp";
 import { UpdateAsk } from "@/design/UpdateAsk";
 import { NoticesAsk } from "@/design/NoticesAsk";
 import { TourOffer } from "@/design/TourOffer";
@@ -80,8 +84,9 @@ function RingKeeper() {
 
 function RootStack() {
   const { colors } = useTheme();
+  useFitScreen(colors.bg);
   const status = useSessionGate();
-  const { firstTime, twoStepBlocked } = useSession();
+  const { firstTime, twoStepBlocked, timeUp } = useSession();
   const otherApp = useOtherAppInstalled();
   const [noticesSettled, setNoticesSettled] = useState(false);
   const light = colors.bg !== "#090909";
@@ -116,6 +121,9 @@ function RootStack() {
       <AlarmAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked} />
       <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />
+      <PasskeyAsk />
+      <HomeScreenAsk />
+      {timeUp && <View style={StyleSheet.absoluteFill}><TimeUp /></View>}
       {/* C82: the screens stay mounted (navigation needs them); the notice covers them while the other app is here. */}
       {otherApp !== false && (
         <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bg }]}>{otherApp && <OtherAppBlock />}</View>

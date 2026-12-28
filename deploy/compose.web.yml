@@ -1,0 +1,19 @@
+# Adds the family app in a browser (docs/setup/web-app.md). deploy/deploy.sh uses it when FAMILY_WEB_ORIGIN is set.
+services:
+  caddy:
+    environment:
+      FAMILY_WEB_ORIGIN: ${FAMILY_WEB_ORIGIN:?set FAMILY_WEB_ORIGIN to its https address}
+    volumes:
+      - ./Caddyfile.web:/etc/caddy/sites/web.caddy:ro
+    depends_on:
+      - family-web
+
+  family-web:
+    build:
+      context: ../apps
+      dockerfile: family/web/Dockerfile
+      args:
+        EXPO_PUBLIC_HOME_COUNTRY: ${HOME_COUNTRY:-}
+        EXPO_PUBLIC_HOME_CURRENCY: ${HOME_CURRENCY:-}
+    image: familyos-family-web:${RELEASE:-latest}
+    restart: unless-stopped

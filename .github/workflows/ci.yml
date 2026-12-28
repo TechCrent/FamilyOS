@@ -80,6 +80,9 @@ jobs:
       - name: Build the console
         if: matrix.app == 'console'
         run: npm run build
+      - name: Build the family app for browsers
+        if: matrix.app == 'family'
+        run: npm run web:build
 
   kotlin:
     # Unit tests of FamilyAI's native modules (app and notification blocklists, speech, wake word).

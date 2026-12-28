@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { AtSign, Compass, Download, History, KeyRound, MonitorSmartphone, ShieldCheck, Smartphone, UserRound, CircleArrowUp } from "lucide-react-native";
+import { appendFile } from "@/lib/formFile";
+import { ON_WEB } from "@/lib/onWeb";
+import { WebPasskeys } from "@/design/WebPasskeys";
 import { TourTarget } from "@/design/Tour";
 import { ActionSheet, Body, Card, ErrorNote, BRAND, INK, LinkButton, Meta, Row, Rows, Screen, SectionHead, SecondaryButton, Segmented, Skeleton, useToast } from "@/design/ui";
 import { FONT } from "@/design/fonts";
@@ -17,6 +20,7 @@ import * as vc from "@/lib/vault/sodium";
 import { LockScreenToggle } from "@/design/LockScreenToggle";
 import { PhoneLockSetting } from "@/design/PhoneLockSetting";
 import { PushToggle } from "@/design/PushToggle";
+import { HomeScreenRow } from "@/design/HomeScreenAsk";
 import { ExportSheet } from "@/design/ExportSheet";
 import { MutedList } from "@/design/MutedList";
 import { PhoneAccess } from "@/design/PhoneAccess";
@@ -73,7 +77,7 @@ export default function MeScreen() {
     const a = r.assets[0];
     const ext = (a.mimeType || "image/jpeg").includes("png") ? "png" : "jpg";
     const form = new FormData();
-    form.append("photo", { uri: a.uri, name: `photo.${ext}`, type: a.mimeType || "image/jpeg" } as unknown as Blob);
+    await appendFile(form, "photo", { uri: a.uri, name: `photo.${ext}`, type: a.mimeType || "image/jpeg" });
     try {
       await apiUpload("/families/me/photo/", form, session?.token, session?.familyGroupId);
       setPhotoVersion(Date.now());
@@ -94,9 +98,9 @@ export default function MeScreen() {
       toast(errorText(err));
     }
   }
-  const devices = useApi<Device[]>("/auth/devices/");
-  const sessions = useApi<SessionRow[]>("/auth/sessions/");
-  const mfa = useApi<Mfa>("/auth/mfa/");
+  const devices = useApi<Device[]>(ON_WEB ? null : "/auth/devices/");
+  const sessions = useApi<SessionRow[]>(ON_WEB ? null : "/auth/sessions/");
+  const mfa = useApi<Mfa>(ON_WEB ? null : "/auth/mfa/");
   useRefocus(() => void Promise.all([me.reload(), members.reload(), devices.reload(), sessions.reload(), mfa.reload()]));
   const name = nameOf(session?.username) || session?.username || "";
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
@@ -154,7 +158,7 @@ export default function MeScreen() {
           </Pressable></TourTarget>
           <View style={{ flexShrink: 1 }}>
             <Body style={{ fontFamily: FONT.bold, fontSize: 17 }}>{name}</Body>
-            <Meta>{`Signed in as ${session?.username || ""} on this phone`}</Meta>
+            <Meta>{`Signed in as ${session?.username || ""} ${ON_WEB ? "in this browser" : "on this phone"}`}</Meta>
           </View>
         </View>
       </Card>
@@ -165,8 +169,9 @@ export default function MeScreen() {
 
       <SectionHead title="Notifications" />
       <PushToggle />
+      <HomeScreenRow />
       <View style={{ height: 12 }} />
-      <LockScreenToggle />
+      {ON_WEB ? null : <LockScreenToggle />}
 
       <SectionHead title="Quiet hours" />
       <QuietHours />
@@ -194,6 +199,7 @@ export default function MeScreen() {
       <ExportSheet open={Boolean(exporting)} title={exporting ? EXPORTS[exporting].title : ""} path={exporting ? EXPORTS[exporting].path : ""}
         onClose={() => setExporting(null)} />
 
+      {ON_WEB ? <WebPasskeys /> : <>
       <SectionHead title="Your devices" aside={live.length || undefined} />
       {devices.loading ? <Skeleton rows={2} /> : devices.error ? <ErrorNote message={devices.error} onRetry={devices.refresh} /> : live.length ? (
         <Rows>
@@ -284,13 +290,15 @@ export default function MeScreen() {
         </>
       ) : null}
 
-      <SectionHead title="Email for password resets" />
+      </>}
+
+      <SectionHead title={ON_WEB ? "Email" : "Email for password resets"} />
       <RecoveryEmail />
 
-      <KeyCodes username={session?.username || ""} />
+      {ON_WEB ? null : <KeyCodes username={session?.username || ""} />}
 
       <SectionHead title="Signing out" />
-      <Body tone="secondary" style={{ marginBottom: 12 }}>Ends this session on this phone. Your vault stays encrypted here.</Body>
+      <Body tone="secondary" style={{ marginBottom: 12 }}>{ON_WEB ? "Signs you out in this browser." : "Ends this session on this phone. Your vault stays encrypted here."}</Body>
       <View style={{ alignItems: "flex-start" }}>
         <SecondaryButton
           danger

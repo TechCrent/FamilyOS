@@ -45,3 +45,6 @@
 		}
 	}
 }
+
+# The family app in a browser, when it is used (deploy/compose.web.yml puts its file here).
+import /etc/caddy/sites/*.caddy

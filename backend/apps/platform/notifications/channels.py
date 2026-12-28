@@ -20,13 +20,14 @@ import urllib.request
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
-from . import email_design
+from . import email_design, email_log
 from .hints import hint
 
 logger = logging.getLogger(__name__)
 
 
 PUSH_TOKEN_RE = re.compile(r"^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$")
+ADDRESS_REFUSED = "this server's IP address isn't authorised with the email service"
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
 
 
@@ -44,8 +45,15 @@ def app_url(path: str = "") -> str:
 
 
 def reading_url(account) -> str:
-    """Where this person reads their notices in a browser: the console for its holder. Everyone else's are on their phone."""
-    return app_url("/command-centre/notifications") if getattr(account, "is_console_holder", False) else ""
+    """Where this person reads their notices in a browser: the console for its holder, the web version for someone who
+    uses it, and nothing for everyone else, whose notices are on their phone."""
+    if getattr(account, "is_console_holder", False):
+        return app_url("/command-centre/notifications")
+    from apps.platform.family_web.models import WebPasskey, WebSettings
+
+    if getattr(account, "realm", "family") == "outside" or not WebSettings.objects.filter(is_open=True).exists():
+        return ""
+    return f"{settings.FAMILY_WEB_ORIGIN}/notifications" if WebPasskey.objects.filter(account=account).exists() else ""
 
 
 def safe_content(notification) -> tuple[str, str]:
@@ -122,7 +130,7 @@ def _why(exc: Exception) -> str:
     code = str(answer.get("code") or "")
     parts = [type(exc).__name__, f"status {status}" if status else "", f"code {code}" if re.fullmatch(r"[a-z_]{1,40}", code) else ""]
     if re.search(r"unrecogni[sz]ed IP", str(answer.get("message") or ""), re.I):
-        parts.append("this server's IP address isn't authorised with the email service")
+        parts.append(ADDRESS_REFUSED)
     return ", ".join(p for p in parts if p)
 
 
@@ -175,8 +183,11 @@ def send_email(to: str, subject: str, text: str = "", *, mail: email_design.Mail
             message.attach(name, content, mimetype)
         sent = message.send(fail_silently=False)
     except Exception as exc:  # noqa: BLE001 - any transport error is a failed delivery
-        logger.warning("Email not sent: %s", _why(exc))
+        why = _why(exc)
+        logger.warning("Email not sent: %s", why)
+        email_log.record(sent=False, address_refused=ADDRESS_REFUSED in why)
         raise ChannelError(type(exc).__name__) from exc
+    email_log.record(sent=bool(sent))
     if not sent:
         raise ChannelError("not_sent")
     return {"provider": "email", "backend": settings.EMAIL_BACKEND.rsplit(".", 1)[-1]}

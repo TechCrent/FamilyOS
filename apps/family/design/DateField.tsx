@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
 import { CalendarDays } from "lucide-react-native";
+import { DatePick } from "./DatePick";
 import { TourTarget } from "./Tour";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
@@ -119,7 +120,7 @@ export function DateField({ label, value, onChange, hint, error, min, max, first
           >
             <CalendarDays size={20} color={colors["text-secondary"]} strokeWidth={1.75} />
           </Pressable>
-        ) : null}
+        ) : <DatePick label={label} value={value} min={floor} max={ceiling} onPick={(iso) => { setTouched(true); emit(isoToDisplay(iso)); }} />}
       </View>
       {shown ? (
         <Text style={{ color: colors.danger, fontFamily: FONT.body, fontSize: 13, marginTop: 4 }}>{shown}</Text>

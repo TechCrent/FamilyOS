@@ -4,6 +4,8 @@ from rest_framework.permissions import AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.platform.common.exceptions import ValidationPlatformError
+
 from . import checks, overview, services
 from .deployment import deployment_info
 from .models import HealthSnapshot, InfrastructureComponent
@@ -44,6 +46,8 @@ class ReadinessView(APIView):
 
     def get(self, request):
         ready, body = services.readiness()
+        if ready:
+            services.record_web_server()
         return Response(body, status=status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE)
 
 
@@ -79,8 +83,12 @@ class RunChecksView(APIView):
     permission_classes = [IsTechnicalOperator]
 
     def post(self, request):
-        results = services.run_and_record()
-        services.audit(request.user, "checks.run", "Health checks run and recorded")
+        service = request.data.get("service") if isinstance(request.data, dict) else None
+        if service is not None and (not isinstance(service, str) or service not in overview.PARTS):
+            raise ValidationPlatformError("Unknown service.")
+        results = services.run_and_record(overview.PARTS[service] if service else None)
+        what = f"{service} checked" if service else "Health checks run and recorded"
+        services.audit(request.user, "checks.run", what)
         return Response({"overall": checks.overall(results), "components": [r.as_dict() for r in results]})
 
 

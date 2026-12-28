@@ -9,6 +9,8 @@ from decimal import Decimal
 from .catalog import Service
 from .engine import EngineProvider
 
+REACHABLE_TIMEOUT_SECONDS = 5
+
 
 class CompatibleProvider(EngineProvider):
     def __init__(self, service: Service, *, api_key: str, model: str = "", price_in=None, price_out=None,
@@ -39,6 +41,27 @@ class CompatibleProvider(EngineProvider):
             import pydantic_ai  # noqa: F401
         except ImportError:
             return False, "the AI packages aren't installed on the server"
+        return True, ""
+
+    def reachable(self):
+        """Asks for the list of models, which is free: it shows the service answers and takes our key."""
+        import openai
+
+        extra = {}
+        if self.transport is not None:
+            import httpx2
+
+            extra["http_client"] = httpx2.Client(transport=self.transport)
+        try:
+            with openai.OpenAI(api_key=self.api_key or "none", base_url=self.base_url, max_retries=1,
+                               timeout=REACHABLE_TIMEOUT_SECONDS, **extra) as client:
+                client.models.list()
+        except (openai.AuthenticationError, openai.PermissionDeniedError):
+            return False, "its API key was refused"
+        except openai.NotFoundError:
+            return True, ""  # it answers, but keeps no list to look at
+        except openai.APIError:
+            return False, f"{self.service.name} isn't answering"
         return True, ""
 
     def _sdk(self):

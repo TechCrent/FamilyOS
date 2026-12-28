@@ -16,7 +16,7 @@ from django.utils.dateparse import parse_datetime
 
 from apps.platform.common.exceptions import ValidationPlatformError
 
-from . import checks, services
+from . import backup_state, checks, jobs, services
 from .environment import ENVIRONMENTS
 from .logging import redact
 from .models import (
@@ -269,7 +269,7 @@ def job_payload(run: JobRun) -> dict:
         "id": str(run.id),
         "task_name": run.task_name,
         "celery_id": run.celery_id,
-        "status": run.status,
+        "status": jobs.shown_status(run),
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "error": run.error,
@@ -300,8 +300,19 @@ def backup_payload(backup: BackupRun) -> dict:
         "checksum": backup.checksum,
         "notes": backup.notes,
         "recorded_by": _username(backup.recorded_by),
+        "automatic": _automatic(backup),
+        "kept": backup_state.kept(backup),
         "effect": "record_only",
     }
+
+
+def _automatic(backup: BackupRun) -> bool:
+    return backup.recorded_by_id is None and backup.location.startswith("s3:")
+
+
+def _refuse_automatic(backup: BackupRun) -> None:
+    if _automatic(backup):
+        raise ValidationPlatformError("The server checks its nightly backups itself, so they can't be marked by hand.")
 
 
 def latest_database_backup() -> BackupRun | None:
@@ -314,6 +325,9 @@ def latest_database_backup() -> BackupRun | None:
 
 
 def recovery_not_demonstrated() -> bool:
+    """With nightly backups on, only what is really in the storage counts; without them, the rows written by hand do."""
+    if (nightly := backup_state.current())["set_up"]:
+        return nightly["state"] != "ok"
     latest = latest_database_backup()
     if latest is None:
         return True
@@ -327,6 +341,7 @@ def backup_list_payload() -> dict:
     flagged = recovery_not_demonstrated()
     return {
         "effect": "record_only",
+        "nightly": backup_state.current(),
         "recovery_not_demonstrated": flagged,
         "warning": _BACKUP_WARNING if flagged else None,
         "note": _BACKUP_NOTE,
@@ -363,6 +378,7 @@ def record_backup(*, account, data: dict) -> BackupRun:
 def verify_backup(*, account, backup: BackupRun, data: dict) -> BackupRun:
     services.require_operator(account)
     _reject_unknown(data, {"checksum"})
+    _refuse_automatic(backup)
     if backup.status == BackupRun.Status.FAILED:
         raise ValidationPlatformError("A failed backup cannot be verified.")
     if backup.status == BackupRun.Status.RESTORE_TESTED:
@@ -390,6 +406,7 @@ def verify_backup(*, account, backup: BackupRun, data: dict) -> BackupRun:
 def restore_test_backup(*, account, backup: BackupRun, data: dict) -> BackupRun:
     services.require_operator(account)
     _reject_unknown(data, {"note", "notes"})
+    _refuse_automatic(backup)
     if backup.status == BackupRun.Status.FAILED:
         raise ValidationPlatformError("A failed backup cannot be marked restore-tested.")
     note = guard_text(data.get("note") or data.get("notes"), field="Note")

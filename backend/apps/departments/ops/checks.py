@@ -132,7 +132,8 @@ def check_storage() -> CheckResult:
         _, result.latency_ms = _timed(probe)
         usage = shutil.disk_usage(root)
         free_pct = round(usage.free / usage.total * 100, 1)
-        result.detail = {"free_gb": round(usage.free / 1024**3, 1), "free_percent": free_pct}
+        result.detail = {"free_mb": round(usage.free / 1024**2), "total_mb": round(usage.total / 1024**2),
+                         "free_percent": free_pct}
         result.status = Status.DEGRADED if free_pct < 10 else Status.OK
     except Exception as exc:
         result.detail = {"error": type(exc).__name__}
@@ -165,20 +166,27 @@ def check_runtime() -> CheckResult:
     )
 
 
-ALL_CHECKS = [
-    check_application,
-    check_database,
-    check_redis,
-    check_workers,
-    check_storage,
-    check_platform_keys,
-    check_runtime,
-    *SERVICE_CHECKS,
-]
+CHECKS = {
+    "application": check_application,
+    "database": check_database,
+    "redis": check_redis,
+    "celery-workers": check_workers,
+    "file-storage": check_storage,
+    "platform-keys": check_platform_keys,
+    "runtime": check_runtime,
+    **SERVICE_CHECKS,
+}
+# Only the web server can answer these: its own settings, and the disk that holds the uploads. The background worker
+# has another disk, so its figures would be wrong.
+WEB_SERVER_CHECKS = ("application", "file-storage")
+
+
+def run(keys) -> list[CheckResult]:
+    return [CHECKS[key]() for key in keys]
 
 
 def run_all() -> list[CheckResult]:
-    return [check() for check in ALL_CHECKS]
+    return run(CHECKS)
 
 
 def overall(results: list[CheckResult]) -> str:

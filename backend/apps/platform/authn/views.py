@@ -219,6 +219,23 @@ def set_session_cookies(response, token: str) -> None:
     response.set_cookie(CSRF_COOKIE, secrets.token_urlsafe(32), max_age=age, path="/", secure=secure, httponly=False, samesite="Strict")
 
 
+def set_family_web_cookies(response, token: str) -> None:
+    """Session cookies (gone when the browser closes), tied to the web version's own address by the __Host- prefix."""
+    import secrets
+
+    from .authentication import WEB_CSRF_COOKIE, WEB_SESSION_COOKIE
+
+    response.set_cookie(WEB_SESSION_COOKIE, token, path="/", secure=True, httponly=True, samesite="Strict")
+    response.set_cookie(WEB_CSRF_COOKIE, secrets.token_urlsafe(32), path="/", secure=True, httponly=False, samesite="Strict")
+
+
+def clear_family_web_cookies(response) -> None:
+    from .authentication import WEB_CSRF_COOKIE, WEB_SESSION_COOKIE
+
+    for name in (WEB_SESSION_COOKIE, WEB_CSRF_COOKIE):
+        response.set_cookie(name, "", max_age=0, path="/", secure=True, samesite="Strict")
+
+
 def clear_session_cookies(response) -> None:
     from .authentication import CSRF_COOKIE, SESSION_COOKIE
 
@@ -236,6 +253,14 @@ class FileTicketView(APIView):
         path = str(request.data.get("path") or "").split("?")[0]
         if not path.startswith("/api/v1/") or ".." in path:
             raise ValidationPlatformError("That isn't a file path.")
+        if request.auth_session.surface == "family_web":
+            from apps.platform.common.exceptions import PermissionDeniedError
+            from apps.platform.family_web import actions, allowed
+
+            if not allowed.may_call(path):
+                raise PermissionDeniedError("This isn't available on the web.")
+            if actions.needs_fresh("GET", path):
+                actions.require_fresh(request.auth_session)
         return Response({"ticket": proof.issue_ticket(request.auth_session, path), "expires_in": proof.TICKET_SECONDS})
 
 
@@ -271,13 +296,15 @@ class LogoutView(APIView):
 
     def post(self, request):
         who = request.user if request.user and request.user.is_authenticated else None
+        on_web = getattr(getattr(request, "auth_session", None), "surface", "") == "family_web"
         services.logout(request=request)
         if who is not None:
             from apps.platform.navigation.services import forget_recent
 
             forget_recent(account=who)  # recently opened goes with you (Batch 10.3)
         response = Response(status=status.HTTP_204_NO_CONTENT)
-        clear_session_cookies(response)
+        # Only the app that signed out: in development the console shares the address.
+        clear_family_web_cookies(response) if on_web else clear_session_cookies(response)
         return response
 
 
@@ -290,7 +317,10 @@ class SessionView(APIView):
         from .my_details import first_time
         from .two_step import must_set_up_now
 
+        from apps.platform.family_web import limits
+
         session = getattr(request, "auth_session", None)
+        on_web = session is not None and session.surface == "family_web"
         return Response(
             {
                 "session_id": str(session.id) if session else None,
@@ -305,8 +335,10 @@ class SessionView(APIView):
                 "former_usernames": usernames.former(request.user),
                 "username_change_from": usernames.next_change_at(request.user),
                 "first_time": first_time(request.user),
-                # Past the deadline for two-step sign-in: the app opens only to set it up.
-                "two_step_blocked": must_set_up_now(request.user),
+                # Past the deadline for two-step sign-in: the app opens only to set it up. A passkey is already two steps.
+                "two_step_blocked": not on_web and must_set_up_now(request.user),
+                # Time left today on the web, for someone who also has the Android app.
+                "web_time": limits.status(request.user) if on_web else None,
                 # Your own name, always: the family list may be closed to you (e.g. recorded as deceased).
                 "display_name": request.user.person.display_name if request.user.person_id else request.user.username,
                 "surface": session.surface if session else None,

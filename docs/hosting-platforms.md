@@ -105,11 +105,15 @@ two sign-ins, scan the authenticator code and save the recovery codes. The page 
 Build them with your API's address: `EXPO_PUBLIC_API_BASE_URL=https://<API address>/api/v1`. See
 [hosting.md](hosting.md#the-phone-apps).
 
+## The family app in a browser
+
+Optional. Any host for plain files, with `/api/v1/` sent on to the API: [setup/web-app.md](setup/web-app.md#on-a-hosting-platform).
+
 ## Backups
 
 Whatever the host, keep a copy somewhere else: the database (`pg_dump`), the files in `/app/media`, and your
-`PLATFORM_KEYS`, stored apart from the other two. `deploy/backup.sh` does this for the one-server setup and works with any
-storage rclone supports. Try a restore before you rely on it.
+`PLATFORM_KEYS`, stored apart from the other two. The server can copy the first two by itself every night, encrypted, to any
+storage with an S3 address: see [backup-recovery.md](backup-recovery.md). Try a restore before you rely on it.
 
 ## Moving
 
