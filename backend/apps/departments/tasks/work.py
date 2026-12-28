@@ -57,7 +57,7 @@ def _member(account, family_group):
         raise ValidationPlatformError("Choose a member of this family group.")
 
 
-def _notify(recipients, task, title, actor=None, body=""):
+def _notify(recipients, task, title, actor=None, body="", channels=None, metadata=None):
     from apps.platform.notifications.services import create_notification
 
     seen = set()
@@ -67,7 +67,7 @@ def _notify(recipients, task, title, actor=None, body=""):
         seen.add(r.id)
         create_notification(recipient=r, department="D09", title=title[:255], body=body, family_group=task.family_group,
                             locked_preview="Task update", source_object_type="Task", source_object_id=str(task.id),
-                            channels=EXTERNAL)
+                            channels=channels or EXTERNAL, metadata=metadata)
 
 
 def accountable_accounts(task) -> list:
@@ -281,7 +281,7 @@ def add_comment(*, account, task, body: str, kind=TaskComment.Kind.COMMENT) -> T
 
 
 TEMPLATE_FIELDS = ("title", "description", "expected_outcome", "completion_criteria", "priority", "owner_type",
-                   "owner_object_id", "requires_verification", "deadline_kind", "reminder_days")
+                   "owner_object_id", "requires_verification", "deadline_kind", "reminder_days", "reminder_minutes")
 
 
 def _step(series: TaskSeries, n: int) -> datetime.date:
@@ -353,7 +353,7 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
         expected_outcome=t.get("expected_outcome", ""), completion_criteria=t.get("completion_criteria", ""),
         priority=t.get("priority", "normal"), owner_type=t["owner_type"], owner_person=owner_person,
         owner_object_id=t.get("owner_object_id", ""), requires_verification=t.get("requires_verification", False),
-        deadline_kind=t.get("deadline_kind", "target"), reminder_days=t.get("reminder_days") or DEFAULT_REMINDER_DAYS,
+        deadline_kind=t.get("deadline_kind", "target"), reminder_days=t.get("reminder_days") or DEFAULT_REMINDER_DAYS, reminder_minutes=t.get("reminder_minutes"),
         category_id=t.get("category_id"), project_id=t.get("project_id"), due_date=due, series=series, status=status,
         created_by=series.created_by, assignee=assignee, assigned_by=series.created_by if assignee else None,
         assigned_at=timezone.now() if assignee else None,
@@ -420,11 +420,47 @@ def generate_occurrences(today=None) -> int:
 # --- reminders and escalation -----------------------------------------------------------------
 
 
-def _send_once(task, kind, key, recipients, title, body=""):
+def _send_once(task, kind, key, recipients, title, body="", **more):
     created = TaskReminderLog.objects.get_or_create(task=task, key=key, defaults={"kind": kind})[1]
     if created:
-        _notify(recipients, task, title, body=body)
+        _notify(recipients, task, title, body=body, **more)
     return created
+
+
+def due_moment(task, account):
+    """When a task with a due time is due, in the time zone of whoever does it."""
+    import datetime as dt
+
+    from apps.platform.notifications.services import _local_zone, get_or_create_preferences
+
+    return dt.datetime.combine(task.due_date, task.due_time, tzinfo=_local_zone(get_or_create_preferences(account=account)))
+
+
+def send_timed_reminders(now=None) -> int:
+    """Every minute: a task with a due time is reminded the day before, 2 hours before, 10 minutes before and at the
+    time, or at the times chosen for it."""
+    from apps.platform.notifications import lead
+
+    now = now or timezone.now()
+    today, sent = timezone.localdate(now), 0
+    qs = Task.objects.filter(due_time__isnull=False, due_date__gte=today - datetime.timedelta(days=1),
+                             due_date__lte=today + datetime.timedelta(minutes=lead.FURTHEST) + datetime.timedelta(days=1)).exclude(
+        reminder_minutes=[]).exclude(status__in=list(CLOSED) + [S.DRAFT, S.PROPOSED]).select_related(
+        "assignee", "owner_person", "assigned_by", "created_by")
+    for task in qs:
+        if task.reminders_snoozed_until and task.reminders_snoozed_until >= today:
+            continue
+        for person in [task.assignee] if task.assignee_id else accountable_accounts(task):
+            due = due_moment(task, person)
+            for m in lead.times(task.reminder_minutes):
+                at = lead.due_at(due, m)
+                if not lead.comes_now(at, m, now) or (task.reminder_minutes is None and at < task.created_at):
+                    continue
+                mine = m <= lead.THROUGH_QUIET and task.created_by_id == person.id
+                sent += _send_once(task, "timed", f"{m}:{task.due_date:%y%m%d}{task.due_time:%H%M}:{str(person.id)[:12]}", [person],
+                                   f"Due {lead.ahead(m)}: {task.title}", channels=EXTERNAL if m >= lead.DAY else ["in_app", "push"],
+                                   metadata={"starts_at": due.isoformat(), **({"through_quiet": True} if mine else {})})
+    return sent
 
 
 def send_reminders(today=None) -> int:
@@ -440,6 +476,8 @@ def send_reminders(today=None) -> int:
         doer = [task.assignee] if task.assignee_id else accountable_accounts(task)
         days_left = (task.due_date - today).days
         if days_left >= 0:
+            if task.due_time and days_left <= 1:
+                continue  # it has a time, so send_timed_reminders does these
             if days_left in (task.reminder_days or DEFAULT_REMINDER_DAYS):
                 when = "today" if days_left == 0 else ("tomorrow" if days_left == 1 else f"in {days_left} days")
                 sent += _send_once(task, "before", f"before:{days_left}:{task.due_date}", doer,

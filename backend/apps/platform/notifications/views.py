@@ -18,6 +18,7 @@ from .services import (
     get_or_create_preferences,
     present,
     restricted_ids,
+    save_zone,
     snooze_until,
 )
 
@@ -103,7 +104,7 @@ class NotificationListView(APIView):
                     "source_object_type": shown["source_object_type"],
                     "source_object_id": shown["source_object_id"],
                     "look": look(n),
-                    "metadata": {"conversation": shown["metadata"]["conversation"]} if (shown["metadata"] or {}).get("conversation") else {},
+                    "metadata": {k: v for k, v in (shown["metadata"] or {}).items() if k in ("conversation", "place") and v},
                     "status": n.status,
                     "requires_acknowledgement": n.requires_acknowledgement,
                     "created_at": n.created_at,
@@ -359,6 +360,8 @@ class NotificationPreferencesView(APIView):
     def patch(self, request):
         from .contacts import clean_channels
 
+        if "timezone" in request.data:
+            save_zone(account=request.user, zone=request.data["timezone"])
         prefs = get_or_create_preferences(account=request.user)
         if "channels_enabled" in request.data:
             # Validated (round 1 review): only in_app/email/push booleans, in_app always on.
@@ -370,7 +373,6 @@ class NotificationPreferencesView(APIView):
             prefs.lock_screen_details = value
         for field in (
             "quiet_hours_enabled",
-            "timezone",
             "digest_enabled",
             "digest_hour_utc",
         ):

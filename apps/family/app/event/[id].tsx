@@ -15,6 +15,7 @@ import { formatDate, labelFor } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
+import { Directions, RemindersOn } from "@/design/ReminderParts";
 
 type Full = {
   id: string;
@@ -24,6 +25,7 @@ type Full = {
   all_day?: boolean;
   location: string;
   description?: string;
+  reminder_minutes: number[];
   status: string;
   owner: string;
   organisers?: { id: string; username: string; role: string }[];
@@ -244,6 +246,10 @@ export default function EventScreen() {
           ["Places", ev.capacity ? `${coming} of ${ev.capacity} taken` : null],
         ]}
       />
+
+      <Directions place={ev.location || ""} />
+      <RemindersOn times={ev.reminder_minutes || []} dated={Boolean(ev.all_day)} canChange={Boolean(can.edit)}
+        save={(minutes) => send(`${base}/reminders/`, { minutes })} onDone={() => void load()} />
 
       <SectionHead title="Invited" aside={invites.length || undefined} />
       {invites.length ? (

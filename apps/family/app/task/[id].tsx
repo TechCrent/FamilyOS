@@ -32,6 +32,7 @@ import { Sheet } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
+import { RemindersOn } from "@/design/ReminderParts";
 import { addEach } from "@/lib/addMany";
 import { formatDate, formatDue, formatRelative, labelFor, statusTone, formatDueAt } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
@@ -293,6 +294,11 @@ export default function TaskScreen() {
           ["Project", d.project?.name],
         ]}
       />
+
+      {d.due_date && !FINISHED.includes(d.status) ? (
+        <RemindersOn times={d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440)} dated={!d.due_time} canChange={d.can_manage} onDone={() => void load()}
+          save={(minutes) => call(`${base}/`, { method: "PATCH", body: JSON.stringify(d.due_time ? { reminder_minutes: minutes } : { reminder_days: minutes.map((m) => m / 1440) }) })} />
+      ) : null}
 
       <SectionHead title="Checklist" aside={d.checklist.length ? `${done} of ${d.checklist.length}` : undefined} />
       {d.checklist.length || working ? (

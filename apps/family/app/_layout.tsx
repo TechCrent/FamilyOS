@@ -19,6 +19,7 @@ import { TourProvider } from "@/design/Tour";
 import { UpdateAsk } from "@/design/UpdateAsk";
 import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
+import { useZoneKeeper } from "@/lib/zone";
 import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
 
 lockPhonesUpright();
@@ -68,6 +69,11 @@ function useSessionGate() {
 let copies = 0;
 const fresh = () => String((copies += 1));
 
+function ZoneKeeper() {
+  useZoneKeeper();
+  return null;
+}
+
 function RootStack() {
   const { colors } = useTheme();
   const status = useSessionGate();
@@ -99,6 +105,7 @@ function RootStack() {
         <PageStack.Screen name="viewer" options={{ animation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
       </PageStack>
       <PushListener />
+      <ZoneKeeper />
       <TourOffer homePath="/home" />
       <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />

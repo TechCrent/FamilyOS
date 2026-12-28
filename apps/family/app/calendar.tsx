@@ -11,15 +11,18 @@ import * as Sharing from "expo-sharing";
 import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout } from "lucide-react-native";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
-import { Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
+import { Body, Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
+import { Appear } from "@/design/Motion";
+import { ReminderTimes } from "@/design/ReminderParts";
 import { TimeField } from "@/design/TimeField";
 import { DateField } from "@/design/DateField";
 import { checkDownload, errorText, fileUrl } from "@/lib/api";
 import { byDay, isTime, isoDate, monthGrid, startOf, timeRange, type CalEvent, type Calendar, type Conflict } from "@/lib/calendar";
 import { ISO_DATE } from "@/lib/dates";
 import { useMemberNames } from "@/lib/members";
+import { USUAL, USUAL_DAYS, said } from "@/lib/reminderTimes";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { usePaged } from "@/lib/usePaged";
@@ -39,7 +42,6 @@ type Slot = { starts_at: string; ends_at: string };
 
 const REPLIES = [{ id: "accepted", label: "Yes" }, { id: "tentative", label: "Maybe" }, { id: "declined", label: "No" }] as const;
 const REPEATS = [{ id: "", label: "Doesn't repeat" }, { id: "daily", label: "Daily" }, { id: "weekly", label: "Weekly" }, { id: "monthly", label: "Monthly" }, { id: "yearly", label: "Yearly" }];
-const REMINDERS = [{ id: "", label: "No reminder" }, { id: "0", label: "At the time" }, { id: "15", label: "15 minutes before" }, { id: "60", label: "1 hour before" }, { id: "1440", label: "1 day before" }];
 const LENGTHS = [{ id: "30", label: "30 min" }, { id: "60", label: "1 hour" }, { id: "120", label: "2 hours" }];
 
 function dayHeading(key: string) {
@@ -157,7 +159,11 @@ export default function CalendarScreen() {
   const [findPeople, setFindPeople] = useState("");
   const [repeat, setRepeat] = useState("");
   const [until, setUntil] = useState("");
-  const [reminder, setReminder] = useState("");
+  // Null: the usual times, which are the server's own.
+  const [reminders, setReminders] = useState<number[] | null>(null);
+  const [choosingTimes, setChoosingTimes] = useState(false);
+  const dated = allDay !== "timed";
+  const times = reminders ?? (dated ? USUAL_DAYS : USUAL);
   const [limit, setLimit] = useState("");
   const [length, setLength] = useState("60");
   const [slots, setSlots] = useState<Slot[] | null>(null);
@@ -196,7 +202,8 @@ export default function CalendarScreen() {
     setFindPeople("");
     setRepeat("");
     setUntil("");
-    setReminder("");
+    setReminders(null);
+    setChoosingTimes(false);
     setLimit("");
     setSlots(null);
     setFormError(null);
@@ -274,12 +281,12 @@ export default function CalendarScreen() {
       };
       if (invitees.length) await step("the invitations", "invitations", { usernames: invitees });
       if (repeat) await step("the repeat", "repeat", { frequency: repeat, until: until || null });
-      if (reminder) await step("the reminder", "reminders", { minutes: [Number(reminder)] });
+      if (reminders) await step("the reminders", "reminders", { minutes: reminders });
       if (limit.trim()) await step("the number who can come", "capacity", { capacity: Number(limit.trim()) });
       setConflicts(found);
       setCreating(false);
       // Undo only for a bare event made just now: once people are invited, it's cancelled from its page.
-      const bare = !invitees.length && !repeat && !reminder && !limit.trim();
+      const bare = !invitees.length && !repeat && !reminders && !limit.trim();
       toast(invitees.length ? `Event added and ${invitees.length} invited` : "Event added",
         bare ? undoAction(call, undoToken.current, () => void events.reload(), toast) : undefined);
       undoToken.current = undefined;
@@ -516,8 +523,13 @@ export default function CalendarScreen() {
         <Meta style={{ marginBottom: 2 }}>Repeat</Meta>
         <Chips label="Repeat" value={repeat} onChange={setRepeat} options={REPEATS} />
         {repeat ? <View style={{ marginTop: 8 }}><DateField label="Until (optional)" value={until} onChange={setUntil} /></View> : null}
-        <Meta style={{ marginTop: 14, marginBottom: 2 }}>Reminder</Meta>
-        <Chips label="Reminder" value={reminder} onChange={setReminder} options={REMINDERS} />
+        <Meta style={{ marginTop: 14, marginBottom: 2 }}>Reminders</Meta>
+        {choosingTimes ? <Appear><ReminderTimes chosen={times} dated={dated} onChange={setReminders} /></Appear> : (
+          <>
+            <Body>{said(times, dated)}</Body>
+            <LinkButton label="Change the reminders" onPress={() => setChoosingTimes(true)} />
+          </>
+        )}
         <View style={{ height: 14 }} />
         <TextField label="How many can come (optional)" value={limit} onChangeText={setLimit} keyboardType="number-pad" placeholder="No limit" />
 

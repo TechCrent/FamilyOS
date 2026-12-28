@@ -446,9 +446,9 @@ def record_attendance(*, account, invitation: EventInvitation, attendance: str) 
 
 def set_reminders(*, account, event, minutes) -> Event:
     _require_manage(account, event)
-    if not isinstance(minutes, list) or len(minutes) > 5 or not all(isinstance(m, int) and 0 <= m <= 40320 for m in minutes):
-        raise ValidationPlatformError("Up to five reminders, each 0 to 40320 minutes (four weeks) before.")
-    event.reminder_minutes = sorted(set(minutes), reverse=True)
+    from apps.platform.notifications import lead
+
+    event.reminder_minutes = lead.clean(minutes)
     event.save(update_fields=["reminder_minutes", "updated_at"])
     return event
 
@@ -462,31 +462,59 @@ def mute_reminders(*, account, event, muted: bool) -> EventInvitation:
     return inv
 
 
+def reminded_people(event) -> list:
+    """Whoever is going: the owner and organisers, and people who said yes or maybe and didn't mute it."""
+    people = organisers_of(event) + [i.account for i in event.invitations.select_related("account")
+                                     if i.account_id and i.response in (I.ACCEPTED, I.TENTATIVE) and not i.reminders_muted]
+    return list({p.id: p for p in people if p is not None}.values())
+
+
 def send_event_reminders(now=None) -> int:
-    """Every few minutes: each reminder once per person per occurrence, and
-    not if it would arrive more than 30 minutes late (after downtime)."""
+    """Every minute: each reminder once per person per occurrence, and not if it would come so late (after the server
+    was down) that it would be wrong."""
+    from apps.platform.notifications import lead
+
     now = now or timezone.now()
-    sent = 0
+    sent, day = 0, datetime.timedelta(days=1)
+    # An all-day event's own reminder comes the morning it starts, and the start itself is a reminder too.
     events = Event.objects.exclude(reminder_minutes=[]).exclude(status__in=[S.CANCELLED, S.ARCHIVED, S.DRAFT]).filter(
-        Q(repeat_frequency="", starts_at__gt=now)
-        | (~Q(repeat_frequency="") & (Q(repeat_until__isnull=True) | Q(repeat_until__gte=now.date()))))
+        Q(repeat_frequency="", starts_at__gt=now - day, starts_at__lt=now + datetime.timedelta(minutes=lead.FURTHEST) + day)
+        | (~Q(repeat_frequency="") & (Q(repeat_until__isnull=True) | Q(repeat_until__gte=now.date() - day))))
     for event in events.select_related("owner").prefetch_related("exceptions"):
-        longest = datetime.timedelta(minutes=max(event.reminder_minutes))
-        people = organisers_of(event) + [i.account for i in event.invitations.select_related("account")
-                                         if i.account_id and i.response in (I.ACCEPTED, I.TENTATIVE) and not i.reminders_muted]
-        for occ in occurrences(event, now, now + longest + datetime.timedelta(minutes=1)):
-            for m in event.reminder_minutes:
-                due = occ["start"] - datetime.timedelta(minutes=m)
-                if not (now - datetime.timedelta(minutes=30) <= due <= now) or occ["start"] <= now:
+        usual = event.reminder_minutes is None
+        minutes = lead.times(event.reminder_minutes, dated=event.all_day)
+        zone, people = ZoneInfo(event.timezone or "UTC"), None
+        for occ in occurrences(event, now - day, now + datetime.timedelta(minutes=max(minutes)) + day):
+            for m in minutes:
+                due = lead.due_at(occ["start"].astimezone(zone), m, dated=event.all_day)
+                # Added after one of the usual times had passed: that one is left out.
+                if not lead.comes_now(due, m, now, dated=event.all_day) or (usual and due < event.created_at):
                     continue
-                for person in {p.id: p for p in people if p is not None}.values():
+                people = reminded_people(event) if people is None else people
+                for person in people:
                     _, created = EventReminderLog.objects.get_or_create(event=event, account=person,
                                                                         occurrence_start=occ["original_start"] or occ["start"], minutes=m)
                     if created:
-                        when = "now" if m == 0 else (f"in {m} minutes" if m < 120 else f"in {m // 60} hours" if m < 2880 else f"in {m // 1440} days")
-                        _notify([person], event, f"Starting {when}: {occ['title']}")
+                        _remind(person, event, occ, m)
                         sent += 1
     return sent
+
+
+def _remind(person, event, occ, m: int) -> None:
+    from apps.platform.notifications import lead
+    from apps.platform.notifications.services import create_notification
+
+    when = lead.ahead(m, dated=event.all_day)
+    create_notification(
+        recipient=person, department="D08", family_group=event.family_group,
+        title=(f"{when.capitalize()}: {occ['title']}" if event.all_day else f"Starting {when}: {occ['title']}")[:255],
+        body=f"At {occ['location']}" if occ["location"] else "", locked_preview="Calendar update",
+        source_object_type="Event", source_object_id=str(event.id),
+        # An email only for the ones with time to read it.
+        channels=EXTERNAL if m >= lead.DAY else ["in_app", "push"],
+        metadata={**({"place": occ["location"]} if occ["location"] else {}),
+                  **({} if event.all_day else {"starts_at": occ["start"].isoformat()}),
+                  **({"through_quiet": True} if m <= lead.THROUGH_QUIET and not event.all_day and person.id == event.owner_id else {})})
 
 
 # --- conflicts, availability, suggestions -------------------------------------------------------

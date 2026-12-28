@@ -351,14 +351,18 @@ def plan_task(ctx, goal: str, steps: list[str]) -> str:
     return plan(ctx.deps, goal, steps)
 
 
-def prepare_reminder(ctx, about: str, at: str) -> str:
-    """Prepare a card to send the person a reminder notification at a time. Nothing happens unless they tap Confirm.
+def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: list[int] | None = None) -> str:
+    """Prepare a card to remind the person of something. They are reminded the day before, 2 hours before, 10 minutes
+    before and at the time itself, whichever are still to come. Nothing happens unless they tap Confirm.
 
     Args:
         about: What to remind them of, in a few words ("call Dad").
-        at: When, as YYYY-MM-DDTHH:MM in local time.
+        at: When the thing itself is, not when to be told, as YYYY-MM-DDTHH:MM in local time.
+        place: Where it is, if they said; it gives them a Directions button.
+        minutes_before: Only when they say how long before: whole minutes, with 0 for the time itself ([60, 0] is an
+            hour before and at the time). Leave empty for the usual times.
     """
-    return prepare(ctx.deps, "set_reminder", dict(about=about, at=at))
+    return prepare(ctx.deps, "set_reminder", dict(about=about, at=at, place=place, minutes_before=minutes_before))
 
 
 REMINDER_TOOLS = [prepare_reminder]
