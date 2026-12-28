@@ -1,0 +1,16 @@
+# Only what the build needs: settings files and anything else stay out.
+*
+!patches
+!family/app
+!family/assets
+!family/design
+!family/lib
+!family/modules
+!family/plugins
+!family/public
+!family/web
+!family/*.js
+!family/*.json
+!family/*.ts
+**/node_modules
+**/android/build

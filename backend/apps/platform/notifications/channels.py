@@ -45,8 +45,15 @@ def app_url(path: str = "") -> str:
 
 
 def reading_url(account) -> str:
-    """Where this person reads their notices in a browser: the console for its holder. Everyone else's are on their phone."""
-    return app_url("/command-centre/notifications") if getattr(account, "is_console_holder", False) else ""
+    """Where this person reads their notices in a browser: the console for its holder, the web version for someone who
+    uses it, and nothing for everyone else, whose notices are on their phone."""
+    if getattr(account, "is_console_holder", False):
+        return app_url("/command-centre/notifications")
+    from apps.platform.family_web.models import WebPasskey, WebSettings
+
+    if getattr(account, "realm", "family") == "outside" or not WebSettings.objects.filter(is_open=True).exists():
+        return ""
+    return f"{settings.FAMILY_WEB_ORIGIN}/notifications" if WebPasskey.objects.filter(account=account).exists() else ""
 
 
 def safe_content(notification) -> tuple[str, str]:

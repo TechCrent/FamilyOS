@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { router, type Href } from "expo-router";
 import { CornerDownRight, MessageCircleQuestion, Search as SearchIcon } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
 import { Chips, Empty, ErrorNote, LinkButton, Meta, Row, Rows, Screen, SectionHead, Skeleton, TextField, useToast } from "@/design/ui";
 import { LocalPages } from "@/design/PagedList";
 import { DEPARTMENTS, departmentIcon } from "@/design/departments";
@@ -36,11 +37,9 @@ const ACTIONS: { label: string; words: string; href: Href }[] = [
   { label: "Businesses", words: "businesses business", href: "/businesses" }, { label: "Households", words: "households homes", href: "/households" },
   { label: "Family", words: "family members tree", href: "/family" }, { label: "Contacts", words: "contacts people", href: "/contacts" },
   { label: "Education", words: "education school fees", href: "/education" }, { label: "Welfare", words: "welfare support emergency", href: "/welfare" },
-  { label: "Vault", words: "vault passwords secrets", href: "/vault" }, { label: "Approvals", words: "approvals decisions requests", href: "/approvals" },
-  { label: "Services", words: "services apps providers subscriptions", href: "/services" },
-  { label: "Relationships", words: "relationships people organisations follow up", href: "/relationships" },
-  { label: "Meetings and votes", words: "meetings elections vote offices rules governance", href: "/governance" },
-  { label: "Family history", words: "family history stories archive pictures photos", href: "/history" },
+  ...(ON_WEB ? [] : [{ label: "Vault", words: "vault passwords secrets", href: "/vault" }]), { label: "Approvals", words: "approvals decisions requests", href: "/approvals" },
+  { label: "Family history", words: "family history stories archive pictures photos", href: "/history" }, { label: "Meetings and votes", words: "meetings elections vote offices rules governance", href: "/governance" },
+  { label: "Services", words: "services apps providers subscriptions", href: "/services" }, { label: "Relationships", words: "relationships people organisations follow up", href: "/relationships" },
   { label: "Notifications", words: "notifications alerts", href: "/notifications" }, { label: "Me", words: "me settings devices sign out", href: "/me" },
 ]
 

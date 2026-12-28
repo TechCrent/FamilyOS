@@ -14,6 +14,7 @@ small Linux server. The files are in `deploy/` and `.github/workflows/`.
 | Backend | The Django API (gunicorn), for the phone apps and the console. Applies database migrations when it starts. |
 | Worker and scheduler | Celery: sends email and push, and runs the nightly jobs (reminders, integrity checks, deadlines). |
 | Console | The admin console (Next.js). |
+| Family app in a browser | Optional, at an address of its own: [setup/web-app.md](setup/web-app.md). Started only when `FAMILY_WEB_ORIGIN` is set. |
 | Postgres and Redis | The database and the job queue. Private to the server. |
 
 The phones and the console use one address, for example `https://family.example.com`. The console and the

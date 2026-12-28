@@ -10,6 +10,7 @@ import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Path } from "react-native-svg";
 import { Maximize, Minus, Plus, X } from "lucide-react-native";
+import { ON_WEB, WEB_WIDTH } from "@/lib/onWeb";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { ErrorNote, BRAND, Skeleton } from "@/design/ui";
@@ -29,7 +30,8 @@ type View3 = { s: number; x: number; y: number };
 
 export default function WholeTreeScreen() {
   const { colors } = useTheme();
-  const { width: W, height: H } = useWindowDimensions();
+  const { width, height: H } = useWindowDimensions();
+  const W = ON_WEB ? Math.min(width, WEB_WIDTH) : width;
   // Hide the phone's status bar only while this screen is the one showing.
   const [focused, setFocused] = useState(true);
   useFocusEffect(useCallback(() => { setFocused(true); return () => setFocused(false); }, []));
@@ -38,8 +40,10 @@ export default function WholeTreeScreen() {
   const me = overview.data?.me.person_id || null;
 
   // The sideways frame: as wide as the phone is tall.
-  const fw = H;
-  const fh = W;
+  // A computer or a tablet on its side already has the room: upright there.
+  const upright = ON_WEB && W > H;
+  const fw = upright ? W : H;
+  const fh = upright ? H : W;
 
   const layout = useMemo(() => {
     if (!tree.data) return null;
@@ -66,7 +70,7 @@ export default function WholeTreeScreen() {
   current.current = v;
 
   // Screen points to the sideways frame: its x runs down the screen, its y runs right to left.
-  const toFrame = (px: number, py: number) => ({ x: py, y: W - px });
+  const toFrame = (px: number, py: number) => (upright ? { x: px, y: py } : { x: py, y: W - px });
   const start = useRef<{ v: View3; mid: { x: number; y: number }; dist: number; touches: number } | null>(null);
   const measure = (e: GestureResponderEvent) => {
     const t = e.nativeEvent.touches;
@@ -100,7 +104,7 @@ export default function WholeTreeScreen() {
         onPanResponderTerminationRequest: () => false,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [W],
+    [W, upright],
   );
 
   const zoom = (by: number) => {
@@ -122,7 +126,7 @@ export default function WholeTreeScreen() {
       {focused ? <StatusBar hidden /> : null}
       <View
         {...responder.panHandlers}
-        style={{ position: "absolute", width: fw, height: fh, left: (W - fw) / 2, top: (H - fh) / 2, transform: [{ rotate: "90deg" }], overflow: "hidden", backgroundColor: colors.bg }}
+        style={{ position: "absolute", width: fw, height: fh, left: (W - fw) / 2, top: (H - fh) / 2, transform: upright ? [] : [{ rotate: "90deg" }], overflow: "hidden", backgroundColor: colors.bg }}
       >
         {!layout ? (
           <View style={{ padding: 72 }}>{tree.error ? <ErrorNote message={tree.error} onRetry={tree.reload} /> : <Skeleton rows={3} />}</View>

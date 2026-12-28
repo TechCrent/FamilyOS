@@ -3,6 +3,7 @@ import { Gavel, Handshake, AppWindow, BarChart3, BookOpen, Bot, LayoutDashboard,
 import { ShieldCheck, UserRoundPlus } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
+import { ON_WEB } from "@/lib/onWeb";
 import { greenText, RADIUS, Screen, SectionHead, type Icon } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { Appear, Tap } from "@/design/Motion";
@@ -81,7 +82,7 @@ export default function MoreScreen() {
       </Tiles>
       <SectionHead title="Personal" />
       <Tiles>
-        <Tile tour="more.vault" icon={Lock} title="Vault" meta="Passwords and secrets, encrypted on this phone" onPress={() => router.push("/vault")} />
+        {ON_WEB ? null : <Tile tour="more.vault" icon={Lock} title="Vault" meta="Passwords and secrets, encrypted on this phone" onPress={() => router.push("/vault")} />}
         <Tile tour="more.me" icon={CircleUser} title="Me" meta="Appearance, your devices and signing out" onPress={() => router.push("/me")} />
       </Tiles>
     </Screen>

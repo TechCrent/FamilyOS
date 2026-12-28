@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
+import { ON_WEB } from "@/lib/onWeb";
 import { DateField } from "@/design/DateField";
 import { Body, ErrorNote, PrimaryButton, Screen, SecondaryButton, SectionHead, Segmented, Skeleton, TextField, useToast } from "@/design/ui";
 import { errorText, loadError } from "@/lib/api";
@@ -45,7 +46,7 @@ export default function MyDetailsScreen() {
   const later = saved?.username_change_from || null;
   // The one they signed in with is filled in; typing over it chooses another.
   const passwordChanged = Boolean(newPassword) && newPassword !== givenPassword;
-  const needsPassword = !givenPassword && (passwordChanged || (saved !== null && form.username.trim() !== saved.username));
+  const needsPassword = !ON_WEB && !givenPassword && (passwordChanged || (saved !== null && form.username.trim() !== saved.username));
 
   const leave = () => {
     detailsSeen();
@@ -92,9 +93,11 @@ export default function MyDetailsScreen() {
       <SectionHead title="Signing in" />
       <TextField label="Username" value={form.username} onChangeText={set("username")} autoCapitalize="none" autoCorrect={false} editable={!later}
         hint={later ? `You can change it again on ${formatDate(later)}.` : "3 to 30 letters, numbers, dots, dashes or underscores."} />
-      <TextField label={givenPassword ? "Password" : "New password (optional)"} value={newPassword} onChangeText={setNewPassword} secureTextEntry
-        autoCapitalize="none" autoCorrect={false} autoComplete="new-password"
-        hint={givenPassword ? "The one you were given. Type a new one to change it: at least 12 characters." : "At least 12 characters."} />
+      {ON_WEB ? null : (
+        <TextField label={givenPassword ? "Password" : "New password (optional)"} value={newPassword} onChangeText={setNewPassword} secureTextEntry
+          autoCapitalize="none" autoCorrect={false} autoComplete="new-password"
+          hint={givenPassword ? "The one you were given. Type a new one to change it: at least 12 characters." : "At least 12 characters."} />
+      )}
       {needsPassword ? <TextField label="Current password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" /> : null}
 
       <SectionHead title="About you" />
@@ -113,7 +116,7 @@ export default function MyDetailsScreen() {
       <TextField label="Work" value={form.occupation} onChangeText={set("occupation")} />
       <TextField label="Lives in" value={form.residence_town} onChangeText={set("residence_town")} autoCapitalize="words" />
       <TextField label="About me" value={form.biography} onChangeText={set("biography")} multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
-      <TextField label="Email" value={form.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" hint="For password resets." />
+      <TextField label="Email" value={form.email} onChangeText={set("email")} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" hint={ON_WEB ? undefined : "For password resets."} />
 
       {error ? <View style={{ marginTop: 8 }}><ErrorNote message={error} /></View> : null}
       <View style={{ marginTop: 20 }}>

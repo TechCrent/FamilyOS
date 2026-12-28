@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { router } from "expo-router";
+import { ON_WEB } from "@/lib/onWeb";
 import { errorText } from "@/lib/api";
 import { setRings } from "@/lib/rings";
 import { AREA_ROUTES, type ActionCard } from "@/lib/assistant";
@@ -71,7 +72,7 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
         </View>
       ) : waiting ? (
         <>
-          {card.sensitive ? (
+          {card.sensitive && !ON_WEB ? (
             <View style={{ marginTop: 12, gap: 8 }}>
               <TextField label="Your password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
               <TextField label="Authenticator code, if you use one" value={code} onChangeText={setCode} keyboardType="number-pad" maxLength={8} />

@@ -11,6 +11,14 @@ REF="${1:?usage: deploy/deploy.sh <branch, tag or commit>}"
 case "$REF" in -*) echo "Unexpected ref"; exit 1;; esac
 COMPOSE="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.production"
 setting() { grep -E "^$1=" deploy/.env.production | tail -1 | cut -d= -f2- | tr -d '\r'; }
+# The family app in a browser is a part of its own, started only when its address is set (docs/setup/web-app.md).
+MAIN_PARTS="$COMPOSE"
+choose_parts() {
+  COMPOSE="$MAIN_PARTS"
+  if [ -n "$(setting FAMILY_WEB_ORIGIN)" ] && [ -f deploy/compose.web.yml ]; then
+    COMPOSE="${MAIN_PARTS/compose.prod.yml/compose.prod.yml -f deploy/compose.web.yml}"
+  fi
+}
 healthy() { $COMPOSE exec -T backend python healthcheck.py 2>/dev/null; }
 PREVIOUS="$(git rev-parse --short HEAD)"
 
@@ -18,6 +26,7 @@ git fetch --quiet --tags origin
 # A branch name means the newest fetched commit on it, not a stale local copy.
 if git rev-parse --verify -q "origin/$REF" >/dev/null; then TARGET="origin/$REF"; else TARGET="$REF"; fi
 git checkout --quiet --detach "$TARGET"
+choose_parts
 RELEASE="$(git rev-parse --short HEAD)"
 SUMMARY="$(git log -1 --pretty=%s)"
 export RELEASE
@@ -59,5 +68,6 @@ if [ ! -f deploy/compose.prod.yml ] || [ ! -f backend/healthcheck.py ]; then
   echo "Fix the problem and deploy a newer commit. The database copy from before this deploy is in backups/."
   exit 1
 fi
+choose_parts
 RELEASE="$PREVIOUS" $COMPOSE up -d --build --remove-orphans
 exit 1

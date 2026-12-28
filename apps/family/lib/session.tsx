@@ -9,12 +9,13 @@ import {
   type ReactNode,
 } from "react";
 import { AppState } from "react-native";
-import * as SecureStore from "expo-secure-store";
 import { API_BASE, apiFetch, apiPicture, setSessionProblemHandler } from "./api";
 import { whenResumed } from "./paused";
 import { clearLink, hasLinkFor, setLink } from "@/modules/familyai-link";
 import { getDeviceId } from "./device";
-import { parseStoredSession, type Session } from "./sessionData";
+import type { Session } from "./sessionData";
+import { clearSession, readSession, writeSession } from "./sessionStore";
+import { ON_WEB } from "./onWeb";
 import { forgetSessionKey, loadSessionKey } from "./deviceKey";
 import { forgetLoadedData } from "./useApi";
 import { moveKept } from "./rename";
@@ -23,9 +24,6 @@ import { useTheme } from "@/design/theme";
 
 export type { Session } from "./sessionData";
 export type SessionStatus = "loading" | "signed-out" | "signed-in" | "locked";
-
-/** One key in the phone's secure storage holds the whole session. */
-const STORE_KEY = "fos.session.v1";
 
 /** What the server says about who is signed in. */
 type Named = { username?: string; former_usernames?: string[]; first_time?: boolean; two_step_blocked?: boolean };
@@ -44,6 +42,8 @@ type SessionContextValue = {
   /** Past the deadline for two-step sign-in: only its set-up opens, until it's finished. */
   twoStepBlocked: boolean;
   twoStepDone: () => void;
+  /** Web version only: today's time is used up. */
+  timeUp: boolean;
   /** The account's username changed: this phone carries on under the new one. */
   renamed: (info: Named) => Promise<void>;
   signOut: () => Promise<void>;
@@ -63,6 +63,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [firstTime, setFirstTime] = useState(false);
   const [givenPassword, setGivenPassword] = useState("");
   const [twoStepBlocked, setTwoStepBlocked] = useState(false);
+  const [timeUp, setTimeUp] = useState(false);
   const sessionRef = useRef<Session | null>(null);
   sessionRef.current = session;
 
@@ -80,11 +81,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSession(null);
       setAccount(null);
       detailsSeen();
+      setTimeUp(false);
       setNotice(message);
       setStatus("signed-out");
       // The FamilyAI app on this phone stops working once the family app is signed out (ADR 0005).
       try { clearLink(); } catch { /* not on this platform */ }
-      await SecureStore.deleteItemAsync(STORE_KEY).catch(() => undefined);
+      await clearSession();
       await forgetSessionKey();
       await forgetOffline();
     },
@@ -97,6 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (!sessionRef.current) return;
       if (problem === "locked") setStatus("locked");
       else if (problem === "two_step") setTwoStepBlocked(true); // the gate opens the set-up
+      else if (problem === "time_up") setTimeUp(true);
       else void forget("Your session ended. Sign in again.");
     });
     return () => setSessionProblemHandler(null);
@@ -109,7 +112,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await moveKept([...(info.former_usernames || []), current.username], info.username);
     if (sessionRef.current?.token !== current.token) return; // signed out meanwhile
     const next = { ...current, username: info.username };
-    await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ version: 1, ...next }));
+    await writeSession(next);
     sessionRef.current = next;
     setSession(next);
     setAccount(next.username);
@@ -119,7 +122,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true;
     (async () => {
-      const stored = parseStoredSession(await SecureStore.getItemAsync(STORE_KEY).catch(() => null));
+      const stored = await readSession();
       if (!live) return;
       if (!stored) {
         setStatus("signed-out");
@@ -163,7 +166,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     async (next: Session, account?: Named, password?: string) => {
       try { clearLink(); } catch { /* not on this platform */ } // it belonged to the session before this one
       await moveKept(account?.former_usernames, next.username);
-      await SecureStore.setItemAsync(STORE_KEY, JSON.stringify({ version: 1, ...next }));
+      await writeSession(next);
       setSession(next);
       setAccount(next.username);
       setNotice(null);
@@ -207,7 +210,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Every phone quietly gets a vault succession key once signed in.
   const quietFor = useRef<string | null>(null);
   useEffect(() => {
-    if (status !== "signed-in" || !session || quietFor.current === session.token) return;
+    if (ON_WEB || status !== "signed-in" || !session || quietFor.current === session.token) return;
     quietFor.current = session.token;
     void import("./vault/quiet").then((m) => m.ensureQuietKey(session.username, session.token, session.familyGroupId));
   }, [status, session]);
@@ -218,7 +221,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // meanwhile.
   const linking = useRef<string | null>(null);
   const keepLink = useCallback(async () => {
-    if (!session || linking.current === session.token) return;
+    if (ON_WEB || !session || linking.current === session.token) return;
     linking.current = session.token;
     try {
       if (hasLinkFor(API_BASE, session.username)) return;
@@ -235,7 +238,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, [session]);
   useEffect(() => {
-    if (status !== "signed-in" && status !== "locked") return;
+    if (ON_WEB || (status !== "signed-in" && status !== "locked")) return;
     void keepLink();
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") void keepLink(); });
     return () => sub.remove();
@@ -266,8 +269,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ status, session, notice, start, renamed, signOut, unlocked, call, picture, firstTime, givenPassword, detailsSeen, twoStepBlocked, twoStepDone }),
-    [status, session, notice, start, renamed, signOut, unlocked, call, picture, firstTime, givenPassword, detailsSeen, twoStepBlocked, twoStepDone],
+    () => ({ status, session, notice, start, renamed, signOut, unlocked, call, picture, firstTime, givenPassword, detailsSeen, twoStepBlocked, twoStepDone, timeUp }),
+    [status, session, notice, start, renamed, signOut, unlocked, call, picture, firstTime, givenPassword, detailsSeen, twoStepBlocked, twoStepDone, timeUp],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
