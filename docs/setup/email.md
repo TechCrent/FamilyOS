@@ -50,3 +50,12 @@ With a domain, add the SPF, DKIM and DMARC records the provider shows you, then 
 
 Do anything that emails you, such as confirming your recovery email in the app. If nothing arrives, look for
 "Email not sent" in the backend log: it gives the reason without the address or the message.
+
+## How emails look
+
+- Every email has a plain version and a designed one, with the same words. It reads well with pictures blocked and in dark mode.
+- The logo comes from your own server, at `WEB_APP_URL`. That address has to be reachable from the internet, or the logo won't
+  show. Nothing in an email tracks who opened it.
+- Emails about a notification never say what happened, only the kind ("Finance update"). The rest is in the app.
+- The logos and the pictures for link previews are in `backend/apps/platform/notifications/brand_files`. If you change the
+  console's logos, make them again with `tools/make-previews.mjs`.

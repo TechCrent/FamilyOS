@@ -1,7 +1,7 @@
-import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Script from "next/script";
 import { BLOCKING_THEME_SCRIPT } from "@/design/appearance";
+import { previewMetadata } from "@/lib/preview";
 import { PausedGate } from "@/components/shell/PausedGate";
 import "./styles/fonts.css";
 import "./globals.css";
@@ -17,10 +17,7 @@ import "./styles/ops.css";
 import "./styles/safety.css";
 import "./styles/tour.css";
 
-export const metadata: Metadata = {
-  title: "FamilyOS",
-  description: "Private multi-family command centre",
-};
+export const generateMetadata = () => previewMetadata("FamilyOS", "Private family space.");
 
 export default async function RootLayout({
   children,

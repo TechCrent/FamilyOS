@@ -5,6 +5,24 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-28
+
+### Added
+
+- A new design for every email, with the app's logo, a clear button and room for the code. Each still has a plain version. It
+  works in dark mode and with pictures blocked, and has no tracking.
+- A picture and a few words when a link to the console, an invitation, a password reset or the download page is sent in a chat.
+  They never show a name or a code.
+
+### Changed
+
+- An email about a notification links to the console only for the person who runs it. Everyone else is told to open the app.
+
+### Security
+
+- An email address or subject with a line break in it can no longer add a header or another recipient.
+- The console and the pages behind private links ask search engines not to list them.
+
 ## [0.16.0] - 2026-12-28
 
 ### Added

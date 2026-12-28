@@ -17,13 +17,12 @@ import urllib.error
 import urllib.request
 
 from django.conf import settings
-from django.core.mail import EmailMessage
+from django.core.mail import EmailMultiAlternatives
 
-from apps.platform.common.departments import DEPARTMENT_CHOICES
+from . import email_design
 
 logger = logging.getLogger(__name__)
 
-DEPARTMENT_NAMES = dict(DEPARTMENT_CHOICES)
 PUSH_TOKEN_RE = re.compile(r"^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$")
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
 
@@ -41,18 +40,31 @@ def app_url(path: str = "") -> str:
     return (getattr(settings, "WEB_APP_URL", "http://localhost:3000") or "").rstrip("/") + path
 
 
+def reading_url(account) -> str:
+    """Where this person reads their notices in a browser: the console for its holder. Everyone else's are on their phone."""
+    return app_url("/command-centre/notifications") if getattr(account, "is_console_holder", False) else ""
+
+
 def safe_content(notification) -> tuple[str, str]:
     """(subject, text) safe to leave the platform."""
-    preview = (notification.locked_preview or "New notification").strip()
-    area = DEPARTMENT_NAMES.get(notification.department, "FamilyOS")
-    subject = f"FamilyOS: {preview}"
-    text = (
-        f"You have a new notification ({area}).\n\n"
-        f"Open FamilyOS to read it:\n{app_url('/command-centre/notifications')}\n\n"
-        "For your privacy, details are never included in emails or phone notifications.\n"
-        "You can change how you're notified under Security in the app."
-    )
-    return subject, text
+    mail = safe_mail(notification)
+    return f"{email_design.brand(mail.brand).name}: {mail.heading}", email_design.render_text(mail)
+
+
+def safe_mail(notification) -> email_design.Mail:
+    """The notice as an email: its locked preview and a way back in, never its title or body."""
+    circle = getattr(notification.recipient, "realm", "") == "outside"
+    name = email_design.brand("circle" if circle else "family").name
+    mail = email_design.Mail(
+        heading=(notification.locked_preview or "New notification").strip(), brand="circle" if circle else "family",
+        preheader=f"The details are in {name}.",
+        after=["For your privacy, details are never included in emails.", "You can change how you're notified under Security in the app."])
+    if url := reading_url(notification.recipient):
+        mail.paragraphs = ["The details are waiting for you in the app."]
+        mail.button_label, mail.button_url = f"Open {name}", url
+    else:
+        mail.paragraphs = [f"Open {name} on your phone to read the details."]
+    return mail
 
 
 def push_content(notification) -> tuple[str, str]:
@@ -88,12 +100,35 @@ def _why(exc: Exception) -> str:
     return ", ".join(p for p in parts if p)
 
 
-def send_email(to: str, subject: str, text: str, *, attachments: list | None = None) -> dict:
+_ADDRESS_RE = re.compile(r"^[^\s<>,;\"']+@[^\s<>,;\"']+$")
+
+
+def clean_subject(subject: str) -> str:
+    """One line, always: a line break in a subject is how a message gets a forged header added."""
+    return re.sub(r"\s+", " ", str(subject or "")).strip()[:200] or "FamilyOS"
+
+
+def send_email(to: str, subject: str, text: str = "", *, mail: email_design.Mail | dict | None = None,
+               brand: str = "family", attachments: list | None = None) -> dict:
+    """Send one email: plain text and HTML together. Give `mail` (the parts of the message) to have both made in the
+    shared design; with only `text`, the text is sent as written and an HTML copy of it is made."""
     from apps.departments.ops.pause import refuse_outgoing
 
     refuse_outgoing()  # nothing leaves while the service is paused (emergency shutdown)
+    to = (to or "").strip()
+    if not _ADDRESS_RE.match(to):
+        logger.warning("Email not sent: the address is not a single plain address")
+        raise ChannelError("bad_address", permanent=True)
+    subject = clean_subject(subject)
+    base = app_url()
+    if mail is not None:
+        mail = email_design.Mail.from_dict(mail) if isinstance(mail, dict) else mail
+        plain, html = email_design.render(mail, base_url=base)
+    else:
+        plain, html = text, email_design.plain_to_html(text, subject=subject, base_url=base, brand_key=brand)
     try:
-        message = EmailMessage(subject=subject, body=text, from_email=settings.DEFAULT_FROM_EMAIL, to=[to])
+        message = EmailMultiAlternatives(subject=subject, body=plain, from_email=settings.DEFAULT_FROM_EMAIL, to=[to])
+        message.attach_alternative(html, "text/html")
         for name, content, mimetype in attachments or []:  # (file name, content, type), e.g. a calendar invitation
             message.attach(name, content, mimetype)
         sent = message.send(fail_silently=False)
@@ -105,8 +140,8 @@ def send_email(to: str, subject: str, text: str, *, attachments: list | None = N
     return {"provider": "email", "backend": settings.EMAIL_BACKEND.rsplit(".", 1)[-1]}
 
 
-def send_security_email(to: str, subject: str, text: str) -> dict:
-    return send_email(to, f"FamilyOS security: {subject}", text)
+def send_security_email(to: str, subject: str, text: str = "", *, mail: email_design.Mail | dict | None = None) -> dict:
+    return send_email(to, f"FamilyOS security: {clean_subject(subject)}", text, mail=mail)
 
 
 # The kind of notice each app sets up on Android, which is what lets it pop up. Without one, Android files the notice

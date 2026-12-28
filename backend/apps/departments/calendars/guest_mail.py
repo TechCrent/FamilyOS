@@ -26,6 +26,7 @@ def _when(event) -> str:
 def send_changed(event, *, cancelled: bool = False) -> int:
     """Tell each emailed guest who hasn't declined. Returns how many were sent; a failed one is logged and skipped."""
     from apps.platform.notifications.channels import ChannelError, send_email
+    from apps.platform.notifications.email_design import Mail
 
     from .models import EventInvitation
     from .services import S
@@ -37,12 +38,12 @@ def send_changed(event, *, cancelled: bool = False) -> int:
     word = "Cancelled" if cancelled else "Updated"
     sent = 0
     for inv in guests:
-        lines = [f"Hello {inv.guest_name},", "", f"{event.title} was cancelled." if cancelled else f"Something about {event.title} changed."]
-        if not cancelled:
-            lines += [f"When: {_when(event)} ({event.timezone})", *([f"Where: {event.location}"] if event.location else [])]
-        lines += ["", "The calendar file attached replaces the earlier one."]
+        facts = [] if cancelled else [("When", f"{_when(event)} ({event.timezone})"), *([("Where", event.location)] if event.location else [])]
+        mail = Mail(heading=f"{word}: {event.title}", preheader=f"{word}: {event.title}",
+                    paragraphs=[f"Hello {inv.guest_name},", "This event was cancelled." if cancelled else "Something about this event changed."],
+                    facts=facts, after=["The calendar file attached replaces the earlier one."])
         try:
-            send_email(inv.guest_email, f"{word}: {event.title}", "\n".join(lines) + "\n", attachments=[attachment(event)])
+            send_email(inv.guest_email, f"{word}: {event.title}", mail=mail, attachments=[attachment(event)])
             sent += 1
         except ChannelError:
             logger.warning("A guest's calendar update was not sent")

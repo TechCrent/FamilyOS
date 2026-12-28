@@ -1,8 +1,11 @@
 from django.urls import path
 
-from . import views
+from . import brand, views
 
 urlpatterns = [
+    path("brand/<str:name>.png", brand.BrandImageView.as_view(), name="brand-image"),
+    # The console's address adds a "/" to everything it passes on, which left every email without its logo.
+    path("brand/<str:name>.png/", brand.BrandImageView.as_view()),
     path("push-status/", views.PushStatusView.as_view(), name="push-status"),
     path("deliveries/", views.DeliveryHistoryView.as_view(), name="notification-deliveries"),
     path("", views.NotificationListView.as_view(), name="notification-list"),
