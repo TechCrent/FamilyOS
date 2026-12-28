@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.53.0] - 2026-12-28
+
+### Added
+- **The family app in a browser**, on phones, tablets and computers, for the people the console lets in. It is the same app, at a web address of its own. [How to set it up](docs/setup/web-app.md).
+- On a wide screen, lists and records sit side by side. The family tree stands upright.
+- On a phone it offers to add itself to the home screen, once per visit. "Not now" lasts 14 days.
+- Me shows your passkeys, and can make new recovery codes.
+- Someone who uses the web version gets a link to their notices in emails.
+- `deploy/deploy.sh` builds and starts it when `FAMILY_WEB_ORIGIN` is set. Other hosts: any that serve plain files.
+
+### Known limits
+- The vault, app updates and working offline aren't on the web.
+- Money, votes and approvals don't ask for the passkey again until 0.54.0. Don't let people in before then.
+- Files and voice notes come in 0.55.0, and notices in 0.56.0.
+
 ## [0.52.0] - 2026-12-28
 
 ### Added

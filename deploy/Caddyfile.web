@@ -1,0 +1,38 @@
+# The family app in a browser, at an address of its own (docs/setup/web-app.md). Used only with deploy/compose.web.yml.
+# The API is on the same address, so the session cookie never leaves it. The headers are those in apps/family/web/headers.json.
+{$FAMILY_WEB_ORIGIN} {
+	encode zstd gzip
+
+	handle /api/v1/* {
+		reverse_proxy backend:8000
+	}
+
+	handle /api/* {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy family-web:8080
+		header {
+			Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; connect-src 'self' blob: data:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+			Strict-Transport-Security "max-age=31536000; includeSubDomains"
+			X-Content-Type-Options "nosniff"
+			X-Frame-Options "DENY"
+			Referrer-Policy "no-referrer"
+			Cross-Origin-Opener-Policy "same-origin"
+			Cross-Origin-Resource-Policy "same-origin"
+			Permissions-Policy "camera=(self), microphone=(self), geolocation=(), publickey-credentials-get=(self), publickey-credentials-create=(self)"
+			-Server
+		}
+	}
+
+	log {
+		output stdout
+		format filter {
+			wrap console
+			fields {
+				request>uri regexp "\?.+" "?hidden"
+			}
+		}
+	}
+}

@@ -5,6 +5,7 @@ import { Ellipsis, House, Landmark, ListTodo, MessageSquare, type LucideProps } 
 import type { ComponentType } from "react";
 import { useTheme } from "@/design/theme";
 import { FONT } from "@/design/fonts";
+import { ON_WEB } from "@/lib/onWeb";
 import { TabPill } from "@/design/Motion";
 import { TourTarget } from "@/design/Tour";
 
@@ -30,6 +31,8 @@ export default function TabsLayout() {
       backBehavior="firstRoute"
       screenOptions={{
         headerShown: false,
+        // A wide browser window would put the name beside the icon, under the pill.
+        ...(ON_WEB ? { tabBarLabelPosition: "below-icon" as const } : {}),
         tabBarActiveTintColor: colors.text,
         tabBarInactiveTintColor: colors["text-muted"],
         tabBarStyle: {

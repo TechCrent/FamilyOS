@@ -7,7 +7,7 @@ How the three surfaces divide the work (ADR 0003).
 | Surface | Who uses it | Platform | Purpose |
 | --- | --- | --- | --- |
 | **Admin console** | The console account only (later, a successor after hand-over) | Web, any screen size | Manage the family's affairs and the system: people, accounts, devices, family-shared records, settings, operations |
-| **Family app** | Family members | Android (iOS not planned) | Everyday family life: every department a member uses, including family leaders' approvals |
+| **Family app** | Family members | Android. Also a browser, for people the console lets in ([ADR 0007](../adr/0007-family-app-on-the-web.md)) | Everyday family life: every department a member uses, including family leaders' approvals |
 | **Outsider app** | People outside the family who need access | Android | Only what has been shared with them |
 
 ## 2. Accounts and identity
