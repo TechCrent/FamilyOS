@@ -208,7 +208,7 @@ class ContactMethod(UUIDPrimaryKeyModel, TimeStampedModel):
     address = models.CharField(max_length=320, help_text="Email address, or the device's push token.")
     label = models.CharField(max_length=120, blank=True)
     # Which app a push token belongs to: FamilyAI's own notices go to FamilyAI when it's on a phone.
-    app = models.CharField(max_length=12, choices=[("main", "Family or Circle app"), ("familyai", "FamilyAI")], default="main")
+    app = models.CharField(max_length=12, choices=[("main", "Family or Circle app"), ("familyai", "FamilyAI"), ("web", "Web version")], default="main")
     # The phone that registered a push token: once it's signed out or removed, nothing more is sent to it.
     device = models.ForeignKey("authn.RegisteredDevice", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # Which set of Android notice kinds this app has made (channels.py). 0: a version from before 0.18.0.

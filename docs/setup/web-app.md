@@ -52,6 +52,19 @@ After that the passkey alone signs them in. Another browser needs a number read 
   be changed on the way.
 - **Exports, private files, deleting, sharing and contact details:** if the last check was over 5 minutes ago.
 
+## Notices in the browser
+
+Optional. Make a key on the server and set it as `WEB_PUSH_KEY`:
+
+```sh
+python manage.py generate_web_push_key
+```
+
+People then switch notices on under **Me**, in each browser. On an iPhone the app must be on the home screen first.
+
+A notice carries nothing: it only says "You have a new notice". The browser's own company (Apple, Google, Mozilla or
+Microsoft) learns that something was sent, and never what. Changing the key switches everyone's notices off.
+
 ## Limits you can set
 
 - **A daily limit** for people who also have the Android app, for everyone or for one person. There is none to begin with.
