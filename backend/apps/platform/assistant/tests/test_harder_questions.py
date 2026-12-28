@@ -123,7 +123,7 @@ def test_someone_who_cannot_see_a_fund_is_not_told_nobody_is_behind(family_group
     assert "can't look into any fund" in said and "Nobody is behind" not in said
 
 
-@pytest.mark.parametrize("titles", [["Choir"]])
+@pytest.mark.parametrize("titles", [["Choir"], ["Choir", "Youth meeting"]])
 def test_events_added_in_easy_mode_can_be_undone(family_group, people, titles):  # noqa: F811
     from apps.departments.calendars import services as cal
     from apps.departments.calendars.models import Event
@@ -133,7 +133,10 @@ def test_events_added_in_easy_mode_can_be_undone(family_group, people, titles): 
     cal.create_calendar(account=ama, family_group=family_group, name="Ama", category="personal")
     day = timezone.localdate() + datetime.timedelta(days=3)
     ctx = _ctx(ama, family_group, phone=True)
-    act.prepare_event(ctx, titles[0], f"{day}T18:00")
+    if len(titles) == 1:
+        act.prepare_event(ctx, titles[0], f"{day}T18:00")
+    else:
+        act.prepare_events(ctx, [f"title={t} | starts_at={day}T18:00" for t in titles])
     pa = PendingAction.objects.get(id=ctx.deps.cards[0])
     pending.confirm(account=ama, family_group=family_group, action_id=pa.id, shown_fingerprint=pa.fingerprint)
     pending.undo(account=ama, family_group=family_group, action_id=pa.id)

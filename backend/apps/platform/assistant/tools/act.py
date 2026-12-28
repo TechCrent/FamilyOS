@@ -182,6 +182,43 @@ def _with_areas(fn):
     return fn
 
 
+def prepare_several_changes(ctx, change: str, items: list[str], details: list[str] | None = None, record: str = "", part: str = "") -> str:
+    """Prepare one card that makes the same change for several people or things at once (2 to 20), like adding three
+    occupants to a property or four items to the shopping. One Confirm does them all, or none. Only for these changes:
+    add_occupant, add_household_member, add_family_member, add_contact, add_shopping_item. Look the change up with
+    changes_i_can_prepare first. Nothing happens unless the person taps Confirm.
+
+    Args:
+        change: The change's name, like add_household_member.
+        items: One entry for each person or thing, its own details as name=value joined by " | ", like
+            "person_id=Ama Mensah | occupancy=relative".
+        details: What is the same for all of them, as name=value, like ["starts_on=2026-12-26"].
+        record: The household or property they go in, by name.
+        part: Where the list says "part": which one inside that record.
+    """
+    return prepare(ctx.deps, "make_changes", dict(change=change, record=record, part=part, details=details or [], items=items))
+
+
+def prepare_events(ctx, events: list[str], calendar: str = "") -> str:
+    """Prepare one card that adds several calendar events at once (2 to 20). One Confirm adds them all, or none.
+    Nothing happens unless the person taps Confirm. The family's Birthdays calendar already holds everyone's birthday
+    (day and month only, never the year or age) and cannot be added to: for birthdays, point the person to it instead.
+
+    Args:
+        events: One entry for each event, its details as name=value joined by " | ": title, starts_at
+            (YYYY-MM-DDTHH:MM), ends_at, location, description, all_day (yes), calendar.
+        calendar: The calendar's name for all of them; may be empty if the person has only one to choose.
+    """
+    return prepare(ctx.deps, "add_events", dict(events=events, calendar=calendar))
+
+
+def _with_areas(fn):
+    from ..changes import AREAS
+
+    fn.__doc__ = fn.__doc__.replace("{areas}", ", ".join(AREAS))
+    return fn
+
+
 def replace_earlier_card(ctx, words: str) -> str:
     """Take back a card you made earlier in this conversation, because a new one corrects it ("no, make it Monday",
     "give it to Yaw instead"). Call it in the same step as the tool that prepares the new card, so the same thing can't
@@ -197,7 +234,7 @@ def replace_earlier_card(ctx, words: str) -> str:
 
 ACTION_TOOLS = [replace_earlier_card, prepare_task, prepare_tasks, prepare_event, prepare_maintenance_report, prepare_message,
                 prepare_payment_record, prepare_document_share, prepare_relationship,
-                _with_areas(changes_i_can_prepare), prepare_change]
+                _with_areas(changes_i_can_prepare), prepare_change, prepare_several_changes, prepare_events]
 
 
 # --- Phone actions (stage 3F): offered only in the FamilyAI app. The phone does them after Confirm. -------------
