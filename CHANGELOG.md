@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-28
+
+### Added
+
+- Relationships in the family app: the people and organisations the family knows, what is due next, a log of calls and visits, and
+  follow-up reminders. Those shared with you are here too.
+- Tutorials for logging a call or visit and setting a reminder.
+
+### Changed
+
+- A notice about a relationship opens it, not Contacts.
+
 ## [0.21.0] - 2026-12-28
 
 ### Added

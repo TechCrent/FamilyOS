@@ -19,4 +19,5 @@ assert.equal(go("AssistantJob", { metadata: { conversation: "c1" } }), "/assista
 assert.equal(go("CircleRequest", { department: "D10" }), "/circle", "a Circle request opens the Circle page");
 assert.equal(go("Subscription", { department: "D18" }), "/services");
 assert.equal(go("DirectoryRequest", { department: "D18" }), "/services");
+assert.equal(go("SocialRelationship", { department: "D03" }), "/relationship/7");
 console.log("notice places ok");
