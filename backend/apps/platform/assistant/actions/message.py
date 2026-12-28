@@ -3,7 +3,7 @@ the person presses Send themselves (ADR 0004: the assistant never sends messages
 
 from __future__ import annotations
 
-from . import Action, ActionError, Prepared, display, person, text
+from . import Action, ActionError, Field, Prepared, display, member_options, person, text
 
 
 class PrepareMessage(Action):
@@ -19,6 +19,10 @@ class PrepareMessage(Action):
         return Prepared(title="Prepare this message?", values={"to": str(other.id), "text": body},
                         rows=[("To", display(other)), ("Message", body),
                               ("Note", "Nothing is sent. The conversation opens with this text, and you press Send.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("to", "To", values["to"], "choice", member_options(account, family_group, me=""), required=True),
+                Field("text_", "Message", values["text"], "long", required=True)]
 
     def run(self, *, account, family_group, values) -> dict:
         from apps.departments.messaging.services import direct_conversation

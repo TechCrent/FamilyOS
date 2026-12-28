@@ -8,6 +8,7 @@ import { openInFamilyApp } from "@/lib/navigation";
 import { askedOf, doOnPhone } from "@/lib/cards";
 import { phoneLockUsable, useSession } from "@/lib/session";
 import { useTheme } from "./theme";
+import { EditCard } from "./EditCard";
 import { Body, Card, LinkButton, Meta, PrimaryButton, SecondaryButton, Tag, TextField, useToast } from "./ui";
 
 /**
@@ -24,6 +25,7 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
   const [usePassword, setUsePassword] = useState(!lockUsable);
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [editing, setEditing] = useState(false);
   const waiting = card.status === "waiting" && new Date(card.expires_at).getTime() > Date.now();
 
   async function decide(what: "confirm" | "cancel") {
@@ -119,6 +121,8 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
               <SecondaryButton label="Cancel" disabled={busy !== null} onPress={() => void decide("cancel")} />
             </View>
           </View>
+          {card.can_edit ? <LinkButton label="Edit" onPress={() => { if (!busy) setEditing(true); }} /> : null}
+          {editing ? <EditCard card={card} onChange={onChange} onClose={() => setEditing(false)} /> : null}
           {card.sensitive && lockUsable ? (
             <View style={{ marginTop: 8 }}>
               <LinkButton label={usePassword ? "Use the phone's lock instead" : "Use my password instead"} onPress={() => setUsePassword((v) => !v)} />

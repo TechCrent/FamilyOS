@@ -4,6 +4,7 @@ import { errorText } from "@/lib/api";
 import type { ActionCard, AssistantTask } from "@/lib/assistant";
 import { useSession } from "@/lib/session";
 import { ActionCardView } from "./ActionCardView";
+import { EditPlan } from "./EditCard";
 import { Body, Card, LinkButton, Meta, PrimaryButton, SecondaryButton, Tag, useToast } from "./ui";
 
 /**
@@ -17,6 +18,7 @@ export function TaskCardView({ task, onChange, onRemove }: {
   const { call } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState<"start" | "cancel" | "remove" | null>(null);
+  const [editing, setEditing] = useState(false);
   const live = task.status === "running" || task.status === "waiting";
   const changed = useRef(onChange);
   changed.current = onChange;
@@ -85,6 +87,7 @@ export function TaskCardView({ task, onChange, onRemove }: {
         <Meta style={{ marginTop: 10 }}>Nothing runs until you tap Start. Each step that changes anything asks you first.</Meta>
       ) : null}
       {task.can_start ? (
+        <>
         <View style={{ marginTop: 12, flexDirection: "row", gap: 10 }}>
           <View style={{ flex: 1 }}>
             <PrimaryButton label="Start" busy={busy === "start"} disabled={busy !== null} onPress={() => void act("start")} />
@@ -93,6 +96,9 @@ export function TaskCardView({ task, onChange, onRemove }: {
             <SecondaryButton label="Cancel" disabled={busy !== null} onPress={() => void act("cancel")} />
           </View>
         </View>
+        <LinkButton label="Edit" onPress={() => { if (!busy) setEditing(true); }} />
+        {editing ? <EditPlan task={task} onChange={onChange} onClose={() => setEditing(false)} /> : null}
+        </>
       ) : task.can_cancel ? (
         <View style={{ marginTop: 12 }}>
           <SecondaryButton label="Cancel the task" disabled={busy !== null} onPress={() => void act("cancel")} />

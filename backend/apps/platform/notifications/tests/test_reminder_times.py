@@ -174,10 +174,19 @@ def test_familyais_reminder_comes_four_times_and_cancelling_stops_them_all(famil
     assert notices.filter(status="pending").count() == 0 and notices.filter(status="dismissed").count() == 3
 
 
-def test_a_soon_reminder_only_has_what_is_left(family_group, acting):
+def test_a_soon_reminder_only_has_what_is_left_and_its_card_can_be_corrected(family_group, acting):
+    from apps.platform.assistant import editing
+
     at = timezone.now() + 60 * MIN
-    assert dict(_card(acting, family_group, at=at.isoformat()).card["rows"])["Reminders"] == "10 minutes before and at the time"
-    assert dict(_card(acting, family_group, at=at.isoformat(), minutes_before=[30]).card["rows"])["Reminders"] == "30 minutes before"
+    pa = _card(acting, family_group, at=at.isoformat())
+    assert dict(pa.card["rows"])["Reminders"] == "10 minutes before and at the time"
+    who = dict(account=acting, family_group=family_group, action_id=pa.id)
+    names = {f["name"]: f for f in editing.fields(**who)["fields"]}
+    assert names["minutes_before"]["value"] == ["1440", "120", "10", "0"] and names["ring"]["value"] == "yes"  # fills the screen unless it's turned off
+    editing.correct(**who, shown_fingerprint=pa.fingerprint, given={"minutes_before": ["30"], "ring": "yes", "place": "City market"})
+    pa.refresh_from_db()
+    rows = dict(pa.card["rows"])
+    assert rows["Reminders"] == "30 minutes before" and rows["Place"] == "City market" and "Rings like an alarm" in rows
     assert "already passed" in _card(acting, family_group, at=at.isoformat(), minutes_before=[120])
 
 

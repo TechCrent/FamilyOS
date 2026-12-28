@@ -216,7 +216,7 @@ class AssistantProviderUsage(models.Model):
 
 class PendingAction(UUIDPrimaryKeyModel):
     """An action the assistant has prepared and the person has not yet confirmed (FamilyAI stage 2; ADR 0004).
-    The values are frozen when the card is made; Confirm runs exactly these, as the person, only if the fingerprint
+    The values are frozen when the card is made, or corrected by the person; Confirm runs exactly these, as the person, only if the fingerprint
     the app shows still matches."""
 
     class Status(models.TextChoices):
@@ -240,6 +240,8 @@ class PendingAction(UUIDPrimaryKeyModel):
     kind = models.CharField(max_length=12, choices=Kind.choices)
     values = models.JSONField()
     card = models.JSONField(help_text="The title and the rows shown on the card, in plain words.")
+    # What it was prepared from, so the person can correct a detail (editing.py): corrected, it is prepared again.
+    inputs = models.JSONField(null=True, blank=True)
     fingerprint = models.CharField(max_length=64)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.WAITING, db_index=True)
     expires_at = models.DateTimeField()

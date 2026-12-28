@@ -5,6 +5,7 @@ import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useEvery } from "@/lib/useEvery";
 import { ActionCardView } from "./ActionCardView";
+import { EditPlan } from "./EditCard";
 import type { AssistantTask } from "./types";
 import { assistantApi, said } from "./useAsk";
 
@@ -13,6 +14,7 @@ export function TaskCardView({ task, onChange, onOpen }: {
   task: AssistantTask; onChange: (next: AssistantTask) => void; onOpen: (href: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const live = task.status === "running" || task.status === "waiting";
   const look = () => assistantApi<AssistantTask>(`tasks/${task.id}/`).then(onChange).catch(() => undefined);
@@ -30,6 +32,7 @@ export function TaskCardView({ task, onChange, onOpen }: {
     }
   }
 
+  if (task.can_start && editing) return <EditPlan task={task} onChange={onChange} onClose={() => setEditing(false)} />;
   return (
     <section className={task.can_start || live ? "ai-card waiting" : "ai-card"} aria-label={task.goal}>
       <p className="ai-card-title">{task.goal}</p>
@@ -51,6 +54,7 @@ export function TaskCardView({ task, onChange, onOpen }: {
         <div className="ai-card-do">
           <Button type="button" disabled={busy} onClick={() => void act("start")}>Start</Button>
           <Button type="button" variant="secondary" disabled={busy} onClick={() => void act("cancel")}>Cancel</Button>
+          <button type="button" className="ui-btn quiet" disabled={busy} onClick={() => setEditing(true)}>Edit</button>
         </div>
       ) : (
         <div className="ai-card-end" role="status">

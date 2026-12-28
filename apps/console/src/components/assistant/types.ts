@@ -1,10 +1,15 @@
 import type { AnswerPart, AnswerPicture, AnswerSource, AnswerSuggestion } from "@/components/AssistantAnswer";
 
+/** One detail of a waiting card that can be corrected. `reload`: picking another changes what the `depends` ones offer. */
+export type CardField = {
+  name: string; label: string; kind: "text" | "long" | "number" | "date" | "time" | "moment" | "choice" | "many" | "lines";
+  value: string | string[]; required: boolean; reload: boolean; depends: boolean; extra: boolean; options: { id: string; label: string }[];
+};
 /** A card FamilyAI prepared. Nothing happens until the person clicks Confirm (ADR 0004). */
 export type ActionCard = {
   id: string; action: string; label: string; title: string; rows: [string, string][]; sensitive: boolean; needs_approval: boolean;
   status: "waiting" | "done" | "sent_for_approval" | "cancelled" | "expired" | "failed";
-  status_label: string; fingerprint: string; expires_at: string; conversation: string | null;
+  status_label: string; fingerprint: string; expires_at: string; conversation: string | null; can_edit?: boolean;
   result: { type?: string; id?: string; label?: string; reason?: string; area?: string; open?: { type: string; id: string; draft: string } };
 };
 /** A request that takes several steps. Nothing runs until Start; each change still gets its own card. */

@@ -12,8 +12,9 @@ import datetime
 import re
 
 from django.conf import settings
+from django.utils import timezone
 
-from . import Action, ActionError, Prepared, moment, text, when
+from . import Action, ActionError, Field, Prepared, later_end, moment, text, when
 
 PHONE_TYPES = ("mobile", "personal_mobile", "phone", "landline", "whatsapp", "sms")
 
@@ -115,6 +116,10 @@ def _number_row(who: dict) -> tuple[str, str]:
     return ("Number", "From your phone's contacts")
 
 
+def _to(values) -> Field:
+    return Field("to", "To", values["name"] or values["number"], required=True)
+
+
 class PhoneAction(Action):
     phone = True
 
@@ -136,6 +141,9 @@ class Call(PhoneAction):
                         rows=[("To", who["name"] or who["number"]), _number_row(who),
                               ("Note", "The phone app opens with the number. You press Call.")])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [_to(values)]
+
     def phone_step(self, values) -> dict:
         return {"do": "call", "name": values["name"], "number": dial_number(values["number"]),
                 "lookup": values["lookup"]}
@@ -156,6 +164,10 @@ class SetAlarm(PhoneAction):
         return Prepared(title="Set this alarm?", values={"hour": hour, "minute": minute, "label": name},
                         rows=[("Time", f"{hour:02d}:{minute:02d}")] + ([("Label", name)] if name else [])
                         + [("Note", "It's set in your phone's clock app straight away.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("time", "Time", f"{values['hour']:02d}:{values['minute']:02d}", "time", required=True),
+                Field("label", "Label", values["label"])]
 
     def phone_step(self, values) -> dict:
         return {"do": "alarm", "hour": values["hour"], "minute": values["minute"], "label": values["label"]}
@@ -192,6 +204,10 @@ class SetAlarms(PhoneAction):
                         + [("Note", "They're set in your phone's clock app straight away, and the card says how "
                                     "many worked.")])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("times", "Times", [f"{a['hour']:02d}:{a['minute']:02d}" for a in values["alarms"]], "lines", required=True),
+                Field("label", "Label", values["label"])]
+
     def phone_step(self, values) -> dict:
         return {"do": "alarms", "alarms": values["alarms"], "label": values["label"]}
 
@@ -216,6 +232,11 @@ class SetTimer(PhoneAction):
         return Prepared(title="Start this timer?", values={"seconds": total, "label": name},
                         rows=[("Length", length)] + ([("Label", name)] if name else [])
                         + [("Note", "It starts in your phone's clock app straight away.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("minutes", "Minutes", str(values["seconds"] // 60), "number"),
+                Field("seconds", "Seconds", str(values["seconds"] % 60), "number"),
+                Field("label", "Label", values["label"])]
 
     def phone_step(self, values) -> dict:
         return {"do": "timer", "seconds": values["seconds"], "label": values["label"]}
@@ -244,6 +265,20 @@ class PhoneCalendarEvent(PhoneAction):
             + [("Note", "Your phone's calendar opens with this filled in. You save it there. "
                         "Family calendars are in the family app.")])
 
+    @staticmethod
+    def _at(ms: int) -> str:
+        return f"{datetime.datetime.fromtimestamp(ms / 1000, tz=timezone.get_current_timezone()):%Y-%m-%dT%H:%M}"
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("title", "Title", values["title"], required=True),
+                Field("starts_at", "Starts", self._at(values["begin"]), "moment", required=True),
+                Field("ends_at", "Ends", self._at(values["end"]), "moment", required=True),
+                Field("location", "Place", values["location"], extra=not values["location"]),
+                Field("description", "Details", values["description"], "long", extra=not values["description"])]
+
+    def corrected(self, inputs, values) -> dict:
+        return later_end(inputs, {"starts_at": self._at(values["begin"]), "ends_at": self._at(values["end"])})
+
     def phone_step(self, values) -> dict:
         return {"do": "calendar", **{k: values[k] for k in ("title", "begin", "end", "location", "description")}}
 
@@ -263,6 +298,10 @@ class StartMessage(PhoneAction):
                         rows=[("To", who["name"] or who["number"]), _number_row(who), ("Message", body),
                               ("Note", f"Nothing is sent. {'WhatsApp' if app == 'whatsapp' else 'Messages'} opens "
                                        "with this text, and you press Send.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [_to(values), Field("text_", "Message", values["text"], "long", required=True),
+                Field("app", "With", values["app"], "choice", (("sms", "Text message"), ("whatsapp", "WhatsApp")), required=True)]
 
     def phone_step(self, values) -> dict:
         number = international(values["number"]) if values["app"] == "whatsapp" else dial_number(values["number"])
@@ -286,6 +325,9 @@ class OpenApp(PhoneAction):
             # The same apps the phone greys out: money, passwords.
             raise ActionError(f"FamilyAI never opens {chosen[1]}.")
         return Prepared(title=f"Open {chosen[1]}?", values={"app": chosen[0]}, rows=[("App", chosen[1])])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("app", "App", APPS.get(values["app"]) or values["app"].removeprefix(NAMED), required=True)]
 
     def phone_step(self, values) -> dict:
         return {"do": "open", "app": values["app"]}
@@ -322,12 +364,15 @@ class UseApps(PhoneAction):
                               ("Note", "FamilyAI does the steps while a banner shows; tap Stop on it any time. "
                                        "Before anything final, like sending, it asks you again.")])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("app", "App", values["app_name"], required=True),
+                Field("goal", "Task", values["goal"], "long", required=True),
+                Field("steps", "Steps", values["steps"], "lines", required=True)]
+
     def phone_step(self, values) -> dict:
         return {"do": "use_apps", "app": values["app"], "app_name": values["app_name"]}
 
     def run(self, *, account, family_group, values) -> dict:
-        from django.utils import timezone
-
         now = timezone.now().isoformat()
         return {"phone": self.phone_step(values), "label": self.label,
                 "agent": {"started": now, "last_at": now, "acted": 0, "count": 0, "package": "", "history": [],

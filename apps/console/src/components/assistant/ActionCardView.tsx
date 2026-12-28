@@ -7,6 +7,7 @@ import { TextField } from "@/components/ui/TextField";
 import { keepDraft } from "@/lib/draft";
 import { pageFor } from "@/lib/navigation";
 import { recordsChanged } from "@/lib/recordsChanged";
+import { EditCard } from "./EditCard";
 import type { ActionCard } from "./types";
 import { assistantApi, said } from "./useAsk";
 
@@ -37,6 +38,7 @@ export function ActionCardView({ card, onChange, onOpen }: {
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
   const field = useId();
   const waiting = card.status === "waiting" && !late;
 
@@ -73,6 +75,7 @@ export function ActionCardView({ card, onChange, onOpen }: {
   const state = waiting ? "waiting" : card.status === "waiting" ? "expired" : card.status;
   const Icon = ICON[state];
   const href = state === "done" || state === "sent_for_approval" ? placeOf(card) : null;
+  if (waiting && editing) return <EditCard card={card} onChange={onChange} onClose={() => setEditing(false)} />;
   return (
     <form className={`ai-card ${state}`} aria-label={card.title} onSubmit={(e: FormEvent) => { e.preventDefault(); void act("confirm"); }}>
       <p className="ai-card-title">{card.title}</p>
@@ -93,6 +96,7 @@ export function ActionCardView({ card, onChange, onOpen }: {
           <div className="ai-card-do">
             <Button type="submit" disabled={busy !== null || (card.sensitive && !password)}>{busy === "confirm" ? "Doing it" : "Confirm"}</Button>
             <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => void act("cancel")}>Cancel</Button>
+            {card.can_edit ? <button type="button" className="ui-btn quiet" disabled={busy !== null} onClick={() => setEditing(true)}>Edit</button> : null}
           </div>
         </>
       ) : (

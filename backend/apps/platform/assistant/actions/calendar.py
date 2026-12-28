@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import datetime
 
-from . import Action, ActionError, Prepared, moment, text, when
+from . import Action, ActionError, Field, Prepared, later_end, local, moment, text, when
 
 
 def _calendars(account, family_group):
@@ -31,7 +31,7 @@ class AddEvent(Action):
         from apps.departments.calendars.services import change_status, get_event
 
         change_status(account=account, status="cancelled", reason="Undone in FamilyAI",
-                      event=get_event(account=account, event_id=result["id"], family_group=family_group))
+                      event=get_event(account=account, event_id=result["id"], family_group=family_group)[0])
 
     def prepare(self, *, account, family_group, title="", calendar="", starts_at="", ends_at="", location="",
                 description="", all_day=False) -> Prepared:
@@ -47,7 +47,8 @@ class AddEvent(Action):
         options = _calendars(account, family_group)
         if calendar:
             words = calendar.lower().split()
-            options = [(c, p) for c, p in options if all(w in c.name.lower() for w in words)]
+            options = ([(c, p) for c, p in options if str(c.id) == calendar]
+                       or [(c, p) for c, p in options if all(w in c.name.lower() for w in words)])
         elif len(options) > 1:
             mine = [(c, p) for c, p in options if c.owner_person_id == account.person_id and not p]
             options = mine[:1] if len(mine) == 1 else options
@@ -67,6 +68,20 @@ class AddEvent(Action):
         return Prepared(title="Add this event?", rows=rows, values={
             "title": title, "calendar_id": str(cal.id), "starts_at": start.isoformat(), "ends_at": end.isoformat(),
             "all_day": bool(all_day), "location": location, "description": description})
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [
+            Field("title", "Title", values["title"], required=True),
+            Field("calendar", "Calendar", values["calendar_id"], "choice", required=True,
+                  options=tuple((str(c.id), c.name) for c, _ in _calendars(account, family_group))),
+            Field("starts_at", "Starts", local(values["starts_at"]), "moment", required=True),
+            Field("ends_at", "Ends", local(values["ends_at"]), "moment", required=True),
+            Field("all_day", "All day", "yes" if values["all_day"] else "no", "choice", (("no", "No"), ("yes", "Yes")), required=True),
+            Field("location", "Place", values["location"], extra=not values["location"]),
+            Field("description", "Details", values["description"], "long", extra=not values["description"])]
+
+    def corrected(self, inputs, values) -> dict:
+        return {**later_end(inputs, values), "all_day": inputs.get("all_day") == "yes"}
 
     def run(self, *, account, family_group, values) -> dict:
         from apps.departments.calendars.models import Calendar

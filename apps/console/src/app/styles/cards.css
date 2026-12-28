@@ -401,6 +401,11 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .ai-card dt { color: var(--text-muted); font-size: var(--fs-compact); }
 .ai-card dd { margin: 0; overflow-wrap: anywhere; white-space: pre-line; }
 .ai-card-proof { display: grid; gap: 10px; }
+.ai-card-edit { display: grid; gap: 12px; }
+.ai-card-edit > button { justify-self: start; }
+.ai-card-many { display: grid; gap: 2px; max-height: 240px; margin: 0; padding: 0; border: 0; overflow-y: auto; }
+.ai-card-many legend { margin-bottom: 6px; font-size: var(--fs-compact); font-weight: 600; }
+.ai-card-many label { display: flex; align-items: center; gap: 10px; min-height: 36px; }
 .ai-card-do { display: flex; flex-wrap: wrap; gap: 10px; }
 .ai-card > .ai-card-do .ui-btn { flex: 1 1 120px; }
 .ai-card-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; color: var(--text-secondary); animation: rise-in 220ms var(--ease) backwards; }

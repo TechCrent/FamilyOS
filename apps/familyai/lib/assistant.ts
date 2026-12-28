@@ -54,6 +54,11 @@ export type Job = {
   /** Offered, and it needs this phone's texts for these dates: they are read and sent with the start. */
   needs_texts?: { from: string; to: string; money?: boolean } | null;
 };
+/** One detail of a waiting card that can be corrected. `reload`: picking another changes what the `depends` ones offer. */
+export type CardField = {
+  name: string; label: string; kind: "text" | "long" | "number" | "date" | "time" | "moment" | "choice" | "many" | "lines";
+  value: string | string[]; required: boolean; reload: boolean; depends: boolean; extra: boolean; options: { id: string; label: string }[];
+};
 /** A card FamilyAI prepared. Nothing happens until the person taps Confirm (stage 2). */
 export type ActionCard = {
   id: string; action: string; label: string; title: string; rows: [string, string][]; sensitive: boolean;
@@ -65,6 +70,7 @@ export type ActionCard = {
   easy?: boolean; now?: boolean; can_undo?: boolean;
   /** Easy mode, for money, sharing and removing: the phone's lock is asked for at once, with no card to read. */
   ask_now?: boolean;
+  can_edit?: boolean;
   result: { type?: string; id?: string; label?: string; reason?: string; open?: { type: string; id: string; draft: string };
     phone?: PhoneStep; area?: string };
 };
