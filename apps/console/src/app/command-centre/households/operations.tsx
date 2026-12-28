@@ -235,7 +235,7 @@ export function Operations({ householdId, me, residents = [], hasProperty = true
                   onSelect: () => dialog(`Approve ${s.name}`, "Approve", [whoLivesHere("shopper", "Who buys it?")],
                     (v) => ["shopping-decide", { id: s.id, approve: true, shopper: text(v, "shopper") }], "Approved.") },
                 { label: "Mark bought", hidden: !(s.status === "approved" && (s.shopper === me || can("manage_supplies"))),
-                  onSelect: () => dialog(`Mark ${s.name} bought`, "Mark bought", [{ name: "actual_cost", label: "What did it cost?", type: "text", help: "Optional." }],
+                  onSelect: () => dialog(`Mark ${s.name} bought`, "Mark bought", [{ name: "actual_cost", label: "What did it cost?", type: "money", min: 0, step: 0.01, help: "Optional." }],
                     (v) => ["shopping-bought", { id: s.id, actual_cost: text(v, "actual_cost") }], "Bought; stock updated.") },
                 { label: "Decline", destructive: true, hidden: !(s.status === "requested" && can("approve_requests") && s.requested_by !== me),
                   onSelect: () => dialog(`Decline ${s.name}`, "Decline", [{ name: "note", label: "Why decline?", type: "textarea", required: true }],

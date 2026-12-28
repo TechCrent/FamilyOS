@@ -35,6 +35,7 @@ from apps.platform.audit.services import record_audit
 from apps.platform.authz.record_visibility import can_view_record
 from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
+from apps.platform.common.text import money_text
 
 from .models import (
     Contractor,
@@ -759,7 +760,7 @@ def record_payment(*, account, tenancy: Tenancy, amount, paid_on, method="", ref
         raise ValidationPlatformError("A payment with this reference is already recorded.")
     p = RentPayment.objects.create(tenancy=tenancy, amount=_money(amount), paid_on=paid_on, method=method or "", reference=(reference or "").strip(),
                                    kind=kind, recorded_by=account)
-    _event(tenancy.property, account, "payment_recorded", f"{tenancy.currency} {p.amount} {kind}", audit=True)
+    _event(tenancy.property, account, "payment_recorded", f"{money_text(tenancy.currency, p.amount)} {kind}", audit=True)
     others = [a for a in _with_action(tenancy.property, "finance") if a.id != account.id]
     _notify(others, tenancy.property, f"Rent payment to verify on {tenancy.property.name}", obj=tenancy.property)
     return p
@@ -840,7 +841,7 @@ def plan_maintenance(*, account, request: MaintenanceRequest, estimated_cost, ma
     if contractor_account is not None:
         request.contractor_account = contractor_account
     request.status = M.AWAITING_APPROVAL
-    _hist(request, account, "planned", f"estimate {request.currency} {request.estimated_cost}")
+    _hist(request, account, "planned", f"estimate {money_text(request.currency, request.estimated_cost)}")
     request.save()
     needs_owner = _needs_owner(request, request.estimated_cost)
     approvers = _owners(prop) if needs_owner else _with_action(prop, "maintenance")
@@ -887,8 +888,8 @@ def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, a
     if _needs_owner(request, cost):
         if "owner" not in acts:
             combined = _window_total(request, cost)
-            why = (f"over the manager limit of {prop.currency} {prop.maintenance_limit}" if cost > prop.maintenance_limit
-                   else f"with similar work in the last {SPLIT_WINDOW_DAYS} days it totals {prop.currency} {combined}, over the manager limit")
+            why = (f"over the manager limit of {money_text(prop.currency, prop.maintenance_limit)}" if cost > prop.maintenance_limit
+                   else f"with similar work in the last {SPLIT_WINDOW_DAYS} days it totals {money_text(prop.currency, combined)}, over the manager limit")
             raise PermissionDeniedError(f"This is {why}; it needs the owner's authority.")
         level = "owner"
     else:
@@ -896,7 +897,7 @@ def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, a
             raise PermissionDeniedError("Only maintenance managers or the owner's authority approve work.")
         level = "owner" if "owner" in acts else "manager"
     request.status, request.approved_cost, request.approved_by, request.approval_level = M.APPROVED, cost, account, level
-    _hist(request, account, "approved", f"{request.currency} {cost} ({level})")
+    _hist(request, account, "approved", f"{money_text(request.currency, cost)} ({level})")
     request.save()
     _make_task(account, request)
     _notify([request.reported_by, request.manager, request.contractor_account], prop, f"Maintenance {request.reference} approved", obj=prop)
@@ -995,7 +996,7 @@ def progress_maintenance(*, account, request: MaintenanceRequest, action: str, a
                 and request.actual_cost is not None and request.actual_cost > request.approved_cost)
     if over_cap:  # flagged when it's completed, not only at verify
         _hist(request, account, "over_cap",
-              f"Cost {prop.currency} {request.actual_cost}, over the emergency cap of {prop.currency} {request.approved_cost}")
+              f"Cost {money_text(prop.currency, request.actual_cost)}, over the emergency cap of {money_text(prop.currency, request.approved_cost)}")
     request.save()
     if over_cap:
         _notify(_owners(prop), prop, f"Emergency repair {request.reference} went over its cap", obj=request, priority="high")
@@ -1236,7 +1237,7 @@ def record_valuation(*, account, prop, amount, as_of, basis, valued_by, currency
         currency=(currency or prop.currency or home_currency())[:3], as_of=_date(as_of, "valuation date"),
         basis=basis.strip(), valued_by=valued_by.strip(), recorded_by=account,
     )
-    _event(prop, account, "valuation_recorded", f"{row.currency} {row.amount} as of {row.as_of} (opinion, not a sale)")
+    _event(prop, account, "valuation_recorded", f"{money_text(row.currency, row.amount)} as of {row.as_of} (opinion, not a sale)")
     return row
 
 

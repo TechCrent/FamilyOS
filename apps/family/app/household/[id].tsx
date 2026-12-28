@@ -158,7 +158,7 @@ export default function HouseholdScreen() {
                   setForm({
                     title: `Mark ${s.name} bought`,
                     submitLabel: "Mark bought",
-                    fields: [{ name: "cost", label: "What did it cost?", hint: "Optional.", keyboard: "decimal-pad" }],
+                    fields: [{ name: "cost", label: "What did it cost?", hint: "Optional.", money: true }],
                     run: (v) => post("shopping-bought", { id: s.id, actual_cost: v.cost }, "Bought; stock updated."),
                   }),
               }]

@@ -29,7 +29,7 @@ export type AssistantMessage = {
 /** One detail of a waiting card that can be corrected. `reload`: picking another changes what the `depends` ones offer. */
 export type CardField = {
   name: string; label: string; kind: "text" | "long" | "number" | "date" | "time" | "moment" | "choice" | "many" | "lines";
-  value: string | string[]; required: boolean; reload: boolean; depends: boolean; extra: boolean; options: { id: string; label: string }[];
+  value: string | string[]; required: boolean; reload: boolean; depends: boolean; extra: boolean; money?: boolean; options: { id: string; label: string }[];
 };
 /** A card FamilyAI prepared. Nothing happens until the person taps Confirm (stage 2). */
 export type ActionCard = {

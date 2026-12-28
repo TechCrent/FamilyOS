@@ -8,7 +8,7 @@ import { ActionSheet, LinkButton } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
-import { formatDateTime, labelFor, statusTone } from "@/lib/format";
+import { formatDateTime, formatMoney, labelFor, statusTone } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useUnread } from "@/lib/unread";
@@ -121,7 +121,7 @@ export default function ApprovalScreen() {
       <Card style={{ marginTop: 16 }}>
         <View style={{ padding: 16 }}>
           <Body>{d.summary || "No summary was given."}</Body>
-          {d.amount ? <Meta style={{ marginTop: 8 }}>{`Amount: ${d.amount}`}</Meta> : null}
+          {d.amount ? <Meta style={{ marginTop: 8 }}>{`Amount: ${formatMoney(d.amount)}`}</Meta> : null}
           {d.terms ? <Meta style={{ marginTop: 4 }}>{`Terms: ${d.terms}`}</Meta> : null}
           {d.is_emergency && d.emergency_justification ? <Meta style={{ marginTop: 4 }}>{`Why it's an emergency: ${d.emergency_justification}`}</Meta> : null}
           {d.version > 1 ? <Meta style={{ marginTop: 4 }}>{`Changed ${d.version - 1} time${d.version > 2 ? "s" : ""} since it was asked.`}</Meta> : null}
@@ -291,7 +291,7 @@ export default function ApprovalScreen() {
         intro="Any change cancels the approvals given so far; the approvers decide again."
         fields={[
           { name: "summary", label: "Purpose", initial: d.summary },
-          { name: "amount", label: "Amount (optional)", initial: d.amount || "" },
+          { name: "amount", label: "Amount (optional)", initial: d.amount || "", money: true },
           { name: "terms", label: "Terms (optional)", initial: d.terms || "" },
         ]}
         onClose={() => setChanging(false)}

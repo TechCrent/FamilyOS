@@ -1021,7 +1021,7 @@ def record_transaction(*, actor, entity, kind, amount, date, description, accoun
         )
         if status == T.Status.SETTLED:
             _post_tx(tx, actor)
-        _event(entity, actor, "transaction_recorded", f"{tx.get_kind_display()} {tx.currency} {tx.amount} ({tx.get_status_display().lower()}): {tx.description}", tx)
+        _event(entity, actor, "transaction_recorded", f"{tx.get_kind_display()} {money_text(tx.currency, tx.amount)} ({tx.get_status_display().lower()}): {tx.description}", tx)
     if status == T.Status.SETTLED and kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
     if status == T.Status.AWAITING:
@@ -1031,7 +1031,8 @@ def record_transaction(*, actor, entity, kind, amount, date, description, accoun
 
 
 def _locked_awaiting(tx) -> Transaction:
-    tx = Transaction.objects.select_for_update(of=("self",)).select_related("entity", "account__keeper", "to_account__keeper", "created_by").get(pk=tx.pk)
+    tx = Transaction.objects.select_for_update(of=("self",)).select_related(
+        "entity", "account__keeper", "account__parent", "to_account__keeper", "to_account__parent", "created_by").get(pk=tx.pk)
     if tx.status != T.Status.AWAITING:
         raise ValidationPlatformError("This isn't waiting to be confirmed any more.")
     return tx
@@ -1049,11 +1050,11 @@ def confirm_waiting(*, actor, tx) -> Transaction:
         tx.status = T.Status.SETTLED
         tx.save(update_fields=["status", "updated_at"])
         _post_tx(tx, actor)
-        _event(tx.entity, actor, "transaction_confirmed", f"{tx.reference} confirmed: {tx.currency} {tx.amount}", tx)
+        _event(tx.entity, actor, "transaction_confirmed", f"{tx.reference} confirmed: {money_text(tx.currency, tx.amount)}", tx)
     if tx.kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
     _notify([tx.created_by] if tx.created_by_id != actor.id else [], tx.entity,
-            f"{name_of_keeper(actor)} confirmed {tx.currency} {tx.amount}", tx.description, tx)
+            f"{name_of_keeper(actor)} confirmed {money_text(tx.currency, tx.amount)}", tx.description, tx)
     return tx
 
 
@@ -1075,7 +1076,7 @@ def refuse_waiting(*, actor, tx, reason: str) -> Transaction:
         _notify([k for k in confirmers_of(tx) if k.id != actor.id], tx.entity,
                 f"No need to confirm {money_text(tx.currency, tx.amount)}: it was cancelled", reason, tx)
     else:
-        _notify([tx.created_by], tx.entity, f"{name_of_keeper(actor)} didn't confirm {tx.currency} {tx.amount}", reason, tx)
+        _notify([tx.created_by], tx.entity, f"{name_of_keeper(actor)} didn't confirm {money_text(tx.currency, tx.amount)}", reason, tx)
     return tx
 
 
@@ -1293,7 +1294,7 @@ def arrive_expected(*, actor, tx, date=None, amount=None, rest="keep", reason=""
             tx.save()
             _post_tx(tx, actor)
             _revise(tx, actor, "arrived", reason, diff)
-            _event(tx.entity, actor, "expected_arrived", f"{tx.reference} arrived: {tx.currency} {tx.amount}", tx)
+            _event(tx.entity, actor, "expected_arrived", f"{tx.reference} arrived: {money_text(tx.currency, tx.amount)}", tx)
             return tx
         # Less arrived than expected: record what came, then keep or close the rest.
         if rest not in ("keep", "close"):
@@ -1531,7 +1532,7 @@ def set_large_payment_alert(*, actor, entity, threshold) -> dict:
     if not amount.is_finite() or amount <= 0:
         raise ValidationPlatformError("The amount must be more than 0.")
     LargePaymentAlert.objects.update_or_create(entity=entity, defaults={"threshold": amount, "set_by": actor})
-    _event(entity, actor, "large_payment_alert_set", f"Keepers and managers told about payments over {entity.primary_currency} {amount}", entity)
+    _event(entity, actor, "large_payment_alert_set", f"Keepers and managers told about payments over {money_text(entity.primary_currency, amount)}", entity)
     return {"threshold": str(amount)}
 
 
@@ -1549,7 +1550,7 @@ def _check_large_payment(tx: Transaction):
     people += people_of(tx.account)
     shown = f"{money_text(tx.currency, tx.amount)}" + (f" ({money_text(tx.entity.primary_currency, base)})" if tx.currency != tx.entity.primary_currency else "")
     _notify(people, tx.entity, f"Large payment from {tx.entity.name}: {shown}",
-            f"{tx.get_kind_display()}: {tx.description}. Over the {tx.entity.primary_currency} {rule.threshold} "
+            f"{tx.get_kind_display()}: {tx.description}. Over the {money_text(tx.entity.primary_currency, rule.threshold)} "
             "you asked to be told about.", tx)
 
 
@@ -1571,7 +1572,7 @@ def _check_budget_alert(tx: Transaction):
             managers += people_of(tx.account)  # D19 Phase 5: keeper alerts
             word = "over budget" if mark == 1 else "at 90% of budget"
             _notify(managers, tx.entity, f"{tx.category.name} is {word} in {budget.name}",
-                    f"{actual} of {line.amount} {tx.entity.primary_currency} used.", budget)
+                    f"{money_text('', actual)} of {money_text(tx.entity.primary_currency, line.amount)} used.", budget)
             break
 
 
@@ -1613,7 +1614,7 @@ def create_plan(*, actor, entity, name, amount, frequency, starts_on, contributo
                                                authority=authority.strip(), created_by=actor)
         plan.contributors.set(people)
         generate_dues(plan)
-        _event(entity, actor, "plan_created", f"Contribution plan {plan.name}: {plan.currency} {plan.amount} {plan.get_frequency_display().lower()}", plan)
+        _event(entity, actor, "plan_created", f"Contribution plan {plan.name}: {money_text(plan.currency, plan.amount)} {plan.get_frequency_display().lower()}", plan)
     return plan
 
 
@@ -1679,9 +1680,9 @@ def _record_due_payment(*, actor, due: ContributionDue, amount, account_id, date
         due.amount_paid += amount
         due.status = ContributionDue.Status.PAID if due.amount_paid >= due.amount_due else ContributionDue.Status.PARTIALLY_PAID
         due.save(update_fields=["amount_paid", "status", "updated_at"])
-        _event(entity, actor, "contribution_received", f"{due.contributor} paid {amount} towards {due.plan.name} due {_day(due.due_on)}", due)
+        _event(entity, actor, "contribution_received", f"{due.contributor} paid {money_text(due.plan.currency, amount)} towards {due.plan.name} due {_day(due.due_on)}", due)
     _notify(accounts_of(due.contributor), entity,
-            f"Contribution received: {entity.primary_currency} {amount}", f"Towards {due.plan.name} due {_day(due.due_on)}.", due)
+            f"Contribution received: {money_text(entity.primary_currency, amount)}", f"Towards {due.plan.name} due {_day(due.due_on)}.", due)
     return tx
 
 
@@ -1727,9 +1728,9 @@ def _report_paid(*, actor, due, amount, paid_on=None, reference="", note="", acc
     who = str(due.contributor) if own else f"{actor.username}, for {due.contributor},"
     notice = N.objects.create(due=due, reported_by=actor, account=account, amount=amount, paid_on=day, reference=(reference or "").strip()[:128],
                               note=(note or "").strip())
-    _event(entity, actor, "contribution_reported_paid", f"{who} says {amount} was paid towards {due.plan.name} due {_day(due.due_on)}", due)
-    _notify(due_notice_deciders(notice), entity, f"{due.contributor} says they paid {due.plan.currency} {amount}" if own else
-            f"{actor.username} says {due.contributor} paid {due.plan.currency} {amount}",
+    _event(entity, actor, "contribution_reported_paid", f"{who} says {money_text(due.plan.currency, amount)} was paid towards {due.plan.name} due {_day(due.due_on)}", due)
+    _notify(due_notice_deciders(notice), entity, f"{due.contributor} says they paid {money_text(due.plan.currency, amount)}" if own else
+            f"{actor.username} says {due.contributor} paid {money_text(due.plan.currency, amount)}",
             f"Towards {due.plan.name} due {_day(due.due_on)}. Confirm it once it's in the account.", due)
     return notice
 
@@ -1803,8 +1804,8 @@ def decide_due_notice(*, actor, notice, decision: str, account_id=None, reason="
         notice.decided_by, notice.decided_at = actor, timezone.now()
         notice.save()
     if decision == "decline":
-        _event(entity, actor, "contribution_report_declined", f"{due.contributor}'s payment of {notice.amount} wasn't confirmed: {notice.decline_reason}", due)
-        _notify([notice.reported_by], entity, f"Your payment of {due.plan.currency} {notice.amount} wasn't confirmed",
+        _event(entity, actor, "contribution_report_declined", f"{due.contributor}'s payment of {money_text(due.plan.currency, notice.amount)} wasn't confirmed: {notice.decline_reason}", due)
+        _notify([notice.reported_by], entity, f"Your payment of {money_text(due.plan.currency, notice.amount)} wasn't confirmed",
                 notice.decline_reason, due)
     return notice
 
@@ -1876,7 +1877,7 @@ def remind_dues() -> int:
             create_notification(
                 recipient=account, department="D07", family_group=due.plan.entity.family_group,
                 title=f"{'Overdue' if overdue else 'Due soon'}: {due.plan.name}",
-                body=f"{due.plan.currency} {due.outstanding} {'was' if overdue else 'is'} due on {due.due_on:%d %b %Y}.",
+                body=f"{money_text(due.plan.currency, due.outstanding)} {'was' if overdue else 'is'} due on {due.due_on:%d %b %Y}.",
                 locked_preview="Contribution reminder", source_object_type="ContributionDue", source_object_id=str(due.id),
             )
             sent += 1
@@ -1925,9 +1926,9 @@ def _create_payment(*, actor, entity, kind, amount, fa, category, payee, descrip
             if needed <= 1:
                 pay.status = P.APPROVED
                 pay.save(update_fields=["status"])
-        _event(entity, actor, "payment_prepared", f"Prepared {pay.reference}: {pay.currency} {pay.amount} to {pay.payee}", pay)
+        _event(entity, actor, "payment_prepared", f"Prepared {pay.reference}: {money_text(pay.currency, pay.amount)} to {pay.payee}", pay)
     if pay.status == P.PENDING_APPROVAL:
-        _notify(approvers(entity, exclude=[actor]), entity, f"Payment to approve: {pay.currency} {pay.amount} to {pay.payee}",
+        _notify(approvers(entity, exclude=[actor]), entity, f"Payment to approve: {money_text(pay.currency, pay.amount)} to {pay.payee}",
                 pay.description, pay)
     return pay
 
@@ -1958,7 +1959,7 @@ def decide_payment(*, actor, payment: PaymentRequest, decision: str, reason="") 
     _notify([payment.prepared_by], entity, f"Payment {payment.reference} {payment.get_status_display().lower()}", reason, payment)
     # The other approvers hear who decided, so nobody acts on it twice.
     _notify(approvers(entity, exclude=[actor, payment.prepared_by]), entity,
-            f"{actor.username} {decision} {payment.reference}: {payment.currency} {payment.amount} to {payment.payee}", reason, payment)
+            f"{actor.username} {decision} {payment.reference}: {money_text(payment.currency, payment.amount)} to {payment.payee}", reason, payment)
     return payment
 
 
@@ -2053,7 +2054,7 @@ def _complete_source(payment, date):
         ExpenseClaim.objects.filter(payment=payment).update(status=C.REIMBURSED)
         claim = ExpenseClaim.objects.filter(payment=payment).select_related("claimant").first()
         if claim:
-            _notify([claim.claimant], payment.entity, f"Reimbursed: {claim.currency} {payment.amount}", claim.description, claim)
+            _notify([claim.claimant], payment.entity, f"Reimbursed: {money_text(claim.currency, payment.amount)}", claim.description, claim)
     elif payment.kind == PaymentRequest.Kind.LOAN_DISBURSEMENT:
         loan = Loan.objects.filter(id=payment.source_id).first()
         if loan:
@@ -2166,8 +2167,8 @@ def request_money(*, actor, entity, amount, description, needed_by=None, is_loan
             payee=(name_of(actor) or actor.username)[:255], payee_person=actor.person, description=description[:255],
             required_approvals=1, prepared_by=actor, requester=actor, needed_by=needed, is_loan=bool(is_loan), repay_by=repay,
         )
-        _req_event(req, actor, "made", f"{actor.username} asked for {req.currency} {amount}" + (" as a loan" if req.is_loan else "") + f": {description}")
-    _notify(_request_people(req, actor), entity, f"Money request: {req.currency} {amount} for {req.payee}", description, req)
+        _req_event(req, actor, "made", f"{actor.username} asked for {money_text(req.currency, amount)}" + (" as a loan" if req.is_loan else "") + f": {description}")
+    _notify(_request_people(req, actor), entity, f"Money request: {money_text(req.currency, amount)} for {req.payee}", description, req)
     return req
 
 
@@ -2226,7 +2227,7 @@ def decide_request(*, actor, req, decision: str, reason="") -> PaymentRequest:
         _req_event(req, actor, "approved" if decision == "approve" else "rejected",
                    f"{actor.username} {'approved' if decision == 'approve' else 'rejected'} it" + (f": {reason}" if reason else ""))
     verb = "approved" if decision == "approve" else "rejected"
-    _notify(_request_people(req, actor), req.entity, f"{actor.username} {verb} {req.reference}: {req.currency} {req.amount} for {req.payee}",
+    _notify(_request_people(req, actor), req.entity, f"{actor.username} {verb} {req.reference}: {money_text(req.currency, req.amount)} for {req.payee}",
             reason, req)
     return req
 
@@ -2310,15 +2311,15 @@ def release_request(*, actor, req, category_id=None, date=None, reference="", ac
                 principal_outstanding=req.amount, last_interest_date=day, repay_by=req.repay_by, request=req, created_by=actor,
                 approved_by=last.approver if last else None,
             )
-        _req_event(req, actor, "released", f"{actor.username} released {req.currency} {req.amount} from {place_label(req.from_account)}"
+        _req_event(req, actor, "released", f"{actor.username} released {money_text(req.currency, req.amount)} from {place_label(req.from_account)}"
                    + (" before approval" if req.released_early else "") + (" (self-requested)" if req.self_requested else ""))
     _notify([req.requester] if req.requester_id != actor.id else [], entity, f"Your request {req.reference} was released",
-            f"{req.currency} {req.amount} from {place_label(req.from_account)}", req)
+            f"{money_text(req.currency, req.amount)} from {place_label(req.from_account)}", req)
     if req.released_early:
         _notify(_other_approvers(req, actor), entity, f"Released before approval: {req.reference}",
-                f"{actor.username} released {req.currency} {req.amount} for {req.payee}. Acknowledge it or raise a concern.", req)
+                f"{actor.username} released {money_text(req.currency, req.amount)} for {req.payee}. Acknowledge it or raise a concern.", req)
     else:
-        _notify(_other_approvers(req, actor), entity, f"{req.reference} released", f"{req.currency} {req.amount} for {req.payee}", req)
+        _notify(_other_approvers(req, actor), entity, f"{req.reference} released", f"{money_text(req.currency, req.amount)} for {req.payee}", req)
     return req
 
 
@@ -2495,9 +2496,9 @@ def submit_claim(*, actor, entity, category_id, amount, spent_on, description, r
     claim = ExpenseClaim.objects.create(entity=entity, claimant=actor, category=category, amount=amount, currency=entity.primary_currency,
                                         spent_on=spent_on, description=description.strip()[:255],
                                         receipt_document_id=receipt_document_id or None, possible_duplicate_of=dup)
-    _event(entity, actor, "claim_submitted", f"{actor.username} claimed {claim.currency} {amount}: {claim.description}"
+    _event(entity, actor, "claim_submitted", f"{actor.username} claimed {money_text(claim.currency, amount)}: {claim.description}"
            + (f" (possible duplicate of {dup.reference})" if dup else ""), claim)
-    _notify(approvers(entity, exclude=[actor]), entity, f"Expense claim to review: {claim.currency} {amount}", claim.description, claim)
+    _notify(approvers(entity, exclude=[actor]), entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
     return claim
 
 
@@ -2552,10 +2553,10 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
         else:
             raise ValidationPlatformError("Approve, partly approve or reject.")
         claim.save()
-        _event(entity, actor, f"claim_{decision}", f"{claim.reference} {decision}" + (f" ({claim.approved_amount})" if claim.approved_amount else "")
+        _event(entity, actor, f"claim_{decision}", f"{claim.reference} {decision}" + (f" ({money_text(claim.currency, claim.approved_amount)})" if claim.approved_amount else "")
                + (f": {reason}" if reason else ""), claim)
     _notify([claim.claimant], entity, f"Your claim {claim.reference} was {'rejected' if decision == 'reject' else 'approved'}",
-            reason or (f"{claim.currency} {claim.approved_amount} will be paid." if claim.approved_amount else ""), claim)
+            reason or (f"{money_text(claim.currency, claim.approved_amount)} will be paid." if claim.approved_amount else ""), claim)
     _notify(approvers(entity, exclude=[actor, claim.claimant]), entity,
             f"{actor.username} {'rejected' if decision == 'reject' else 'approved'} claim {claim.reference}", reason, claim)
     return claim
@@ -2611,9 +2612,9 @@ def create_loan(*, actor, entity, direction, counterparty, principal, term_month
         agreement_document_id=agreement_document_id or None, created_by=actor,
         status=Loan.Status.APPROVED if (direction == Loan.Direction.BORROWED or entity.is_personal) else Loan.Status.APPLICATION,
     )
-    _event(entity, actor, "loan_recorded", f"Loan {loan.reference} ({loan.get_direction_display().lower()}) {loan.currency} {loan.principal} with {loan.counterparty}", loan)
+    _event(entity, actor, "loan_recorded", f"Loan {loan.reference} ({loan.get_direction_display().lower()}) {money_text(loan.currency, loan.principal)} with {loan.counterparty}", loan)
     if loan.status == Loan.Status.APPLICATION:
-        _notify(approvers(entity, exclude=[actor]), entity, f"Loan to approve: {loan.currency} {loan.principal} to {loan.counterparty}", loan.purpose, loan)
+        _notify(approvers(entity, exclude=[actor]), entity, f"Loan to approve: {money_text(loan.currency, loan.principal)} to {loan.counterparty}", loan.purpose, loan)
     return loan
 
 
@@ -2766,7 +2767,7 @@ def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, a
             loan.last_interest_date = when
             if loan.principal_outstanding == 0:
                 loan.status = Loan.Status.SETTLED
-            reason = f"principal {principal}, interest {interest}"
+            reason = f"principal {money_text('', principal)}, interest {money_text('', interest)}"
         elif action == "write_off":
             require(actor, entity, "approve")
             if _is_borrower(actor, loan):
@@ -2842,15 +2843,15 @@ def report_repayment(*, actor, loan, amount, date, note="") -> RepaymentReport:
         raise ValidationPlatformError("This loan isn't active.")
     amount = positive(amount)
     if amount > loan.principal_outstanding:
-        raise ValidationPlatformError(f"That's more than the {loan.currency} {loan.principal_outstanding} left.")
+        raise ValidationPlatformError(f"That's more than the {money_text(loan.currency, loan.principal_outstanding)} left.")
     day = _parse_date(date) if date else timezone.localdate()
     if day > timezone.localdate():
         raise ValidationPlatformError("It can't have been paid on a date that hasn't come yet.")
     rep = RepaymentReport.objects.create(loan=loan, amount=amount, paid_on=day, note=(note or "").strip()[:255], reported_by=actor)
-    _event(loan.entity, actor, "repayment_reported", f"{actor.username} says they paid back {loan.currency} {amount} on loan {loan.reference}", rep)
+    _event(loan.entity, actor, "repayment_reported", f"{actor.username} says they paid back {money_text(loan.currency, amount)} on loan {loan.reference}", rep)
     deciders = keepers_of(loan.entity) if not _keeper_is_the_borrower(loan) else approvers(loan.entity)
-    _notify([d for d in deciders if not _is_borrower(d, loan)], loan.entity, f"Repayment to confirm: {loan.currency} {amount}",
-            f"{loan.counterparty} says they paid back {loan.currency} {amount} on {day:%d %b %Y}.", rep)
+    _notify([d for d in deciders if not _is_borrower(d, loan)], loan.entity, f"Repayment to confirm: {money_text(loan.currency, amount)}",
+            f"{loan.counterparty} says they paid back {money_text(loan.currency, amount)} on {day:%d %b %Y}.", rep)
     return rep
 
 
@@ -2864,8 +2865,8 @@ def confirm_repayment(*, actor, report, account_id) -> RepaymentReport:
         report.status, report.decided_by = RepaymentReport.Status.CONFIRMED, actor
         report.transaction = Transaction.objects.filter(source_type="loan", source_id=str(loan.id), kind=T.Kind.LOAN_REPAYMENT).order_by("-created_at").first()
         report.save()
-    _notify([report.reported_by], loan.entity, f"Your repayment of {loan.currency} {report.amount} was confirmed",
-            f"{loan.currency} {loan.principal_outstanding} left." if loan.principal_outstanding else "The loan is paid off.", report)
+    _notify([report.reported_by], loan.entity, f"Your repayment of {money_text(loan.currency, report.amount)} was confirmed",
+            f"{money_text(loan.currency, loan.principal_outstanding)} left." if loan.principal_outstanding else "The loan is paid off.", report)
     return report
 
 
@@ -2881,8 +2882,8 @@ def decline_repayment(*, actor, report, reason: str) -> RepaymentReport:
             raise ValidationPlatformError("This has already been dealt with.")
         report.status, report.decided_by, report.decided_reason = RepaymentReport.Status.DECLINED, actor, reason
         report.save()
-        _event(report.loan.entity, actor, "repayment_declined", f"Didn't confirm {report.loan.currency} {report.amount}: {reason}", report)
-    _notify([report.reported_by], report.loan.entity, f"Your repayment of {report.loan.currency} {report.amount} wasn't confirmed", reason, report)
+        _event(report.loan.entity, actor, "repayment_declined", f"Didn't confirm {money_text(report.loan.currency, report.amount)}: {reason}", report)
+    _notify([report.reported_by], report.loan.entity, f"Your repayment of {money_text(report.loan.currency, report.amount)} wasn't confirmed", reason, report)
     return report
 
 

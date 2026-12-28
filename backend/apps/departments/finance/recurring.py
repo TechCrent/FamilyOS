@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
+from apps.platform.common.text import money_text
 
 from . import ledger, services
 from .models import ZERO, LedgerAccount, PaymentDue, RegularPayment, Transaction
@@ -59,9 +60,9 @@ def create(*, actor, entity, name, payee, amount, frequency, starts_on, account_
             account=account, category=_category(entity, category_id), note=(note or "").strip(), created_by=actor)
         generate(plan)
         services._event(entity, actor, "regular_created",
-                        f"{plan.name} for {plan.payee}: {plan.currency} {plan.amount} {plan.get_frequency_display().lower()}", plan)
+                        f"{plan.name} for {plan.payee}: {money_text(plan.currency, plan.amount)} {plan.get_frequency_display().lower()}", plan)
     services._notify(services.approvers(entity, exclude=[actor]), entity, f"New regular payment: {plan.name}",
-                     f"{plan.currency} {plan.amount} to {plan.payee}, {plan.get_frequency_display().lower()}, from {services._day(start)}.", plan.entity)
+                     f"{money_text(plan.currency, plan.amount)} to {plan.payee}, {plan.get_frequency_display().lower()}, from {services._day(start)}.", plan.entity)
     return plan
 
 
@@ -210,9 +211,9 @@ def mark_paid(*, actor, due: PaymentDue, amount=None, date=None, account_id=None
         tell = _marked(due, actor, S.PAID if due.amount_paid >= due.amount_due else S.PART_PAID, reason)
         words = "paid" if due.status == S.PAID else "part paid"
         services._event(entity, actor, "regular_paid",
-                        f"{plan.name} due {services._day(due.due_on)}: {plan.currency} {paid} {words}" + (f": {reason}" if reason else ""), due)
+                        f"{plan.name} due {services._day(due.due_on)}: {money_text(plan.currency, paid)} {words}" + (f": {reason}" if reason else ""), due)
     services._check_budget_alert(tx)
-    services._notify(tell, entity, f"{plan.name} {words}: {plan.currency} {paid}",
+    services._notify(tell, entity, f"{plan.name} {words}: {money_text(plan.currency, paid)}",
                      f"To {plan.payee}, due {services._day(due.due_on)}, marked by {actor.username}. {reason}".strip(), due.plan.entity)
     return due
 
@@ -333,7 +334,7 @@ def remind() -> int:
         late = due.due_on < today
         who = services.owner_side(entity) if entity.is_personal else services.keeper_or_managers(due.plan.account)
         services._notify(who, entity, f"{'Not marked yet' if late else 'To pay'}: {due.plan.name}",
-                         f"{due.plan.currency} {due.outstanding} to {due.plan.payee}, due {services._day(due.due_on)}.", due.plan.entity)
+                         f"{money_text(due.plan.currency, due.outstanding)} to {due.plan.payee}, due {services._day(due.due_on)}.", due.plan.entity)
         sent += _reminded(due, now, len(who))
     for due in rows.filter(waiting=True, marked_at__lt=now - REMIND_AGAIN):
         who = _noters(due, due.marked_by)

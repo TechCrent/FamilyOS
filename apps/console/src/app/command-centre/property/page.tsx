@@ -723,10 +723,10 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
   function addTenancy() {
     moduleDialog(act, "Add a tenancy", "Add tenancy", [
       { name: "tenant_name", label: "Tenant", type: "text", required: true },
-      { name: "rent_amount", label: "Rent", type: "number", required: true, min: 0, step: 0.01 },
+      { name: "rent_amount", label: "Rent", type: "money", currency: p.currency || HOME_CURRENCY, required: true, min: 0, step: 0.01 },
       { name: "frequency", label: "Every", type: "select", required: true, defaultValue: "monthly", options: ["weekly", "monthly", "quarterly", "half_yearly", "annual", "upfront"].map((x) => ({ value: x, label: labelFor(x) })) },
       { name: "starts_on", label: "Starts", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) },
-      { name: "deposit_amount", label: "Deposit", type: "number", min: 0, step: 0.01 },
+      { name: "deposit_amount", label: "Deposit", type: "money", currency: p.currency || HOME_CURRENCY, min: 0, step: 0.01 },
     ], (v) => call(`/${p.id}/tenancies/`, "POST", {
       tenant_name: text(v, "tenant_name"), rent_amount: text(v, "rent_amount"), frequency: text(v, "frequency"), starts_on: text(v, "starts_on"), deposit_amount: text(v, "deposit_amount"),
     }), "Tenancy drafted.", "It starts once you start it from the tenancy.");
@@ -791,10 +791,10 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
                 </span>
               </div>
               <dl className="tenancy-figures">
-                <div><dt>Due so far</dt><dd className="num">{t.statement.due_to_date}</dd></div>
-                <div><dt>Paid (verified)</dt><dd className="num">{t.statement.paid_verified}</dd></div>
-                <div><dt>Arrears</dt><dd className="num">{t.statement.arrears}</dd></div>
-                {t.statement.awaiting_verification !== "0.00" ? <div><dt>Awaiting verification</dt><dd className="num">{t.statement.awaiting_verification}</dd></div> : null}
+                <div><dt>Due so far</dt><dd className="num">{formatMoney(t.statement.due_to_date, t.currency)}</dd></div>
+                <div><dt>Paid (verified)</dt><dd className="num">{formatMoney(t.statement.paid_verified, t.currency)}</dd></div>
+                <div><dt>Arrears</dt><dd className="num">{formatMoney(t.statement.arrears, t.currency)}</dd></div>
+                {t.statement.awaiting_verification !== "0.00" ? <div><dt>Awaiting verification</dt><dd className="num">{formatMoney(t.statement.awaiting_verification, t.currency)}</dd></div> : null}
               </dl>
               {(t.charges || []).length ? (
                 <ul className="plain-list">
@@ -866,7 +866,7 @@ function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; c
     <section aria-label="Maintenance">
       <h3>Maintenance</h3>
       <div className="section-head">
-        {p.maintenance_limit ? <p className="muted small">Managers approve up to {cur} {p.maintenance_limit}; above that needs the owner&apos;s authority.</p> : <span />}
+        {p.maintenance_limit ? <p className="muted small">Managers approve up to {formatMoney(p.maintenance_limit, cur)}; above that needs the owner&apos;s authority.</p> : <span />}
         {p.review_status === "approved" ? <Button type="button" variant="secondary" size="small" onClick={report}>Report a problem</Button> : null}
       </div>
       {(p.maintenance || []).length ? (
@@ -1047,7 +1047,7 @@ function Contractors({ p, act, can }: { p: Detail; act: Act; can: (a: string) =>
 function Valuations({ p, act, post, can }: { p: Detail; act: Act; post: Post; can: (a: string) => boolean }) {
   function record() {
     moduleDialog(act, "Record a valuation", "Record valuation", [
-      { name: "amount", label: "Amount", type: "number", required: true, min: 0, step: 0.01 },
+      { name: "amount", label: "Amount", type: "money", required: true, min: 0, step: 0.01 },
       { name: "currency", label: "Currency", type: "select", required: true, defaultValue: HOME_CURRENCY, options: CURRENCIES },
       { name: "as_of", label: "As of", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) },
       { name: "valued_by", label: "Valued by", type: "text", required: true },
@@ -1066,7 +1066,7 @@ function Valuations({ p, act, post, can }: { p: Detail; act: Act; post: Post; ca
                 <span className="ledger-title">{v.valued_by}</span>
                 <span className="ledger-meta">As of {formatDate(v.as_of)} · {v.basis}</span>
               </span>
-              <span className="ledger-amount num">{v.currency} {v.amount}</span>
+              <span className="ledger-amount num">{formatMoney(v.amount, v.currency)}</span>
               <span />
             </li>
           ))}

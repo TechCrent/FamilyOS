@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { Body, Card, CheckRow, Chips, Dropdown, Meta, PrimaryButton, SecondaryButton, Sheet, TextField, useToast } from "./ui";
+import { MoneyField } from "./MoneyField";
 import { errorText } from "@/lib/api";
 import { ACCOUNT_KINDS, PLACE_KINDS, countCheck, draftBody, draftProblem, placeBody, type AccountDraft, type PlaceDraft } from "@/lib/accounts";
 import { CURRENCIES, withCurrent } from "@/lib/choices";
@@ -59,7 +60,7 @@ function PlaceFields({ value, currency, onChange }: { value: PlaceDraft; currenc
       <View style={{ height: 12 }} />
       <TextField label={value.type === "other" ? "Where it's kept" : "Name (optional)"} value={value.name} onChangeText={(name) => onChange({ ...value, name })}
         placeholder={value.type === "other" ? "e.g. the app's name" : undefined} />
-      <TextField label={`Money in it today (${currency}, optional)`} value={value.opening} onChangeText={(opening) => onChange({ ...value, opening })} keyboardType="decimal-pad" placeholder="0.00" />
+      <MoneyField label={`Money in it today (${currency}, optional)`} value={value.opening} onChangeText={(opening) => onChange({ ...value, opening })} placeholder="0.00" />
     </>
   );
 }
@@ -130,7 +131,7 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
         <>
           <TextField label={d.type === "other" ? "Where it's kept" : "Bank or provider (optional)"} value={d.institution} onChangeText={(institution) => set({ institution })}
             placeholder={d.type === "other" ? "e.g. the app's name" : undefined} />
-          <TextField label="Money in it today (optional)" value={d.opening} onChangeText={(opening) => set({ opening })} keyboardType="decimal-pad" placeholder="0.00" />
+          <MoneyField label="Money in it today (optional)" value={d.opening} onChangeText={(opening) => set({ opening })} placeholder="0.00" />
         </>
       )}
       {error || peopleError ? <Body tone="danger" style={{ marginBottom: 12 }}>{error || peopleError}</Body> : null}
@@ -210,8 +211,8 @@ export function CountSheet({ handover, onClose, onDone }: { handover: Handover |
   return (
     <Sheet open={Boolean(handover)} title={`How much is in ${handover?.account || ""}?`} onClose={onClose}>
       {rows.map((b) => (
-        <TextField key={b.account_id} label={rows.length > 1 ? `${b.name} (${b.currency})` : `Amount (${b.currency})`} hint={`Recorded: ${money(b.recorded, b.currency)}`}
-          value={counted[b.account_id] ?? ""} onChangeText={(v) => setCounted((x) => ({ ...x, [b.account_id]: v }))} keyboardType="decimal-pad" />
+        <MoneyField key={b.account_id} label={rows.length > 1 ? `${b.name} (${b.currency})` : `Amount (${b.currency})`} hint={`Recorded: ${money(b.recorded, b.currency)}`}
+          value={counted[b.account_id] ?? ""} onChangeText={(v) => setCounted((x) => ({ ...x, [b.account_id]: v }))} />
       ))}
       {differs ? <TextField label="What's different" value={note} onChangeText={setNote} /> : null}
       {error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}

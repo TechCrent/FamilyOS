@@ -4,6 +4,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { TextArea } from "@/components/ui/TextArea";
+import { MoneyInput } from "@/components/ui/MoneyInput";
 import { TextField } from "@/components/ui/TextField";
 import type { ActionCard, AssistantTask, CardField } from "./types";
 import { assistantApi, said } from "./useAsk";
@@ -97,6 +98,9 @@ function OneField({ id, f, value, onChange }: { id: string; f: CardField; value:
   if (f.kind === "long" || f.kind === "lines") {
     return <TextArea id={id} label={f.kind === "lines" ? `${f.label}, one on each line` : f.label} rows={f.kind === "lines" ? 5 : 3} required={f.required} value={text}
       onChange={(e) => onChange(f.kind === "lines" ? e.target.value.split("\n") : e.target.value)} />;
+  }
+  if (f.kind === "number" && f.money) {
+    return <label className="ui-field" htmlFor={id}>{f.label}<MoneyInput id={id} required={f.required} value={text} onChange={onChange} /></label>;
   }
   return <TextField id={id} label={f.label} required={f.required} value={text} type={f.kind in INPUT ? INPUT[f.kind as keyof typeof INPUT] : "text"}
     inputMode={f.kind === "number" ? "decimal" : undefined} onChange={(e) => onChange(e.target.value)} />;

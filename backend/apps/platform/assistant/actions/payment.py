@@ -87,7 +87,7 @@ class RecordDuePayment(Action):
         if value <= 0:
             raise ActionError("The amount must be more than zero.")
         if value > due.outstanding:
-            raise ActionError(f"That's more than the {due.outstanding} {due.plan.currency} still owed.")
+            raise ActionError(f"That's more than the {money_text(due.plan.currency, due.outstanding)} still owed.")
         accounts = _accounts(due, account)
         named = _words(into_account)
         if named:
@@ -102,8 +102,8 @@ class RecordDuePayment(Action):
             raise ActionError("The date received can't be in the future.")
         ref = text(reference, what="reference", limit=128, required=False)
         rows = [("Fund", due.plan.entity.name), ("Contribution", due.plan.name), ("From", str(due.contributor)),
-                ("Due", f"{due.due_on:%a %d %b %Y}, {due.outstanding} {due.plan.currency} owed"),
-                ("Amount received", f"{value} {due.plan.currency}"), ("Into", place_label(into)),
+                ("Due", f"{due.due_on:%a %d %b %Y}, {money_text(due.plan.currency, due.outstanding)} owed"),
+                ("Amount received", money_text(due.plan.currency, value)), ("Into", place_label(into)),
                 ("Date received", f"{day:%a %d %b %Y}")] + ([("Reference", ref)] if ref else []) + [
                 ("Note", "This records money already received. Nothing is paid or sent." if may_move(account, into) else
                  f"It counts once {answers_for(into) or 'its keeper'} confirms it.")]
@@ -123,7 +123,7 @@ class RecordDuePayment(Action):
         return [
             Field("due", "Contribution", chosen if due else "", "choice", required=True, reload=True, options=tuple(
                 (str(d.id), f"{d.contributor}: {d.plan.entity.name}, {d.plan.name}, due {d.due_on:%d %b %Y}") for d in dues)),
-            Field("amount", "Amount received", values["amount"] if same or not due else str(due.outstanding), "number", required=True, depends=True),
+            Field("amount", "Amount received", values["amount"] if same or not due else str(due.outstanding), "number", required=True, depends=True, money=True),
             Field("into_account", "Into", into, "choice", tuple((str(a.id), place_label(a)) for a in accounts), required=True, depends=True),
             Field("paid_on", "Date received", values["date"], "date", required=True),
             Field("reference", "Reference", values["reference"], extra=not values["reference"])]

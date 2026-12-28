@@ -6,6 +6,7 @@ import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { ArrowLeftRight, ArrowUpRight, Banknote, BarChart3, CircleCheck, HandCoins, History, Inbox, LayoutDashboard, Plus, Receipt, Scale, Wallet, X } from "lucide-react-native";
 import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, Title, TextField, moneyColor, useToast, type MoneyTone } from "@/design/ui";
+import { MoneyField } from "@/design/MoneyField";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { RecordSheet } from "@/design/RecordSheet";
 import { ReasonSheet } from "@/design/forms";
@@ -618,9 +619,9 @@ export default function BookScreen() {
           </>
         )}
         <View style={{ height: 12 }} />
-        <TextField label={`Amount (${spots.find((a) => a.id === accountId)?.currency || b.primary_currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={formError} />
+        <MoneyField label={`Amount (${spots.find((a) => a.id === accountId)?.currency || b.primary_currency})`} value={amount} onChangeText={setAmount} placeholder="0.00" error={formError} />
         {kind === "transfer" && spots.find((a) => a.id === toAccountId)?.currency !== spots.find((a) => a.id === accountId)?.currency ? (
-          <TextField label={`Amount that arrived (${spots.find((a) => a.id === toAccountId)?.currency || ""})`} value={toAmount} onChangeText={setToAmount} keyboardType="decimal-pad" placeholder="0.00" />
+          <MoneyField label={`Amount that arrived (${spots.find((a) => a.id === toAccountId)?.currency || ""})`} value={toAmount} onChangeText={setToAmount} placeholder="0.00" />
         ) : null}
         <DateField label="Date" value={date} onChange={setDate} max={state === "settled" ? toDateParam(new Date()) : undefined} />
         <TextField label={kind === "transfer" ? "Why it moved" : "What for?"} value={what} onChangeText={setWhat} />
