@@ -72,8 +72,9 @@ export function ContactSection() {
     <section className="settings-block property-module" aria-label="Contact methods">
       <h2>How to reach you</h2>
       <p className="muted">
-        A verified email lets you reset a forgotten password and, if you choose, get reminders. Emails and phone notifications never
-        include details, only &quot;Finance update&quot;, &quot;Task reminder&quot; and a link back here.
+        A verified email lets you reset a forgotten password and, if you choose, get reminders. Emails never include details, only a hint of what it is about and a link back here.
+        Phone notices also name who sent you a message, never what it says, and tell family news in full. In the phone app&apos;s settings you
+        can hide the name, or show more on the lock screen.
       </p>
       {note ? <p role="status" className="muted">{note}</p> : null}
       {error ? <p role="alert" style={{ color: "var(--danger)" }}>{error}</p> : null}

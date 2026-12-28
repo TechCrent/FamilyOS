@@ -58,7 +58,7 @@ export const BRAND = "#52B788";
 
 /** Green for words and line icons: the brand's green on dark, a deeper one on light pages so it stays readable. */
 export function greenText(colors: ThemeTokens) {
-  return colors.bg === "#090909" ? colors.accent : colors.warning;
+  return colors.bg === "#090909" ? colors.accent : colors.success;
 }
 
 const LOGO = require("../assets/brand/logo-mark.png");
@@ -1092,7 +1092,7 @@ export function CheckRow({ label, checked, onToggle, disabled, meta, done = fals
       accessibilityLabel={label}
       onPress={onToggle}
       disabled={disabled}
-      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: TOUCH + 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 16, minHeight: TOUCH + 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, opacity: disabled ? 0.55 : 1 }}
     >
       <Pop on={checked} style={{ width: 24, height: 24, borderRadius: 8, borderWidth: 2, borderColor: checked ? colors.accent : colors["text-muted"], backgroundColor: checked ? colors.accent : "transparent", alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 }}>
         {checked ? <Check size={16} color={colors["accent-text"]} strokeWidth={3} /> : null}
