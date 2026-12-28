@@ -20,6 +20,7 @@ from django.db.models import Q
 from apps.platform.common.home import home_currency
 from apps.platform.common.models import SoftArchiveModel, TimeStampedModel, UUIDPrimaryKeyModel
 
+
 MONEY = {"max_digits": 18, "decimal_places": 2}
 RATE = {"max_digits": 20, "decimal_places": 8}
 ZERO = Decimal("0.00")
@@ -931,7 +932,8 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     they are kept ("Recovery phrase in Ada's vault")."""
 
     class Kind(models.TextChoices):
-        TBILL = "tbill", "Treasury bill or bond"
+        TBILL = "tbill", "Treasury bill"
+        BOND = "bond", "Bond"
         FIXED_DEPOSIT = "fixed_deposit", "Fixed deposit"
         DIGITAL_ASSET = "digital_asset", "Digital asset"
         BUSINESS_STAKE = "business_stake", "Business stake"
@@ -957,6 +959,7 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
         ONCE = "once", "Once"
         MONTHLY = "monthly", "Monthly"
         QUARTERLY = "quarterly", "Quarterly"
+        HALF_YEARLY = "half_yearly", "Half-yearly"
         YEARLY = "yearly", "Yearly"
 
     class Risk(models.TextChoices):
@@ -986,7 +989,11 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     property_id = models.UUIDField(null=True, blank=True)
     external_reference = models.CharField(max_length=128, blank=True)
     currency = models.CharField(max_length=3)
-    invested_on = models.DateField()
+    invested_on = models.DateField(help_text="The purchase date: when the money left.")
+    # Bills, bonds and deposits: interest runs from here (empty: from the purchase date).
+    start_on = models.DateField(null=True, blank=True)
+    term_days = models.PositiveIntegerField(null=True, blank=True, help_text="Bills and deposits: how many days it runs.")
+    face_value = models.DecimalField(**MONEY, null=True, blank=True, help_text="Bonds: what interest is worked on; the amount invested is the price paid.")
     amount_invested = models.DecimalField(**MONEY, help_text="All the money put in, top-ups included.")
     capital = models.DecimalField(**MONEY, default=ZERO, help_text="Money still in it (cost), after money taken out.")
     capital_base = models.DecimalField(**MONEY, default=ZERO, help_text="That cost in the book's currency, at the rates it went in.")
@@ -1022,6 +1029,17 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     dispute_reason = models.TextField(blank=True)
     # Alerts already sent ("2026-12-01:soon"), so each goes once.
     alerts_sent = models.JSONField(default=list, blank=True)
+    # Roll-over plan: what happens at maturity (it is never posted by itself: the rate usually changes).
+    rollover_kind = models.CharField(max_length=20, blank=True, default="none")
+    rollover_for = models.CharField(max_length=8, blank=True, help_text="times, until or open")
+    rollover_times = models.PositiveIntegerField(null=True, blank=True)
+    rollover_until = models.DateField(null=True, blank=True)
+    # What the person typed themselves (kept so top-ups and undoing them can move it and put it back exactly).
+    typed_total = models.DecimalField(**MONEY, null=True, blank=True, help_text="The expected total as typed, before top-ups and withdrawals after it.")
+    typed_total_at = models.DateTimeField(null=True, blank=True)
+    maturity_from_term = models.BooleanField(default=False, help_text="The maturity date was worked out from the term (so a new start moves it).")
+    typed_payout_base = models.DecimalField(**MONEY, null=True, blank=True, help_text="The principal the typed payment amount was typed for.")
+    rolled_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="rolled_onward")
 
     class Meta:
         ordering = ["-invested_on", "-created_at"]

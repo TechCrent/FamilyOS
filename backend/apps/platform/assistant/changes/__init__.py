@@ -37,7 +37,7 @@ def choices(f: F) -> dict[str, str]:
 
 
 _HOW = {"number": "a whole number", "numbers": "whole numbers, separated by commas", "budget": "category: amount; category: amount",
-        "date": "YYYY-MM-DD", "moment": "YYYY-MM-DDTHH:MM", "money": "a number", "yes": "yes or no", "person": "a name",
+        "date": "YYYY-MM-DD", "moment": "YYYY-MM-DDTHH:MM", "money": "a number", "decimal": "a number", "yes": "yes or no", "person": "a name",
         "account": "a member's name", "accounts": "names, separated by commas", "people": "names, separated by commas",
         "words": "items, separated by semicolons", "fund_account": "one of the fund's accounts, by name",
         "fund_category": "one of the fund's categories, by name"}

@@ -8,6 +8,7 @@ import { errorMessage } from "@/lib/useApi";
 import { DATE_MIN, dateMax, dateProblem } from "@/lib/dates";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { TimeInput } from "@/components/ui/TimeInput";
+import { MoneyInput } from "@/components/ui/MoneyInput";
 
 type Base = {
   name: string; label: string; help?: string; required?: boolean; hidden?: boolean;
@@ -286,18 +287,25 @@ function Field({
           {extras}
         </label>
       );
-    case "number":
     case "money":
       return (
         <label className="ui-field" htmlFor={id}>
-          {field.type === "money" && field.currency ? `${label} (${field.currency})` : label}
+          {field.currency ? `${label} (${field.currency})` : label}
+          <MoneyInput {...common} value={String(value ?? "")} onChange={onChange} />
+          {extras}
+        </label>
+      );
+    case "number":
+      return (
+        <label className="ui-field" htmlFor={id}>
+          {label}
           <input
             {...common}
             type="number"
             inputMode="decimal"
             min={field.min}
             max={field.max}
-            step={field.step ?? (field.type === "money" ? 0.01 : 1)}
+            step={field.step ?? 1}
             value={String(value ?? "")}
             onChange={(e) => onChange(e.target.value)}
           />

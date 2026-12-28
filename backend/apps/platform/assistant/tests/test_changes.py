@@ -261,6 +261,7 @@ def _steps():
         ("stop_regular_payment", "School fund", {"reason": "Finished"}, "Lessons"),
         ("record_exchange_rate", "", {"from_currency": "USD", "to_currency": "GHS", "rate": "12.5", "as_of": str(TODAY)}),
         ("change_investment", "School fund", {"platform": "GCB Bank"}, "T-bill"),
+        ("change_investment", "School fund", {"return_value": "7.5"}, "T-bill"),  # a "% a year" rate also sets the kind to yearly
         ("record_on_investment", "School fund", {"kind": "payout", "amount": "5", "date": str(TODAY), "account_id": "Fees account"}, "T-bill"),
         ("restore_document", "Land title", {}),
         # Family decisions, education, services
@@ -463,6 +464,11 @@ def test_every_change_goes_from_card_to_record(world, family_group):
         if card.get("status") != "done":
             problems.append(f"{code}: {card.get('result') or card}")
     assert not problems, "\n".join(problems)
+    from decimal import Decimal
+
+    from apps.departments.finance.models import Investment
+    saved = Investment.objects.get(name="T-bill")  # a "7.5% a year" said about a record with no yearly rate really sets the kind
+    assert saved.return_kind == "percent_year" and saved.return_value == Decimal("7.5")
 
 
 # --- Who may, and what stays closed ---

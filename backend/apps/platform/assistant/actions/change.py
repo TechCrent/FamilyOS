@@ -133,7 +133,7 @@ def _fund_options(deps, fund_id: str, key: str) -> tuple:
 
 
 _FUND_KEYS = {"fund_account": "accounts", "fund_category": "categories"}
-_KINDS = {"date": "date", "moment": "moment", "money": "number", "number": "number", "yes": "choice", "choice": "choice",
+_KINDS = {"date": "date", "moment": "moment", "money": "number", "decimal": "number", "number": "number", "yes": "choice", "choice": "choice",
           "budget": "lines", "words": "lines", "people": "many", "accounts": "many", "person": "choice", "account": "choice"}
 SHORT = 300  # a longer text gets a taller box
 DETAIL = "detail:"  # before a detail's name, so it is never taken for the record or the part
@@ -170,7 +170,7 @@ def _value(f: F, said: str, *, deps, record_id: str):
     if f.kind == "moment":
         m = moment(said, what=f.label.lower())
         return m.isoformat(), when(m)
-    if f.kind == "money":
+    if f.kind in ("money", "decimal"):
         try:
             amount = Decimal(said.replace(",", ""))
         except InvalidOperation as exc:
@@ -275,6 +275,10 @@ class MakeChange(Action):
                 continue
             sent[f.name], shown = _value(f, said, deps=deps, record_id=record_id)
             rows.append((f.label, shown))
+        if change.strip() == "change_investment" and "return_value" in sent and "return_kind" not in sent:
+            # A rate said as "% a year" is a yearly rate, even on a record saved as "% in total": set it, and show it on the card.
+            sent["return_kind"] = "percent_year"
+            rows.append(("The rate is", choices(next(f for f in spec.fields if f.name == "return_kind"))["percent_year"]))
         if change.strip() == "change_event" and "starts_at" in sent and "ends_at" not in sent:
             if ends := _same_length(deps, record_id, sent["starts_at"]):
                 sent["ends_at"] = ends.isoformat()

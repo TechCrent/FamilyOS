@@ -31,17 +31,17 @@ CHANGES = {
     "retire_household_rule": Change("households", "Retire this rule?", "Rule retired", "households/{id}/rules/{item}/", (need(REASON),),
         on="household", part="house_rule", sensitive=True, fixed=(("action", "archive"),)),
     "add_shopping_item": Change("households", "Add this to the shopping?", "Added to the shopping", "households/{id}/operations/shopping/", (
-        F("name", "What", required=True, limit=255), F("quantity", "How many", "money", default="1"), F("unit", "Unit", default="each", limit=32),
+        F("name", "What", required=True, limit=255), F("quantity", "How many", "decimal", default="1"), F("unit", "Unit", default="each", limit=32),
         F("estimated_cost", "About how much", "money"), F("note", "Note", limit=500)), on="household"),
     "mark_shopping_bought": Change("households", "Mark this as bought?", "Marked as bought", "households/{id}/operations/shopping-bought/", (
         F("actual_cost", "Cost", "money"),), on="household", part="shopping", body=lambda id, item, v: {**v, "id": item}),
     "add_stock_item": Change("households", "Add this to the store?", "Added to the store", "households/{id}/operations/item/", (
         NAME, F("category", "Kind", "choice", choices="households.InventoryItem.category", default="general"),
-        F("quantity", "How many", "money", default="0"), F("unit", "Unit", default="each", limit=32),
-        F("reorder_level", "Buy more at", "money"), F("location", "Kept in", limit=255), F("expires_on", "Expires", "date")), on="household"),
+        F("quantity", "How many", "decimal", default="0"), F("unit", "Unit", default="each", limit=32),
+        F("reorder_level", "Buy more at", "decimal"), F("location", "Kept in", limit=255), F("expires_on", "Expires", "date")), on="household"),
     "change_stock": Change("households", "Change this stock?", "Stock changed", "households/{id}/operations/stock/", (
         F("kind", "What", "choice", required=True, choices=("add", "use", "waste", "count")),
-        F("quantity", "How many", "money", required=True), F("note", "Note", limit=500)), on="household", part="stock",
+        F("quantity", "How many", "decimal", required=True), F("note", "Note", limit=500)), on="household", part="stock",
         body=lambda id, item, v: {**v, "id": item}),
     "plan_meal": Change("households", "Plan this meal?", "Meal planned", "households/{id}/operations/meal/", (
         F("dish", "Meal", required=True, limit=255), F("date", "On", "date", required=True),
@@ -68,7 +68,7 @@ CHANGES = {
         F("kind", "Kind", "choice", required=True, choices="households.UtilityAccount.kind"), F("provider", "Provider", required=True, limit=255),
         F("reference", "Account number", limit=255), F("next_reading_on", "Next reading", "date")), on="household"),
     "record_household_reading": Change("households", "Record this reading?", "Reading recorded", "households/{id}/operations/reading/", (
-        F("value", "Reading", "money", required=True), F("unit", "Unit", required=True, limit=32),
+        F("value", "Reading", "decimal", required=True), F("unit", "Unit", required=True, limit=32),
         F("read_on", "On", "date", required=True)), on="household", part="house_utility", body=lambda id, item, v: {**v, "id": item}),
     "add_vehicle": Change("households", "Add this vehicle?", "Vehicle added", "households/{id}/operations/vehicle/", (
         NAME, F("kind", "Kind", "choice", choices="households.HouseholdVehicle.kind", default="car"),

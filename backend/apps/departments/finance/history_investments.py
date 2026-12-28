@@ -48,7 +48,8 @@ def activities(account, family, books, params, start, end):
     if not see:
         return None, None
     qs = InvestmentActivity.objects.filter(kind__in=MONEY_KINDS).filter(
-        Q(investment_id__in=in_books, transaction__isnull=True) | Q(investment_id__in=elsewhere))
+        Q(investment_id__in=in_books, transaction__isnull=True) | Q(investment_id__in=elsewhere)).exclude(
+        kind=A.INVESTED, investment__rolled_from__isnull=False)  # the new half of a roll-over is the same event
     if start:
         qs = qs.filter(date__gte=start)
     if end:

@@ -6,13 +6,16 @@ import { ActionSheet, Body, Card, Chips, ErrorNote, NoAccess, Facts, Meta, Prima
 import { ReasonSheet } from "@/design/forms";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { DateField } from "@/design/DateField";
+import { MoneyField } from "@/design/MoneyField";
+import { InvestmentProgress } from "@/design/InvestmentProgress";
+import { moneyColor } from "@/design/ui";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
 import { money } from "@/lib/finance";
 import { formatDate, formatDateTime, toDateParam } from "@/lib/format";
-import { dueWords, type InvestmentDetail } from "@/lib/investments";
+import { addDays, daysBetween, dueWords, frequencyWords, type InvestmentDetail } from "@/lib/investments";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
@@ -64,11 +67,24 @@ export default function InvestmentScreen() {
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
   const [newMaturity, setNewMaturity] = useState("");
+  const [newStart, setNewStart] = useState("");
+  const [newRate, setNewRate] = useState("");
+  const [matTouched, setMatTouched] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [disputing, setDisputing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
 
+  // The length it ran for: a bill's term, or (a bond, or a deposit) the days from its start to its maturity.
+  const term = d ? d.term_days || d.figures?.term_days
+    || (d.maturity_on && d.maturity_on > (d.start_on || d.invested_on) ? daysBetween(d.start_on || d.invested_on, d.maturity_on) : null) : null;
+  // The new maturity follows the new start date and the same term, until it is changed by hand.
+  useEffect(() => {
+    if (kind === "rolled_over" && term && !matTouched) setNewMaturity(addDays(newStart || date, term));
+  }, [kind, term, matTouched, newStart, date]);
+
+  // Every hook is above this line: one below it would break the page as soon as the record arrives.
   if (!d) {
     return (
       <Screen back pin={nav} title="Investment">
@@ -80,20 +96,51 @@ export default function InvestmentScreen() {
   const m = (v: string | null | undefined) => (v === null || v === undefined ? "Not shown" : hidden.mask(money(v, cur)));
   const accounts = (book.data?.accounts || []).filter((a) => a.currency === cur && a.status === "active");
   const coin = d.kind === "digital_asset" || d.kind === "shares";
-  const dated = d.kind === "tbill" || d.kind === "fixed_deposit" || Boolean(d.maturity_on);
+  const dated = d.kind === "tbill" || d.kind === "bond" || d.kind === "fixed_deposit" || Boolean(d.maturity_on);
+  const rateHeading = d.return_heading || "Expected return";
+  const paysAsItGoes = Boolean(d.payout_frequency && d.payout_frequency !== "once" && d.kind !== "tbill");
+  const plan = d.rollover && d.rollover.kind !== "none" ? d.rollover : null;
   const st = d.standing;
+  // Interest and what comes back are green, a loss red, with the sign and the label as well as the colour. Principal and dates stay plain.
+  const green = (text: string | null, sign = "+") => (text === null ? null : <Text style={{ textAlign: "right", color: moneyColor(colors, "in"), fontFamily: FONT.bold, fontSize: 14 }}>{`${sign}${text}`}</Text>);
+  const gainText = (v: string | undefined) => (v === undefined ? null : Number(v) >= 0
+    ? green(m(v)) : <Text style={{ textAlign: "right", color: moneyColor(colors, "out"), fontFamily: FONT.bold, fontSize: 14 }}>{`−${m(String(Math.abs(Number(v))))}`}</Text>);
 
   function start(k: Kind) {
     setKind(k);
-    setAmount(k === "matured" || k === "rolled_over" ? d!.expected_total || "" : "");
+    // A bond or deposit that paid interest as it went gives back its face value; the last payment is added only if it rolls with interest.
+    const lastCoupon = paysAsItGoes && d!.rollover?.kind === "principal_interest" ? Number(d!.figures?.last_payment || d!.figures?.coupon || 0) : 0;
+    setAmount(k === "matured" || k === "rolled_over" ? (lastCoupon && d!.expected_total ? (Number(d!.expected_total) + lastCoupon).toFixed(2) : d!.expected_total || "") : "");
     setPart("");
     setDate(toDateParam(new Date()));
     setAccountId(ACCOUNT_NEEDED.includes(k) ? accounts[0]?.id || "" : "");
     setAsset(d!.holdings[0]?.asset || "");
     setQuantity("");
     setNote("");
-    setNewMaturity("");
+    setNewStart("");
+    setMatTouched(false);
+    // Rolling over: the same term, the last rate, and (principal only) the interest as the part taken out.
+    setNewMaturity(k === "rolled_over" && term ? addDays(toDateParam(new Date()), term) : "");
+    setNewRate(k === "rolled_over" ? d!.return_kind === "percent_year" ? d!.return_value || "" : "" : "");
+    if (k === "rolled_over" && !paysAsItGoes && d!.rollover?.kind === "principal" && d!.expected_total && d!.capital) {
+      setPart(Math.max(Number(d!.expected_total) - Number(d!.capital), 0).toFixed(2));
+    }
     setFormError(null);
+  }
+
+  async function fixRate() {
+    if (!d?.rate_check) return;
+    setFixing(true);
+    try {
+      await call(`/finance/investments/${d.id}/`, { method: "PATCH", body: JSON.stringify(d.rate_check.fix) });
+      toast("Interest rate corrected");
+      void inv.reload();
+      void history.reload();
+    } catch (err) {
+      toast(errorText(err));
+    } finally {
+      setFixing(false);
+    }
   }
 
   async function save() {
@@ -112,7 +159,8 @@ export default function InvestmentScreen() {
           taken_out: kind === "rolled_over" ? part.trim() : "",
           // Coins only on coin records, so a top-up or payout never looks like a coin movement.
           ...(kind === "buy" || kind === "sell" ? { asset: asset.trim(), quantity: quantity.trim() } : {}),
-          new: kind === "rolled_over" ? { maturity_on: newMaturity, access: newMaturity ? "maturity" : "on_request" } : undefined,
+          new: kind === "rolled_over" ? { maturity_on: newMaturity, start_on: newStart, ...(newRate.trim() ? { return_kind: "percent_year", return_value: newRate.trim() } : {}),
+            ...(paysAsItGoes ? {} : { access: newMaturity ? "maturity" : "on_request" }) } : undefined,
         }),
       });
       setKind(null);
@@ -170,6 +218,16 @@ export default function InvestmentScreen() {
         </View>
       ) : null}
 
+      {d.rate_check ? (
+        <Card style={{ marginTop: 12, padding: 14, gap: 8, borderColor: colors.warning }}>
+          <Text style={{ color: colors.text, fontFamily: FONT.bold, fontSize: 14 }}>{d.rate_check.question}</Text>
+          <Meta>{`As a yearly rate it would pay ${m(d.rate_check.maturity_amount)} at maturity, ${m(d.rate_check.interest)} of it interest. It shows ${m(d.rate_check.now)} now.`}</Meta>
+          <PrimaryButton label="Yes, it's a yearly rate" onPress={() => void fixRate()} busy={fixing} />
+        </Card>
+      ) : null}
+
+      {d.progress ? <InvestmentProgress progress={d.progress} currency={cur} mask={hidden.mask} /> : null}
+
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
         <Text style={{ flex: 1, color: colors.text, fontFamily: FONT.bold, fontSize: 16 }}>{d.status === "active" ? dueWords(d.next) : d.status_label}</Text>
         {d.amount_invested !== null ? <EyeButton shown={hidden.shown} onToggle={hidden.toggle} /> : null}
@@ -180,8 +238,10 @@ export default function InvestmentScreen() {
             ["Put in", `${m(d.amount_invested)} on ${formatDate(d.invested_on)}`],
             ["Still in", m(d.capital)],
             ["Back so far", st ? m(String(Number(st.received) + Number(st.money_back))) : null],
-            ["Return expected by now", st?.expected_so_far ? m(st.expected_so_far) : null],
+            ["Interest earned so far", st?.expected_so_far && dated ? green(m(st.expected_so_far)) : null],
+            ["Return expected by now", st?.expected_so_far && !dated ? green(m(st.expected_so_far)) : null],
             ["Worth now", d.value ? `${m(d.value)}${d.value_on ? `, ${formatDate(d.value_on)}` : ""}` : null],
+            [Number(st?.unrealised || 0) < 0 ? "Loss at that value" : "Gain at that value", Number(st?.unrealised || 0) ? gainText(st!.unrealised!) : null],
           ]}
         />
       )}
@@ -192,11 +252,22 @@ export default function InvestmentScreen() {
           ["Where the money went", `${d.platform}${d.external_reference ? ` · ${d.external_reference}` : ""}`],
           ["Book", d.book],
           ["Paid from", d.paid_from_outside ? "Outside the books" : d.paid_from],
-          ["Expected return", d.return_label],
-          ["Expected back at the end", d.expected_total ? m(d.expected_total) : null],
+          [rateHeading, d.return_label],
+          ["Purchase date", dated ? formatDate(d.invested_on) : null],
+          ["Start date", d.start_on ? formatDate(d.start_on) : dated ? "Same as the purchase date" : null],
+          ["Term", d.kind === "bond" ? null : term ? `${term} days` : null],
+          ["Face value", d.face_value ? m(d.face_value) : null],
+          [d.kind === "bond" || paysAsItGoes ? "Amount back at maturity" : "Maturity amount (principal and interest)", d.figures?.maturity_amount ? green(m(d.figures.maturity_amount), "") : d.expected_total ? green(m(d.expected_total), "") : null],
+          ["Interest in total", d.figures?.total_interest ? green(m(d.figures.total_interest)) : null],
+          ["Each interest payment", d.figures?.coupon ? green(m(d.figures.coupon)) : null],
+          ["Last interest payment", d.figures?.last_payment && d.figures.last_payment !== d.figures.coupon ? green(m(d.figures.last_payment)) : null],
+          ["Total back", d.figures?.total_back ? green(m(d.figures.total_back), "") : null],
+          ["Gain or loss at maturity", gainText(d.figures?.gain)],
+          ["Roll-over", plan ? plan.text : null],
+          ["If the rate stays the same", plan?.estimate ? `About ${m(plan.estimate.final_amount)} by ${formatDate(plan.estimate.ends_on)}${Number(plan.estimate.interest_taken) > 0 ? `, ${m(plan.estimate.interest_taken)} interest taken out on the way` : ""}. ${plan.estimate.note}` : null],
           ["When the money can be taken", d.access_label],
           ["Maturity", d.maturity_on ? formatDate(d.maturity_on) : null],
-          ["Payouts", d.first_payout_on ? `${d.payout_frequency || "once"} from ${formatDate(d.first_payout_on)}${d.payout_amount ? `, about ${m(d.payout_amount)}` : ""}` : null],
+          ["Payouts", d.first_payout_on ? `${frequencyWords(d.payout_frequency)} from ${formatDate(d.first_payout_on)}${d.payout_amount ? `, about ${m(d.payout_amount)}` : ""}` : null],
           ["Locked in until", d.lock_in_until ? formatDate(d.lock_in_until) : null],
           ["Network", d.network ? `${d.network}${d.address ? ` · ${d.address}` : ""}` : null],
           ["Keys", d.keys_kept],
@@ -205,6 +276,20 @@ export default function InvestmentScreen() {
           ["Notes", d.notes],
         ]}
       />
+
+      {d.chain && d.chain.length > 1 ? (
+        <>
+          <SectionHead title="Rolled over from and into" aside={d.chain.length} />
+          <Rows>
+            {d.chain.map((c) => (
+              <Row key={c.id} title={c.current ? `${c.name} (this one)` : c.name}
+                meta={[formatDate(c.invested_on), c.maturity_on ? `matures ${formatDate(c.maturity_on)}` : null, c.status_label].filter(Boolean).join(" · ")}
+                aside={c.amount !== null ? m(c.amount) : null}
+                onPress={c.current ? undefined : () => router.push({ pathname: "/investment/[id]", params: { id: c.id } })} />
+            ))}
+          </Rows>
+        </>
+      ) : null}
 
       <SectionHead title="Who invested" aside={d.investors.length} />
       <Rows>
@@ -259,15 +344,20 @@ export default function InvestmentScreen() {
             <TextField label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" />
           </>
         ) : null}
-        <TextField
+        <MoneyField
           label={kind === "valuation" ? `Worth now (${cur})` : kind === "top_up" || kind === "buy" ? `Amount put in (${cur})` : kind === "matured" || kind === "rolled_over" ? `Amount at maturity (${cur})` : `Amount received (${cur})`}
-          value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00"
+          value={amount} onChangeText={setAmount}
         />
-        {kind === "withdrawal" ? <TextField label="Of which, money that was put in (optional)" value={part} onChangeText={setPart} keyboardType="decimal-pad" hint="The rest counts as gain." /> : null}
+        {kind === "withdrawal" ? <MoneyField label="Of which, money that was put in (optional)" value={part} onChangeText={setPart} hint="The rest counts as gain." /> : null}
         {kind === "rolled_over" ? (
           <>
-            <TextField label="Part taken out (optional)" value={part} onChangeText={setPart} keyboardType="decimal-pad" hint="The rest goes straight into the new one." />
-            <DateField label="New maturity date (optional)" value={newMaturity} onChange={setNewMaturity} min={date} />
+            <MoneyField label="Part taken out (optional)" value={part} onChangeText={setPart}
+              hint={d.rollover?.kind === "principal" ? "Rolling the principal only: the interest is taken out, so choose the account below." : "The rest goes straight into the new one."} />
+            <DateField label="New start date (optional)" value={newStart} onChange={(v) => { setNewStart(v); }} min={date} hint="Blank: it starts on the date below." />
+            <DateField label="New maturity date" value={newMaturity} onChange={(v) => { setMatTouched(true); setNewMaturity(v); }} min={newStart || date}
+              hint={term ? `Worked out from the same ${term}-day term. You can change it.` : undefined} />
+            <TextField label="Interest rate for the new one, % a year" value={newRate} onChangeText={(v) => setNewRate(v.replace(/[^\d.]/g, ""))} keyboardType="decimal-pad"
+              hint="The last rate is filled in. Change it if the rate has changed." />
           </>
         ) : null}
         <DateField label="Date" value={date} onChange={setDate} max={toDateParam(new Date())} />
