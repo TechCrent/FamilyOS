@@ -13,6 +13,29 @@ from apps.platform.common.models import TimeStampedModel, UUIDPrimaryKeyModel
 from .models import MONEY, Transaction
 
 
+class CostSplit(UUIDPrimaryKeyModel, TimeStampedModel):
+    """One cost shared by several people. Each sharer's part is a PersonDebt pointing here."""
+
+    class Method(models.TextChoices):
+        EQUAL = "equal", "Equal parts"
+        EXACT = "exact", "Exact amounts"
+
+    family_group = models.ForeignKey("families.FamilyGroup", on_delete=models.CASCADE, related_name="+")
+    paid_by = models.ForeignKey("identity.Person", on_delete=models.PROTECT, related_name="+")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    total = models.DecimalField(**MONEY)
+    payer_share = models.DecimalField(**MONEY, default=0, help_text="The payer's own part, when they are one of the sharers.")
+    currency = models.CharField(max_length=3)
+    reason = models.CharField(max_length=255)
+    happened_on = models.DateField()
+    method = models.CharField(max_length=8, choices=Method.choices)
+    client_key = models.CharField(max_length=64, null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["created_by", "client_key"], condition=Q(client_key__isnull=False),
+                                               name="finance_costsplit_once_per_key")]
+
+
 class PersonDebt(UUIDPrimaryKeyModel, TimeStampedModel):
     """Money one person lent another. One side may be someone outside the family, by name: then only `added_by` sees it."""
 
@@ -37,6 +60,7 @@ class PersonDebt(UUIDPrimaryKeyModel, TimeStampedModel):
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.WAITING, db_index=True)
     decline_reason = models.CharField(max_length=255, blank=True)
     decided_at = models.DateTimeField(null=True, blank=True)
+    split = models.ForeignKey(CostSplit, null=True, blank=True, on_delete=models.SET_NULL, related_name="debts")
     client_key = models.CharField(max_length=64, null=True, blank=True)
     # A dispute stays in the totals, marked, until both people have closed it.
     disputed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

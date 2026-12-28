@@ -4,6 +4,7 @@ import { router } from "expo-router";
 import { Plus, Scale } from "lucide-react-native";
 import { DebtAdd } from "@/design/DebtAdd";
 import { DebtRow } from "@/design/DebtRows";
+import { DebtSplit } from "@/design/DebtSplit";
 import { MyLoans, type LoanRow } from "@/design/FamilyLoans";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { useTheme } from "@/design/theme";
@@ -28,6 +29,7 @@ export default function DebtsScreen() {
   const fund = useApi<{ loans: LoanRow[] }>("/finance/me/");
   useRefocus(() => { void view.reload(); void fund.reload(); });
   const [adding, setAdding] = useState(false);
+  const [splitting, setSplitting] = useState(false);
   const [allClosed, setAllClosed] = useState(false);
   const d = view.data;
 
@@ -62,7 +64,10 @@ export default function DebtsScreen() {
               <View style={{ gap: 2 }}>{totals(d.owe, "plain")}</View>
             </View>
           </Card>
-          <View style={{ marginTop: 12 }}><PrimaryButton label="Add a debt" onPress={() => setAdding(true)} /></View>
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 12 }}>
+            <View style={{ flex: 1 }}><PrimaryButton label="Add a debt" onPress={() => setAdding(true)} /></View>
+            <View style={{ flex: 1 }}><SecondaryButton label="Split a cost" onPress={() => setSplitting(true)} /></View>
+          </View>
 
           {needs.length ? (
             <>
@@ -115,6 +120,12 @@ export default function DebtsScreen() {
         onAdd={async (body) => {
           const made = await call<DebtDetail>("/finance/people-debts/", { method: "POST", body: JSON.stringify(body) });
           toast(made.status === "waiting" ? "Added. They are asked to agree." : "Added");
+          void view.reload();
+        }} />
+      <DebtSplit open={splitting} me={people.data?.me ?? null} people={people.data?.people || []} onClose={() => setSplitting(false)}
+        onSplit={async (body) => {
+          await call("/finance/people-debts/split/", { method: "POST", body: JSON.stringify(body) });
+          toast("Split. Each person is asked to agree.");
           void view.reload();
         }} />
     </Screen>

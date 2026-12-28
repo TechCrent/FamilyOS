@@ -75,8 +75,17 @@ export default function DebtScreen() {
             ["Paid back", Number(d.paid) ? m(money(d.paid, d.currency)) : null],
             ["Forgiven", Number(d.forgiven) ? m(money(d.forgiven, d.currency)) : null],
             ["Waiting for a yes", Number(d.waiting) ? m(money(d.waiting, d.currency)) : null],
+            ["Shared cost", d.split ? `${d.split.paid_by} paid ${m(money(d.split.total, d.split.currency))}` : null],
             ["Where it is", d.outside ? "Private to you" : null],
           ]} />
+          {d.split?.shares ? (
+            <>
+              <SectionHead title="The shares" />
+              <Rows>{d.split.shares.map((s) => <Row key={s.debt_id} arrow={false} title={s.who} aside={m(money(s.amount, d.currency))} meta={s.outside ? "Outside the family" : s.status === "agreed" ? "Agreed" : s.status === "waiting" ? "Waiting for a yes" : s.status} />)}</Rows>
+              {d.split.payer_share && Number(d.split.payer_share) > 0 ? <Meta>{`Your own part: ${m(money(d.split.payer_share, d.currency))}`}</Meta> : null}
+            </>
+          ) : null}
+
           <DebtActionsBar debt={d} onSheet={setSheet} onQuick={(body, done) => void attempt(body, done)()} />
 
           {d.changes.length ? (

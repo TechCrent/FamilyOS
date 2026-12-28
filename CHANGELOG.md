@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.68.0] - 2026-12-28
+
+### Added
+- **Split a shared cost** between several people, in equal parts or exact amounts. Each part becomes a debt that its sharer agrees to.
+- A sharer sees the total, their own part and who paid, and nothing about the others.
+
 ## [0.67.0] - 2026-12-28
 
 ### Added

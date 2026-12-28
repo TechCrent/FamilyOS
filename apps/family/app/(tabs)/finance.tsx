@@ -344,7 +344,7 @@ function FinanceScreen() {
             ) : null}
 
             <View style={{ marginTop: 12 }}>
-              <Rows><Row icon={Scale} title="Debts between people" meta="What you owe and what you're owed" onPress={() => router.push("/debts")} /></Rows>
+              <Rows><Row icon={Scale} title="Debts between people" meta="What you owe and what you're owed, and shared costs" onPress={() => router.push("/debts")} /></Rows>
             </View>
 
             {/* What you owe sits under the position card that sums it up. */}

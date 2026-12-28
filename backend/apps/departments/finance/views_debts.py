@@ -14,6 +14,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from . import debts as d
 from . import debts_book as book
 from . import debts_money as money
+from . import debts_split as splits
 from . import debts_view as show
 
 
@@ -43,7 +44,7 @@ class DebtListView(APIView):
 
 
 class DebtPeopleView(APIView):
-    """Who I can name in a debt, and my own accounts a debt can be added to (for the pickers)."""
+    """Who I can name in a debt or a split, and my own accounts a debt can be added to (for the pickers)."""
 
     def get(self, request):
         family = resolve_family_group(request)
@@ -51,6 +52,18 @@ class DebtPeopleView(APIView):
             return Response({"me": None, "people": [], "places": []})
         return Response({"me": str(request.user.person_id), "people": d.candidates(request.user, family),
                          "places": book.own_places(request.user, family)})
+
+
+class DebtSplitView(APIView):
+    """POST {total, currency, reason, method: equal|exact, sharers: [{person_id | outside_name, amount?}], client_key}"""
+
+    def post(self, request):
+        family, v = resolve_family_group(request), _data(request)
+        split = splits.split_cost(
+            actor=request.user, family_group=family, total=v.get("total"), currency=v.get("currency"), reason=v.get("reason"),
+            sharers=v.get("sharers"), method=v.get("method") or "equal", happened_on=v.get("happened_on") or None,
+            client_key=v.get("client_key"))
+        return Response(splits.view_for(split, request.user), status=status.HTTP_201_CREATED)
 
 
 def _terms(v) -> dict:
