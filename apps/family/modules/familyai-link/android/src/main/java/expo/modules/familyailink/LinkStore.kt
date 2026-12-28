@@ -11,6 +11,7 @@ object LinkStore {
   const val API_BASE = "api_base"
   const val SECRET = "secret"
   const val DEVICE_ID = "device_id"
+  const val ACCOUNT = "account"
 
   fun prefs(context: Context): SharedPreferences {
     val master = MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC)
@@ -23,5 +24,10 @@ object LinkStore {
 
   fun clear(context: Context) {
     prefs(context).edit().clear().commit()
+  }
+
+  /** Forget the secret the server refused, unless a newer one has been stored since it was sent. */
+  fun forgetRefused(context: Context, secret: String) {
+    if (prefs(context).getString(SECRET, null) == secret) clear(context)
   }
 }

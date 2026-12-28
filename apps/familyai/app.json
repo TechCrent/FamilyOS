@@ -2,7 +2,7 @@
   "expo": {
     "name": "FamilyAI",
     "slug": "familyos-familyai",
-    "version": "0.1.6",
+    "version": "0.1.7",
     "orientation": "portrait",
     "scheme": "familyai",
     "userInterfaceStyle": "automatic",
@@ -20,7 +20,7 @@
       "permissions": [
         "android.permission.RECORD_AUDIO"
       ],
-      "versionCode": 7
+      "versionCode": 8
     },
     "plugins": [
       "./plugins/withTextSize",

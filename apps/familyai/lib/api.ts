@@ -80,7 +80,7 @@ export async function apiFetch<T>(
     if (isPausedResponse(response.status, code)) throw pausedFailure();
     if (token && code === "session_idle_locked") onSessionProblem?.("locked");
     if (token && (code === "authentication_failed" || code === "not_authenticated")) onSessionProblem?.("ended");
-    if (token && code === "familyai_check_needed") onSessionProblem?.("check");
+    if (token && code === CHECK_NEEDED) onSessionProblem?.("check");
     if (token && code === "two_step_required") onSessionProblem?.("two_step");
     throw failure(data?.error?.message || "Request failed", code, response.status, data?.error?.details);
   }
@@ -113,14 +113,25 @@ export async function apiPicture(path: string, options: { token?: string | null;
   });
 }
 
+/** The server wants the family app checked again first: about the link, not about what this person may see. */
+export const CHECK_NEEDED = "familyai_check_needed";
+
+/** This phone's sign-in ended or wasn't accepted. The server answers these with 403 as well, but they say nothing about
+ * what the person may see, and the request was turned away before anything was done. */
+export function isSignInProblem(error: unknown) {
+  const code = (error as ApiFailure | null)?.code;
+  return code === "authentication_failed" || code === "not_authenticated" || code === CHECK_NEEDED;
+}
+
 export function isForbidden(error: unknown) {
   const e = error as ApiFailure | null;
-  return Boolean(e && (e.status === 403 || e.code === "permission_denied" || e.code === "forbidden"));
+  return Boolean(e && !isSignInProblem(e) && (e.status === 403 || e.code === "permission_denied" || e.code === "forbidden"));
 }
 
 export const NO_ACCESS = "You don't have access to this.";
 
 export function loadError(error: unknown, fallback?: string) {
+  if (isSignInProblem(error)) return "FamilyAI couldn't connect. Try again.";
   return isForbidden(error) ? NO_ACCESS : errorText(error, fallback);
 }
 
