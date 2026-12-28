@@ -6,12 +6,14 @@ import { briefingLine, type Briefing, type BriefingSummary } from "@/lib/assista
 import { formatDate } from "@/lib/format";
 import { openRow } from "@/lib/navigation";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 /** FamilyAI's daily briefing (stage 6). Each record opens its own screen, which checks access again. */
 export default function AssistantBriefingScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const data = useApi<{ briefing: Briefing | null }>(id ? `/assistant/briefing/?id=${encodeURIComponent(id)}` : "/assistant/briefing/");
   const past = useApi<{ briefings: BriefingSummary[] }>("/assistant/briefing/?all=1");
+  useRefocus(() => void Promise.all([data.reload(), past.reload()]));
   const b = data.data?.briefing;
   const others = (past.data?.briefings || []).filter((x) => x.id !== b?.id);
 

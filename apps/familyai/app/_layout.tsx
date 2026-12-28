@@ -1,5 +1,6 @@
 import { View } from "react-native";
-import { Stack, usePathname } from "expo-router";
+import { usePathname } from "expo-router";
+import { PageStack } from "@/design/PageStack";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { Gate } from "@/design/Gate";
@@ -39,13 +40,13 @@ function Root() {
     <View style={{ flex: 1, backgroundColor: floating && status === "ready" ? "transparent" : colors.bg }}>
       <StatusBar style={light ? "dark" : "light"} />
       {status === "ready" ? (
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }}>
+        <PageStack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }}>
           {/* Only ever one Home: a link to it used to stack a second, which kept painting its first view. */}
-          <Stack.Screen name="index" getId={() => "home"} />
+          <PageStack.Screen name="index" getId={() => "home"} />
           {/* Only ever one panel: calling it again while it's open reaches the same one, with its chat. */}
-          <Stack.Screen name="assist" getId={() => "assist"} />
-          <Stack.Screen name="settings/update" getId={fresh} />
-        </Stack>
+          <PageStack.Screen name="assist" getId={() => "assist"} />
+          <PageStack.Screen name="settings/update" getId={fresh} />
+        </PageStack>
       ) : (
         <Gate status={status} />
       )}

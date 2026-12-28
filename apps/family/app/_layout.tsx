@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import { type Href, router, Stack, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
+import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
+import { PageStack } from "@/design/PageStack";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { ThemeProvider, useTheme } from "@/design/theme";
@@ -83,19 +84,19 @@ function RootStack() {
   return (
     <>
       <StatusBar style={light ? "dark" : "light"} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }}>
-        <Stack.Screen name="index" options={{ animation: "fade" }} />
-        <Stack.Screen name="unlock" options={{ animation: "fade", gestureEnabled: false }} />
-        <Stack.Screen name="my-details" options={{ gestureEnabled: false }} />
-        <Stack.Screen name="two-step" options={{ gestureEnabled: !twoStepBlocked }} />
-        <Stack.Screen name="tutorial" />
-        <Stack.Screen name="update" getId={fresh} />
-        <Stack.Screen name="notifications" getId={fresh} />
-        <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
-        <Stack.Screen name="compose/photos" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000000" } }} />
-        <Stack.Screen name="compose/files" options={{ animation: "slide_from_bottom" }} />
-        <Stack.Screen name="viewer" options={{ animation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
-      </Stack>
+      <PageStack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }}>
+        <PageStack.Screen name="index" options={{ animation: "fade" }} />
+        <PageStack.Screen name="unlock" options={{ animation: "fade", gestureEnabled: false }} />
+        <PageStack.Screen name="my-details" options={{ gestureEnabled: false }} />
+        <PageStack.Screen name="two-step" options={{ gestureEnabled: !twoStepBlocked }} />
+        <PageStack.Screen name="tutorial" />
+        <PageStack.Screen name="update" getId={fresh} />
+        <PageStack.Screen name="notifications" getId={fresh} />
+        <PageStack.Screen name="(tabs)" options={{ animation: "fade" }} />
+        <PageStack.Screen name="compose/photos" options={{ animation: "slide_from_bottom", contentStyle: { backgroundColor: "#000000" } }} />
+        <PageStack.Screen name="compose/files" options={{ animation: "slide_from_bottom" }} />
+        <PageStack.Screen name="viewer" options={{ animation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
+      </PageStack>
       <PushListener />
       <TourOffer homePath="/home" />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />

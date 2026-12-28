@@ -12,6 +12,7 @@ import { useMemberNames } from "@/lib/members";
 import { pickRecord } from "@/lib/pickRecord";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 type Definition = { id: string; title: string; description: string; source_codes: string[]; monthly: boolean };
 type Result = { source: string; title: string; unit: string; chart?: string; summable?: boolean; tone?: string; status: string; rows: ReportRow[]; kind?: string; assumptions?: string[]; suppressed_groups: number };
@@ -45,6 +46,7 @@ export default function ReportScreen() {
     }
   }, [call, id]);
   useEffect(() => void loadLatest(), [loadLatest]);
+  useRefocus(() => void Promise.all([loadLatest(), list.reload(), onHome.reload()]));
 
   async function runNow() {
     setBusy(true);

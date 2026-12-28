@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { StyleSheet, View } from "react-native";
-import { type Href, router, Stack, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
+import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
+import { PageStack } from "@/design/PageStack";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { ThemeProvider, useTheme } from "@/design/theme";
@@ -77,15 +78,15 @@ function RootStack() {
   return (
     <>
       <StatusBar style={light ? "dark" : "light"} />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }}>
-        <Stack.Screen name="index" options={{ animation: "fade" }} />
-        <Stack.Screen name="join" options={{ animation: "fade" }} />
-        <Stack.Screen name="unlock" options={{ animation: "fade", gestureEnabled: false }} />
-        <Stack.Screen name="my-details" options={{ gestureEnabled: false }} />
-        <Stack.Screen name="tutorial" />
-        <Stack.Screen name="update" getId={fresh} />
-        <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
-      </Stack>
+      <PageStack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg }, animation: "slide_from_right" }}>
+        <PageStack.Screen name="index" options={{ animation: "fade" }} />
+        <PageStack.Screen name="join" options={{ animation: "fade" }} />
+        <PageStack.Screen name="unlock" options={{ animation: "fade", gestureEnabled: false }} />
+        <PageStack.Screen name="my-details" options={{ gestureEnabled: false }} />
+        <PageStack.Screen name="tutorial" />
+        <PageStack.Screen name="update" getId={fresh} />
+        <PageStack.Screen name="(tabs)" options={{ animation: "fade" }} />
+      </PageStack>
       <PushListener />
       <TourOffer homePath="/home" />
       <UpdateAsk ready={status === "signed-in" && !firstTime && otherApp === false} />

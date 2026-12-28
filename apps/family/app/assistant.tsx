@@ -17,6 +17,7 @@ import { Linking } from "react-native";
 import { Pictures } from "@/design/Pictures";
 import { webAddress } from "@/lib/webAddress";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 /**
  * Ask the assistant (Batch 11). It only reads records you can see, never changes anything, and marks where each
@@ -43,6 +44,7 @@ export default function AssistantScreen() {
       toast(errorText(err, "Couldn't open that question"));
     }
   }, [call, toast]);
+  useRefocus(() => void Promise.all([status.reload(), past.reload(), waitingCards.reload()]));
   useEffect(() => {
     if (params.id && available) void open(params.id);
   }, [params.id, available, open]);
