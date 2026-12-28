@@ -69,3 +69,23 @@ def test_each_service_can_be_the_server_default_with_the_settings_prices(setting
     settings.ASSISTANT_PRICE_OUT_PER_MILLION = "2"
 
     assert get_provider("chat").ready() == (True, "")
+
+
+@pytest.mark.parametrize("status, answers", [(200, (True, "")), (401, (False, "its API key was refused")), (404, (True, "")),
+                                             (500, (False, "xAI (Grok) isn't answering"))])
+def test_reachable_only_asks_for_the_list_of_models(status, answers):
+    import httpx2
+
+    from apps.platform.assistant.providers.compatible import CompatibleProvider
+
+    seen = []
+
+    def reply(request):
+        seen.append((request.method, request.url.path))
+        body = {"object": "list", "data": []} if status == 200 else {"error": {"message": "no"}}
+        return httpx2.Response(status, json=body, headers={"x-should-retry": "false"})
+
+    provider = CompatibleProvider(SERVICES["xai"], api_key="k", model="m", transport=httpx2.MockTransport(reply))
+
+    assert provider.reachable() == answers
+    assert seen == [("GET", "/v1/models")]

@@ -26,6 +26,13 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 FALLBACK_MODELS = frozenset({"claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5-2", "claude-fable-5-1"})
 CACHE_WRITE = Decimal("1.25")  # five-minute cache write, as a share of the input price
 CACHE_READ = Decimal("0.1")
+# Newer models read what is kept for less.
+CACHE_READ_BY_MODEL = {
+    "claude-fable-5-2": Decimal("0.025"), "claude-fable-5-1": Decimal("0.025"),
+    "claude-opus-5-6": Decimal("0.05"), "claude-opus-5-5": Decimal("0.05"),
+    "claude-sonnet-5-6": Decimal("0.05"), "claude-sonnet-5-5": Decimal("0.05"),
+}
+REACHABLE_TIMEOUT_SECONDS = 5
 # Standard prices in US dollars per million units (in, out), used when no price is set for the model.
 # Haiku 5.5's price is for prompts up to 100K units; ours stay far below that.
 MODEL_PRICES = {
@@ -53,6 +60,7 @@ class AnthropicProvider(EngineProvider):
         self.api_key = api_key
         self.transport = transport  # tests only: an httpx2 transport, so no request leaves the machine
         self.model = model or DEFAULT_MODEL
+        self.cache_read = CACHE_READ_BY_MODEL.get(self.model, CACHE_READ)
         known_in, known_out = MODEL_PRICES.get(self.model, (DEFAULT_PRICE_IN, DEFAULT_PRICE_OUT))
         self.price_in = Decimal(str(price_in)) if price_in else known_in
         self.price_out = Decimal(str(price_out)) if price_out else known_out
@@ -65,6 +73,26 @@ class AnthropicProvider(EngineProvider):
             import pydantic_ai  # noqa: F401
         except ImportError:
             return False, "the AI packages aren't installed on the server"
+        return True, ""
+
+    def reachable(self):
+        """Looks the model up, which is free: it shows the service answers, takes our key and has the model."""
+        import anthropic
+
+        extra = {}
+        if self.transport is not None:
+            import httpx2
+
+            extra["http_client"] = httpx2.Client(transport=self.transport)
+        try:
+            with anthropic.Anthropic(api_key=self.api_key, max_retries=1, timeout=REACHABLE_TIMEOUT_SECONDS, **extra) as client:
+                client.models.retrieve(self.model)
+        except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
+            return False, "its API key was refused"
+        except anthropic.NotFoundError:
+            return False, "its model doesn't exist any more"
+        except anthropic.APIError:
+            return False, "Anthropic isn't answering"
         return True, ""
 
     def _model(self):

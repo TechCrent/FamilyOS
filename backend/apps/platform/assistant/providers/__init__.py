@@ -12,6 +12,7 @@ import contextvars
 import logging
 
 from django.conf import settings
+from django.core.cache import cache
 
 from .base import Answer, Limits, Provider, ProviderUnavailable, Source  # noqa: F401
 from .catalog import SERVICES
@@ -20,6 +21,8 @@ from .unavailable import UnavailableProvider
 log = logging.getLogger(__name__)
 
 NO_FAMILY_DATA = frozenset({"phone"})
+LAST_ERROR_KEY = "assistant:last-error"
+LAST_ERROR_SECONDS = 24 * 60 * 60
 
 
 def provider_key(code: str) -> str:
@@ -136,6 +139,23 @@ def get_fallback(job: str) -> Provider | None:
     return back if back.ready()[0] else None
 
 
+def _remember(error: str) -> None:
+    """Why the newest question got no answer, or nothing once one is answered. For the Operations page."""
+    if _trying.get() is not None:
+        return
+    try:
+        if error:
+            cache.set(LAST_ERROR_KEY, error, LAST_ERROR_SECONDS)
+        else:
+            cache.delete(LAST_ERROR_KEY)
+    except Exception:  # noqa: BLE001 - only a note; the answer, or its own error, is what matters
+        log.warning("assistant: the last result couldn't be noted")
+
+
+def last_error() -> str:
+    return cache.get(LAST_ERROR_KEY) or ""
+
+
 def ask(job: str, *, nothing_made=lambda: True, **kw) -> Answer:
     """Ask the job's provider and, if it fails, its fallback. `nothing_made`: whether a second try is safe; false
     once the first has made a card or a plan, or changed a memory, which trying again would repeat."""
@@ -145,12 +165,18 @@ def ask(job: str, *, nothing_made=lambda: True, **kw) -> Answer:
     provider = get_provider(job)
     try:
         answer = provider.answer(**kw)
-    except ProviderUnavailable:
+    except ProviderUnavailable as failure:
         back = get_fallback(job) if nothing_made() else None
         if back is None:
+            _remember(str(failure))
             raise
         log.warning("assistant: %s failed for %s; %s answers", provider.name, job, back.name)
         provider = back
-        answer = back.answer(**kw)
+        try:
+            answer = back.answer(**kw)
+        except ProviderUnavailable as failed_too:
+            _remember(str(failed_too))
+            raise
+    _remember("")
     answer.provider = provider.name
     return answer
