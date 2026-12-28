@@ -140,9 +140,10 @@ def _day(d: datetime.date, today: datetime.date) -> str:
 
 def _tasks(account, family_group, today):
     from apps.departments.tasks.models import Task
+    from apps.departments.tasks.services import done_by
     from apps.departments.tasks.views import OPEN_STATUSES
 
-    mine = Task.objects.filter(family_group=family_group, assignee=account, status__in=OPEN_STATUSES - {"draft", "rejected"},
+    mine = Task.objects.filter(done_by(account), family_group=family_group, status__in=OPEN_STATUSES - {"draft", "rejected"},
                                due_date__isnull=False)
     # Late ones (most recently late first) and ones due in the next two days, so old tasks can't crowd out new deadlines.
     from apps.departments.tasks.work import is_overdue

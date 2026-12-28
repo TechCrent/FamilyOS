@@ -632,13 +632,13 @@ def suggest_times(*, account, family_group, usernames, duration_minutes: int, st
 
 def tasks_due(*, account, family_group, start, end) -> list[dict]:
     """Task deadlines shown on the calendar; D09 still owns them (rule 7, D09 §7.4)."""
-    from apps.departments.tasks.services import visible_tasks
+    from apps.departments.tasks.services import is_doer, visible_tasks
     from apps.departments.tasks.work import CLOSED
 
     first, last = start.date(), end.date()
     return [{"id": str(t.id), "title": t.title, "due_date": t.due_date,
              "due_time": t.due_time.strftime("%H:%M") if t.due_time else None, "status": t.status, "priority": t.priority,
-             "mine": t.assignee_id == account.id}
+             "mine": is_doer(t, account)}
             for t in visible_tasks(account=account, family_group=family_group)
             if t.due_date and first <= t.due_date <= last and t.status not in CLOSED]
 

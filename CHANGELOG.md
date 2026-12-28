@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-28
+
+### Added
+
+- A task can be for up to 12 people. Any one of them can do it, and it is then done for all. Each is told, reminded, and sees it under
+  Mine. If one can't do it, it stays with the others.
+- A task says who finished it.
+- FamilyAI understands "a task for Ama or Kofi".
+
+### Fixed
+
+- When two people answered a task at the same moment, the second answer could overwrite the first. It is now checked against it.
+
 ## [0.25.0] - 2026-12-28
 
 ### Added

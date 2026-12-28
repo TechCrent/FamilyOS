@@ -17,7 +17,8 @@ def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
 
     Args:
         title: The task, in a few words.
-        assignee: Who it is for: "me", or a family member's name.
+        assignee: Who it is for: "me", or a family member's name. Several names, separated by commas, when any one of
+            them may do it.
         due_date: The due date as YYYY-MM-DD, or empty for none.
         priority: How important it is.
         description: Optional details.
@@ -79,7 +80,7 @@ def prepare_tasks(ctx, titles: list[str], assignee: str = "me", due_date: str = 
 
     Args:
         titles: The tasks, each in a few words.
-        assignee: Who they are for: "me", or a family member's name.
+        assignee: Who they are for: "me", or a family member's name, or several separated by commas when any of them may do them.
         due_date: The due date as YYYY-MM-DD, or empty for none.
         priority: How important they are.
     """

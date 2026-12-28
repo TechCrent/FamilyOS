@@ -34,7 +34,7 @@ export const GUIDES: Record<string, Guide[]> = {
   [`${C}/tasks`]: [
     { id: "new", title: "Give someone a task", words: "create assign job", steps: [
       ...at("/tasks", "Tasks", tap("New task")),
-      field("Title", "Write what needs doing."), field("Assign to", "Choose who does it. They're told straight away."),
+      field("Title", "Write what needs doing."), field("For", "Choose who does it. They're told straight away."),
       field("Priority", "Say how important it is."), field("Due", "Choose the day it's due."), end("Create task"),
     ] },
     { id: "change", title: "Change, hold or cancel a task", words: "edit repeat hand over", steps: [

@@ -37,7 +37,7 @@ import { addEach } from "@/lib/addMany";
 import { formatDate, formatDue, formatRelative, labelFor, statusTone, formatDueAt } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
-import { actionsFor, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
+import { actionsFor, anyOf, doers, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
 import { useRecordNav } from "@/lib/navigation";
 import { useCloseDetail, useDetailParams, useOpenDetail } from "@/design/Split";
 
@@ -122,6 +122,7 @@ export default function TaskScreen() {
 
   const nameOf = (u: string) => d.names?.[u] || memberName(u);
   const can = d.can || {};
+  const on = doers(d);
   const people = (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
   /** Saves from a sheet: errors stay in the sheet, success says so and reloads. */
   const saveFrom = (fn: () => Promise<unknown>, done: string) => async () => {
@@ -147,23 +148,23 @@ export default function TaskScreen() {
       }),
     }] : []),
     ...(can.assign ? [{
-      label: d.assignee ? "Reassign" : "Assign",
+      label: d.assignee ? "Change who it's for" : "Assign",
       onPress: () => setForm({
-        title: d.assignee ? "Give it to someone else" : "Who does it?", submitLabel: "Assign",
-        fields: [{ name: "assignee", label: "Person", kind: "choice" as const, required: true, options: people.filter((x) => x.id !== d.assignee) }],
-        run: (v) => saveFrom(() => post(`${base}/assign/`, { assignee: v.assignee }), "Assigned.")(),
+        title: "Who is it for?", intro: "Choose one or more. Any one of them can do it.", submitLabel: "Save",
+        fields: [{ name: "assignees", label: "People", kind: "people" as const, required: true, options: people, initial: on.join(",") }],
+        run: (v) => saveFrom(() => post(`${base}/assign/`, { assignees: v.assignees.split(",") }), "Assigned.")(),
       }),
     }] : []),
     ...(can.assign && d.assignee ? [{
       label: "Take it off them",
-      onPress: () => setConfirm({ title: `Take the task off ${nameOf(d.assignee as string)}?`, label: "Unassign", done: "Unassigned.",
+      onPress: () => setConfirm({ title: `Take the task off ${on.map(nameOf).join(" and ")}?`, label: "Unassign", done: "Unassigned.",
         run: () => post(`${base}/assign/`, { assignee: null }) }),
     }] : []),
     ...(can.handover ? [{
       label: "Hand it over",
       onPress: () => setForm({
         title: "Hand the task over", submitLabel: "Hand over",
-        fields: [{ name: "username", label: "To", kind: "choice" as const, required: true, options: people.filter((x) => x.id !== d.assignee) },
+        fields: [{ name: "username", label: "To", kind: "choice" as const, required: true, options: people.filter((x) => !on.includes(x.id)) },
           { name: "reason", label: "Why", required: true, multiline: true }],
         run: (v) => saveFrom(() => post(`${base}/handover/`, v), "Handed over.")(),
       }),
@@ -173,7 +174,7 @@ export default function TaskScreen() {
         label: "Add someone",
         onPress: () => setForm({
           title: "Add someone to the task", submitLabel: "Add",
-          fields: [{ name: "username", label: "People", kind: "people" as const, required: true, options: people, taken: [...(d.assignee ? [d.assignee] : []), ...d.participants.map((p) => p.username)] },
+          fields: [{ name: "username", label: "People", kind: "people" as const, required: true, options: people, taken: [...on, ...d.participants.map((p) => p.username)] },
             { name: "role", label: "As", kind: "choice" as const, required: true, initial: "support",
               options: Object.entries(ROLE).map(([k, label]) => ({ id: k, label })) }],
           run: (v) => saveFrom(() => addEach(v.username.split(","), (k) => people.find((x) => x.id === k)?.label || k, (username) => post(`${base}/participants/`, { username, role: v.role }), errorText), "Added.")(),
@@ -289,7 +290,8 @@ export default function TaskScreen() {
       <Facts
         items={[
           ["Accountable", d.accountable.map((u) => nameOf(u)).join(", ") || "Nobody named"],
-          ["Doing it", d.assignee ? nameOf(d.assignee) : "Nobody yet"],
+          [on.length > 1 ? "For any of" : "For", on.map(nameOf).join(", ") || "Nobody yet"],
+          ["Done by", d.completed_by ? nameOf(d.completed_by) : null],
           ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
           ["Project", d.project?.name],
         ]}

@@ -4,7 +4,7 @@ import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { askForm } from "@/components/ui/ask";
-import { isDialogSubmitting, optional, text, type FormValues } from "@/components/ui/FormDialog";
+import { isDialogSubmitting, list, optional, text, type FormValues } from "@/components/ui/FormDialog";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
 import { NewButton } from "@/components/ui/NewButton";
@@ -28,6 +28,8 @@ export type Task = {
   due_time?: string | null;
   owner_type: string;
   assignee: string | null;
+  /** Everyone it's for: any one of them can do it. The first is `assignee`. */
+  assignees: string[];
   created_by: string;
   requires_verification: boolean;
   completion_claimed_by: string | null;
@@ -232,9 +234,10 @@ export default function TasksPage() {
     void askForm({
       title: "New task",
       submitLabel: "Create task",
+      intro: "A task is work someone has to finish. For something people attend, add an event in Calendar. Choose more than one person if any one of them can do it.",
       fields: [
         { name: "title", label: "Title", type: "text", required: true },
-        { name: "assignee", label: "Assign to", type: "person", valueKey: "username", help: "Optional. They are told when you assign it." },
+        { name: "assignees", label: "For", type: "people", valueKey: "username" },
         { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: PRIORITIES.map((p) => ({ value: p, label: labelFor(p) })) },
         { name: "due_date", label: "Due", type: "date" },
         { name: "due_time", label: "Due time (optional)", type: "time", help: "Overdue from this time on the day." },
@@ -247,7 +250,7 @@ export default function TasksPage() {
             apiPost("/tasks/", {
               title: text(v, "title"),
               owner_type: "family",
-              assignee: optional(v, "assignee") || undefined,
+              assignees: list(v, "assignees"),
               priority: text(v, "priority"),
               due_date: optional(v, "due_date") || undefined,
               due_time: (optional(v, "due_date") && optional(v, "due_time")) || undefined,
@@ -383,7 +386,7 @@ export default function TasksPage() {
                     title: t.title,
                     facts: [
                       t.due_date ? `${t.overdue && t.due_time && formatDue(t.due_date) === "Due today" ? `Overdue since ${t.due_time}` : formatDue(t.due_date)}${t.due_time && !t.overdue ? ` at ${t.due_time}` : ""}` : "No due date",
-                      t.assignee ? `With ${nameOf(t.assignee)}` : "Unassigned",
+                      t.assignees.length ? `For ${t.assignees.map(nameOf).join(" or ")}` : "Unassigned",
                       t.priority !== "normal" ? `${labelFor(t.priority)} priority` : null,
                       t.project?.name,
                       t.series_id ? "Repeats" : null,

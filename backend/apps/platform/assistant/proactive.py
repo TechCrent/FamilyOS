@@ -176,14 +176,14 @@ def _rows_for(account, family_group, key: str, today: datetime.date, zone) -> li
                 rows.append(Row(type="Event", id=str(event.id), title=event.title,
                                 text=f"{at}: {event.title}" + (f" at {event.location}" if event.location else "")))
     elif key == "tasks":
-        from apps.departments.tasks.services import visible_tasks
+        from apps.departments.tasks.services import is_doer, visible_tasks
 
         from .tools.tasks import CLOSED
 
         # The console is never given tasks: it manages the family's, so those are its list.
         console = office.is_console(account)
         mine = [t for t in visible_tasks(account=account, family_group=family_group)
-                if t.status not in CLOSED and t.due_date and t.due_date <= today and (t.assignee_id == account.id
+                if t.status not in CLOSED and t.due_date and t.due_date <= today and (is_doer(t, account)
                                                                                     or (console and t.owner_type != "personal"))]
         for t in sorted(mine, key=lambda t: (t.due_date, t.title))[:20]:
             when = "due today" if t.due_date == today else f"overdue since {t.due_date:%d %b}"
