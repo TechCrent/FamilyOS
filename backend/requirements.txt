@@ -25,6 +25,7 @@ pypdfium2>=4.30,<5
 # Dev / test
 pytest>=8.3,<9
 pytest-django>=4.9,<5
+pytest-xdist>=3.6,<4
 factory-boy>=3.3,<4
 freezegun>=1.5,<2
 ruff>=0.8,<1
