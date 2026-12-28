@@ -43,7 +43,7 @@ export function WakeSettings() {
             <Setting label={"Start when I say \u201cFamilyAI\u201d"} value={w.prefs.enabled} onChange={(on) => void toggle(on)}
               short={w.prefs.enabled ? "Listening on this phone." : "Off. Turning it on downloads about 18 MB once."}
               more={<>
-                <Fact>Listening happens only on this phone, even with the screen off. Nothing is kept or sent until you say it.</Fact>
+                <Fact>Listening happens only on this phone, and stops while it&apos;s locked or the screen is off. Nothing is kept or sent until you say it.</Fact>
                 <Fact>A notification and Android&apos;s green dot show while it listens. Tap Pause there to stop until you next open FamilyAI.</Fact>
               </>} />
           </Group>

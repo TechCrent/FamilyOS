@@ -98,6 +98,8 @@ class FamilyAgentService : AccessibilityService() {
     while (presses.isNotEmpty() && now - presses.first() > 1_200) presses.removeFirst()
     if (presses.size >= 3) {
       presses.clear()
+      // Completely off while the phone is locked.
+      if ((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return false
       runCatching {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("familyai://assist?t=${System.currentTimeMillis()}"))
           .setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))

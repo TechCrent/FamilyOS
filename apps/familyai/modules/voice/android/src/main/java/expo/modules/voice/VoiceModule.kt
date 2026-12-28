@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.app.KeyguardManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
@@ -126,6 +125,21 @@ class VoiceModule : Module() {
   private val QUESTION_MATCH = 0.35f
   @Volatile private var track: AudioTrack? = null
 
+  // The phone was locked or its screen went off: stop listening and speaking at once, and end Live in the orb.
+  private val screenOff = object : android.content.BroadcastReceiver() {
+    override fun onReceive(c: android.content.Context, i: Intent) {
+      cancelListening.set(true)
+      stopListening.set(true)
+      hush()
+      if (Bubble.showing) Bubble.onEvent?.invoke("close")
+    }
+  }
+
+  private fun hush() {
+    stopSpeaking.set(true)
+    track?.let { runCatching { it.pause(); it.flush() } }
+  }
+
   private var recognizer: OnlineRecognizer? = null
   private var tts: OfflineTts? = null
 
@@ -157,6 +171,9 @@ class VoiceModule : Module() {
     Function("bargeIn") { on: Boolean -> BargeIn.enabled = on }
 
     OnCreate {
+      appContext.reactContext?.let {
+        ContextCompat.registerReceiver(it, screenOff, android.content.IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED)
+      }
       Pill.onEvent = { action -> sendEvent("onPill", mapOf("action" to action)) }
       JobService.onTick = { sendEvent("onPillTick", emptyMap<String, Any>()) }
       PanelWindow.onGone = { sendEvent("onPanelGone", emptyMap<String, Any>()) }
@@ -358,20 +375,19 @@ class VoiceModule : Module() {
       null
     }
 
-    // Opened by the wake word with the phone locked: show over the lock screen and ask Android to unlock.
-    AsyncFunction("unlockForPanel") { promise: Promise ->
-      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(true)
-      val keyguard = context.getSystemService(android.content.Context.KEYGUARD_SERVICE) as KeyguardManager
-      if (!keyguard.isKeyguardLocked) return@AsyncFunction promise.resolve(true)
-      activity.runOnUiThread {
-        activity.setShowWhenLocked(true)
-        activity.setTurnScreenOn(true)
-        keyguard.requestDismissKeyguard(activity, object : KeyguardManager.KeyguardDismissCallback() {
-          override fun onDismissSucceeded() { activity.setShowWhenLocked(false); promise.resolve(true) }
-          override fun onDismissCancelled() { activity.setShowWhenLocked(false); promise.resolve(false) }
-          override fun onDismissError() { activity.setShowWhenLocked(false); promise.resolve(false) }
-        })
+    // The panel never opens over the lock screen. True once the phone is unlocked; Talk on a
+    // notice asks for the unlock itself, so the lock may still be on its way out for a moment. False: it stays locked.
+    AsyncFunction("phoneUnlocked") { promise: Promise ->
+      val main = android.os.Handler(android.os.Looper.getMainLooper())
+      val until = android.os.SystemClock.elapsedRealtime() + 1_500
+      val look = object : Runnable {
+        override fun run() {
+          if (!PhoneLock.locked(context)) return promise.resolve(true)
+          if (android.os.SystemClock.elapsedRealtime() > until) return promise.resolve(false)
+          main.postDelayed(this, 100)
+        }
       }
+      main.post(look)
     }
 
     AsyncFunction("downloadWake") { promise: Promise ->
@@ -431,6 +447,7 @@ class VoiceModule : Module() {
       if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
         throw CodedException("ERR_MIC", "FamilyAI needs the microphone for this.", null)
       }
+      if (PhoneLock.away(context)) throw CodedException("ERR_LOCKED", "Unlock your phone first.", null)
       if (listening) throw CodedException("ERR_BUSY", "Already listening.", null)
       listening = true
       stopListening.set(false)
@@ -457,15 +474,14 @@ class VoiceModule : Module() {
     // Resolves when the reply has been spoken, or stopped.
     AsyncFunction("speak") { text: String, voice: Int, speed: Double, promise: Promise ->
       if (!marker.exists()) throw CodedException("ERR_NO_FILES", "Download the voice files first.", null)
-      stopSpeaking.set(true) // stop anything already speaking
-      track?.let { runCatching { it.pause(); it.flush() } }
+      hush() // stop anything already speaking
       mouth.execute {
+        if (PhoneLock.away(context)) return@execute promise.resolve(true) // locked: the answer waits in the chat, unread
         stopSpeaking.set(false)
         WakeService.hold(context) // so it doesn't hear its own name in a reply
         // In Live, the owner talking over the reply stops it.
         val barge = if (BargeIn.enabled) BargeIn(context.filesDir) {
-          stopSpeaking.set(true)
-          track?.let { runCatching { it.pause(); it.flush() } }
+          hush()
           sendEvent("onBargeIn", emptyMap<String, Any>())
         }.also { it.start() } else null
         try {
@@ -480,13 +496,11 @@ class VoiceModule : Module() {
       }
     }
 
-    Function("stopSpeaking") {
-      stopSpeaking.set(true)
-      track?.let { runCatching { it.pause(); it.flush() } }
-    }
+    Function("stopSpeaking") { hush() }
 
     OnDestroy {
       PanelWindow.onGone = null
+      appContext.reactContext?.let { c -> runCatching { c.unregisterReceiver(screenOff) } }
       cancelDownload.set(true); cancelListening.set(true); stopListening.set(true); stopSpeaking.set(true)
       worker.shutdownNow(); ears.shutdownNow(); mouth.shutdownNow()
       synchronized(this@VoiceModule) {
