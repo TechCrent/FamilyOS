@@ -109,7 +109,7 @@ PRIVATE_TYPES = frozenset({"FinancialEntity", "LedgerAccount", "FinancialAccount
                            "JournalLine", "Transaction", "TransactionRevision", "Reconciliation", "Budget",
                            "BudgetLine", "ContributionPlan", "ContributionDue", "DuePaymentNotice",
                            "RegularPayment", "PaymentDue", "PaymentRequest", "PaymentApproval", "ExpenseClaim",
-                           "Loan", "RepaymentReport", "FinanceEvent", "Investment", "InvestmentInvestor",
+                           "Loan", "LoanPayment", "RepaymentReport", "FinanceEvent", "Investment", "InvestmentInvestor",
                            "InvestmentActivity", "LargePaymentAlert", "Document", "DocumentTag", "DocumentShare",
                            "DocumentVersion", "DocumentEvent", "DocumentLink"})
 LOCKED = "Locked until the person unlocks FamilyAI. Say nothing about what this holds."

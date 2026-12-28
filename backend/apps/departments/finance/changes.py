@@ -161,7 +161,7 @@ def may_ask(actor, entity, target_type: str, obj) -> None:
     if entity.is_personal:
         if not (a.owner or a.guardian):
             raise PermissionDeniedError("Only the owner, or whoever looks after their money, can ask for this.")
-    elif not a.manage and not (target_type in ("transaction", "opening_balance") and obj.account_id and obj.account.keeper_id
+    elif not a.manage and not (target_type in ("transaction", "opening_balance", "debt_repayment") and obj.account_id and obj.account.keeper_id
                                and keepers.may_move(actor, obj.account)):
         # Whoever keeps an account asks to correct its records, managing the book or not: nobody else may. An adult still approves.
         raise PermissionDeniedError("You need manage access to ask for this.")
@@ -216,6 +216,10 @@ def ask(*, actor, family_group, kind: str, target_type: str, target_id, reason: 
 
 def _title(change, name=None) -> str:
     name = name or change.target_name
+    if change.target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.title(change, name)
     if change.kind == "delete":
         return f"Delete {name}"[:200]
     return f"Correct {name}"[:200]
@@ -231,6 +235,10 @@ def _open_approval(change, actor, approvers, name) -> ApprovalRequest:
     title = _title(change, name)
     what = "delete" if change.kind == "delete" else "correct a figure of"
     short = f"{_who(actor)} asks to {what} the {_label(change.target_type)} '{name}'.\nReason: {change.reason}"
+    if change.target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        short = fdc.sentence(change, _who(actor), name)
     summary = short + _details(change)
     req = ApprovalRequest.objects.create(
         family_group=change.family_group, department="D07", policy=policy, policy_version=1, title=title, summary=summary,
@@ -377,6 +385,7 @@ def _finish(change, status, note) -> None:
 
 def _carry_out(change, assignees) -> None:
     from . import changes_correct as cor
+    from . import family_debt_changes as fdc
 
     requester = change.requester
     found = chk.find(change.family_group, change.target_type, change.target_id)
@@ -401,6 +410,8 @@ def _carry_out(change, assignees) -> None:
         change.result = cor.apply(change, requester, obj, entity, human)
         change.status = S.DONE
         words, extra = f"Corrected: {change.target_name}", ""
+        if fdc.owns(change.target_type):
+            words, extra = fdc.done_words(change)
     change.applied_at = change.closed_at = timezone.now()
     change.save()
     fin._event(entity, requester, f"{change.kind}_done", f"{change.kind.title()}: {_label(change.target_type)} {change.target_name}", None)
@@ -580,19 +591,21 @@ def visible_to(change, viewer) -> bool:
 
 def change_dict(change: FinanceChange, viewer) -> dict:
     from . import changes_correct as cor
+    from . import family_debt_changes as fdc
 
     entity = FinancialEntity.all_objects.filter(id=change.entity_ref).first() if change.entity_ref else None
     figures = can_see_figures(change, viewer, entity)
     waiting = waiting_for(change) if change.status == S.WAITING else []
-    label = {S.WAITING: "Waiting for " + " and ".join(waiting) if waiting else "Waiting", S.DONE: "Deleted" if change.kind == "delete" else "Corrected",
+    label = {S.WAITING: "Waiting for " + " and ".join(waiting) if waiting else "Waiting", S.DONE: "Deleted" if change.kind == "delete" else ("Done" if fdc.owns(change.target_type) else "Corrected"),
              S.RESTORED: "Restored", S.ERASED: "Erased", S.KEPT: "Deleted", S.REJECTED: "Not approved", S.WITHDRAWN: "Withdrawn",
              S.LAPSED: "Can't go ahead", S.FAILED: "Could not be carried out"}[change.status]
     days = None
     if change.status == S.DONE and change.kind == "delete" and change.restorable_until:
         days = max((change.restorable_until - timezone.now()).days + 1, 0)
     approvers = {a.id for a in _assignees(change)}
+    own = fdc.owns(change.target_type)
     return {
-        "id": str(change.id), "kind": change.kind, "kind_label": "Delete" if change.kind == "delete" else "Correct",
+        "id": str(change.id), "kind": change.kind, "kind_label": fdc.kind_label(change) if own else ("Delete" if change.kind == "delete" else "Correct"),
         "target_type": change.target_type, "target_label": _label(change.target_type), "target_id": str(change.target_id),
         "name": change.target_name, "book_id": str(change.entity_ref) if change.entity_ref else None, "private_book": change.private_book,
         "reason": change.reason, "status": change.status, "status_label": label, "waiting_for": waiting, "note": change.note,

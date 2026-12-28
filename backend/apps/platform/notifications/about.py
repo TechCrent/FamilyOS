@@ -47,6 +47,13 @@ def _money(account, o) -> bool:
     return fund is not None and user_can_view_entity(account=account, entity=fund)
 
 
+def _family_debt(account, o) -> bool:
+    """Money the family borrowed: whoever may see the book's records, and never its lender for being the lender."""
+    from apps.departments.finance.family_debt import may_see
+
+    return may_see(account, o.entity)
+
+
 def _property(account, o) -> bool:
     if account.id in (getattr(o, "reported_by_id", None), getattr(o, "contractor_account_id", None)):
         return True
@@ -150,6 +157,7 @@ RULES: dict[str, tuple[str, Callable]] = {
     **{name: (f"finance.{name}", _money) for name in (
         "ContributionDue", "ContributionPlan", "DuePaymentNotice", "ExpenseClaim", "FinancialAccessGrant", "Loan", "PaymentDue",
         "PaymentRequest", "RegularPayment", "RepaymentReport", "Transaction")},
+    "FamilyDebt": ("finance.Loan", _family_debt),  # a notice kind of its own: a family debt has its own page, a lent loan doesn't
     **{name: (f"properties.{name}", _property) for name in ("InsurancePolicy", "MaintenanceRequest")},
 }
 

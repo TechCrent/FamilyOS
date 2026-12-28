@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
-import { hideAmount, isAmount, money, paymentActions, signedMoney, totals, txTone } from "./finance.ts";
+import { hideAmount, isAmount, maskFigures, money, paymentActions, signedMoney, totals, txTone } from "./finance.ts";
 
 assert.equal(hideAmount("−GHS 1,250.00"), "GHS *****", "no sign, no size");
 assert.equal(hideAmount("+GHS 4.00"), "GHS *****");
 assert.equal(hideAmount("GHS 10.00 · USD 5.00"), "GHS ***** · USD *****");
 assert.equal(hideAmount("12"), "*****");
+assert.equal(maskFigures("LN-1: repaid GHS 1,500.00 (interest 449.75) at 24.00%", hideAmount), "LN-1: repaid GHS ***** (interest *****) at 24.00%", "amounts inside a sentence");
+assert.equal(maskFigures("GHS 80.50, Taxi", (v) => v), "GHS 80.50, Taxi", "shown as it is");
 
 assert.equal(money("1250", "GHS"), "GHS 1,250.00");
 assert.equal(money(null, "GHS"), "–");

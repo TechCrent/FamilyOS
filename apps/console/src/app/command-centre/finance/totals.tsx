@@ -17,6 +17,8 @@ type Totals = {
     groups?: { group: string; label: string; books: number; currencies: { currency: string; held: string }[] }[];
   };
   invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
+  /** Money the family has borrowed, per currency; absent from an older server. */
+  debts?: { count: number; currencies: { currency: string; owed: string }[] };
 };
 
 function line(rows: { currency: string; amount: string }[]): string {
@@ -24,11 +26,11 @@ function line(rows: { currency: string; amount: string }[]): string {
   return shown.length ? shown.map((r) => fmt(r.amount, r.currency)).join(" · ") : "None";
 }
 
-function hide(v: string) {
+export function hide(v: string) {
   return v.split(" · ").map((p) => { const code = /[A-Z]{3}/.exec(p)?.[0]; return code ? `${code} *****` : "*****"; }).join(" · ");
 }
 
-export function FinanceTotals({ onOpenInvestments }: { onOpenInvestments: () => void }) {
+export function FinanceTotals({ onOpenInvestments, onOpenDebt }: { onOpenInvestments: () => void; onOpenDebt?: () => void }) {
   const [t, setT] = useState<Totals | null>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -36,14 +38,14 @@ export function FinanceTotals({ onOpenInvestments }: { onOpenInvestments: () => 
     send<Totals>("/totals/", "GET").then((d) => { if (live) setT(d); }).catch(() => { if (live) setT(null); });
     return () => { live = false; };
   }, []);
-  if (!t || (t.funds.books === 0 && t.invested.count === 0)) return null;
+  if (!t || (t.funds.books === 0 && t.invested.count === 0 && !t.debts?.count)) return null;
   const show = (v: string) => (shown ? v : hide(v));
   const owes = t.funds.currencies.some((c) => Number(c.owed) !== 0);
   const I = shown ? Eye : EyeOff;
   return (
     <section aria-label="Totals" className="finance-totals">
       <div className="section-head">
-        <h2>Funds and investments</h2>
+        <h2>Funds, investments and debt</h2>
         <Button type="button" variant="quiet" size="small" onClick={() => setShown((v) => !v)} aria-pressed={shown}>
           <I size={16} aria-hidden /> {shown ? "Hide amounts" : "Show amounts"}
         </Button>
@@ -67,6 +69,15 @@ export function FinanceTotals({ onOpenInvestments }: { onOpenInvestments: () => 
             {t.invested.count ? `Still in ${t.invested.count} ${t.invested.count === 1 ? "investment" : "investments"}. Open the list.` : "Nothing invested right now"}
           </span>
         </button>
+        {t.debts ? (
+          <button type="button" className="figure" onClick={onOpenDebt} disabled={!onOpenDebt} style={{ textAlign: "left", font: "inherit", cursor: onOpenDebt ? "pointer" : "default" }}>
+            <span className="figure-label" style={{ display: "block" }}>Family debt</span>
+            <span className="figure-value num" style={{ display: "block" }}>{t.debts.count ? show(line(t.debts.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))) : "None"}</span>
+            <span className="muted" style={{ display: "block" }}>
+              {t.debts.count ? `Still owed on ${t.debts.count} ${t.debts.count === 1 ? "debt" : "debts"}, apart from the funds and the investments.` : "The family owes nothing right now"}
+            </span>
+          </button>
+        ) : null}
       </div>
     </section>
   );

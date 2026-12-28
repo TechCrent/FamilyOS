@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.66.0] - 2026-12-28
+
+### Added
+- **Family debt**: money a fund has borrowed, on a page of its own on the phone and in the console. It shows what was borrowed, repaid and is still owed, with the interest due today and the next payment.
+- Record a new loan into one of the fund's accounts, or a debt the family already had. Pay it back monthly, by one date, or with no date.
+- Reminders 7 days before a payment, on the day, and each week it is late.
+- Letting a debt go, cancelling one recorded by mistake, and undoing the last repayment each need another adult's approval.
+### Changed
+- Interest on a loan the family borrowed that a payment didn't cover now stays owed. Before, it was dropped.
+
 ## [0.65.0] - 2026-12-28
 
 ### Added

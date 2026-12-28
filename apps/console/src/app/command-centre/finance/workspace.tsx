@@ -1071,6 +1071,7 @@ function Loans({ d, act, base }: { d: Detail; act: Act; base: string }) {
           borrower reports); an approver can forgive what&apos;s left.
         </p>
       ) : null}
+      {!d.personal ? <p className="muted small">Money the family has borrowed has its own page in Finance, Family debt, with totals, repayments and reminders.</p> : null}
       <table style={table}>
         <tbody>
           {loanPages.results.map((l) => (

@@ -29,7 +29,6 @@ RENT_CATEGORY, REPAIR_CATEGORY, OTHER_INCOME = "4200", "5400", "4900"
 NOT_YET = "not_yet"
 RECORDED = "recorded"
 MONEY_ZERO = Decimal("0.00")
-DUPLICATE_SECONDS = 20  # the same entry sent again this soon is a repeat, not a second one
 
 
 # --- what is in Finance and what is not ---------------------------------------------------------------------------------------
@@ -93,6 +92,8 @@ def refuse_while_held(area, book) -> None:
 
 def _refuse_repeat(actor, tenancy, returned, kept) -> None:
     """The same payback sent twice, e.g. when the first answer was lost on the way."""
+    from .family_debt import DUPLICATE_SECONDS
+
     recent = tenancy.deposit_returns.filter(created_by=actor, returned=returned, kept=kept,
                                             created_at__gte=timezone.now() - datetime.timedelta(seconds=DUPLICATE_SECONDS))
     rows = list(recent)

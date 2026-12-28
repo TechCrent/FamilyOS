@@ -2633,6 +2633,31 @@ def schedule(loan: Loan) -> dict:
             "arrears": str(in_arrears)}
 
 
+def loan_interest_due(loan: Loan, on) -> Decimal:
+    """Interest owed on a day: what earlier payments didn't cover, plus what has built up since the last interest date
+    (simple, yearly rate, actual days)."""
+    days = max((on - (loan.last_interest_date or on)).days, 0)
+    return loan.interest_unpaid + (loan.principal_outstanding * loan.annual_interest_rate / 100 * days / 365).quantize(ledger.CENT)
+
+
+def check_repaid_on(loan, when) -> None:
+    """Interest is worked out from the last payment, so a repayment can't be dated before it, nor in the future."""
+    if when > timezone.localdate():
+        raise ValidationPlatformError("It can't have been paid on a date that hasn't come yet.")
+    if loan.last_interest_date and when < loan.last_interest_date:
+        raise ValidationPlatformError(f"The date can't be before {loan.last_interest_date:%d %b %Y}, when the last payment or the debt began.")
+
+
+def keep_payment(loan, fa, tx, paid, principal, interest, when, actor) -> None:
+    """A repayment of a family debt, with the debt as it was before it, so the latest one can be undone (family_debt.py).
+    Call it before the loan's own figures change."""
+    from .models import LoanPayment
+
+    LoanPayment.objects.create(loan=loan, account=fa, transaction=tx, amount=paid, principal=principal, interest=interest, paid_on=when,
+                               before_last_interest_date=loan.last_interest_date, before_interest_unpaid=loan.interest_unpaid,
+                               recorded_by=actor)
+
+
 def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, amount=None, date=None) -> Loan:
     """approve | reject | disburse (lent: prepares the payment) | receive
     (borrowed: money in) | repay | write_off."""
@@ -2689,9 +2714,10 @@ def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, a
             if fa.currency != loan.currency:
                 raise ValidationPlatformError(f"Use a {loan.currency} account.")
             when = _parse_date(date) if date else timezone.localdate()
+            if loan.direction == Loan.Direction.BORROWED and not entity.is_personal:
+                check_repaid_on(loan, when)
             paid = positive(amount)
-            days = max((when - (loan.last_interest_date or when)).days, 0)
-            interest_due = (loan.principal_outstanding * loan.annual_interest_rate / 100 * days / 365).quantize(ledger.CENT)
+            interest_due = loan_interest_due(loan, when)
             interest = min(paid, interest_due)
             principal = paid - interest
             if principal > loan.principal_outstanding:
@@ -2711,9 +2737,12 @@ def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, a
                 if interest:
                     lines.append(Line(ledger.system_account(entity, "interest_expense"), debit=interest))
                 lines.append(Line(cash, credit=paid))
-            _loan_tx(actor, loan, fa, when, T.Kind.LOAN_REPAYMENT, paid, lines)
+            tx = _loan_tx(actor, loan, fa, when, T.Kind.LOAN_REPAYMENT, paid, lines)
+            if not lent and not entity.is_personal:
+                keep_payment(loan, fa, tx, paid, principal, interest, when, actor)
             loan.principal_outstanding -= principal
             loan.interest_paid += interest
+            loan.interest_unpaid = interest_due - interest
             loan.last_interest_date = when
             if loan.principal_outstanding == 0:
                 loan.status = Loan.Status.SETTLED

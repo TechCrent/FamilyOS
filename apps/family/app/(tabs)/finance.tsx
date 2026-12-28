@@ -43,6 +43,8 @@ type Totals = {
     /** A subtotal for each kind of book. Missing from an older server. */
     groups?: { group: BookGroup; label: string; books: number; currencies: { currency: string; held: string }[] }[];
   };
+  /** What the family still owes on money it borrowed. Missing from an older server. */
+  debts?: { count: number; currencies: { currency: string; owed: string }[] };
   invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
 };
 
@@ -385,6 +387,12 @@ function FinanceScreen() {
                   note={totalsApi.data.invested.count ? `Money still in ${totalsApi.data.invested.count} ${totalsApi.data.invested.count === 1 ? "investment" : "investments"}, not counted in the funds`
                     : "Nothing invested right now"}
                   onPress={() => setPage("investments")} hint="Opens Investments" />
+                {totalsApi.data.debts ? (
+                  <Figure shown={hidden.shown} label="Family debt"
+                    value={perCurrency(totalsApi.data.debts.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))}
+                    note={totalsApi.data.debts.count ? `Still owed on ${totalsApi.data.debts.count} ${totalsApi.data.debts.count === 1 ? "debt" : "debts"}` : "Nothing borrowed right now"}
+                    onPress={() => router.push("/family-debt")} hint="Opens Family debt" />
+                ) : null}
               </View>
             ) : null}
 

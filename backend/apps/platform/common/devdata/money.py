@@ -1,11 +1,12 @@
-"""A house that keeps its own money in Finance: rent, a deposit held for the tenant, and a repair."""
+"""A house that keeps its own money in Finance (rent, a deposit held for the tenant, a repair), and a debt of the family."""
 
 import datetime
 
 from django.utils import timezone
 
-from apps.departments.finance import area_money
+from apps.departments.finance import area_money, family_debt
 from apps.departments.finance.area_money_records import record_payment as put_in_finance
+from apps.departments.finance.models import FinancialEntity, Loan
 from apps.departments.finance.services import add_account
 from apps.departments.properties import services as properties
 from apps.departments.properties.models import PropertyAccessGrant
@@ -13,6 +14,7 @@ from apps.departments.properties.models import PropertyAccessGrant
 
 def seed_money(world) -> None:
     _house_money(world.family, world.ada, world.kwame, world.house)
+    _family_debt(world.family, world.ada)
 
 
 def _house_money(family, ada, kwame, house) -> None:
@@ -39,3 +41,16 @@ def _house_money(family, ada, kwame, house) -> None:
         put_in_finance(actor=ada, prop=house, payment_id=payment.id, account_id=account.id)
     fix = properties.report_maintenance(account=kwame, prop=house, category="plumbing", description="Kitchen tap leaks (Dev)")
     properties.plan_maintenance(account=ada, request=fix, estimated_cost="220.00", contractor_name="Dev Plumbing")
+
+
+def _family_debt(family, ada) -> None:
+    """Borrowed for the roof, paid back over a year: one payment made, the next one coming."""
+    fund = FinancialEntity.objects.get(family_group=family, name="Appiah family fund (Dev)")
+    if Loan.objects.filter(entity=fund, direction=Loan.Direction.BORROWED).exists():
+        return
+    today = timezone.localdate()
+    account = fund.accounts.get(name="Fund account (Dev)")
+    debt = family_debt.add_debt(
+        actor=ada, entity=fund, amount="1200.00", lender_name="Dev Bank", rate=6, plan="instalments", term_months=12,
+        first_due_on=today - datetime.timedelta(days=16), purpose="New roof (Dev)", account_id=account.id, date=today - datetime.timedelta(days=46))
+    family_debt.repay(actor=ada, loan=debt, account_id=account.id, amount="103.28", date=today - datetime.timedelta(days=16))
