@@ -20,9 +20,15 @@ export type CostRow = {
   name: string;
   /** "fixed": the family listed it. "metered": the server counts it. */
   kind: "fixed" | "metered";
-  spent_usd: number;
+  /** The plan the family wrote in brackets, or "". */
+  plan: string;
+  /** The bill is at least this much, and goes up with use. */
+  at_least: boolean;
+  /** Why the figure is missing, or "". */
+  why: string;
+  spent_usd: number | null;
   spent_local: number | null;
-  month_end_estimate_usd: number;
+  month_end_estimate_usd: number | null;
   month_end_estimate_local: number | null;
   questions?: number;
 };
@@ -42,7 +48,7 @@ export type Overview = {
     local_rate: number | null;
     rows: CostRow[];
     unread: string[];
-    totals: { spent_usd: number; spent_local: number | null; month_end_estimate_usd: number; month_end_estimate_local: number | null };
+    totals: { spent_usd: number; spent_local: number | null; month_end_estimate_usd: number; month_end_estimate_local: number | null; at_least: boolean };
   };
   issues: Issue[];
 };
@@ -76,6 +82,13 @@ export function dollars(usd: number | null | undefined): string {
 export function money(usd: number | null | undefined, local: number | null | undefined, currency: string | null | undefined): string {
   if (typeof usd !== "number" || typeof local !== "number" || !currency || currency === "USD") return dollars(usd);
   return `${dollars(usd)} · ${currency} ${local.toFixed(2)}`;
+}
+
+/** What the table says about how a cost is counted. */
+export function countedHow(row: CostRow): string {
+  if (row.why) return row.why;
+  if (row.kind === "metered") return `${row.questions ?? 0} questions this month`;
+  return row.at_least ? "Set by you: at least this, more with use" : "Set by you";
 }
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

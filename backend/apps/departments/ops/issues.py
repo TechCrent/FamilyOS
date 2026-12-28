@@ -119,7 +119,7 @@ def _costs(plan_rows: dict) -> list[dict]:
     if not plan_rows["unread"]:
         return []
     return [_issue("costs", "attention", "A monthly cost can't be read",
-                   f"Write MONTHLY_COSTS like \"Server=6, Domain=1\". Not understood: {'; '.join(plan_rows['unread'])}.")]
+                   f"Write MONTHLY_COSTS like \"Server (Pro)=20+, Domain=1\". Not understood: {'; '.join(plan_rows['unread'])}.")]
 
 
 _BACKUP_TITLES = {
