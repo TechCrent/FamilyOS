@@ -60,3 +60,33 @@ export function suggest<T extends { username: string; name: string }>(people: T[
     .sort((a, b) => a.score - b.score || a.p.name.localeCompare(b.p.name));
   return scored.slice(0, limit).map((x) => x.p);
 }
+
+const LINK_SHOWN = 36;
+
+/** Web addresses in a message, to show as a short link: "youtube.com/watch…" instead of the whole address. */
+export function linkParts(body: string): { text: string; url?: string }[] {
+  const parts: { text: string; url?: string }[] = [];
+  let last = 0;
+  for (const m of body.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
+    let url = m[0].replace(/[.,;:!?'*\]]+$/, "");
+    if (url.endsWith(")") && !url.includes("(")) url = url.replace(/\)+[.,;:!?]*$/, "");
+    let host: string;
+    let rest: string;
+    try {
+      const u = new URL(url);
+      if (u.username || u.password) continue; // "https://bank.com@elsewhere": shown whole, never as a link
+      host = u.hostname.replace(/^www\./, "");
+      rest = url.replace(/^https?:\/\/[^/?#]+/i, "").replace(/\/$/, "");
+    } catch {
+      continue;
+    }
+    const at = m.index ?? 0;
+    if (at > last) parts.push({ text: body.slice(last, at) });
+    const whole = host + rest;
+    // The site's name is always shown in full, so nobody is led somewhere they didn't expect.
+    parts.push({ text: whole.length <= LINK_SHOWN ? whole : `${whole.slice(0, Math.max(host.length, LINK_SHOWN))}…`, url });
+    last = at + url.length;
+  }
+  if (last < body.length || !parts.length) parts.push({ text: body.slice(last) });
+  return parts;
+}

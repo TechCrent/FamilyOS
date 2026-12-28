@@ -11,6 +11,11 @@
 		reverse_proxy backend:8000
 	}
 
+	# The download link people send each other (updates/links.py).
+	handle /get/* {
+		reverse_proxy backend:8000
+	}
+
 	# The Django admin is never served to the internet. Use an SSH tunnel to reach it if ever needed.
 	handle /admin* {
 		respond 404
@@ -30,6 +35,12 @@
 
 	log {
 		output stdout
-		format console
+		format filter {
+			wrap console
+			fields {
+				# A download link opens without signing in, so the log never shows it whole.
+				request>uri regexp "/get/[^/?]+" "/get/hidden"
+			}
+		}
 	}
 }

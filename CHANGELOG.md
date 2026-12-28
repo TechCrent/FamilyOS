@@ -5,6 +5,22 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
+### Added
+
+- Web addresses in a family chat are links. A long one is shown short, with the site's name always in full. An address made to
+  look like another site is shown whole, and isn't a link.
+
+### Changed
+
+- The link for downloading the apps is short enough to read in a message: `https://your-server/get/...`. It still can't be
+  guessed and still ends after 30 days. Links already sent keep working.
+
+### Security
+
+- The server's logs no longer hold the secret part of a download link.
+
 ## [0.10.0] - 2026-12-28
 
 ### Changed

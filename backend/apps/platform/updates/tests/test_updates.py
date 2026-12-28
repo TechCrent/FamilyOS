@@ -2,6 +2,7 @@
 import datetime
 import hashlib
 import io
+import re
 import struct
 import zipfile
 
@@ -326,6 +327,7 @@ def test_the_link_gives_the_family_app_and_familyai_and_nothing_else(office, acc
     page = anyone.get(path)
     assert page.status_code == 200 and "Download FamilyOS" in page.content.decode() and "Download FamilyAI" in page.content.decode()
     assert "Circle" not in page.content.decode()
+    path = re.search(r'href="([^"]+/)family/"', page.content.decode())[1]  # the files keep their longer address
     got = anyone.get(path + "family/")
     assert got.status_code == 200 and b"".join(got.streaming_content) == data
     assert anyone.get(path + "circle/").status_code == 404
@@ -342,7 +344,7 @@ def test_the_link_ends_after_30_days(office, monkeypatch):
     path = client.post("/api/v1/apps/builds/link/").data["url"].split("testserver")[1]
     now = signing.time.time()
     monkeypatch.setattr(signing.time, "time", lambda: now + 31 * 24 * 3600)
-    assert APIClient().get(path).status_code == 404 and APIClient().get(path + "family/").status_code == 404
+    assert APIClient().get(path).status_code == 404 and APIClient().get(f"/api/v1/apps{path}/family/").status_code == 404
 
 
 def test_uploading_in_pieces_sends_only_the_update_notice(office, account, family_group):

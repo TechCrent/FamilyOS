@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { insertMention, mentionAt, mentionParts, suggest } from "./mentions.ts";
+import { insertMention, linkParts, mentionAt, mentionParts, suggest } from "./mentions.ts";
 
 assert.deepEqual(mentionAt("hi @kw", 6), { start: 3, query: "kw" });
 assert.deepEqual(mentionAt("@", 1), { start: 0, query: "" });
@@ -24,5 +24,16 @@ const people = [{ username: "kwame", name: "Kwame Appiah" }, { username: "efua",
 assert.deepEqual(suggest(people, "kw").map((p) => p.username), ["kwame", "akwasi"]);
 assert.deepEqual(suggest(people, "mens").map((p) => p.username), ["efua"]);
 assert.equal(suggest(people, "").length, 3);
+
+assert.deepEqual(linkParts("no links here"), [{ text: "no links here" }]);
+assert.deepEqual(linkParts("See https://www.example.com/."), [{ text: "See " }, { text: "example.com", url: "https://www.example.com/" }, { text: "." }]);
+const long = `https://example.com/${"a".repeat(80)}?x=1`;
+assert.deepEqual(linkParts(long), [{ text: `example.com/${"a".repeat(24)}…`, url: long }]);
+const host = `${"sub.".repeat(12)}example.com`;
+assert.ok(linkParts(`https://${host}/page`)[0].text.startsWith(host), "the site is never cut short");
+assert.deepEqual(linkParts("https://bank.com@evil.com/x"), [{ text: "https://bank.com@evil.com/x" }], "a disguised address isn't a link");
+assert.deepEqual(linkParts("javascript:alert(1)"), [{ text: "javascript:alert(1)" }]);
+assert.equal(linkParts("(https://a.com/b)")[1].url, "https://a.com/b");
+assert.equal(linkParts("a https://a.com b https://b.com c").map((p) => p.text).join(""), "a a.com b b.com c");
 
 console.log("mentions ok");

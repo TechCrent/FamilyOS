@@ -8,6 +8,7 @@ import * as ImagePicker from "expo-image-picker";
 import { ArrowDown, ArrowLeft, Bookmark, BookmarkX, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
 import { handOver, takeForward, takeSent, type Picked } from "@/lib/outbox";
 import { ActionSheet, Empty, ErrorNote, greenText, GUTTER, IconButton, Meta, Row, Rows, Sheet, TextField, Title, useToast, type SheetAction } from "@/design/ui";
+import { Linked } from "@/design/Linked";
 import { insertMention, mentionAt, mentionParts, suggest } from "@/lib/mentions";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
@@ -711,7 +712,7 @@ export default function ConversationScreen() {
                       {gone
                         ? m.retracted ? "This message was deleted" : m.body
                         : mentionParts(m.body, m.mentions || [], Boolean(m.mentions_everyone), me).map((p, i) =>
-                            p.kind === "plain" ? p.text : (
+                            p.kind === "plain" ? <Linked key={i} text={p.text} /> : (
                               <Text key={i} style={{ fontFamily: FONT.bold, color: mine ? colors["accent-text"] : p.kind === "me" ? greenText(colors) : colors.text }}>{p.text}</Text>
                             ),
                           )}
