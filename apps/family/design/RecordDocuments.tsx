@@ -4,6 +4,8 @@ import { router } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { FileText } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
+import { appendFile } from "@/lib/formFile";
 import { Body, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast } from "./ui";
 import { apiUpload, errorText } from "@/lib/api";
 import { sizeText } from "@/lib/documents";
@@ -110,7 +112,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
     setFormError(null);
     try {
       const form = new FormData();
-      form.append("file", { uri: file.uri, name: file.name, type: file.mimeType || "application/octet-stream" } as unknown as Blob);
+      await appendFile(form, "file", { uri: file.uri, name: file.name, type: file.mimeType || "application/octet-stream" });
       form.append("title", docTitle.trim() || file.name);
       form.append("kind", kind);
       if (who === "private") form.append("classification", "confidential");
@@ -206,7 +208,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
           </View>
         ) : (
           <View style={{ gap: 8 }}>
-            <PrimaryButton label={getting === "save" ? "Saving…" : "Save to phone"} busy={getting === "save"} disabled={getting !== null} onPress={() => void get(menu!, "save")} />
+            <PrimaryButton label={getting === "save" ? "Saving…" : ON_WEB ? "Save" : "Save to phone"} busy={getting === "save"} disabled={getting !== null} onPress={() => void get(menu!, "save")} />
             <SecondaryButton label={getting === "open" ? "Getting the file…" : "Open or share"} disabled={getting !== null} onPress={() => void get(menu!, "open")} />
             <SecondaryButton label="Details and versions" disabled={getting !== null} onPress={() => { const row = menu!; closeMenu(); open(row); }} />
             {menu?.can_unlink ? <SecondaryButton danger label="Remove from here" disabled={getting !== null} onPress={() => setConfirming(true)} /> : null}

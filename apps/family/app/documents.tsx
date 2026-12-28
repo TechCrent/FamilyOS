@@ -3,6 +3,8 @@ import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import { FileText, FileUp, Upload } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
+import { appendFile } from "@/lib/formFile";
 import { Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
@@ -99,7 +101,7 @@ function DocumentsScreen() {
     try {
       // Same multipart fields as the console's upload form.
       const form = new FormData();
-      form.append("file", { uri: file.uri, name: file.name, type: file.mimeType || "application/octet-stream" } as unknown as Blob);
+      await appendFile(form, "file", { uri: file.uri, name: file.name, type: file.mimeType || "application/octet-stream" });
       form.append("title", title.trim() || file.name);
       form.append("owner_type", owner);
       if (categoryId !== "none") form.append("category_id", categoryId);
@@ -178,7 +180,7 @@ function DocumentsScreen() {
         >
           <FileUp size={26} color={colors.text} strokeWidth={1.75} />
           <Text style={{ color: colors.text, fontFamily: FONT.bold, fontSize: 15 }} numberOfLines={1}>{file ? file.name : "Choose a file"}</Text>
-          <Meta>{file ? `${sizeText(file.size)} · tap to choose another` : "From your phone's files, downloads or cloud"}</Meta>
+          <Meta>{file ? `${sizeText(file.size)} · tap to choose another` : ON_WEB ? "From this device" : "From your phone's files, downloads or cloud"}</Meta>
         </Pressable></TourTarget>
         <TextField label="Title" value={title} onChangeText={setTitle} placeholder="Defaults to the file name" error={formError} />
         <Meta style={{ marginBottom: 6 }}>Owned by</Meta>

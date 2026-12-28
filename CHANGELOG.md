@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.55.0] - 2026-12-28
+
+### Added
+- In a browser you can add and save **documents and photos**, edit photos before sending, and record and play **voice notes**.
+- Exports and the family's events as a calendar file save to Downloads.
+
+### Security
+- A saved copy leaves the page a minute after use. Only pictures, PDFs, sound, video and plain text open in a tab. Web pages and drawings are only ever saved, because they could run as part of the app.
+
 ## [0.54.0] - 2026-12-28
 
 ### Added

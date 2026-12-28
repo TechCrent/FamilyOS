@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
 import { AtSign, Compass, Download, History, KeyRound, MonitorSmartphone, ShieldCheck, Smartphone, UserRound, CircleArrowUp } from "lucide-react-native";
+import { appendFile } from "@/lib/formFile";
+import { ON_WEB } from "@/lib/onWeb";
+import { WebPasskeys } from "@/design/WebPasskeys";
 import { TourTarget } from "@/design/Tour";
 import { ActionSheet, Body, Card, ErrorNote, BRAND, INK, LinkButton, Meta, Row, Rows, Screen, SectionHead, SecondaryButton, Segmented, Skeleton, useToast } from "@/design/ui";
 import { FONT } from "@/design/fonts";
@@ -17,8 +20,6 @@ import * as vc from "@/lib/vault/sodium";
 import { LockScreenToggle } from "@/design/LockScreenToggle";
 import { PhoneLockSetting } from "@/design/PhoneLockSetting";
 import { PushToggle } from "@/design/PushToggle";
-import { ON_WEB } from "@/lib/onWeb";
-import { WebPasskeys } from "@/design/WebPasskeys";
 import { HomeScreenRow } from "@/design/HomeScreenAsk";
 import { ExportSheet } from "@/design/ExportSheet";
 import { MutedList } from "@/design/MutedList";
@@ -76,7 +77,7 @@ export default function MeScreen() {
     const a = r.assets[0];
     const ext = (a.mimeType || "image/jpeg").includes("png") ? "png" : "jpg";
     const form = new FormData();
-    form.append("photo", { uri: a.uri, name: `photo.${ext}`, type: a.mimeType || "image/jpeg" } as unknown as Blob);
+    await appendFile(form, "photo", { uri: a.uri, name: `photo.${ext}`, type: a.mimeType || "image/jpeg" });
     try {
       await apiUpload("/families/me/photo/", form, session?.token, session?.familyGroupId);
       setPhotoVersion(Date.now());
