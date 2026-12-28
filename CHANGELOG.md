@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-28
+
+### Added
+
+- A reminder can ring like an alarm. It fills the phone's screen with **Stop**, **Snooze** and, when there is a place,
+  **Directions**. It works without the internet and after a restart.
+- **Ring at the time** on your own events and tasks. FamilyAI's reminders ring unless you ask for a quiet one.
+- Settings for the alarm on each phone: on or off, its sound, and whether it may cover other apps.
+- A guide to [what the phone apps ask for](docs/phone-permissions.md), and what happens if you refuse.
+
+The family app and FamilyAI ask Android for exact alarms, full-screen notices, display over other apps, vibration and starting
+with the phone. Signing out removes the coming alarms from the phone.
+
 ## [0.12.0] - 2026-12-28
 
 ### Added

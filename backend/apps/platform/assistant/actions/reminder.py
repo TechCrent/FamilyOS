@@ -13,12 +13,20 @@ from apps.platform.notifications import lead
 from . import Action, ActionError, Prepared, moment, text, when
 
 
+def _app(session) -> str:
+    """The app whose phone rings: the one the reminder was confirmed in, or the family app from the console."""
+    from apps.platform.authn.models import AuthSession
+
+    return "familyai" if session is not None and session.surface == AuthSession.Surface.FAMILYAI else "family"
+
+
 class SetReminder(Action):
+    in_session = True  # the app it is confirmed in is the one that rings
     code = "set_reminder"
     label = "Set a reminder"
     done = "Reminder set"
 
-    def prepare(self, *, account, family_group, about="", at="", minutes_before=None, place="", **kw) -> Prepared:
+    def prepare(self, *, account, family_group, about="", at="", minutes_before=None, place="", ring=True, **kw) -> Prepared:
         from .. import proactive
 
         if not proactive.reminders_on(account, family_group):
@@ -35,15 +43,18 @@ class SetReminder(Action):
         rows = [("Remind you", what), ("When", when(moment_at)), ("Reminders", lead.said(left).capitalize())]
         if where:
             rows.append(("Place", where))
+        if ring:
+            rows.append(("Rings like an alarm", "Yes, at the time"))
         return Prepared(title="Set this reminder?", rows=rows,
-                        values={"about": what, "at": moment_at.isoformat(), "minutes": minutes, "place": where})
+                        values={"about": what, "at": moment_at.isoformat(), "minutes": minutes, "place": where, "ring": bool(ring)})
 
-    def run(self, *, account, family_group, values) -> dict:
+    def run(self, *, account, family_group, values, session=None) -> dict:
         from .. import proactive
 
         r = proactive.schedule_reminder(account=account, family_group=family_group, about=values["about"],
                                         at=moment(values["at"], what="reminder time"),
-                                        minutes=values.get("minutes", [0]), place=values.get("place", ""))
+                                        minutes=values.get("minutes", [0]), place=values.get("place", ""),
+                                        ring=_app(session) if values.get("ring") else "")
         return {"type": "AssistantReminder", "id": str(r.id), "label": f"{r.text}, {when(r.remind_at)}"}
 
     def undo(self, *, account, family_group, result) -> None:

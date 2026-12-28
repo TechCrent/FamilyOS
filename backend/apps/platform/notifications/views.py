@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 from apps.platform.authn.permissions import IsAuthenticatedAndUnlocked
 from apps.surfaces.permissions import ConsoleSurfaceOnly
 
+from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.paging import page_numbers, wants_page
 
@@ -470,3 +471,19 @@ class DeliveryHistoryView(APIView):
             "error": (d.error or "")[:200], "to": name_of(d.notification.recipient),
             "department": d.notification.department, "preview": d.notification.locked_preview or "New notification",
         } for d in rows])
+
+
+class RingsView(APIView):
+    """What this person's phone rings for: the coming times, and the switch for one event or task."""
+
+    def get(self, request):
+        from . import rings
+
+        return Response(rings.coming(account=request.user, family_group=resolve_family_group(request)))
+
+    def post(self, request):
+        from . import rings
+
+        on = rings.choose(account=request.user, family_group=resolve_family_group(request), kind=str(request.data.get("type") or ""),
+                          object_id=str(request.data.get("id") or ""), on=request.data.get("on") is True)
+        return Response({"on": on})

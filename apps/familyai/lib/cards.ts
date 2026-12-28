@@ -1,4 +1,5 @@
 import { errorText } from "./api";
+import { setRings } from "./rings";
 import { PhoneActions } from "@/modules/phone-actions";
 import type { ActionCard, AssistantTask, Conversation } from "./assistant";
 import { tellAnswer } from "./job";
@@ -87,6 +88,7 @@ export async function doNow({ call, sign }: Doer, card: ActionCard, onChange: (n
     return (err as { code?: string }).code === "ERR_CANCELLED" ? "" : errorText(err, "That didn't work. Try again.");
   }
   onChange(next);
+  if (next.status === "done" && next.result.type === "AssistantReminder") void setRings(call);
   if (next.status !== "done" || !next.result.phone) return next.status === "failed" ? next.result.reason || "" : "";
   const out = await doOnPhone(call, next);
   onChange(out.card);

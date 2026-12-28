@@ -4,10 +4,13 @@ import { Bell, Check, Navigation } from "lucide-react-native";
 import { errorText } from "@/lib/api";
 import { directionsTo } from "@/lib/directions";
 import { MOST, beforeLabel, choices, said, toggled } from "@/lib/reminderTimes";
+import { setRings } from "@/lib/rings";
+import { useSession } from "@/lib/session";
+import { ReminderAlarm } from "@/modules/reminder-alarm";
 import { FONT } from "./fonts";
 import { Appear, Tap } from "./Motion";
 import { useTheme } from "./theme";
-import { Card, Meta, PrimaryButton, SectionHead, Sheet, useToast } from "./ui";
+import { Card, Meta, PrimaryButton, SectionHead, Sheet, ToggleRow, useToast } from "./ui";
 
 /** Opens the phone's map app with the way there. */
 export function Directions({ place }: { place: string }) {
@@ -45,14 +48,18 @@ export function ReminderTimes({ chosen, dated = false, onChange }: { chosen: num
   );
 }
 
-/** When an event or a task reminds people. `dated`: it has only a date. */
-export function RemindersOn({ times, dated, canChange, save, onDone }: {
+/** When an event or a task reminds people, and whether this person's phone rings at its time. `dated`: it has only a date. */
+export function RemindersOn({ record, times, dated, canChange, rings, canRing, save, onDone }: {
+  record: { type: "Event" | "Task"; id: string };
   times: number[];
   dated: boolean;
   canChange: boolean;
+  rings: boolean;
+  canRing: boolean;
   save: (minutes: number[]) => Promise<unknown>;
   onDone: () => void;
 }) {
+  const { call } = useSession();
   const { colors } = useTheme();
   const toast = useToast();
   const [editing, setEditing] = useState<number[] | null>(null);
@@ -71,6 +78,10 @@ export function RemindersOn({ times, dated, canChange, save, onDone }: {
       setBusy(false);
     }
   }
+  const ring = (on: boolean) => run(async () => {
+    await call("/notifications/rings/", { method: "POST", body: JSON.stringify({ ...record, on }) });
+    await setRings(call);
+  }, on ? "Your phone rings at the time." : "It won't ring.");
 
   return (
     <View>
@@ -86,6 +97,7 @@ export function RemindersOn({ times, dated, canChange, save, onDone }: {
             ))}
           </View>
         ) : <Meta>None</Meta>}
+        {canRing && ReminderAlarm ? <ToggleRow label="Ring at the time" value={rings} disabled={busy} onChange={(on) => void ring(on)} style={{ marginTop: 8 }} /> : null}
       </Card>
       <Sheet open={editing !== null} title="Reminders" onClose={() => setEditing(null)}>
         <ReminderTimes chosen={editing || []} dated={dated} onChange={setEditing} />

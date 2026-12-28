@@ -127,4 +127,4 @@ export type BriefingSummary = { id: string; on: string; summary: string; count: 
 /** What a briefing in the history says on its line. */
 export const briefingLine = (b: BriefingSummary) => b.summary || (b.count ? `${b.count} ${b.count === 1 ? "thing" : "things"}` : "Nothing that day");
 export type Reminder = { id: string; text: string; remind_at: string; status: "scheduled" | "sent" | "cancelled";
-  place: string; /** When it comes, in words. */ when: string };
+  place: string; /** The app whose phone rings at the time; "" when none does. */ ring: string; /** When it comes, in words. */ when: string };

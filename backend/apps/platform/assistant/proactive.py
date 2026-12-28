@@ -354,7 +354,7 @@ def _still_visible(account, family_group, rows) -> set:
 # --- reminders ---------------------------------------------------------------------------------------------------
 
 def schedule_reminder(*, account, family_group, about: str, at: datetime.datetime, question: str = "",
-                      asked_for: bool = False, minutes=(0,), place: str = "") -> AssistantReminder:
+                      asked_for: bool = False, minutes=(0,), place: str = "", ring: str = "") -> AssistantReminder:
     """`asked_for`: the person tapped a button for exactly this one, so the reminders switch doesn't matter.
     `question`: kept to ask again when usage refreshes (allowance.py)."""
     from apps.platform.notifications import lead
@@ -368,7 +368,7 @@ def schedule_reminder(*, account, family_group, about: str, at: datetime.datetim
                                         status=AssistantReminder.Status.SCHEDULED).count() >= REMINDER_LIMIT:
         raise ValidationPlatformError(f"You already have {REMINDER_LIMIT} reminders waiting. Cancel some first.")
     r = AssistantReminder.objects.create(account=account, family_group=family_group, text=about[:200], remind_at=at,
-                                         question=question, place=place[:300],
+                                         question=question, place=place[:300], ring=ring,
                                          minutes=lead.clean(list(minutes)))
     local = at.astimezone(_zone(account))
     why = f"A reminder you asked FamilyAI for, set for {local:%a %d %b, %H:%M}."
@@ -411,8 +411,20 @@ def list_reminders(*, account, family_group) -> list[dict]:
     for r in (AssistantReminder.objects.filter(account=account, family_group=family_group, remind_at__gte=since)
               .select_related("notification").order_by("-remind_at")[:100]):
         out.append({"id": str(r.id), "text": r.text, "remind_at": r.remind_at.isoformat(), "status": _status(r),
-                    "place": r.place, "when": lead.said(r.minutes or [0])})
+                    "place": r.place, "ring": r.ring, "when": lead.said(r.minutes or [0])})
     return out
+
+
+def set_ring(*, account, family_group, reminder_id, on: bool, session=None) -> dict:
+    """Whether the phone rings for a reminder that's still to come."""
+    from .actions.reminder import _app
+
+    r = AssistantReminder.objects.filter(account=account, family_group=family_group, id=reminder_id).first()
+    if r is None or r.remind_at <= timezone.now() or _status(r) != AssistantReminder.Status.SCHEDULED:
+        raise ValidationPlatformError("That reminder isn't waiting any more.")
+    r.ring = _app(session) if on else ""
+    r.save(update_fields=["ring"])
+    return {"id": str(r.id), "ring": r.ring}
 
 
 def cancel_reminder(*, account, family_group, reminder_id) -> dict:

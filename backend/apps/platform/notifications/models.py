@@ -226,3 +226,14 @@ class ContactMethod(UUIDPrimaryKeyModel, TimeStampedModel):
     @property
     def usable(self) -> bool:
         return self.is_active and self.verified_at is not None
+
+class RingChoice(UUIDPrimaryKeyModel, TimeStampedModel):
+    """The person wants their phone to ring like an alarm when this event starts or this task is due.
+    FamilyAI's own reminders keep theirs on the reminder (`ring`)."""
+
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ring_choices")
+    source_object_type = models.CharField(max_length=64)  # Event or Task
+    source_object_id = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "source_object_type", "source_object_id"], name="uniq_ring_choice")]
