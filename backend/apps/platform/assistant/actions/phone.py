@@ -297,8 +297,9 @@ class StartMessage(PhoneAction):
         return Prepared(title=f"Start this {'WhatsApp message' if app == 'whatsapp' else 'text message'}?",
                         values=values,
                         rows=[("To", who["name"] or who["number"]), _number_row(who), ("Message", body),
-                              ("Note", f"Nothing is sent. {'WhatsApp' if app == 'whatsapp' else 'Messages'} opens "
-                                       "with this text, and you press Send.")])
+                              ("Note", f"{'WhatsApp' if app == 'whatsapp' else 'Messages'} opens with this text, "
+                                       "and you press Send. If their message is waiting in your notifications, "
+                                       "this is sent as a reply there.")])
 
     def fields(self, *, account, family_group, inputs, values) -> list[Field]:
         return [_to(values), Field("text_", "Message", values["text"], "long", required=True),
@@ -521,6 +522,22 @@ class QuickPanel(PhoneAction):
 
     def phone_step(self, values) -> dict:
         return {"do": "panel", "panel": values["panel"]}
+
+
+# Steps whose last move (placing the call, pressing Send or Save) the phone makes itself in Easy mode; outside Easy
+# mode the person makes it. Paying, transferring money and deleting are never here: they always ask.
+FINISHING = frozenset({"call", "message", "email", "contact"})
+
+
+def finish_in_easy_mode(result, *, card, account, family_group) -> None:
+    """Called by Confirm. Easy mode is checked here again, never taken from the AI or only from the card."""
+    step = result.get("phone") if isinstance(result, dict) else None
+    if not isinstance(step, dict) or step.get("do") not in FINISHING or not card.get("easy"):
+        return
+    from ..pending import easy_mode
+
+    if easy_mode(account, family_group):
+        step["finish"] = True
 
 
 PHONE_ACTIONS = (Call(), SetAlarm(), SetAlarms(), SetTimer(), PhoneCalendarEvent(), StartMessage(), OpenApp(),

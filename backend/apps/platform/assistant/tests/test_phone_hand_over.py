@@ -9,6 +9,7 @@ from apps.platform.assistant.models import PendingAction
 from apps.platform.assistant.providers import base
 from apps.platform.assistant.providers.test import TestProvider
 from apps.platform.assistant.tests.test_actions import people  # noqa: F401  (fixture)
+from apps.platform.assistant.tests.test_easy_mode import _made
 from apps.platform.assistant.tests.test_phone_actions import _card, _confirm, _contact
 from apps.platform.assistant.tools import Ctx
 
@@ -49,6 +50,36 @@ def test_saving_a_contact_checks_the_number_and_email(family_group, people):  # 
     for inputs in ({"name": "Esi"}, {"name": "Esi", "number": "abc"}, {"name": "Esi", "email": "nope"}):
         pa, _ = _card(ama, family_group, "save_contact", **inputs)
         assert pa is None, inputs
+
+
+def test_the_phone_only_makes_the_last_move_in_easy_mode(family_group, people):  # noqa: F811
+    ama = people["ama"]
+    calls = (("phone_call", {"to": "0244123456"}), ("start_message", {"to": "0244123456", "text_": "On my way"}),
+             ("write_email", {"to": "kofi@example.com", "body": "Hello"}),
+             ("save_contact", {"name": "Esi", "number": "0244123456"}))
+    for code, inputs in calls:
+        pa, shown, _ = _made(ama, family_group, code, **inputs)
+        assert shown["now"]
+        assert _confirm(ama, family_group, pa)["result"]["phone"]["finish"] is True, code
+        pa, shown, _ = _made(ama, family_group, code, easy_on=False, **inputs)
+        assert not shown["now"]
+        assert "finish" not in _confirm(ama, family_group, pa)["result"]["phone"], code
+    # Nothing to finish for a map; and Easy mode switched off after the card was made finishes nothing.
+    pa, _, _ = _made(ama, family_group, "show_on_map", place="Station")
+    assert "finish" not in _confirm(ama, family_group, pa)["result"]["phone"]
+    pa, _, _ = _made(ama, family_group, "phone_call", to="0244123456")
+    pending.set_easy_mode(account=ama, family_group=family_group, enabled=False)
+    assert "finish" not in _confirm(ama, family_group, pa)["result"]["phone"]
+
+
+def test_words_from_outside_keep_the_card_so_nothing_finishes_by_itself(family_group, people):  # noqa: F811
+    ama = people["ama"]
+    pending.set_easy_mode(account=ama, family_group=family_group, enabled=True)
+    deps = Ctx(account=ama, family_group=family_group, phone=True, outside=True)
+    pending.prepare(deps, "write_email", {"to": "kofi@example.com", "body": "Hello"})
+    pa = PendingAction.objects.get(id=deps.cards[0])
+    assert not pa.card.get("easy")
+    assert "finish" not in _confirm(ama, family_group, pa)["result"]["phone"]
 
 
 def test_the_use_app_card_carries_a_kind_and_the_words_to_type(family_group, people):  # noqa: F811

@@ -59,7 +59,8 @@ export function EasyMode() {
           short={on ? "What you ask for is done straight away." : "Sets everything up for you."}
           more={<>
             <Fact>It can use your texts, calls, notifications and apps. Never bank or password apps.</Fact>
-            <Fact>No cards to confirm. Money, sharing and removing ask for your fingerprint.</Fact>
+            <Fact>No cards to confirm, and it presses Send or Call for you. A family message can be undone.</Fact>
+            <Fact>Money, sharing and removing ask for your fingerprint.</Fact>
             <Fact>If it read messages, texts or web pages to answer you, it still asks first.</Fact>
           </>} />
       </Group>
