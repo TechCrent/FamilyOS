@@ -22,7 +22,7 @@ export async function doOnPhone(call: Call, card: ActionCard): Promise<{ ok: boo
       // Stage 7c: FamilyAI does the steps in the app, asking again before anything final.
       const run = await useAppsNow(step.app, (body) => call<Next>(`/assistant/actions/${card.id}/agent-step/`, {
         method: "POST", body: JSON.stringify(body),
-      }));
+      }), step);
       ({ ok, note } = run);
       inApp = run;
     } else {

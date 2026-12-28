@@ -15,6 +15,13 @@ type Native = {
   timer(seconds: number, label: string): Promise<string>;
   calendar(title: string, begin: number, end: number, location: string, description: string): Promise<string>;
   sms(number: string, text: string): Promise<string>;
+  /** Android's own hand-overs. Each address is built on the phone from a fixed template, and opens in the phone's own app. */
+  maps(place: string): Promise<string>;
+  webSearch(query: string, site: string): Promise<string>;
+  email(to: string, subject: string, body: string): Promise<string>;
+  addContact(name: string, number: string, email: string): Promise<string>;
+  /** The installed version of an app, for remembered routes. */
+  appVersion?(pkg: string): string;
   whatsapp(number: string, text: string): Promise<string>;
   /** `off`: packages the person turned off for FamilyAI. */
   openApp(app: string, off: string[]): Promise<string>;

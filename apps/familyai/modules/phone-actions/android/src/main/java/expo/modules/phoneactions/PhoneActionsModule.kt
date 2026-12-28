@@ -2,6 +2,7 @@ package expo.modules.phoneactions
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.SearchManager
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
@@ -119,6 +120,10 @@ class PhoneActionsModule : Module() {
     if (c.timeInMillis <= now) c.add(Calendar.DAY_OF_YEAR, 1)
     return c.timeInMillis
   }
+
+  private val phoneDigits = Regex("^\\+?[0-9]{3,20}$")
+  private val emailPattern = Regex("^[^@\\s<>,;\"'\\\\()\\[\\]]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,188}[A-Za-z0-9])?\\.[A-Za-z]{2,24}$")
+  private fun words(s: String, limit: Int) = s.filter { it == '\n' || it == '\t' || it.code >= 32 }.take(limit)
 
   override fun definition() = ModuleDefinition {
     Name("PhoneActions")
@@ -259,6 +264,52 @@ class PhoneActionsModule : Module() {
       val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).putExtra("sms_body", text)
       start(intent, "This phone has no app for text messages.")
       "Message ready to send"
+    }
+
+    // Android's own hand-overs. Each address is built here from a fixed template with the words encoded, and opens in the
+    // app this phone uses for it: never an address or an app the AI supplied.
+    AsyncFunction("maps") { place: String ->
+      val q = Uri.encode(words(place, 200).replace('\n', ' ').trim())
+      if (q.isEmpty()) throw PhoneError("Say which place.")
+      start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")), "This phone has no maps app.")
+      "Maps opened"
+    }
+
+    AsyncFunction("webSearch") { query: String, site: String ->
+      val q = words(query, 200).replace('\n', ' ').trim()
+      if (q.isEmpty()) throw PhoneError("Say what to search for.")
+      val intent = if (site == "youtube") Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q)))
+      else Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q)
+      start(intent, "This phone has no app for searching.")
+      "Search opened"
+    }
+
+    AsyncFunction("email") { to: String, subject: String, body: String ->
+      if (!emailPattern.matches(to)) throw PhoneError("That isn't an email address.")
+      val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
+        .putExtra(Intent.EXTRA_SUBJECT, words(subject, 200).replace('\n', ' ')).putExtra(Intent.EXTRA_TEXT, words(body, 3000))
+      pick(intent)?.let { intent.setPackage(it) }
+      start(intent, "This phone has no mail app.")
+      "Email ready to send"
+    }
+
+    AsyncFunction("addContact") { name: String, number: String, email: String ->
+      if (number.isNotEmpty() && !phoneDigits.matches(number)) throw PhoneError("That isn't a phone number.")
+      if (email.isNotEmpty() && !emailPattern.matches(email)) throw PhoneError("That isn't an email address.")
+      val intent = Intent(ContactsContract.Intents.Insert.ACTION).setType(ContactsContract.RawContacts.CONTENT_TYPE)
+        .putExtra(ContactsContract.Intents.Insert.NAME, words(name, 100).replace('\n', ' '))
+      if (number.isNotEmpty()) intent.putExtra(ContactsContract.Intents.Insert.PHONE, number)
+      if (email.isNotEmpty()) intent.putExtra(ContactsContract.Intents.Insert.EMAIL, email)
+      start(intent, "This phone has no contacts app.")
+      "Contact ready to save"
+    }
+
+    Function("appVersion") { pkg: String ->
+      runCatching {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        "${info.versionName ?: ""}-$code"
+      }.getOrDefault("")
     }
 
     AsyncFunction("whatsapp") { number: String, text: String ->

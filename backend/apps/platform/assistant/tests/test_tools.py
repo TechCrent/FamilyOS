@@ -61,7 +61,7 @@ def test_every_tool_is_offered_and_none_of_them_changes_anything():
     # In the FamilyAI app (stage 3F), phone actions too: each also only prepares a card.
     phone = {fn.__name__ for fn in all_tools(actions=True, phone=True)} - names - extra
     assert phone == {"phone_call", "set_alarm", "set_alarms", "set_timer", "phone_calendar_event", "start_message",
-                     "open_app", "quick_switch"}
+                     "open_app", "quick_switch", "show_on_map", "web_search", "write_email", "save_contact"}
     assert {fn.__name__ for fn in all_tools(phone=True)} == names  # never without "Let FamilyAI do things"
     # Remember and forget (stage 5) only when the person has memory on; they change only the person's memories.
     assert {fn.__name__ for fn in all_tools(memory=True)} - names == {"remember", "forget"}
