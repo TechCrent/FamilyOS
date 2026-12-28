@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BarChart3, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
+import { Gavel, Handshake, AppWindow, BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
 import { ShieldCheck, UserRoundPlus } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -56,6 +56,9 @@ export default function MoreScreen() {
       <Tiles>
         <Tile tour="more.family" icon={Users} title="Family" meta="Everyone in the family, and adding a person" onPress={() => router.push("/family")} />
         <Tile tour="more.contacts" icon={Contact} title="Contacts" meta="Who to call, text or email" onPress={() => router.push("/contacts")} />
+        <Tile tour="more.relationships" icon={Handshake} title="Relationships" meta="People and organisations the family knows, and what is next" onPress={() => router.push("/relationships")} />
+        <Tile tour="more.history" icon={BookOpen} title="Family history" meta="Stories and the archive of pictures and papers" onPress={() => router.push("/history")} />
+        <Tile tour="more.governance" icon={Gavel} title="Meetings and votes" meta="Meetings, elections, offices and the family's rules" onPress={() => router.push("/governance")} />
         {adult ? <Tile tour="more.circle" icon={UserRoundPlus} title="Circle" meta="People you brought into the Circle, and inviting someone" onPress={() => router.push("/circle")} /> : null}
       </Tiles>
       <SectionHead title="Holdings" />
@@ -69,6 +72,7 @@ export default function MoreScreen() {
         <Tile tour="more.households" icon={House} title="Households" meta="Chores, shopping, meals, repairs and visitors at home" onPress={() => router.push("/households")} />
         <Tile tour="more.education" icon={GraduationCap} title="Education" meta="Schools, courses, qualifications and goals" onPress={() => router.push("/education")} />
         <Tile tour="more.reports" icon={BarChart3} title="Reports" meta="Your own figures, monthly summaries and records to tidy" onPress={() => router.push("/reports")} />
+        <Tile tour="more.services" icon={AppWindow} title="Services" meta="Apps, providers and subscriptions the family uses" onPress={() => router.push("/services")} />
         <Tile tour="more.boards" icon={LayoutDashboard} title="Boards" meta="Boards shared with you, with figures from what you can see" onPress={() => router.push("/boards")} />
         <Tile tour="more.workflows" icon={ListChecks} title="Workflows" meta="Step-by-step checklists: a new household, a family event, school fees, repairs" onPress={() => router.push("/workflows")} />
         <Tile tour="more.welfare" icon={HandHeart} title="Welfare" meta="Report an emergency, ask for support, your emergency contacts" onPress={() => router.push("/welfare")} />

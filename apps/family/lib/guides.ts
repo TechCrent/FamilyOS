@@ -64,7 +64,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Owned by", "Yours, or the whole family's."),
         field("Due", "Choose when it's due."),
         field("Priority", "Say how important it is."),
-        see("tap:Assign to", "Tap here to give it to someone."),
+        see("tap:For", "Tap here to give it to someone."),
         end("Create task"),
       ] },
       { id: "do-task", title: "Finish a task", words: "done complete accept decline", steps: [
@@ -599,6 +599,80 @@ export const GUIDE_AREAS: GuideArea[] = [
         ...more("officer", "Officer"),
         { target: "officer.first", text: "Tap the case or emergency.", press: true, none: "Nothing is waiting for you." },
         see("tap:Case actions|tap:Coordinate|tap:Acknowledge, I'm on it", "What you can do is here."),
+      ] },
+    ],
+  },
+  {
+    id: "history", label: "Family history", meta: "Stories and the archive",
+    guides: [
+      { id: "tell-story", title: "Tell a family story", words: "memory story write remember", steps: [
+        ...more("history", "Family history"),
+        tap("Tell a story", "Tap Tell a story, at the top."),
+        field("Who is it about", "Choose who the story is about."),
+        field("A title", "Give it a title."),
+        field("The story", "Write it as you would tell it."),
+        end("Save story"),
+      ] },
+      { id: "search-archive", title: "Find a picture or paper", words: "photo archive old pictures letters", steps: [
+        ...more("history", "Family history"),
+        tap("Pictures and papers", "Tap Pictures and papers."),
+        field("Search the archive", "Type a name or a word."),
+      ] },
+    ],
+  },
+  {
+    id: "services", label: "Services", meta: "Apps, providers and subscriptions",
+    guides: [
+      { id: "suggest-app", title: "Suggest an app", words: "app software tool recommend", steps: [
+        ...more("services", "Services"),
+        tap("Suggest an app", "Tap Suggest an app, at the top."),
+        field("Name", "Write its name."),
+        field("What it is for", "Say what it is for."),
+        end("Suggest"),
+      ] },
+      { id: "ask-service", title: "Ask for something", words: "request approve provider subscription", steps: [
+        ...more("services", "Services"),
+        tap("Requests", "Tap Requests."),
+        tap("Ask for something", "Tap Ask for something, at the top."),
+        field("What for", "Choose what you need."),
+        field("Why", "Say why."),
+        end("Send"),
+      ] },
+    ],
+  },
+  {
+    id: "relationships", label: "Relationships", meta: "People and organisations the family knows",
+    guides: [
+      { id: "log-interaction", title: "Log a call or visit", words: "interaction call visit follow up", steps: [
+        ...more("relationships", "Relationships"),
+        { target: "relationship.first", text: "Tap who it was with.", press: true, none: "Nobody is listed yet." },
+        tap("Log an interaction", "Tap Log an interaction.", { none: "You can only read this one." }),
+        field("What happened", "Write what happened."),
+        end("Log it"),
+      ] },
+      { id: "set-reminder", title: "Set a follow-up reminder", words: "remind follow-up later", steps: [
+        ...more("relationships", "Relationships"),
+        { target: "relationship.first", text: "Tap who it is for.", press: true, none: "Nobody is listed yet." },
+        tap("Set a reminder", "Tap Set a reminder.", { none: "You can only read this one." }),
+        field("Remind me to", "Say what to do."),
+        field("On", "Pick the day."),
+        end("Set it"),
+      ] },
+    ],
+  },
+  {
+    id: "governance", label: "Meetings and votes", meta: "Meetings, elections and rules",
+    guides: [
+      { id: "meeting-answer", title: "Say whether you'll come to a meeting", words: "meeting attend rsvp council", steps: [
+        ...more("governance", "Meetings and votes"),
+        { target: "tap:Next meeting", text: "Tap the next meeting.", press: true, none: "No meeting is coming up." },
+        see("tap:I'll be there|tap:I can't come", "Choose one. You can change it."),
+      ] },
+      { id: "election", title: "Put someone forward or vote", words: "election nominate vote candidate office", steps: [
+        ...more("governance", "Meetings and votes"),
+        tap("Elections", "Tap Elections."),
+        { target: "election.first", text: "Tap the election.", press: true, none: "No election is open." },
+        see("tap:Put someone forward|tap:Vote", "Put someone forward, or vote when it is open."),
       ] },
     ],
   },

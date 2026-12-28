@@ -17,7 +17,7 @@ import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
 import { formatDate, formatDateTime, labelFor } from "@/lib/format";
 import {
-  ATTENDANCE, DECISION_RULES, INCAPACITY_KINDS, govPost, localStamp, toIso,
+  ATTENDANCE, DECISION_RULES, INCAPACITY_KINDS, govPost, localStamp, toIso, toLocalStamp,
   type Dispute, type Election, type Incapacity, type Lite, type Meeting, type OfficeLite, type Plan, type Proposal, type Result, type Runner,
 } from "./shared";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -418,9 +418,11 @@ export function MeetingsSection({ meetings, bodies, openId, setOpenId, run }: Co
       title: "Schedule a meeting",
       submitLabel: "Schedule",
       fields: [
-        { name: "body_id", label: "Body", type: "select", required: true, options: bodies.map((b) => ({ value: b.id, label: b.name })) },
+        // The console may call a meeting of the whole family; it is sent as "family".
+        { name: "body_id", label: "Of", type: "select", required: true, options: [{ value: "family", label: "Whole family" }, ...bodies.map((b) => ({ value: b.id, label: b.name }))] },
         { name: "title", label: "Meeting title", type: "text", required: true },
         { name: "starts_at", label: "Starts", type: "datetime", required: true, defaultValue: localStamp(7) },
+        { name: "location", label: "Place", type: "text" },
         { name: "agenda", label: "Agenda", type: "textarea", help: "One item per line." },
       ],
       onSubmit: (v) =>
@@ -430,9 +432,10 @@ export function MeetingsSection({ meetings, bodies, openId, setOpenId, run }: Co
               body_id: text(v, "body_id"),
               title: text(v, "title"),
               starts_at: toIso(text(v, "starts_at")),
-              agenda: text(v, "agenda").split(/\n|;/).map((a) => a.trim()).filter(Boolean),
+              location: text(v, "location"),
+              agenda: text(v, "agenda").split(/\r?\n/).map((a) => a.trim()).filter(Boolean),
             }),
-          "Meeting scheduled. Members were told.",
+          "Meeting scheduled. Those invited were told.",
         ),
     });
   }
@@ -472,6 +475,29 @@ function MeetingDetail({ m, run }: { m: Meeting; run: Runner }) {
   const [minutes, setMinutes] = useState(m.minutes);
   const attendance = (pid: string) => m.attendance.find((a) => a.person_id === pid)?.status ?? "";
   const editable = m.can_run && m.status !== "cancelled";
+
+  // Add, reorder or remove agenda items: one per line. Nobody is told about an agenda change.
+  function editAgenda() {
+    void askForm({
+      title: "Change the agenda",
+      submitLabel: "Save the agenda",
+      fields: [{ name: "agenda", label: "Agenda", type: "textarea", help: "One item per line. Move a line to move the item; delete it to remove it.", defaultValue: m.agenda.join("\n") }],
+      onSubmit: (v) => run(() => govPost(`/meetings/${m.id}/`, { action: "agenda", agenda: text(v, "agenda").split(/\r?\n/).map((a) => a.trim()).filter(Boolean) }), "Agenda saved."),
+    });
+  }
+
+  // A new time or place tells everyone invited.
+  function reschedule() {
+    void askForm({
+      title: "Change the time or place",
+      submitLabel: "Save and tell them",
+      fields: [
+        { name: "starts_at", label: "Starts", type: "datetime", required: true, defaultValue: toLocalStamp(m.starts_at) },
+        { name: "location", label: "Place", type: "text", defaultValue: m.location },
+      ],
+      onSubmit: (v) => run(() => govPost(`/meetings/${m.id}/`, { action: "update", starts_at: toIso(text(v, "starts_at")), location: text(v, "location") }), "Saved. Those invited were told."),
+    });
+  }
   return (
     <>
       <DetailHeader
@@ -481,14 +507,19 @@ function MeetingDetail({ m, run }: { m: Meeting; run: Runner }) {
       />
       <Facts
         items={[
-          ["Quorum", `${m.quorum.voting_present} of ${m.quorum.voting_members} voting members present, ${m.quorum.needed} needed`],
-          ["Quorate", m.quorum.quorate ? "Yes" : "No"],
+          ["Quorum", m.whole_family ? null : `${m.quorum.voting_present} of ${m.quorum.voting_members} voting members present, ${m.quorum.needed} needed`],
+          ["Quorate", m.whole_family ? null : m.quorum.quorate ? "Yes" : "No"],
           ["Confidential", m.confidential ? "Yes" : null],
         ]}
       />
       <Split label="Meeting">
         <Part label="Agenda">
-          <DetailSection title="Agenda" isEmpty={!m.agenda.length} empty="No agenda items.">
+          <DetailSection
+            title="Agenda"
+            action={m.can_edit ? <span className="cluster"><Button type="button" variant="secondary" onClick={editAgenda}>Change the agenda</Button><Button type="button" variant="secondary" onClick={reschedule}>Change time or place</Button></span> : null}
+            isEmpty={!m.agenda.length}
+            empty="No agenda items."
+          >
             <ol className="agenda">
               {m.agenda.map((item, i) => <li key={i}>{item}</li>)}
             </ol>
@@ -496,7 +527,7 @@ function MeetingDetail({ m, run }: { m: Meeting; run: Runner }) {
         </Part>
         {editable ? (
           <Part label="Attendance">
-            <DetailSection title="Attendance" isEmpty={!m.members.length} empty="This body has no members recorded.">
+            <DetailSection title="Attendance" isEmpty={!m.members.length} empty="Nobody is recorded as invited.">
               <ul className="plain-list">
                 {m.members.map((p) => (
                   <li key={p.person_id}>
@@ -509,6 +540,7 @@ function MeetingDetail({ m, run }: { m: Meeting; run: Runner }) {
                       onChange={(e) => void run(() => govPost(`/meetings/${m.id}/`, { action: "attendance", entries: [{ person_id: p.person_id, status: e.target.value }] }))}
                     >
                       <option value="">Not recorded</option>
+                      {attendance(p.person_id) === "coming" ? <option value="coming" disabled>Said they&apos;re coming</option> : null}
                       {ATTENDANCE.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
                     </SearchSelect>
                   </li>

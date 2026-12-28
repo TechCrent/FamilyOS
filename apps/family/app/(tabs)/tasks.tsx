@@ -3,12 +3,12 @@ import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { CircleCheck, Hourglass, ListTodo, Plus, UserRound, Users } from "lucide-react-native";
 import { Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
-import { PersonSheet } from "@/design/forms";
+import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { errorText } from "@/lib/api";
 import { formatDueAt, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
-import { PRIORITIES, statusLabel, type Task } from "@/lib/tasks";
+import { anyOf, doers, PRIORITIES, statusLabel, type Task } from "@/lib/tasks";
 import { usePaged } from "@/lib/usePaged";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { PagedList } from "@/design/PagedList";
@@ -85,7 +85,7 @@ function TasksScreen() {
   const [due, setDue] = useState<Due>("none");
   const [dueTime, setDueTime] = useState("");
   const [picked, setPicked] = useState("");
-  const [assignee, setAssignee] = useState<string | null>(null);
+  const [forWhom, setForWhom] = useState<string[]>([]);
   // A family task from someone who doesn't manage family tasks is a proposal, and isn't assigned until accepted.
   const me = useApi<{ permissions: string[] }>("/authz/me/");
   const proposal = owner === "family" && !(me.data?.permissions || []).includes("d09.tasks.manage_collective");
@@ -110,7 +110,7 @@ function TasksScreen() {
     setDue("none");
     setDueTime("");
     setPicked("");
-    setAssignee(null);
+    setForWhom([]);
     setFormError(null);
     setCreating(true);
   }
@@ -136,7 +136,7 @@ function TasksScreen() {
       // Same payload as the console's New task form.
       const made = await call<{ id: string; undo?: string }>("/tasks/", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim(), owner_type: owner, assignee: (!proposal && assignee) || undefined, priority, due_date, due_time: time || undefined, requires_verification: false }),
+        body: JSON.stringify({ title: title.trim(), owner_type: owner, assignees: proposal || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, requires_verification: false }),
       });
       setCreating(false);
       toast("Task created", undoAction(call, made?.undo, () => { void refresh(); router.navigate("/tasks"); }, toast));
@@ -149,7 +149,7 @@ function TasksScreen() {
     }
   }
 
-  const people = (members.data || []).filter((m) => m.username).map((m) => ({ username: m.username as string, name: m.display_name }));
+  const people = (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
 
   return (
     <Screen
@@ -185,7 +185,7 @@ function TasksScreen() {
                   key={t.id}
                   icon={ListTodo}
                   title={t.title}
-                  meta={[page === "done" ? null : t.due_date ? formatDueAt(t.due_date, t.due_time, t.overdue) : "No due date", page !== "mine" && t.assignee ? nameOf(t.assignee) : null].filter(Boolean).join(" · ")}
+                  meta={[page === "done" ? null : t.due_date ? formatDueAt(t.due_date, t.due_time, t.overdue) : "No due date", page !== "mine" || doers(t).length > 1 ? anyOf(doers(t).map(nameOf)) : null].filter(Boolean).join(" · ")}
                   metaDanger={t.overdue}
                   status={{ label: statusLabel(t.status), tone: statusTone(t.status) }}
                   onPress={() => openTask({ id: t.id })}
@@ -196,6 +196,7 @@ function TasksScreen() {
         </PagedList>
       </View>
       <Sheet open={creating} title="New task" onClose={() => setCreating(false)}>
+        <Meta style={{ marginBottom: 12 }}>A task is work someone has to finish. For something people attend, add an event in Calendar.</Meta>
         <TextField label="Title" value={title} onChangeText={setTitle} placeholder="What needs doing?" autoFocus error={formError} />
         <Meta style={{ marginBottom: 6 }}>Owned by</Meta>
         <Segmented label="Owned by" value={owner} onChange={setOwner} options={[{ id: "personal", label: "Me" }, { id: "family", label: "The family" }]} />
@@ -212,12 +213,14 @@ function TasksScreen() {
         <Chips label="Priority" value={priority} onChange={setPriority} options={PRIORITIES.map((p) => ({ id: p, label: labelFor(p) }))} />
         {proposal ? <View style={{ marginTop: 16 }} /> : (
           <View style={{ marginTop: 16, marginBottom: 16 }}>
-            <Row title="Assign to" meta={assignee ? nameOf(assignee) : "Nobody yet (optional)"} onPress={() => setChoosing(true)} />
+            <Row title="For" meta={forWhom.length ? anyOf(forWhom.map(nameOf)) : "Nobody yet (optional)"} onPress={() => setChoosing(true)} />
           </View>
         )}
         <PrimaryButton label="Create task" onPress={create} busy={busy} />
       </Sheet>
-      <PersonSheet open={choosing} title="Assign to" people={people} selected={assignee} onPick={setAssignee} onClose={() => setChoosing(false)} allowNone="Nobody yet" />
+      <ChoiceSheet open={choosing} title="Who is it for?" intro="Choose one or more. Any one of them can do it." submitLabel="Done"
+        fields={[{ name: "people", label: "People", kind: "people", options: people, initial: forWhom.join(",") }]}
+        onSubmit={async (v) => setForWhom(v.people.split(",").filter(Boolean))} onClose={() => setChoosing(false)} />
     </Screen>
   );
 }

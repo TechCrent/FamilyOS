@@ -74,12 +74,15 @@ def _record(deps, kind: str, said: str) -> tuple[str, str]:
     from ..tools import Row, _entry
 
     listing = LISTS[kind]
+    for i, n in listing.also:  # "Whole family", also said as family or everyone
+        if " ".join(str(said or "").lower().split()) in {i, n.lower(), "everyone", "everybody", "the family", "the whole family"}:
+            return i, n
     rows = _rows(deps, listing.path, listing.key, listing.query)
     if listing.type:
         kept = {e.object_id for e in _never_read([_entry(Row(type=listing.type, id=str(r["id"]), title="", text=""))
                                                  for r in rows if r.get("id")])}
         rows = [r for r in rows if str(r.get("id")) in kept]
-    return _pick(rows, said, listing.what)
+    return _pick(rows + [{"id": i, "name": n} for i, n in listing.also], said, listing.what)
 
 
 def _part(deps, kind: str, record_id: str, said: str) -> tuple[str, str]:

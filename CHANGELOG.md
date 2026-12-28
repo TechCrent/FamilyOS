@@ -5,6 +5,120 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-28
+
+### Added
+
+- The calendar also shows tasks that are due, your own reminders and the meetings you are invited to, in every view. Each kind has its
+  own icon, colour and switch, on the phone and in the console.
+- Tapping one opens the task, the reminder or the meeting.
+
+### Changed
+
+- The console's "Task deadlines" list is replaced by these.
+
+## [0.26.0] - 2026-12-28
+
+### Added
+
+- A task can be for up to 12 people. Any one of them can do it, and it is then done for all. Each is told, reminded, and sees it under
+  Mine. If one can't do it, it stays with the others.
+- A task says who finished it.
+- FamilyAI understands "a task for Ama or Kofi".
+
+### Fixed
+
+- When two people answered a task at the same moment, the second answer could overwrite the first. It is now checked against it.
+
+## [0.25.0] - 2026-12-28
+
+### Added
+
+- A "Family" category for tasks.
+
+### Changed
+
+- The family's own tasks are for every member to see. Seeing one gives no right to change it. Their conversation and files stay with
+  the people on them, and they don't fill up anyone else's calendar link.
+- A family task made from another record, such as an emergency or a repair, still follows who may see that record. So do its subtasks
+  and repeats.
+- The "Financial" task category is now called "Finance", as everywhere else.
+
+## [0.24.0] - 2026-12-28
+
+### Added
+
+- Call a meeting of the whole family from Meetings and votes, on the phone or in the console. Every active member is invited and can
+  say whether they'll come.
+- Change the time, place, link or agenda of a meeting that hasn't happened. People are told when the time or place changes, and not
+  for a small change to the agenda.
+- FamilyAI can call a meeting of the whole family.
+
+### Changed
+
+- The console, governance administrators and adults who hold an office can call a whole-family meeting. A council or committee keeps
+  its own rules.
+
+## [0.23.0] - 2026-12-28
+
+### Added
+
+- Meetings and votes in the family app: coming and past meetings with their agenda and minutes, elections, who holds each office, and
+  the family's rules.
+- Say whether you'll come to a meeting of a body you are in. Whoever runs it still records who was there.
+- Put someone forward and vote in an election on the phone.
+- Tutorials for answering a meeting and for elections.
+
+### Changed
+
+- A notice about a meeting, an election or an office opens it.
+
+## [0.22.0] - 2026-12-28
+
+### Added
+
+- Relationships in the family app: the people and organisations the family knows, what is due next, a log of calls and visits, and
+  follow-up reminders. Those shared with you are here too.
+- Tutorials for logging a call or visit and setting a reminder.
+
+### Changed
+
+- A notice about a relationship opens it, not Contacts.
+
+## [0.21.0] - 2026-12-28
+
+### Added
+
+- Services in the family app: the apps, providers and subscriptions the family uses, when each is due, and your requests. Suggest an
+  app or a provider, ask for something, share a subscription, and review one you have used.
+- Tutorials for suggesting an app and asking for something.
+
+### Changed
+
+- A notice about a subscription or a request opens Services.
+
+## [0.20.1] - 2026-12-28
+
+### Fixed
+
+- Typing in the family app counts as use, so it no longer locks after 15 minutes of writing one long message. Family Circle
+  already did this.
+
+## [0.20.0] - 2026-12-28
+
+### Added
+
+- Family history in the family app: read and tell family stories, and look through the archive of pictures, letters and papers.
+  Open it from More, Search or the quick actions.
+- Up to 10 photos on a story or an archive item, with captions, on the phone and in the console.
+- Tutorials for telling a story and finding a picture.
+- The sample family has three stories and three archive items.
+
+### Security
+
+- A photo is shown only to people who can see the story or item it is on, checked every time it is opened. Its location and other
+  hidden details are removed. Where downloads are off, others get only the small copy.
+
 ## [0.19.0] - 2026-12-28
 
 ### Added

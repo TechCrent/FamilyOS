@@ -28,6 +28,9 @@ type Detail = {
   title: string;
   status: string;
   assignee: string | null;
+  /** Everyone it's for: any one of them can do it. */
+  assignees: string[];
+  completed_by: string | null;
   due_date: string | null;
   due_time?: string | null;
   overdue: boolean;
@@ -147,10 +150,11 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 
   function assignTask() {
     void askForm({
-      title: d!.assignee ? "Give it to someone else" : "Who does it?",
-      submitLabel: "Assign",
-      fields: [{ name: "assignee", label: "Person", type: "person", valueKey: "username", required: true }],
-      onSubmit: (v: FormValues) => write(() => apiPost(`${base}/assign/`, { assignee: text(v, "assignee") }), "Assigned."),
+      title: "Who is it for?",
+      intro: "Choose one or more. Any one of them can do it.",
+      submitLabel: "Save",
+      fields: [{ name: "assignees", label: "People", type: "people", valueKey: "username", required: true, defaultValue: d!.assignees }],
+      onSubmit: (v: FormValues) => write(() => apiPost(`${base}/assign/`, { assignees: list(v, "assignees") }), "Assigned."),
     });
   }
 
@@ -165,7 +169,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       title: "Add someone to this task",
       submitLabel: "Add",
       fields: [
-        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: [...(d?.assignee ? [d.assignee] : []), ...(d?.participants || []).map((p) => p.username)] },
+        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: [...(d?.assignees || []), ...(d?.participants || []).map((p) => p.username)] },
         { name: "role", label: "Their part", type: "select", required: true, defaultValue: "support", options: ROLE_OPTIONS },
       ],
       onSubmit: (v: FormValues) => write(() => addEach("usernames", list(v, "usernames"), personName, (username) => apiPost(`${base}/participants/`, { username, role: text(v, "role") })), "Added."),
@@ -250,7 +254,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
   const menu = [
     ...rest.map((a) => ({ label: a.label, onSelect: () => onAct(subject, a) })),
     { label: "Edit details", onSelect: editTask, hidden: !can.edit },
-    { label: d.assignee ? "Reassign" : "Assign", onSelect: assignTask, hidden: !can.assign },
+    { label: d.assignee ? "Change who it's for" : "Assign", onSelect: assignTask, hidden: !can.assign },
     { label: "Hand over", onSelect: handOver, hidden: d.can ? !can.handover : !(d.is_mine && !FINISHED.includes(d.status)) },
     { label: "Add someone", onSelect: addPerson, hidden: !structure },
     { label: d.series ? "Stop repeating" : "Repeat", hidden: !structure || (!d.series && !d.due_date) || (d.series ? !d.series.active : false),
@@ -287,7 +291,8 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
           <Facts
             items={[
               ["Accountable", d.accountable.map(nameOf).join(", ") || "Nobody named"],
-              ["Doing it", nameOf(d.assignee) || "Nobody yet"],
+              [d.assignees.length > 1 ? "For any of" : "For", d.assignees.map(nameOf).join(", ") || "Nobody yet"],
+              ["Done by", nameOf(d.completed_by) || null],
               ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
               ["Project", d.project?.name],
               ["Repeats", d.series ? `${d.series.interval > 1 ? `Every ${d.series.interval} ` : ""}${labelFor(d.series.frequency).toLowerCase()}${d.series.until ? ` until ${formatDate(d.series.until)}` : ""}${d.series.active ? "" : " (stopped)"}` : null],
@@ -415,7 +420,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
           ) : null}
         </Part>
 
-        <Part label="Comments" count={d.comments.length}>
+        {can.comment ? <Part label="Comments" count={d.comments.length}>
           <DetailSection title="Conversation">
             {d.comments.length ? (
               <ol className="thread">
@@ -445,7 +450,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
               </div>
             </form>
           </DetailSection>
-        </Part>
+        </Part> : null}
         {/* Documents on this record; hidden when not allowed. */}
         <Part label="Documents">
           <RecordDocuments recordType="Task" recordId={d.id} />

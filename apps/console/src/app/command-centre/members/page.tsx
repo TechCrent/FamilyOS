@@ -9,6 +9,7 @@
 import { PersonPhoto } from "@/components/PersonPhoto";
 import { useCallback, useEffect, useState } from "react";
 import { RecordDocuments } from "@/components/RecordDocuments";
+import { PhotoDrop, photoBatch, PhotoStrip, sendBatch, type RecordPhoto } from "@/components/RecordPhotos";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Download, Lock } from "lucide-react";
 import { API_BASE, apiFetch, authFetch } from "@/lib/api";
@@ -74,9 +75,10 @@ type Item = {
   id: string; category: string; title: string; description: string; tags: string[]; date: string | null; date_precision: string;
   date_text: string; collection: string | null; people: { id: string; name: string }[]; contributor: string | null;
   physical_location: string; digitisation_status: string; restricted: boolean; pending_restriction: boolean; can_edit: boolean;
-  has_file: boolean; file_available?: boolean; subjects: string; interview_date: string | null; transcript?: string;
+  has_file: boolean; file_available?: boolean; subjects: string; interview_date: string | null; transcript?: string; photos: RecordPhoto[];
 };
 type Account = { id: string; title: string; text: string; source: string; narrator: string; person: string | null; contributor: string | null;
+  can_edit: boolean; photos: RecordPhoto[];
   notes: { kind: string; text: string; author: string | null }[] };
 type Overview = {
   family: { id: string; name: string; description: string; history: string; status: string; submission_policy: string };
@@ -970,6 +972,8 @@ function Archive({ ov, run }: { ov: Overview; run: Run }) {
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   function addItem() {
+    const batch = photoBatch();
+    let made: string | null = null; // once saved, a retry sends only the photos still waiting
     void askForm({
       title: "Add to the archive",
       submitLabel: "Add item",
@@ -984,15 +988,18 @@ function Archive({ ov, run }: { ov: Overview; run: Run }) {
         { name: "collection_id", label: "Collection", type: "select", placeholder: "No collection", options: ov.collections.map((c) => ({ value: c.id, label: `${c.name}${c.restricted ? " (restricted)" : ""}` })) },
         { name: "physical_location", label: "Where the original is kept", type: "text" },
         { name: "digitisation_status", label: "Digitisation", type: "select", required: true, defaultValue: "not_applicable", options: opts(ov.digitisation) },
+        { name: "photos", label: "Photos", type: "custom", render: () => <PhotoDrop batch={batch} /> },
       ],
       onSubmit: (v) =>
         run(async () => {
-          await act("item-add", {
+          if (!made) made = (await act<{ id: string }>("item-add", {
             category: text(v, "category"), title: text(v, "title"), description: text(v, "description"), tags: text(v, "tags"), date: text(v, "date"),
             date_precision: text(v, "date_precision"), physical_location: text(v, "physical_location"), digitisation_status: text(v, "digitisation_status"),
             collection_id: text(v, "collection_id") || undefined, people_ids: text(v, "person") ? [text(v, "person")] : [],
-          });
+          })).id;
           await load();
+          await sendBatch(batch, "archive", made);
+          batch.clear();
         }, "Added to the archive.", true),
     });
   }
@@ -1031,6 +1038,7 @@ function Archive({ ov, run }: { ov: Overview; run: Run }) {
                 {i.collection ? ` · ${i.collection}` : ""}
                 {i.people.length ? ` · ${i.people.map((p) => p.name).join(", ")}` : ""}
               </p>
+              <PhotoStrip kind="archive" recordId={i.id} photos={i.photos} canEdit={i.can_edit} onChanged={() => void load()} />
               {i.tags.length ? <p className="archive-tags">{i.tags.map((t) => <span key={t} className="badge">{t}</span>)}</p> : null}
               <p className="muted small">
                 {labelFor(i.digitisation_status)}{i.physical_location ? ` · Original: ${i.physical_location}` : ""}{i.contributor ? ` · From ${i.contributor}` : ""}
@@ -1072,6 +1080,8 @@ function Stories({ run }: { run: Run }) {
   useEffect(() => { void Promise.resolve().then(load); }, [load]);
 
   function tell() {
+    const batch = photoBatch();
+    let made: string | null = null; // once saved, a retry sends only the photos still waiting
     void askForm({
       title: "Tell a story",
       submitLabel: "Save story",
@@ -1080,11 +1090,14 @@ function Stories({ run }: { run: Run }) {
         { name: "text", label: "The account", type: "textarea", required: true },
         { name: "narrator", label: "Told by", type: "text", help: "If not you." },
         { name: "source", label: "Source", type: "text" },
+        { name: "photos", label: "Photos", type: "custom", render: () => <PhotoDrop batch={batch} /> },
       ],
       onSubmit: (v) =>
         run(async () => {
-          await act("account-add", { title: text(v, "title"), text: text(v, "text"), narrator: text(v, "narrator"), source: text(v, "source"), person_id: person });
+          if (!made) made = (await act<{ id: string }>("account-add", { title: text(v, "title"), text: text(v, "text"), narrator: text(v, "narrator"), source: text(v, "source"), person_id: person })).id;
           await load();
+          await sendBatch(batch, "accounts", made);
+          batch.clear();
         }, "Story saved.", true),
     });
   }
@@ -1117,6 +1130,7 @@ function Stories({ run }: { run: Run }) {
             <article key={a.id} className="story" aria-label={`Account ${a.title}`}>
               <h3 className="story-title">{a.title}</h3>
               <p className="story-text">{a.text}</p>
+              <PhotoStrip kind="accounts" recordId={a.id} photos={a.photos} canEdit={a.can_edit} onChanged={() => void load()} />
               <p className="muted small">{a.narrator ? `Told by ${a.narrator} · ` : ""}Recorded by {a.contributor}{a.source ? ` · ${a.source}` : ""}</p>
               {a.notes.length ? (
                 <ul className="story-notes">

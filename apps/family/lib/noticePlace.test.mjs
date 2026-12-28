@@ -17,4 +17,10 @@ assert.equal(go("ContributionDue", { department: "D07" }), "/finance", "a fund t
 assert.equal(go("Incident", { department: "D15" }), "/incident/7");
 assert.equal(go("AssistantJob", { metadata: { conversation: "c1" } }), "/assistant?id=c1");
 assert.equal(go("CircleRequest", { department: "D10" }), "/circle", "a Circle request opens the Circle page");
+assert.equal(go("Subscription", { department: "D18" }), "/services");
+assert.equal(go("DirectoryRequest", { department: "D18" }), "/services");
+assert.equal(go("SocialRelationship", { department: "D03" }), "/relationship/7");
+assert.equal(go("Meeting", { department: "D14" }), "/meeting/7", "a meeting notice opens the meeting");
+assert.equal(go("Election", { department: "D14" }), "/election/7");
+assert.equal(go("Office", { department: "D14" }), "/governance?part=offices", "an office has no page of its own: the offices");
 console.log("notice places ok");

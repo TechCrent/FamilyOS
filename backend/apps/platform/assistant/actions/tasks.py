@@ -2,16 +2,24 @@
 
 from __future__ import annotations
 
+import re
+
 from ..office import is_console
 from . import Action, ActionError, Prepared, date, display, person, text
 
 
-def _who(account, family_group, name):
-    """(the account it's for, how the card says it). The console is never given a task: without a name it's left open."""
-    who = person(account=account, family_group=family_group, name=name)
-    if who.id != account.id:
-        return who, display(who)
-    return (None, "Nobody yet") if is_console(account) else (who, "You")
+def _who(account, family_group, names):
+    """(the accounts it's for, how the card says it): "Ama, Kofi" is for any one of them. The console is never given a
+    task: without a name it's left open."""
+    asked = [n.strip() for n in re.split(r"[,;&]|\b(?:and|or)\b", names or "") if n.strip()]
+    found = [person(account=account, family_group=family_group, name=n) for n in asked or [""]]
+    people = [p for p in {p.id: p for p in found}.values() if not (is_console(account) and p.id == account.id)]
+    said = ["You" if p.id == account.id else display(p) for p in people]
+    return people, f"Any of {', '.join(said)}" if len(said) > 1 else said[0] if said else "Nobody yet"
+
+
+def _ids(people) -> str:
+    return ",".join(str(p.id) for p in people)
 
 
 def _owner(account) -> dict:
@@ -19,10 +27,15 @@ def _owner(account) -> dict:
     return {"owner_type": "family"} if is_console(account) else {}
 
 
-def _assignee(values):
+def _people(values) -> list:
+    """The people on the card: one id, or several joined by commas."""
     from apps.platform.identity.models import UserAccount
 
-    return UserAccount.objects.get(id=values["assignee"]) if values["assignee"] else None
+    ids = [i for i in (values["assignee"] or "").split(",") if i]
+    found = {str(a.id): a for a in UserAccount.objects.filter(id__in=ids)}
+    if len(found) != len(set(ids)):
+        raise ActionError("Someone on this card is no longer in the family. Ask again.")
+    return [found[i] for i in dict.fromkeys(ids)]
 
 
 class _Tasks(Action):
@@ -66,7 +79,7 @@ class CreateTask(_Tasks):
             rows.append(("Details", description))
         return Prepared(title="Create this task?", rows=rows, values={
             "title": title, "description": description, "priority": priority,
-            "due_date": due.isoformat() if due else None, "assignee": str(who.id) if who else "",
+            "due_date": due.isoformat() if due else None, "assignee": _ids(who),
             "category_id": str(cat.id) if cat else None})
 
     def run(self, *, account, family_group, values) -> dict:
@@ -77,7 +90,7 @@ class CreateTask(_Tasks):
         task = create_task(account=account, family_group=family_group, title=values["title"],
                            description=values["description"], priority=values["priority"],
                            due_date=datetime.date.fromisoformat(values["due_date"]) if values["due_date"] else None,
-                           assignee=_assignee(values), category_id=values["category_id"], **_owner(account))
+                           assignees=_people(values), category_id=values["category_id"], **_owner(account))
         return {"type": "Task", "id": str(task.id), "label": task.title}
 
 
@@ -115,7 +128,7 @@ class CreateTasks(_Tasks):
                 ("Due", f"{due:%a %d %b %Y}" if due else "No due date"), ("Priority", Task.Priority(priority).label)]
         return Prepared(title=f"Create these {len(names)} tasks?", rows=rows, values={
             "titles": names, "priority": priority, "due_date": due.isoformat() if due else None,
-            "assignee": str(who.id) if who else ""})
+            "assignee": _ids(who)})
 
     def run(self, *, account, family_group, values) -> dict:
         import datetime
@@ -124,6 +137,6 @@ class CreateTasks(_Tasks):
 
         due = datetime.date.fromisoformat(values["due_date"]) if values["due_date"] else None
         made = [create_task(account=account, family_group=family_group, title=title, description="",
-                            priority=values["priority"], due_date=due, assignee=_assignee(values), **_owner(account))
+                            priority=values["priority"], due_date=due, assignees=_people(values), **_owner(account))
                 for title in values["titles"]]
         return {"label": f"{len(made)} tasks created", "area": "tasks", "made": [str(t.id) for t in made]}

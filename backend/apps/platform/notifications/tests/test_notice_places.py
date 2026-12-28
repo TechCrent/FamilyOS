@@ -59,8 +59,7 @@ def test_every_notice_has_a_place_on_the_phone():
     # AppUpdate is handled by name in placeOfNotice; the approval records check and hosting plans are
     # sent to the console only.
     special = {"AppUpdate", "DecisionChainHead", "HostingPlan"}
-    console_only = {"D14", "D18"}  # governance and services have no screens on the phone yet
-    assert _lost(_keys(PHONE, "BY_SOURCE") | _keys(PHONE_RECORDS, "RECORD_ROUTES") | special, _keys(PHONE, "PLACE") | console_only) == []
+    assert _lost(_keys(PHONE, "BY_SOURCE") | _keys(PHONE_RECORDS, "RECORD_ROUTES") | special, _keys(PHONE, "PLACE")) == []
 
 
 def test_every_notice_has_a_place_in_the_console():

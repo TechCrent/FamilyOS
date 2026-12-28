@@ -41,6 +41,8 @@ def _serialize(task: Task, account) -> dict:
         "created_by": task.created_by.username,
         "originating_department": task.originating_department,
         "assignee": task.assignee.username if task.assignee_id else None,
+        # Everyone it is for, the first included: any one of them can do it.
+        "assignees": [a.username for a in services.doers(task)],
         "requires_verification": task.requires_verification,
         "completion_claimed_by": task.completion_claimed_by.username if task.completion_claimed_by_id else None,
         "completed_by": task.completed_by.username if task.completed_by_id else None,
@@ -48,7 +50,7 @@ def _serialize(task: Task, account) -> dict:
         "created_at": task.created_at,
         "updated_at": task.updated_at,
         "can_manage": services.can_manage(account=account, task=task),
-        "is_mine": task.assignee_id == account.id,
+        "is_mine": services.is_doer(task, account),
         # Phase 2
         "start_date": task.start_date,
         "deadline_kind": task.deadline_kind,
@@ -71,7 +73,7 @@ def _detail(task: Task, account) -> dict:
         "accountable": [a.username for a in work.accountable_accounts(task)],
         "participants": [{"id": str(p.id), "username": p.account.username, "role": p.role, "response": p.response,
                           "response_reason": p.response_reason, "is_me": p.account_id == account.id}
-                         for p in task.participants.select_related("account")],
+                         for p in task.participants.select_related("account") if p.role != "assignee"],
         "checklist": [{"id": str(c.id), "text": c.text, "done": c.done_at is not None,
                        "done_by": c.done_by.username if c.done_by_id else None} for c in task.checklist.select_related("done_by")],
         "subtasks": [{"id": str(t.id), "title": t.title, "status": t.status, "assignee": t.assignee.username if t.assignee_id else None,
@@ -84,7 +86,7 @@ def _detail(task: Task, account) -> dict:
                          for d in task.dependencies.select_related("depends_on")],
         "blockers": work.blockers(task, viewer=account),
         "comments": [{"id": str(c.id), "author": c.author.username, "kind": c.kind, "body": c.body, "at": c.created_at}
-                     for c in task.comments.select_related("author")],
+                     for c in task.comments.select_related("author")] if services.concerns(account=account, task=task) else [],
         "series": ({"id": str(task.series.id), "frequency": task.series.frequency, "interval": task.series.interval,
                     "until": task.series.until, "active": task.series.is_active} if task.series_id else None),
         "is_reviewer": work.designated(task, account, "reviewer"),
@@ -93,7 +95,7 @@ def _detail(task: Task, account) -> dict:
     })
     # Display names for every username shown, so the apps name people rather than accounts.
     usernames = {data.get(k) for k in ("created_by", "assignee", "completion_claimed_by", "completed_by", "verified_by")}
-    usernames |= set(data["accountable"]) | {p["username"] for p in data["participants"]}
+    usernames |= set(data["assignees"]) | set(data["accountable"]) | {p["username"] for p in data["participants"]}
     usernames |= {c["done_by"] for c in data["checklist"]} | {t["assignee"] for t in data["subtasks"]}
     usernames |= {c["author"] for c in data["comments"]}
     from apps.platform.identity.models import UserAccount
@@ -105,6 +107,15 @@ def _detail(task: Task, account) -> dict:
 
 def _bool(value) -> bool:
     return str(value).lower() in {"1", "true", "yes", "on"}
+
+
+def _accounts(usernames):
+    """The people named in `assignees`; None when an older app sent none."""
+    if usernames is None:
+        return None
+    if not isinstance(usernames, list) or not all(isinstance(u, str) for u in usernames):
+        raise ValidationPlatformError("assignees is a list of usernames.")
+    return [_account(u) for u in usernames if u.strip()]
 
 
 def _account(username):
@@ -132,7 +143,7 @@ def _people_of(task) -> dict[str, set[str]]:
         return str(account.person_id) if account is not None and account.person_id else None
 
     return {
-        "assigned": {p for p in [pid(task.assignee)] if p},
+        "assigned": {p for p in map(pid, services.doers(task)) if p},
         "created": {p for p in [pid(task.created_by)] if p},
         "owner": {str(task.owner_person_id)} if task.owner_person_id else set(),
         "involved": {p for p in (pid(x.account) for x in task.participants.all() if x.response != "declined") if p},
@@ -174,7 +185,7 @@ class TaskListCreateView(APIView):
             account=request.user, family_group=family, include_archived=_bool(params.get("archived"))
         )
         if params.get("mine"):
-            tasks = [t for t in tasks if t.assignee_id == request.user.id]
+            tasks = [t for t in tasks if services.is_doer(t, request.user)]
         if params.get("status"):
             wanted = set(params["status"].split(","))
             tasks = [t for t in tasks if t.status in wanted]
@@ -222,6 +233,7 @@ class TaskListCreateView(APIView):
             due_time=work.parse_time_or_none(data.get("due_time")),
             requires_verification=_bool(data.get("requires_verification")),
             assignee=_account(data.get("assignee")),
+            assignees=_accounts(data.get("assignees")),
             responsibility=responsibility,
             draft=_bool(data.get("draft")),
         )
@@ -253,13 +265,14 @@ class TaskAssignView(APIView):
     def post(self, request, task_id):
         family = resolve_family_group(request)
         task = services.get_task(account=request.user, task_id=task_id, family_group=family)
-        if "assignee" not in request.data:
+        if "assignee" not in request.data and "assignees" not in request.data:
             # An empty request used to answer 200 and change nothing.
             raise ValidationPlatformError("Say who to assign it to, or send an empty assignee to unassign it.")
         task = services.assign_task(
             account=request.user,
             task=task,
             assignee=_account(request.data.get("assignee")),
+            assignees=_accounts(request.data.get("assignees")),
             reason=request.data.get("reason") or "",
         )
         return Response(_serialize(task, request.user))

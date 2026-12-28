@@ -20,6 +20,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
+import { noteTouch } from "@/lib/touchActivity";
 import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Eye, EyeOff, Lock, X, type LucideProps } from "lucide-react-native";
 import { NO_ACCESS } from "@/lib/api";
 import { useTheme } from "./theme";
@@ -689,6 +690,10 @@ export function TextField({ label, error, hint, style, autoFocus, ...input }: Te
           cursorColor={colors.text}
           {...(secret ? { autoCapitalize: "none" as const, autoCorrect: false } : {})}
           {...input}
+          onChangeText={(t) => {
+            noteTouch(); // typing is use too: the keyboard's own touches never reach the app
+            input.onChangeText?.(t);
+          }}
           secureTextEntry={secret && !shown}
           onFocus={(e) => {
             setFocused(true);
