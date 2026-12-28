@@ -88,7 +88,7 @@ CHANGES = {
         F("body_id", "To", "body", required=True), F("title", "Title", required=True, limit=255),
         F("purpose", "Why", required=True), F("proposed_action", "What is proposed", required=True), F("background", "Background"))),
     "schedule_meeting": Change("governance", "Call this meeting?", "Meeting called", "governance/meetings/", (
-        F("body_id", "Of", "body", required=True), F("title", "Title", required=True, limit=255),
+        F("body_id", "Of", "meeting_body", required=True), F("title", "Title", required=True, limit=255),
         F("starts_at", "Starts", "moment", required=True), F("location", "Place", limit=255),
         F("kind", "Kind", "choice", choices="governance.Meeting.kind", default="ordinary"), F("agenda", "Agenda", "words"))),
     # --- Education ---

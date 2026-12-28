@@ -77,12 +77,14 @@ import math
 import secrets
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.platform.authz.services import has_active_membership
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from .models import (
+    Appointment,
     Ballot,
     BodyMembership,
     Candidate,
@@ -644,35 +646,178 @@ def update_resolution(*, account, resolution, responsible=None, effective_on=Non
 # --- meetings ---------------------------------------------------------------------------------
 
 
+WHOLE_FAMILY_WORDS = {"family", "whole family", "the whole family", "the family", "everyone", "everybody", "all"}
+
+
+def whole_family(meeting) -> bool:
+    """A meeting with no body is the whole family's: every active member is invited."""
+    return meeting.body_id is None
+
+
+def family_people(family_group) -> list:
+    """Every active member of the family (the console is a virtual member and is not one of them)."""
+    from apps.departments.families.models import FamilyMembership
+
+    rows = FamilyMembership.objects.filter(family_group=family_group, status=FamilyMembership.MembershipStatus.ACTIVE,
+                                           is_archived=False).select_related("person")
+    return [r.person for r in rows]
+
+
+def invited_people(meeting) -> list:
+    """Who a meeting is for: the body's current members, or the whole family."""
+    if whole_family(meeting):
+        return family_people(meeting.family_group)
+    return [x.person for x in current_members(meeting.body)]
+
+
+def _is_console(account) -> bool:
+    return bool(getattr(account, "is_console_holder", False))
+
+
+def current_office_holder(ctx: Ctx) -> bool:
+    """Holds an office right now (an appointment that is active and in term), not one that has ended."""
+    if not ctx.member or ctx.account.person_id is None:
+        return False
+    d = today()
+    return Appointment.objects.filter(
+        office__family_group=ctx.family_group, person_id=ctx.account.person_id, status=Appointment.Status.ACTIVE,
+        starts_on__lte=d, ended_on__isnull=True,
+    ).filter(Q(ends_on__isnull=True) | Q(ends_on__gte=d)).exists()
+
+
+def can_call_family_meeting(ctx: Ctx) -> bool:
+    """Who may call a meeting of the whole family: the console, governance administrators and current office holders.
+    Someone under 18 never can, whatever they hold; the console and administrators always can."""
+    if not ctx.member:
+        return False
+    if _is_console(ctx.account) or ctx.admin:
+        return True
+    from apps.platform.authz.authority import is_minor
+
+    if ctx.account.person_id is None or is_minor(ctx.account.person):
+        return False
+    return current_office_holder(ctx)
+
+
+def can_run_meeting(ctx: Ctx, meeting) -> bool:
+    """Minutes, attendance, agenda and cancelling. A body's meeting: its officers and administrators, as before.
+    A whole-family meeting: whoever called it, governance administrators and the console."""
+    if not whole_family(meeting):
+        return can_run(ctx, meeting.body)
+    if not ctx.member or meeting.family_group_id != ctx.family_group.id:
+        return False
+    return ctx.admin or _is_console(ctx.account) or meeting.created_by_id == ctx.account.id
+
+
+def _require_run_meeting(ctx, meeting):
+    if not can_run_meeting(ctx, meeting):
+        if whole_family(meeting):
+            raise PermissionDeniedError("Only whoever called this meeting or a governance administrator can do this.")
+        raise PermissionDeniedError("Only the body's chair, deputy, secretary or a governance administrator can do this.")
+
+
 def can_see_meeting(ctx: Ctx, meeting) -> bool:
+    if whole_family(meeting):
+        return ctx.member and meeting.family_group_id == ctx.family_group.id
     if not can_see_body(ctx, meeting.body):
         return False
     return not meeting.confidential or ctx.admin or meeting.body_id in ctx.my_bodies
 
 
+def meetings_between(*, account, family_group, start, end) -> list:
+    """Meetings starting from `start` to `end` (dates or moments; a date covers its whole day) that this account is
+    invited to or may see, soonest first. Cancelled ones are left out.
+
+    Scheduling a meeting makes NO calendar event: the proceedings stay here and the calendar reads them through this
+    function, so a meeting never appears twice. Someone who is on no body still gets the whole-family meetings."""
+    ctx = Ctx(account, family_group)
+    if not ctx.member:
+        return []
+    if not isinstance(start, datetime.datetime):
+        start = timezone.make_aware(datetime.datetime.combine(start, datetime.time.min))
+    if not isinstance(end, datetime.datetime):
+        end = timezone.make_aware(datetime.datetime.combine(end, datetime.time.max))
+    rows = (Meeting.objects.filter(family_group=family_group, starts_at__gte=start, starts_at__lte=end)
+            .exclude(status=Meeting.Status.CANCELLED).select_related("body", "family_group").order_by("starts_at"))
+    return [m for m in rows if can_see_meeting(ctx, m)]
+
+
+def _clean_agenda(agenda) -> list:
+    return [str(a).strip()[:255] for a in (agenda or []) if str(a).strip()][:40]
+
+
 def schedule_meeting(*, account, body, title, starts_at, kind="ordinary", location="", virtual_link="", agenda=None,
-                     quorum_percent=50, confidential=False) -> Meeting:
+                     quorum_percent=50, confidential=False, family_group=None) -> Meeting:
+    """A body's meeting (body given), or the whole family's (body None, family_group given)."""
+    if body is None:
+        return call_family_meeting(account=account, family_group=family_group, title=title, starts_at=starts_at, kind=kind,
+                                   location=location, virtual_link=virtual_link, agenda=agenda)
     _require_run(Ctx(account, body.family_group), body)
     if not (title or "").strip():
         raise ValidationPlatformError("Give the meeting a title.")
     if kind not in Meeting.Kind.values:
         raise ValidationPlatformError("Unknown meeting type.")
-    agenda = [str(a).strip()[:255] for a in (agenda or []) if str(a).strip()][:40]
-    m = Meeting.objects.create(body=body, title=title.strip()[:255], kind=kind, starts_at=starts_at, location=location[:500],
-                               virtual_link=virtual_link or "", agenda=agenda, quorum_percent=int(quorum_percent),
-                               confidential=bool(confidential), created_by=account)
+    agenda = _clean_agenda(agenda)
+    m = Meeting.objects.create(body=body, family_group=body.family_group, title=title.strip()[:255], kind=kind, starts_at=starts_at,
+                               location=location[:500], virtual_link=virtual_link or "", agenda=agenda,
+                               quorum_percent=int(quorum_percent), confidential=bool(confidential), created_by=account)
     _event(body.family_group, account, "Meeting", m, "scheduled", f"Meeting scheduled: {m.title}")
     _notify([x.person for x in current_members(body)], body.family_group, f"Meeting: {m.title} on {starts_at:%d %b %H:%M}", obj=m)
     return m
 
 
+def call_family_meeting(*, account, family_group, title, starts_at, kind="ordinary", location="", virtual_link="", agenda=None) -> Meeting:
+    ctx = Ctx(account, family_group)
+    if not can_call_family_meeting(ctx):
+        raise PermissionDeniedError("Only governance administrators and people who hold an office can call a meeting of the whole family.")
+    if not (title or "").strip():
+        raise ValidationPlatformError("Give the meeting a title.")
+    if kind not in Meeting.Kind.values:
+        raise ValidationPlatformError("Unknown meeting type.")
+    m = Meeting.objects.create(body=None, family_group=family_group, title=title.strip()[:255], kind=kind, starts_at=starts_at,
+                               location=(location or "")[:500], virtual_link=virtual_link or "", agenda=_clean_agenda(agenda),
+                               quorum_percent=0, confidential=False, created_by=account)
+    _event(family_group, account, "Meeting", m, "scheduled", f"Meeting of the whole family scheduled: {m.title}")
+    _notify(family_people(family_group), family_group, f"Meeting: {m.title} on {starts_at:%d %b %H:%M}", obj=m)
+    return m
+
+
+def update_meeting(*, account, meeting, starts_at=None, location=None, virtual_link=None, agenda=None) -> Meeting:
+    """Change the time, place, link or agenda of a meeting that hasn't happened. Everyone invited is told when the time
+    or place changes; an agenda edit (add, reorder, remove: send the whole list) tells nobody."""
+    _require_run_meeting(Ctx(account, meeting.family_group), meeting)
+    if meeting.status != Meeting.Status.SCHEDULED or meeting.starts_at <= timezone.now():
+        raise ValidationPlatformError("This meeting can no longer be changed.")
+    if starts_at is not None and starts_at != meeting.starts_at and starts_at <= timezone.now():
+        raise ValidationPlatformError("Choose a time that hasn't passed.")
+    fields, moved = ["updated_at"], False
+    if agenda is not None:
+        meeting.agenda = _clean_agenda(agenda)
+        fields.append("agenda")
+    if starts_at is not None and starts_at != meeting.starts_at:
+        meeting.starts_at, moved = starts_at, True
+        fields.append("starts_at")
+    for name, value, limit in (("location", location, 500), ("virtual_link", virtual_link, 200)):
+        if value is not None and (value or "")[:limit] != getattr(meeting, name):
+            setattr(meeting, name, (value or "")[:limit])
+            fields.append(name)
+            moved = True  # joining online, the link is the place
+    if len(fields) == 1:
+        return meeting
+    meeting.save(update_fields=fields)
+    _event(meeting.family_group, account, "Meeting", meeting, "updated", f"Meeting changed: {meeting.title}")
+    if moved:
+        _notify(invited_people(meeting), meeting.family_group, f"Changed: {meeting.title} on {meeting.starts_at:%d %b %H:%M}", obj=meeting)
+    return meeting
+
+
 def record_attendance(*, account, meeting, entries: list[dict]) -> dict:
-    _require_run(Ctx(account, meeting.body.family_group), meeting.body)
-    members = {str(x.person_id): x.person for x in current_members(meeting.body)}
+    _require_run_meeting(Ctx(account, meeting.family_group), meeting)
+    members = {str(p.id): p for p in invited_people(meeting)}
     for e in entries:
         pid, status = str(e.get("person_id")), e.get("status")
         if pid not in members:
-            raise ValidationPlatformError("Attendance is recorded for the body's current members.")
+            raise ValidationPlatformError("Attendance is recorded for the people invited.")
         if status not in MeetingAttendance.Status.values or status == MeetingAttendance.Status.COMING:
             raise ValidationPlatformError("Present, remote, apologies or absent.")
         MeetingAttendance.objects.update_or_create(meeting=meeting, person=members[pid], defaults={"status": status})
@@ -680,12 +825,12 @@ def record_attendance(*, account, meeting, entries: list[dict]) -> dict:
 
 
 def rsvp_meeting(*, account, meeting, coming: bool) -> MeetingAttendance:
-    """A member of the body says whether they will come. Their own answer only, before the meeting starts; the chair
+    """Someone invited says whether they will come. Their own answer only, before the meeting starts; whoever runs it
     still records who was there."""
     if not can_rsvp(account, meeting):
         if meeting.status != Meeting.Status.SCHEDULED or meeting.starts_at <= timezone.now():
             raise ValidationPlatformError("This meeting is no longer open for answers.")
-        raise PermissionDeniedError("Only members of this body can answer.")
+        raise PermissionDeniedError("Only the people invited can answer.")
     status = MeetingAttendance.Status.COMING if coming else MeetingAttendance.Status.APOLOGIES
     row, _ = MeetingAttendance.objects.update_or_create(meeting=meeting, person=account.person, defaults={"status": status})
     return row
@@ -694,10 +839,14 @@ def rsvp_meeting(*, account, meeting, coming: bool) -> MeetingAttendance:
 def can_rsvp(account, meeting) -> bool:
     if account.person_id is None or meeting.status != Meeting.Status.SCHEDULED or meeting.starts_at <= timezone.now():
         return False
+    if whole_family(meeting):
+        return any(p.id == account.person_id for p in family_people(meeting.family_group))
     return any(x.person_id == account.person_id for x in current_members(meeting.body))
 
 
 def quorum_status(meeting) -> dict:
+    if whole_family(meeting):  # a family gathering has no quorum
+        return {"voting_members": 0, "voting_present": 0, "needed": 0, "quorate": True}
     voters = {p.id for p in voters_of(meeting.body)}
     present = set(meeting.attendance.filter(status__in=["present", "remote"]).values_list("person_id", flat=True))
     voting_present = len(voters & present)
@@ -707,7 +856,7 @@ def quorum_status(meeting) -> dict:
 
 
 def save_minutes(*, account, meeting, text: str, note="") -> Meeting:
-    _require_run(Ctx(account, meeting.body.family_group), meeting.body)
+    _require_run_meeting(Ctx(account, meeting.family_group), meeting)
     if not (text or "").strip():
         raise ValidationPlatformError("The minutes are empty.")
     correcting = meeting.minutes_status == Meeting.MinutesStatus.APPROVED
@@ -718,13 +867,13 @@ def save_minutes(*, account, meeting, text: str, note="") -> Meeting:
         if meeting.status == Meeting.Status.SCHEDULED and meeting.starts_at <= timezone.now():
             meeting.status = Meeting.Status.HELD
         meeting.save()
-    _event(meeting.body.family_group, account, "Meeting", meeting, "minutes_saved",
+    _event(meeting.family_group, account, "Meeting", meeting, "minutes_saved",
            f"Minutes {'corrected' if correcting else 'drafted'}: {meeting.title}")
     return meeting
 
 
 def approve_minutes(*, account, meeting) -> Meeting:
-    _require_run(Ctx(account, meeting.body.family_group), meeting.body)
+    _require_run_meeting(Ctx(account, meeting.family_group), meeting)
     if meeting.minutes_status != Meeting.MinutesStatus.DRAFT:
         raise ValidationPlatformError("There are no draft minutes to approve.")
     last = meeting.minutes_versions.order_by("-created_at").first()
@@ -732,18 +881,18 @@ def approve_minutes(*, account, meeting) -> Meeting:
         raise PermissionDeniedError("Someone other than the person who wrote them must approve the minutes.")
     meeting.minutes_status, meeting.minutes_approved_by = Meeting.MinutesStatus.APPROVED, account
     meeting.save(update_fields=["minutes_status", "minutes_approved_by", "updated_at"])
-    _event(meeting.body.family_group, account, "Meeting", meeting, "minutes_approved", f"Minutes approved: {meeting.title}")
+    _event(meeting.family_group, account, "Meeting", meeting, "minutes_approved", f"Minutes approved: {meeting.title}")
     return meeting
 
 
 def cancel_meeting(*, account, meeting, reason: str) -> Meeting:
-    _require_run(Ctx(account, meeting.body.family_group), meeting.body)
+    _require_run_meeting(Ctx(account, meeting.family_group), meeting)
     if not (reason or "").strip():
         raise ValidationPlatformError("Give a reason.")
     meeting.status = Meeting.Status.CANCELLED
     meeting.save(update_fields=["status", "updated_at"])
-    _event(meeting.body.family_group, account, "Meeting", meeting, "cancelled", f"Meeting cancelled: {meeting.title} ({reason})")
-    _notify([x.person for x in current_members(meeting.body)], meeting.body.family_group, f"Cancelled: {meeting.title}", reason, meeting)
+    _event(meeting.family_group, account, "Meeting", meeting, "cancelled", f"Meeting cancelled: {meeting.title} ({reason})")
+    _notify(invited_people(meeting), meeting.family_group, f"Cancelled: {meeting.title}", reason, meeting)
     return meeting
 
 

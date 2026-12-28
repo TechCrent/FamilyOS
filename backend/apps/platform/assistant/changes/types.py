@@ -44,6 +44,7 @@ class Listing:
     type: str = ""  # our record type, checked against the never-read list
     key: str = ""  # where the rows are, when the page's answer holds more than the list
     query: str = ""
+    also: tuple = ()  # (id, name) choices that are not records, such as "Whole family"; the server checks who may use them
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,7 @@ LISTS = {
     "business": Listing("business", "businesses/", "Business"), "fund": Listing("fund", "finance/entities/", "FinancialEntity"),
     "household": Listing("household", "households/", "Household", key="households"), "contact": Listing("contact", "contacts/", "ContactRecord"),
     "body": Listing("group", "governance/bodies/", "GovernanceBody"),
+    "meeting_body": Listing("group", "governance/bodies/", "GovernanceBody", also=(("family", "Whole family"),)),
     "institution": Listing("school", "education/institutions/"), "branch": Listing("branch", "families/branches/"),
     "connection": Listing("relationship", "social/relationships/", "SocialRelationship"),
     "app": Listing("app", "directory/applications/", "ApplicationListing"),

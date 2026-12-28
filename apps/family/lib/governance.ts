@@ -8,9 +8,32 @@ export type Meeting = {
   agenda: string[]; status: string; confidential: boolean; minutes: string; minutes_status: string;
   attendance: { person_id: string; person: string; status: string }[]; members: { person_id: string; person: string; role: string }[];
   quorum: { voting_members: number; voting_present: number; needed: number; quorate: boolean };
-  can_rsvp: boolean; my_status: string | null;
+  can_rsvp: boolean; my_status: string | null; whole_family?: boolean; can_edit?: boolean;
   proposals?: { id: string; reference: string; title: string; status: string }[];
 };
+/** Who may call which meeting: the bodies they run, and whether the whole family. The server checks it again. */
+export type MeetingRights = { can_call_meeting: boolean; can_call_family_meeting: boolean; bodies: { id: string; name: string }[] };
+
+/** The choices for "Of" when calling a meeting. The whole family goes by the word "family". */
+export function meetingTargets(r: MeetingRights): { id: string; label: string }[] {
+  return [...(r.can_call_family_meeting ? [{ id: "family", label: "Whole family" }] : []), ...r.bodies.map((b) => ({ id: b.id, label: b.name }))];
+}
+
+/** A day and a time of day, as the moment the server wants; empty when either is missing or wrong. */
+export function whenIso(day: string, time: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || !/^\d{2}:\d{2}$/.test(time)) return "";
+  const at = new Date(`${day}T${time}:00`);
+  return Number.isNaN(at.getTime()) ? "" : at.toISOString();
+}
+
+/** The agenda after a move: the item at `from` goes to `to`. */
+export function moveItem<T>(items: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= items.length || to >= items.length) return items;
+  const out = [...items];
+  out.splice(to, 0, ...out.splice(from, 1));
+  return out;
+}
+
 export type Candidate = { id: string; person: string; accepted: boolean | null; statement: string; is_me: boolean };
 export type Election = {
   id: string; office: { id: string; title: string; seats: number }; electorate_body: string; status: string; method: string;
