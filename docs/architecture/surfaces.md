@@ -93,12 +93,10 @@ Every everyday feature:
 | Today | Home briefing, tasks, approvals (including family leaders' decisions), calendar, messages, notifications, search |
 | People | Family directory and tree, relationships, contacts |
 | Holdings | Property, business, finance (personal and the funds a member can use), documents |
-| Care | Households, welfare (including reporting an emergency), education |
+| Care | Households, welfare (including reporting an emergency), education, services (the directory of apps and providers) |
 | Personal | Vault, security and devices (their own), answering the console's access requests and family votes |
 
 Stays in the console only: the console office (accounts, phone approvals, succession), Operations, Analytics, and editing family-wide structure and settings.
-
-Services (the directory of apps and service providers) is in the console only.
 
 ## 8. Outsider app
 
