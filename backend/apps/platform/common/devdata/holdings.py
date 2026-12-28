@@ -11,7 +11,8 @@ from apps.departments.directory.models import ApplicationListing, DirectoryCateg
 from apps.departments.directory.services import create_listing, set_application_status, set_provider_status
 from apps.departments.documents.models import Document, DocumentCategory
 from apps.departments.documents.services import share_document, upload_document
-from apps.departments.finance.models import Budget, FinancialAccessGrant, FinancialEntity, LedgerAccount, Transaction
+from apps.departments.finance.investments import create_investment, record
+from apps.departments.finance.models import Budget, FinancialAccessGrant, FinancialEntity, Investment, LedgerAccount, Transaction
 from apps.departments.finance.services import add_account, create_budget, create_financial_entity, grant_access, record_transaction
 from apps.departments.properties.models import Property
 from apps.departments.properties.services import (
@@ -99,6 +100,7 @@ def seed_holdings(world) -> None:
                      reason="Synthetic view of the family fund.")
     _ledger(ada, personal, "Everyday account (Dev)", "Savings (Dev)")
     _ledger(ada, fund, "Fund account (Dev)", "Fund reserve (Dev)")
+    _investments(ada, kwame, fund)
 
     genealogy = _document(ada, family, "Family genealogy note (Dev)", "family-genealogy", "A synthetic genealogy note.\n")
     _document(ada, family, "Accra house paper (Dev)", "property-land", "A synthetic property note. Not a deed.\n")
@@ -168,6 +170,25 @@ def _ledger(ada, entity, current_name, savings_name):
                 lines=[{"category_id": expense.id, "amount": "2400.00"}],
                 notes="Synthetic budget.",
             )
+
+
+def _investments(ada, kwame, entity):
+    """A treasury bill part-way through its term, shared by two people, and a bond that pays interest twice a year."""
+    if Investment.objects.filter(entity=entity).exists():
+        return
+    account = entity.accounts.filter(name__startswith="Fund account").first()
+    today = timezone.localdate()
+    create_investment(actor=ada, entity=entity, data={
+        "name": "182-day treasury bill (Dev)", "kind": "tbill", "platform": "Dev Bank", "amount": "600.00", "paid_from_id": str(account.id),
+        "invested_on": str(today - datetime.timedelta(days=61)), "return_kind": "percent_year", "return_value": "7.5", "term_days": 182,
+        "rollover_kind": "principal", "rollover_for": "times", "rollover_times": 2,
+        "investors": [{"person_id": str(ada.person_id), "share": "60"}, {"person_id": str(kwame.person_id), "share": "40"}]})
+    bond = create_investment(actor=ada, entity=entity, data={
+        "name": "Three-year bond (Dev)", "kind": "bond", "platform": "Dev Bank", "face_value": "1000.00", "amount": "960.00", "paid_from_id": str(account.id),
+        "invested_on": str(today - datetime.timedelta(days=200)), "return_kind": "percent_year", "return_value": "9", "payout_frequency": "half_yearly",
+        "maturity_on": str(today + datetime.timedelta(days=895)), "investors": [{"person_id": str(ada.person_id)}]})
+    record(actor=ada, inv=bond, kind="payout", data={"amount": "45.00", "account_id": str(account.id),
+                                                    "date": str(bond.first_payout_on)})
 
 
 def _document(ada, family, title, category_code, text):
