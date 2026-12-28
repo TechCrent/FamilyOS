@@ -5,6 +5,7 @@ from django.db.models import Q
 from apps.platform.authz.record_visibility import filter_visible
 from apps.platform.authz.services import has_permission, user_permission_codes
 from apps.platform.audit.services import record_audit
+from apps.platform.common.text import shortened
 
 from .models import ActivityEvent
 
@@ -49,7 +50,7 @@ def publish_activity_event(
         family_group=family_group,
         department=department,
         event_type=event_type,
-        title=title,
+        title=shortened(title),
         summary=summary,
         actor=actor,
         actor_person=getattr(actor, "person", None) if actor else None,
