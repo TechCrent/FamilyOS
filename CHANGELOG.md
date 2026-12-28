@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.59.0] - 2026-12-28
+
+### Added
+- In `MONTHLY_COSTS`, a bill can name its plan and a monthly minimum: `Server (Pro)=20+, Domain=1`. The `+` means at least that much, and the total then says "from".
+
+### Fixed
+- One cost that can't be read or counted no longer spoils the rest: it keeps its row in Operations and says why.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added

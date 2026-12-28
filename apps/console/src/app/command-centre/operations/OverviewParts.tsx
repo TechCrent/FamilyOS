@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { CountUp } from "@/components/ui/CountUp";
 import {
-  ago, cardLine, detailRows, money, statusTone, uptimeRuns, WORDS, type Issue, type OpsCard, type Overview, type UptimeHour,
+  ago, cardLine, countedHow, detailRows, money, statusTone, uptimeRuns, WORDS, type Issue, type OpsCard, type Overview, type UptimeHour,
 } from "@/lib/opsOverview";
 
 const ICONS: Record<string, ReactNode> = {
@@ -130,7 +130,10 @@ export function CardDetail({ card, now, check }: { card: OpsCard; now: Date; che
 }
 
 export function PlansTable({ plans }: { plans: Overview["plans"] }) {
-  const show = (usd: number, local: number | null) => money(usd, local, plans.local_currency);
+  const show = (usd: number | null, local: number | null, atLeast = false) => {
+    const words = money(usd, local, plans.local_currency);
+    return atLeast && usd !== null ? `from ${words}` : words;
+  };
   return (
     <>
       <div className="ops-table-wrap">
@@ -139,17 +142,17 @@ export function PlansTable({ plans }: { plans: Overview["plans"] }) {
           <tbody>
             {plans.rows.map((r) => (
               <tr key={r.key}>
-                <th scope="row">{r.name}</th>
-                <td>{r.kind === "fixed" ? "Set by you" : `${r.questions ?? 0} questions this month`}</td>
-                <td>{show(r.spent_usd, r.spent_local)}</td>
-                <td>{show(r.month_end_estimate_usd, r.month_end_estimate_local)}</td>
+                <th scope="row">{r.name}{r.plan ? <span className="muted small"> · {r.plan}</span> : null}</th>
+                <td>{countedHow(r)}</td>
+                <td>{show(r.spent_usd, r.spent_local, r.at_least)}</td>
+                <td>{show(r.month_end_estimate_usd, r.month_end_estimate_local, r.at_least)}</td>
               </tr>
             ))}
           </tbody>
           <tfoot><tr>
             <th scope="row">Total</th><td />
-            <td>{show(plans.totals.spent_usd, plans.totals.spent_local)}</td>
-            <td>{show(plans.totals.month_end_estimate_usd, plans.totals.month_end_estimate_local)}</td>
+            <td>{show(plans.totals.spent_usd, plans.totals.spent_local, plans.totals.at_least)}</td>
+            <td>{show(plans.totals.month_end_estimate_usd, plans.totals.month_end_estimate_local, plans.totals.at_least)}</td>
           </tr></tfoot>
         </table>
       </div>

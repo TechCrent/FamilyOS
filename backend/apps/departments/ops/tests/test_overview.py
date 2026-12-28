@@ -217,9 +217,34 @@ def test_a_cost_that_cannot_be_read_is_pointed_out_and_left_out(providers, setti
     _all_well()
     _verified_backup()
     body = overview.build()
-    assert [r["name"] for r in body["plans"]["rows"]] == ["Server", "FamilyAI"]
+    rows = body["plans"]["rows"]
+    assert [(r["name"], r["spent_usd"], bool(r["why"])) for r in rows] == [
+        ("Server", 6, False), ("Domain: 1", None, True), ("Odd=nan", None, True), ("Refund=-4", None, True), ("FamilyAI", 1.84, False)]
+    assert body["plans"]["totals"]["spent_usd"] == 7.84 and body["plans"]["totals"]["at_least"] is True
     issue = next(i for i in body["issues"] if i["key"] == "costs")
     assert "Domain: 1; Odd=nan; Refund=-4" in issue["body"]
+
+
+def test_a_bill_can_name_its_plan_and_a_monthly_minimum(settings):
+    settings.MONTHLY_COSTS = "Server (Pro)=20+, Domain=1, (odd)=3"
+    rows, unread = costs.monthly_costs()
+    assert rows == [{"name": "Server", "plan": "Pro", "usd": 20.0, "at_least": True},
+                    {"name": "Domain", "plan": "", "usd": 1.0, "at_least": False},
+                    {"name": "(odd)", "plan": "", "usd": 3.0, "at_least": False}]
+    assert unread == []
+
+
+@pytest.mark.django_db
+def test_one_missing_figure_hides_nothing_else(providers, settings, monkeypatch):
+    def fails():
+        raise RuntimeError("no such table")
+
+    monkeypatch.setattr(costs, "ai_spend", fails)
+    settings.LOCAL_CURRENCY_RATE = "130"
+    found = costs.plans()
+    ai = found["rows"][-1]
+    assert ai["spent_usd"] is None and ai["spent_local"] is None and "couldn't be counted" in ai["why"]
+    assert found["totals"]["spent_usd"] == 7.25 and found["totals"]["at_least"] is True
 
 
 @pytest.mark.django_db
