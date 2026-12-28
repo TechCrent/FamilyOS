@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-28
+
+### Fixed
+
+- Typing in the family app counts as use, so it no longer locks after 15 minutes of writing one long message. Family Circle
+  already did this.
+
 ## [0.20.0] - 2026-12-28
 
 ### Added

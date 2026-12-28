@@ -6,6 +6,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { ArrowDown, ArrowLeft, Bookmark, BookmarkX, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
+import { noteTouch } from "@/lib/touchActivity";
 import { handOver, takeForward, takeSent, type Picked } from "@/lib/outbox";
 import { ActionSheet, Empty, ErrorNote, greenText, GUTTER, IconButton, Meta, Row, Rows, Sheet, TextField, Title, useToast, type SheetAction } from "@/design/ui";
 import { Linked } from "@/design/Linked";
@@ -283,6 +284,7 @@ export default function ConversationScreen() {
   });
 
   function onDraftChange(t: string) {
+    noteTouch(); // typing is use
     setDraft(t);
     setPending(null);
     const now = Date.now();
