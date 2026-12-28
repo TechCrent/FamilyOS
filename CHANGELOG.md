@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- Remove a wrong family link: whoever added it can, in the family app or the console, until someone verifies it. After that a
+  verifier removes it in the console. Both people stay, and a reason is kept.
+
 ## [0.3.0] - 2026-12-28
 
 ### Added
