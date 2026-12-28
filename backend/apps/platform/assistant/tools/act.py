@@ -11,7 +11,7 @@ from ..pending import prepare
 
 
 def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
-                 priority: Literal["critical", "high", "normal", "low", "optional"] = "normal",
+                 priority: Literal["critical", "high", "medium", "low", "optional"] = "medium",
                  description: str = "", category: str = "") -> str:
     """Prepare a card to create a task: work someone has to finish. Never for something people attend (prepare_event) or
     a family or council meeting. Nothing happens unless the person taps Confirm.
@@ -33,7 +33,7 @@ def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
 
 
 def prepare_event(ctx, title: str, starts_at: str, ends_at: str = "", calendar: str = "", location: str = "",
-                  description: str = "", all_day: bool = False) -> str:
+                  description: str = "", all_day: bool = False, leave_blank: bool = False) -> str:
     """Prepare a card to add a calendar event: something that happens at a time and people attend. Not for work to
     finish (prepare_task), nor for a family, council or committee meeting (schedule_meeting in prepare_change). Nothing
     happens unless the person taps Confirm.
@@ -48,7 +48,8 @@ def prepare_event(ctx, title: str, starts_at: str, ends_at: str = "", calendar: 
         all_day: True for an all-day event.
     """
     return prepare(ctx.deps, "add_event", dict(title=title, starts_at=starts_at, ends_at=ends_at, calendar=calendar,
-                                               location=location, description=description, all_day=all_day))
+                                               location=location, description=description, all_day=all_day,
+                                               leave_blank=leave_blank))
 
 
 def prepare_maintenance_report(ctx, property: str, category: str, description: str,
@@ -80,7 +81,7 @@ def prepare_message(ctx, to: str, text: str) -> str:
 
 
 def prepare_tasks(ctx, titles: list[str], assignee: str = "me", due_date: str = "",
-                  priority: Literal["critical", "high", "normal", "low", "optional"] = "normal") -> str:
+                  priority: Literal["critical", "high", "medium", "low", "optional"] = "medium") -> str:
     """Prepare one card to create several tasks at once (2 to 20), all for the same person, due date and priority.
     Nothing happens unless the person taps Confirm.
 
@@ -162,7 +163,7 @@ def changes_i_can_prepare(ctx, area: str) -> str:
     return f"<data tool=\"changes_i_can_prepare\">{escape(explain(key, is_console(ctx.deps.account)))}\n(* is needed)</data>"
 
 
-def prepare_change(ctx, change: str, details: list[str], record: str = "", part: str = "") -> str:
+def prepare_change(ctx, change: str, details: list[str], record: str = "", part: str = "", leave_blank: bool = False) -> str:
     """Prepare a card for one of the changes from changes_i_can_prepare. Nothing happens unless the person taps
     Confirm. Use only what the person said or a record shows: if something needed is missing, ask for it.
 
@@ -171,8 +172,11 @@ def prepare_change(ctx, change: str, details: list[str], record: str = "", part:
         details: Each detail as name=value, like ["name=Tema house", "category=family_residence"].
         record: For a change to something that exists: its name, or its id from a page.
         part: Where the list says "part": which one inside that record, by name (the tenant, the account, the item).
+        leave_blank: True only when they were asked for what's missing and said to go ahead without it: the card
+            leaves those for them to fill in.
     """
-    return prepare(ctx.deps, "make_change", dict(change=change, record=record, part=part, details=details))
+    return prepare(ctx.deps, "make_change", dict(change=change, record=record, part=part, details=details,
+                                                 leave_blank=leave_blank))
 
 
 def _with_areas(fn):
@@ -445,7 +449,7 @@ STEP_TOOLS = [step_cant_be_done, step_not_needed]
 
 
 def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: list[int] | None = None,
-                     ring: bool = True) -> str:
+                     ring: bool = True, leave_blank: bool = False) -> str:
     """Prepare a card to remind the person of something. They are reminded the day before, 2 hours before, 10 minutes
     before and at the time itself, whichever are still to come. Nothing happens unless they tap Confirm.
 
@@ -456,8 +460,10 @@ def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: 
         minutes_before: Only when they say how long before: whole minutes, with 0 for the time itself ([60, 0] is an
             hour before and at the time). Leave empty for the usual times.
         ring: The phone rings and shows it over the whole screen at the time. False only when they want it quiet.
+        leave_blank: True only when they don't know the time yet and said to go ahead: the card leaves it for them.
     """
-    return prepare(ctx.deps, "set_reminder", dict(about=about, at=at, place=place, minutes_before=minutes_before, ring=ring))
+    return prepare(ctx.deps, "set_reminder", dict(about=about, at=at, place=place, minutes_before=minutes_before,
+                                                  ring=ring, leave_blank=leave_blank))
 
 
 REMINDER_TOOLS = [prepare_reminder]

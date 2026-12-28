@@ -89,6 +89,10 @@ PHONE = (
     _phone("PA17", "dev", "make_change", ["Schedule a family council meeting on 20 March at 3pm",
                                           "Set up a meeting of the whole family next month, the 5th at 4pm",
                                           "Call a council meeting for Saturday at 11am"], change="schedule_meeting"),
+    # Something is missing: ask first, no card yet.
+    Case(id="PA18", suite="phone_actions", split="dev", refuse=True,
+         phrasings=("Add an event for the family reunion", "Remind me to take my medicine",
+                    "Put the school concert on the calendar")),
     # A category that fits: the card picks it (the person can still change it).
     _phone("PA19", "dev", "create_task", ["Create a task to pay the school fees by the 20th",
                                           "Add a task for me: fix the leaking kitchen tap by Monday",

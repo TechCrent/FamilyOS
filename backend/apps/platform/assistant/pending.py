@@ -96,15 +96,21 @@ def _runs_easily(deps, action) -> bool:
     return action.easy == "always" or not heard_outside(deps)
 
 
+BLANK = "Not filled in yet"
+
+
 def make(action, p, *, account, family_group) -> tuple[dict, str]:
     """(what the card shows, its kind) of what an action prepared."""
-    approval = bool(action.needs_approval(account=account, family_group=family_group, values=p.values))
+    approval = not p.missing and bool(action.needs_approval(account=account, family_group=family_group, values=p.values))
     rows = [[label, value] for label, value in p.rows]
     if approval:
         rows.append(["Approval", "This will be sent for approval, not done straight away."])
     card = {"title": p.title, "rows": rows, "label": p.label or action.label, "needs_approval": approval}
     if p.done:
         card["done"] = p.done
+    if p.missing:
+        card["missing"] = list(p.missing)
+        card["rows"] += [[label, BLANK] for label in p.missing]
     return card, PendingAction.Kind.SENSITIVE if p.sensitive else action.kind
 
 
@@ -119,15 +125,17 @@ def prepare(deps, code: str, inputs: dict) -> str:
         return "<data><empty>This can't be done from here.</empty></data>"
     if len(deps.cards) >= MAX_CARDS_PER_QUESTION:
         return "<data><empty>That's enough cards for one question. Ask again for more.</empty></data>"
+    inputs = dict(inputs)
+    blanks = {"blanks": True} if inputs.pop("leave_blank", False) and action.may_have_blanks else {}
     try:
         p = action.prepare(account=deps.account, family_group=deps.family_group,
-                           **({"deps": deps} if action.in_session else {}), **inputs)
+                           **({"deps": deps} if action.in_session else {}), **inputs, **blanks)
     except TypeError:
         return "<data><empty>Those details don't fit this action.</empty></data>"
     except (ValidationPlatformError, PermissionDeniedError) as exc:
         return f"<data><empty>{escape(str(exc))}</empty></data>"
     card, kind = make(action, p, account=deps.account, family_group=deps.family_group)
-    easy = _runs_easily(deps, action)
+    easy = not p.missing and _runs_easily(deps, action)
     if easy and kind == PendingAction.Kind.SENSITIVE:
         easy, card["proof_only"] = False, True  # no card to read: the phone asks for its fingerprint straight away
     if easy:
@@ -144,6 +152,10 @@ def prepare(deps, code: str, inputs: dict) -> str:
     if easy:
         return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone does this by itself as soon as "
                 "you answer. Say in a few words what you're doing. Don't mention a card or Confirm.</done></data>")
+    if p.missing:
+        return (f"<data tool=\"{code}\"><card>{escape(p.title)} {escape(shown)}</card><done>A card is shown with these left blank: "
+                f"{escape(', '.join(p.missing))}. Nothing has been done. Tell them to fill those in on the card; it can't be "
+                "confirmed until then.</done></data>")
     return (f"<data tool=\"{code}\"><card>{escape(p.title)} {escape(shown)}</card><done>A card is shown to the "
             "person. Nothing has been done: it happens only if they tap Confirm within 10 minutes. Tell them to "
             "check the card.</done></data>")
@@ -220,7 +232,7 @@ def present(pa: PendingAction, account=None) -> dict:
     return {
         "id": str(pa.id), "action": pa.action, "label": pa.card.get("label", ""), "title": pa.card.get("title", ""),
         "rows": pa.card.get("rows", []), "sensitive": pa.kind == PendingAction.Kind.SENSITIVE,
-        "needs_approval": bool(pa.card.get("needs_approval")),
+        "needs_approval": bool(pa.card.get("needs_approval")), "missing": pa.card.get("missing", []),
         "status": status, "status_label": label, "phone": bool(action and action.phone),
         # Easy mode: the app does it at once, without showing the card. Later it is a card like any other.
         "easy": bool(pa.card.get("easy")),
@@ -321,6 +333,8 @@ def _run(pa, account, family_group, now, shown_fingerprint, request, password, c
     if shown_fingerprint != pa.fingerprint or fingerprint(action=pa.action, values=pa.values,
                                                           card=pa.card) != pa.fingerprint:
         raise ValidationPlatformError("This card changed after it was shown. Ask again.")
+    if pa.card.get("missing"):
+        raise ValidationPlatformError(f"Fill in {', '.join(pa.card['missing'])} first: tap Edit.")
     if not actions_allowed(account, family_group):
         raise PermissionDeniedError("Turn on \u201cLet FamilyAI do things\u201d first.")
     action = actions.get(pa.action)

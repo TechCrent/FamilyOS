@@ -219,9 +219,10 @@ class MakeChange(Action):
     code = "make_change"
     label = "Make a change"
     done = "Done"
+    may_have_blanks = True
     in_session = True  # prepared from, and sent through, the person's own signed-in session
 
-    def prepare(self, *, account, family_group, deps, change="", record="", part="", details=()) -> Prepared:
+    def prepare(self, *, account, family_group, deps, change="", record="", part="", details=(), blanks=False) -> Prepared:
         spec = CHANGES.get(str(change or "").strip())
         if spec is None:
             raise ActionError("There's no such change. Look them up with changes_i_can_prepare first.")
@@ -237,9 +238,9 @@ class MakeChange(Action):
         known = {f.name for f in spec.fields}
         if extra := set(given) - known:
             raise ActionError(f"{', '.join(sorted(extra))} can't be set here. It takes: {', '.join(f.name for f in spec.fields)}.")
-        missing = [f.name for f in spec.fields if f.required and f.name not in given]
-        if missing:
-            raise ActionError(f"Still needed: {', '.join(missing)}. Ask the person; never make them up.")
+        missing = [f for f in spec.fields if f.required and f.name not in given]
+        if missing and not blanks:
+            raise ActionError(f"Still needed: {', '.join(f.name for f in missing)}. Ask the person; never make them up.")
         if spec.method == "PATCH" and not set(given) - {"reason"} and not any(f.default for f in spec.fields):
             raise ActionError("Say what should change.")
         rows: list[tuple[str, str]] = []
@@ -271,6 +272,7 @@ class MakeChange(Action):
                 sent["ends_at"] = ends.isoformat()
                 rows.append(("Ends", when(ends)))
         return Prepared(title=spec.title, rows=rows, label=spec.title.rstrip("?"), done=spec.done, sensitive=spec.sensitive,
+                        missing=[f.label for f in missing],
                         values={"change": change.strip(), "id": record_id, "item": item_id, "sent": sent})
 
     def fields(self, *, account, family_group, deps, inputs, values, chosen=None) -> list[Field]:

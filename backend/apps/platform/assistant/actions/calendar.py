@@ -26,6 +26,7 @@ class AddEvent(Action):
     code = "add_event"
     label = "Add a calendar event"
     done = "Event added"
+    may_have_blanks = True
 
     def undo(self, *, account, family_group, result) -> None:
         from apps.departments.calendars.services import change_status, get_event
@@ -34,16 +35,20 @@ class AddEvent(Action):
                       event=get_event(account=account, event_id=result["id"], family_group=family_group)[0])
 
     def prepare(self, *, account, family_group, title="", calendar="", starts_at="", ends_at="", location="",
-                description="", all_day=False) -> Prepared:
+                description="", all_day=False, blanks=False) -> Prepared:
         title = text(title, what="event's title", limit=200)
         location = text(location, what="place", limit=300, required=False)
         description = text(description, what="description", limit=2000, required=False)
-        start = moment(starts_at, what="start")
-        end = moment(ends_at, what="end") if ends_at else start + datetime.timedelta(hours=1)
-        if end <= start:
-            raise ActionError("The end must be after the start.")
-        if start < datetime.datetime.now(tz=start.tzinfo) - datetime.timedelta(minutes=5):
-            raise ActionError("The start is in the past.")
+        start = end = None
+        if starts_at or not blanks:
+            if not starts_at:
+                raise ActionError("Still needed: when it starts. Ask the person; never make it up.")
+            start = moment(starts_at, what="start")
+            end = moment(ends_at, what="end") if ends_at else start + datetime.timedelta(hours=1)
+            if end <= start:
+                raise ActionError("The end must be after the start.")
+            if start < datetime.datetime.now(tz=start.tzinfo) - datetime.timedelta(minutes=5):
+                raise ActionError("The start is in the past.")
         options = _calendars(account, family_group)
         if calendar:
             words = calendar.lower().split()
@@ -57,16 +62,18 @@ class AddEvent(Action):
         if len(options) > 1:
             raise ActionError("Say which calendar: " + ", ".join(c.name for c, _ in options[:8]) + ".")
         cal, proposal = options[0]
-        rows = [("Title", title), ("Calendar", cal.name),
-                ("When", f"{start:%a %d %b %Y} (all day)" if all_day else when_between(start, end))]
+        rows = [("Title", title), ("Calendar", cal.name)]
+        if start:
+            rows.append(("When", f"{start:%a %d %b %Y} (all day)" if all_day else when_between(start, end)))
         if location:
             rows.append(("Place", location))
         if description:
             rows.append(("Details", description))
         if proposal:
             rows.append(("Note", "You can only suggest events on this calendar, so it will be a proposal."))
-        return Prepared(title="Add this event?", rows=rows, values={
-            "title": title, "calendar_id": str(cal.id), "starts_at": start.isoformat(), "ends_at": end.isoformat(),
+        return Prepared(title="Add this event?", rows=rows, missing=[] if start else ["When"], values={
+            "title": title, "calendar_id": str(cal.id), "starts_at": start.isoformat() if start else "",
+            "ends_at": end.isoformat() if end else "",
             "all_day": bool(all_day), "location": location, "description": description})
 
     def fields(self, *, account, family_group, inputs, values) -> list[Field]:
@@ -75,7 +82,7 @@ class AddEvent(Action):
             Field("calendar", "Calendar", values["calendar_id"], "choice", required=True,
                   options=tuple((str(c.id), c.name) for c, _ in _calendars(account, family_group))),
             Field("starts_at", "Starts", local(values["starts_at"]), "moment", required=True),
-            Field("ends_at", "Ends", local(values["ends_at"]), "moment", required=True),
+            Field("ends_at", "Ends", local(values["ends_at"]), "moment", required=bool(values["ends_at"])),
             Field("all_day", "All day", "yes" if values["all_day"] else "no", "choice", (("no", "No"), ("yes", "Yes")), required=True),
             Field("location", "Place", values["location"], extra=not values["location"]),
             Field("description", "Details", values["description"], "long", extra=not values["description"])]
