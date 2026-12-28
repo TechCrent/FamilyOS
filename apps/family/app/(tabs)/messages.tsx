@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
-import { Archive, ArchiveRestore, Bell, BellOff, MessageSquare, Pin, PinOff, SquarePen, Users } from "lucide-react-native";
+import { Archive, ArchiveRestore, Bell, BellOff, Bookmark, MessageSquare, Pin, PinOff, SquarePen, Users } from "lucide-react-native";
 import { NewChat } from "@/design/NewChat";
 import { ActionSheet, Chips, Empty, ErrorNote, Meta, Row, Rows, Screen, SectionHead, Skeleton, TextField, useToast, type SheetAction } from "@/design/ui";
 import { errorText } from "@/lib/api";
@@ -177,6 +177,9 @@ function MessagesScreen() {
               {direct.length ? <Rows plain>{direct.map(rowFor)}</Rows> : <Meta>{filter === "unread" ? "No unread direct messages." : "No direct messages yet."}</Meta>}
             </>
           ) : null}
+          <View style={{ marginTop: 16 }}>
+            <Rows><Row icon={Bookmark} title="Saved messages" strong={false} onPress={() => router.push("/saved-messages")} /></Rows>
+          </View>
           {archived.length ? (
             <View style={{ marginTop: 16 }}>
               <Rows>
