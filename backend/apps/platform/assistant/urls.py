@@ -8,6 +8,7 @@ urlpatterns = [
     path("push/", push.PushView.as_view(), name="assistant-push"),
     path("ask/", views.AskView.as_view(), name="assistant-ask"),
     path("explain/report-runs/<uuid:run_id>/", views.ExplainReportView.as_view(), name="assistant-explain-run"),
+    path("conversations/last/", views.LastConversationView.as_view(), name="assistant-conversation-last"),
     path("conversations/", views.ConversationListView.as_view(), name="assistant-conversations"),
     path("conversations/<str:conversation_id>/", views.ConversationView.as_view(), name="assistant-conversation"),
     path("conversations/<str:conversation_id>/pictures/<uuid:picture_id>/", views.PictureView.as_view(),

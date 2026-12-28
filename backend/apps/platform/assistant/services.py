@@ -594,6 +594,17 @@ def suggested_questions(area: str, *, account=None, family_group=None) -> list[s
     return (often + [q for q in usual if re.sub(r"[^\w\s]", "", q.lower()).strip() not in known])[:max(3, len(usual))]
 
 
+# Records a console page can have open that have no button of their own (take_me_to), and what to call them.
+MORE_RECORDS = {"Person": "family member", "FinancialEntity": "fund", "Business": "business", "ContactRecord": "contact"}
+_SCREEN = re.compile(r"[a-z][a-z0-9/-]{0,59}")
+
+
+def screen_of(context) -> str:
+    """The console screen a question was asked on, like "finance". Only a label: it opens nothing."""
+    screen = str(context.get("screen") or "") if isinstance(context, dict) else ""
+    return screen if _SCREEN.fullmatch(screen) else ""
+
+
 def page_context(*, account, family_group, context) -> tuple[str, Source | None]:
     """The area the person is on, and the record open on it, loaded again through the record's own visibility rule
     and the never-read list. If either refuses, the record is dropped without saying why."""
@@ -604,11 +615,12 @@ def page_context(*, account, family_group, context) -> tuple[str, Source | None]
 
     from .tools.navigate import RECORD_SCREENS
 
+    known = {*RECORD_SCREENS, *MORE_RECORDS}
     context = context if isinstance(context, dict) else {}
     area = str(context.get("area") or "").strip().lower()
     area = area if area in AREAS else ""
     t, i = str(context.get("type") or ""), str(context.get("id") or "")
-    if not (t in RECORD_SCREENS and _uuid(i)):
+    if not (t in known and _uuid(i)):
         return area, None
     if not can_view_record(account=account, family_group=family_group, object_type=t, object_id=i):
         return area, None
@@ -618,7 +630,7 @@ def page_context(*, account, family_group, context) -> tuple[str, Source | None]
     if entry is None:
         return area, None
     return area, Source(ref="C1", type=t, id=i, title=entry.title,
-                        text=f"The {t.lower()} open on the person's screen now: {entry.title}\n{(entry.body or '')[:800]}".strip())
+                        text=f"The {MORE_RECORDS.get(t, t.lower())} open on the person's screen now: {entry.title}\n{(entry.body or '')[:800]}".strip())
 
 
 # --- asking --------------------------------------------------------------------------------------------------
@@ -840,7 +852,7 @@ def turns(shown: list[dict]) -> list[tuple[str, str]]:
 
 
 def _save(account, family_group, conversation, question, parts, suggestions, sources, checked=(),
-          provider: str = "", offer: str = "", phone: dict | None = None, pictures=()) -> AssistantConversation:
+          provider: str = "", offer: str = "", phone: dict | None = None, pictures=(), screen: str = "") -> AssistantConversation:
     now = timezone.now()
     with transaction.atomic():
         if conversation is None:
@@ -849,7 +861,8 @@ def _save(account, family_group, conversation, question, parts, suggestions, sou
         else:
             conversation.updated_at = now
             conversation.save(update_fields=["updated_at"])
-        AssistantMessage.objects.create(conversation=conversation, role=AssistantMessage.Role.QUESTION, text=question)
+        AssistantMessage.objects.create(conversation=conversation, role=AssistantMessage.Role.QUESTION, text=question,
+                                        screen=screen)
         add_answer(conversation, parts, suggestions, sources, checked, provider=provider, offer=offer, phone=phone,
                    pictures=pictures)
         _member_usage(account, family_group, _month(), questions=1)
@@ -891,6 +904,7 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
     from . import jobs
 
     conversation = None
+    screen = screen_of(context)
     history: list[tuple[str, str]] = []
     if conversation_id:
         conversation = _own(account, family_group, conversation_id)
@@ -907,7 +921,8 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
             if isinstance(said, dict):
                 return said  # it works on their texts: the phone reads them and says yes again
             if said:
-                _save(account, family_group, conversation, question, [{"kind": "guess", "text": said, "sources": []}], [], [])
+                _save(account, family_group, conversation, question, [{"kind": "guess", "text": said, "sources": []}], [], [],
+                      screen=screen)
                 return present(account, conversation)
 
     from . import pending
@@ -974,7 +989,7 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
         told = (f"You have {len(from_phone)} money texts to go through, so this will take about {deps.background} minutes. "
                 "Should I do it in the background?")
         conversation = _save(account, family_group, conversation, question,
-                             [{"kind": "guess", "text": told, "sources": []}], [], [])
+                             [{"kind": "guess", "text": told, "sources": []}], [], [], screen=screen)
         jobs.create(deps, question=question, conversation=conversation)
         return present(account, conversation)
     from . import phone_commands
@@ -1047,7 +1062,7 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
         parts = [{"kind": "guess", "text": "The assistant didn't find an answer.", "sources": []}]
     conversation = _save(account, family_group, conversation, question, parts, suggestions, seen, deps.checked,
                          provider=answer.provider, offer=offer, phone=this_phone if from_phone else None,
-                         pictures=deps.pictures)
+                         pictures=deps.pictures, screen=screen)
     if deps.cards or deps.tasks:
         _attach_made(conversation, deps, began=conversation_id is None)
     if deps.background and not (deps.cards or deps.tasks):
@@ -1167,6 +1182,15 @@ def list_conversations(*, account, family_group) -> list[dict]:
     return [{"id": str(c.id), "title": c.title, "updated_at": c.updated_at,
              "expires_at": c.updated_at + datetime.timedelta(days=KEEP_DAYS),
              "kind": "action" if c.began_with_action else "chat", "outcome": outcome.get(c.id, "")} for c in found]
+
+
+def last_conversation(*, account, family_group, screen: str = "") -> dict | None:
+    """The chat to open on a screen: the one last asked in there, else the latest of all."""
+    live = _live(AssistantConversation.objects.filter(account=account, family_group=family_group))
+    asked = AssistantMessage.objects.filter(conversation__in=live, role=AssistantMessage.Role.QUESTION, screen=screen)
+    last = asked.select_related("conversation").order_by("-created_at").first() if screen else None
+    conversation = last.conversation if last else live.order_by("-updated_at").first()
+    return present(account, conversation) if conversation else None
 
 
 def get_conversation(*, account, family_group, conversation_id) -> dict:

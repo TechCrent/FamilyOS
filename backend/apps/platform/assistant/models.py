@@ -82,6 +82,8 @@ class AssistantMessage(UUIDPrimaryKeyModel):
     conversation = models.ForeignKey(AssistantConversation, on_delete=models.CASCADE, related_name="messages")
     role = models.CharField(max_length=8, choices=Role.choices)
     text = models.TextField()
+    # Questions only: the console screen it was asked on ("finance"), so the mini chat opens there again.
+    screen = models.CharField(max_length=60, blank=True, default="")
     # Answers only: [{"kind": "fact"|"summary"|"guess", "text": str, "sources": [ref, ...]}]
     parts = models.JSONField(default=list, blank=True)
     # [{"ref": "S1", "type": "Document", "id": "...", "title": "..."}], as the person could see them when asked.

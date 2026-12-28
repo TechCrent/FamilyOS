@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken } from "@/lib/session";
+import type { AskContext } from "@/lib/screen";
 import type { Conversation } from "./types";
 
 /** Background work was started, stopped or read: the popup's button looks again. */
@@ -14,9 +15,9 @@ export const said = (err: unknown, otherwise: string) => (err instanceof Error ?
 
 /**
  * Asking FamilyAI one question at a time, for the Ask page and the popup alike: the question being answered, what it
- * is looking at, Stop, and the question back in the box when there is no answer.
+ * is looking at, Stop, and the question back in the box when there is no answer. `where`: the screen it is asked on.
  */
-export function useAsk(onAnswer: (chat: Conversation, before: string | null) => void) {
+export function useAsk(onAnswer: (chat: Conversation, before: string | null) => void, where?: () => AskContext) {
   const [question, setQuestion] = useState("");
   const [pending, setPending] = useState<string | null>(null);
   const [notes, setNotes] = useState<string[]>([]);
@@ -48,7 +49,7 @@ export function useAsk(onAnswer: (chat: Conversation, before: string | null) => 
     }, 1500);
     try {
       const res = await assistantApi<Conversation | { stopped: true }>("ask/", {
-        method: "POST", body: JSON.stringify({ question: q, conversation: conversation ?? undefined, progress: mine.progress }), signal: mine.abort.signal,
+        method: "POST", body: JSON.stringify({ question: q, conversation: conversation ?? undefined, progress: mine.progress, context: where?.() }), signal: mine.abort.signal,
       });
       if (mine.stopped || "stopped" in res) {
         setQuestion((now) => now || q);
@@ -64,7 +65,7 @@ export function useAsk(onAnswer: (chat: Conversation, before: string | null) => 
       run.current = null;
       setPending(null);
     }
-  }, [onAnswer]);
+  }, [onAnswer, where]);
 
   return { question, setQuestion, pending, note: notes[notes.length - 1] || "Thinking", error, setError, ask, stop };
 }

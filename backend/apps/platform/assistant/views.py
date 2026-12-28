@@ -183,6 +183,17 @@ class ExplainReportView(APIView):
                                                 run_id=run_id))
 
 
+class LastConversationView(APIView):
+    """The chat the console's mini assistant opens with."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def get(self, request):
+        return Response({"conversation": services.last_conversation(
+            account=request.user, family_group=resolve_family_group(request),
+            screen=services.screen_of({"screen": request.query_params.get("screen")}))})
+
+
 class ConversationListView(APIView):
     permission_classes = FAMILY_OR_CONSOLE
 
