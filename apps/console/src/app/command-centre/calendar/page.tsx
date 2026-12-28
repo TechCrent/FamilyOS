@@ -21,6 +21,7 @@ import { Status } from "@/components/ui/Status";
 import { formatDate, labelFor, statusTone } from "@/lib/format";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useRecordOpened } from "@/lib/navigation";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Calendar = {
   id: string;
@@ -34,6 +35,8 @@ type Calendar = {
   /** The Birthdays calendar: worked out by the server, nobody adds to it. */
   read_only?: boolean;
   my_access: "busy" | "view" | "edit" | "manage";
+  /** Who can really see it: "Family", "Only me" or "Some people". */
+  who_sees?: string;
 };
 type Grant = { id: string; username: string; level: string; expires_at: string | null };
 const LEVELS = [
@@ -141,6 +144,7 @@ const EVENT_TYPES: [string, string][] = [
 ];
 
 export default function CalendarPage() {
+  const personName = usePersonNames("username");
   const [calendars, setCalendars] = useState<Calendar[]>([]);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [events, setEvents] = useState<CalEvent[]>([]);
@@ -311,16 +315,21 @@ export default function CalendarPage() {
       title: `Share ${c.name}`,
       submitLabel: "Share",
       fields: [
-        { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: (sharing?.cal.id === c.id ? sharing.grants : []).map((g) => g.username) },
         { name: "level", label: "They may", type: "select", required: true, defaultValue: "view", options: LEVELS },
         { name: "expires_at", label: "Until (optional)", type: "date", min: isoDate(new Date()) },
       ],
       onSubmit: async (v: FormValues) => {
         const until = text(v, "expires_at");
-        await apiFetch(`/calendar/calendars/${c.id}/access/`, { method: "POST", token: getToken(), familyGroupId: getFamilyGroupId(),
-          body: JSON.stringify({ username: text(v, "username"), level: text(v, "level"), expires_at: until ? new Date(`${until}T23:59:59`).toISOString() : null }) });
+        const usernames = Array.isArray(v.usernames) ? v.usernames : [];
+        const send = (username: string) => apiFetch(`/calendar/calendars/${c.id}/access/`, { method: "POST", token: getToken(), familyGroupId: getFamilyGroupId(),
+          body: JSON.stringify({ username, level: text(v, "level"), expires_at: until ? new Date(`${until}T23:59:59`).toISOString() : null }) });
+        try {
+          await addEach("usernames", usernames, personName, send);
+        } finally {
+          await openSharing(c);
+        }
         setDone("Calendar shared.");
-        await openSharing(c);
       },
     });
   }
@@ -598,7 +607,7 @@ export default function CalendarPage() {
                       <input type="checkbox" checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} />
                       <span>
                         <span className="cal-toggle-name">{c.name}</span>
-                        <span className="cal-toggle-meta">{c.read_only ? "Day and month only" : `${labelFor(c.category)} · ${ACCESS[c.my_access]}`}{c.is_archived ? " · Archived" : ""}</span>
+                        <span className="cal-toggle-meta">{c.read_only ? "Day and month only" : `${c.who_sees || labelFor(c.category)} · ${ACCESS[c.my_access]}`}{c.is_archived ? " · Archived" : ""}</span>
                       </span>
                     </label>
                     {c.my_access === "manage" ? (
