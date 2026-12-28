@@ -29,6 +29,13 @@ is kept on their device and never shown to the next person who signs in.
 - Say what happened and what to do next when something fails.
 - Don't explain how the system works, and don't tell someone what they aren't allowed to see.
 
+## Notices, sounds and emails
+
+- A phone notice says what kind of news it is, never a title, a name in a record or an amount (`notifications/hints.py`).
+- Each kind of notice has its own sound, all from one bell (`tools/notice-kit.py`).
+- Every email uses the one design in `notifications/email_design.py`, with the same words in its plain version.
+- Ask for a phone permission once, in the place where it matters, and say what it is for.
+
 ## Behaviour
 
 - Every button works, and every list has a loading, an empty and an error state.
