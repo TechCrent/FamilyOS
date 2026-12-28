@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.49.0] - 2026-12-28
+
+### Added
+- Each service on the Operations page has its own Check now button, which spins, then shows a tick.
+- The FamilyAI card asks its service whether it answers and takes the key, for any provider. It costs nothing.
+
+### Changed
+- A service's state follows its newest result: an email, notification or answer that works ends the warning.
+- Every email counts, sign-in and reset codes included. An email service that refuses the server's address is named.
+- The web server reports its own disk and settings, and the worker calls it from outside, so a server that is down shows.
+- "Checked" shows the oldest result on the page, and only results that are out of date are checked again.
+- Details are in plain words, with sizes in MB or GB.
+- Reading kept text costs what newer Claude models charge, so FamilyAI's spending is no longer overcounted.
+
+### Fixed
+- A console that answers with an error no longer shows as working.
+
 ## [0.48.0] - 2026-12-28
 
 ### Added

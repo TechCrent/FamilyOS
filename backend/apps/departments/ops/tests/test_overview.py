@@ -181,17 +181,21 @@ def test_a_recent_outage_that_ended_is_reported_as_resolved(providers):
     _snap("database", "ok", minutes_ago=168)
     issue = next(i for i in overview.build()["issues"] if i["key"].startswith("outage:database"))
     assert issue["severity"] == "resolved"
-    assert issue["title"] == "Database was unreachable for 12 minutes"
+    assert issue["title"] == "Database was down for about 12 minutes"
+    assert issue["body"] == "Working again."
 
 
 @pytest.mark.django_db
 def test_failed_emails_and_waiting_database_changes_are_named(providers):
     _all_well()
     _verified_backup()
-    _snap("email", "degraded", minutes_ago=0, detail={"sender": "brevo", "sent_24h": 39, "failed_24h": 2})
+    _snap("email", "degraded", minutes_ago=0, detail={"sender": "resend", "sent_24h": 39, "failed_24h": 2, "last_failed": True,
+                                                      "address_refused": True})
     _snap("database", "degraded", minutes_ago=0, detail={"pending_migrations": 3})
-    titles = {i["key"]: i["title"] for i in overview.build()["issues"]}
-    assert titles["card:email"] == "2 emails didn't send in the last 24 h"
+    issues = overview.build()["issues"]
+    titles = {i["key"]: i["title"] for i in issues}
+    assert titles["card:email"] == "The last email didn't send"
+    assert "refusing" in next(i["body"] for i in issues if i["key"] == "card:email")
     assert titles["card:database"] == "3 database changes are waiting to be applied"
 
 
@@ -246,3 +250,23 @@ def test_the_reply_never_carries_keys(providers, settings, family_group):
     _account("tech", family_group, staff=True)
     text = json.dumps(_client("tech", family_group).get(URL).json())
     assert "xkeysib" not in text
+
+
+@pytest.mark.django_db
+def test_checked_time_is_the_oldest_card_so_one_check_does_not_make_all_look_fresh(providers):
+    _all_well(minutes_ago=6)
+    _snap("email", minutes_ago=0)
+    body = overview.build()
+    cards = {c["key"]: c["checked_at"] for c in body["cards"]}
+    assert body["status"]["checked_at"] == min(cards.values()) < cards["email"]
+
+
+@pytest.mark.django_db
+def test_only_the_old_results_are_checked_again(providers, monkeypatch):
+    _all_well(minutes_ago=60)
+    for key in ALL_KEYS[1:]:
+        _snap(key)
+    asked = []
+    monkeypatch.setattr(checks, "run", lambda keys: asked.extend(keys) or [])
+    overview.build()
+    assert asked == ["application"]

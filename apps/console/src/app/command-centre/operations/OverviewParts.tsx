@@ -3,11 +3,11 @@
 /** Pieces of the Operations overview: service card, uptime bar, ring, plans table, issue row. */
 import { useState, type ReactNode } from "react";
 import {
-  Bot, Database, HardDrive, Layers, Mail, MonitorSmartphone, Server, Smartphone, TriangleAlert, CircleX, CircleCheck, Cpu,
+  Bot, Database, HardDrive, Layers, Mail, MonitorSmartphone, Server, Smartphone, TriangleAlert, CircleX, CircleCheck, Cpu, RefreshCw, Check,
 } from "lucide-react";
 import { CountUp } from "@/components/ui/CountUp";
 import {
-  ago, cardLine, money, statusTone, uptimeRuns, WORDS, type Issue, type OpsCard, type Overview, type UptimeHour,
+  ago, cardLine, detailRows, money, statusTone, uptimeRuns, WORDS, type Issue, type OpsCard, type Overview, type UptimeHour,
 } from "@/lib/opsOverview";
 
 const ICONS: Record<string, ReactNode> = {
@@ -61,9 +61,28 @@ export function Ring({ value, label }: { value: number; label: string }) {
   );
 }
 
-export function ServiceCard({ card, index, flash, onOpen }: { card: OpsCard; index: number; flash: boolean; onOpen: () => void }) {
+export type CheckState = "idle" | "busy" | "done";
+
+/** Checks one service now: spins while it runs, then shows a tick. */
+export function CheckButton({ name, state, disabled, onCheck, wide = false }: {
+  name: string; state: CheckState; disabled: boolean; onCheck: () => void; wide?: boolean;
+}) {
+  const words = state === "busy" ? "Checking…" : state === "done" ? "Checked" : "Check now";
+  return (
+    <button type="button" className={wide ? "btn ops-run" : `ops-check ops-check-${state}`} onClick={onCheck} disabled={disabled}
+      aria-label={`${words}: ${name}`} title={wide ? undefined : words}>
+      {state === "done" ? <Check size={16} aria-hidden="true" /> : <RefreshCw size={16} className={state === "busy" ? "ops-spin" : undefined} aria-hidden="true" />}
+      {wide ? words : null}
+    </button>
+  );
+}
+
+export function ServiceCard({ card, index, flash, now, check, onOpen }: {
+  card: OpsCard; index: number; flash: boolean; now: Date; check: ReactNode; onOpen: () => void;
+}) {
   const free = card.key === "storage" && typeof card.detail.free_percent === "number" ? card.detail.free_percent : null;
   return (
+    <div className="ops-card-wrap">
     <button type="button" className={`ops-card ops-card-${statusTone(card.status)}${flash ? " ops-flash" : ""}`}
       style={{ animationDelay: `${index * 40}ms` }} onClick={onOpen} aria-label={`${card.name}: ${WORDS[card.status]}. Details`}>
       <div className="ops-card-head">
@@ -77,31 +96,35 @@ export function ServiceCard({ card, index, flash, onOpen }: { card: OpsCard; ind
       </div>
       <div className="ops-card-meta">
         <span>{WORDS[card.status]}</span>
+        <span>checked {ago(card.checked_at, now)}</span>
         {card.latency_ms !== null && card.status !== "skipped" ? <span><CountUp value={Math.round(card.latency_ms)} /> ms</span> : null}
         {card.uptime.percent !== null ? <span>{card.uptime.percent}% up</span> : null}
       </div>
       <UptimeBar hours={card.uptime.hours} />
     </button>
+    {check}
+    </div>
   );
 }
 
-export function CardDetail({ card }: { card: OpsCard }) {
-  const rows = Object.entries(card.detail).filter(([, v]) => v !== null && v !== "" && !(Array.isArray(v) && v.length === 0));
+export function CardDetail({ card, now, check }: { card: OpsCard; now: Date; check: ReactNode }) {
+  const rows = detailRows(card.detail);
   return (
     <div className="ops-detail">
       <p className="ops-detail-state"><Dot status={card.status} /> {WORDS[card.status]} · {cardLine(card)}</p>
-      <p className="muted small">Checked {ago(card.checked_at)}{card.latency_ms !== null ? ` · ${card.latency_ms} ms` : ""}
+      <p className="muted small">Checked {ago(card.checked_at, now)}{card.latency_ms !== null ? ` · ${card.latency_ms} ms` : ""}
         {card.uptime.percent !== null ? ` · ${card.uptime.percent}% up this week` : ""}</p>
+      {check}
       <h3>Last 7 days</h3>
       <UptimeBar hours={card.uptime.hours} tall />
-      <h3>Details</h3>
-      <dl className="ops-detail-list">
-        {rows.map(([k, v]) => (
-          <div key={k}><dt>{k.replace(/_/g, " ")}</dt><dd>{Array.isArray(v) ? v.join("; ") : String(v)}</dd></div>
-        ))}
-        {rows.length === 0 ? <div><dt>Nothing more</dt><dd>—</dd></div> : null}
-      </dl>
-      <p className="muted small">Made of the checks: {card.parts.join(", ")}.</p>
+      {rows.length ? (
+        <>
+          <h3>Details</h3>
+          <dl className="ops-detail-list">
+            {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+        </>
+      ) : null}
     </div>
   );
 }

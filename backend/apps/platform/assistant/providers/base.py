@@ -68,6 +68,10 @@ class Provider:
         """(usable, why not). Checked before anything leaves the server."""
         raise NotImplementedError
 
+    def reachable(self) -> tuple[bool, str]:
+        """(answers now, why not), without asking a question or paying. True when it can't be told for free."""
+        return True, ""
+
     def answer(self, *, instructions: str, question: str, sources: list[Source], history: list[tuple[str, str]],
                limits: Limits, tools: list | None = None, deps=None, schema: dict | None = None) -> Answer:
         """`tools` (stage 1): read-only tool functions the provider may call, each `fn(ctx, **inputs)` with

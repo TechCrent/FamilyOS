@@ -301,5 +301,23 @@ def test_cached_input_is_counted_at_cache_prices(monkeypatch):
         cache_read=600_000, cache_write=200_000))
     a = AnthropicProvider(api_key="k", model="claude-opus-5-5").answer(
         instructions="i", question="q", sources=[], history=[], limits=Limits(max_units_out=1500, max_cost_usd=Decimal("10")))
-    # 200k plain at $4/M = 0.80; 200k written at 1.25x = 1.00; 600k read at 0.1x = 0.24
-    assert a.cost_usd == Decimal("2.0400")
+    # 200k plain at $4/M = 0.80; 200k written at 1.25x = 1.00; 600k read at 0.05x = 0.12
+    assert a.cost_usd == Decimal("1.9200")
+
+
+def test_reachable_looks_the_model_up_without_asking_anything():
+    seen = []
+
+    def reply(status, body):
+        def handler(request):
+            seen.append((request.method, request.url.path))
+            return httpx2.Response(status, json=body, headers={"x-should-retry": "false"})
+        return AnthropicProvider(api_key="test-key", transport=httpx2.MockTransport(handler))
+
+    model = {"id": "claude-opus-5-5", "type": "model", "display_name": "x", "created_at": "2026-01-01T00:00:00Z"}
+    assert reply(200, model).reachable() == (True, "")
+    assert seen == [("GET", "/v1/models/claude-opus-5-5")]
+    error = {"type": "error", "error": {"type": "x", "message": "no"}}
+    assert reply(401, error).reachable() == (False, "its API key was refused")
+    assert reply(404, error).reachable()[0] is False
+    assert reply(500, error).reachable() == (False, "Anthropic isn't answering")

@@ -25,6 +25,7 @@ CARDS = [
     ("familyai", "FamilyAI", ["familyai"]),
     ("console", "Console", ["console"]),
 ]
+PARTS = {key: parts for key, _, parts in CARDS}
 COMPONENT_KEYS = [key for _, _, parts in CARDS for key in parts]
 RANK = {Status.SKIPPED: 0, Status.OK: 1, Status.UNKNOWN: 2, Status.DEGRADED: 3, Status.DOWN: 4}
 
@@ -47,9 +48,9 @@ def _snapshots() -> dict[str, list]:
     return history
 
 
-def _stale(history: dict[str, list]) -> bool:
+def _stale(history: dict[str, list]) -> list[str]:
     cutoff = timezone.now() - RECENT
-    return any(not rows or rows[-1]["created_at"] < cutoff for rows in history.values())
+    return [key for key, rows in history.items() if not rows or rows[-1]["created_at"] < cutoff]
 
 
 def _uptime(rows: list) -> dict:
@@ -83,15 +84,15 @@ def _card(key: str, name: str, parts: list[str], history: dict[str, list]) -> di
         "status": worst(row["status"] for row in latest) or Status.UNKNOWN,
         "latency_ms": primary["latency_ms"] if primary else None,
         "detail": detail,
-        "checked_at": max(row["created_at"] for row in latest).isoformat() if latest else None,
+        "checked_at": min(row["created_at"] for row in latest).isoformat() if latest else None,
         "uptime": _uptime(sorted((row for part in parts for row in history[part]), key=lambda r: r["created_at"])),
     }
 
 
 def build() -> dict:
     history = _snapshots()
-    if _stale(history):
-        services.run_and_record()
+    if stale := _stale(history):
+        services.run_and_record(stale)
         history = _snapshots()
     cards = [_card(key, name, parts, history) for key, name, parts in CARDS]
     plan_rows = costs.plans()
@@ -104,7 +105,7 @@ def build() -> dict:
             "down": sum(c["status"] == Status.DOWN for c in cards),
             "environment": checks.environment_name(),
             "deployment": deployment_info(),
-            "checked_at": max(checked) if checked else None,
+            "checked_at": min(checked) if checked else None,
         },
         "cards": cards,
         "plans": plan_rows,

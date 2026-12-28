@@ -81,25 +81,77 @@ export function money(usd: number | null | undefined, local: number | null | und
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const num = (v: unknown) => (typeof v === "number" ? v : 0);
 
+/** Megabytes in the size people read: "412 MB", "4.1 GB". */
+export function size(mb: number): string {
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+}
+
+const YES_NO = (v: unknown) => (v ? "Yes" : "No");
+const TIME = (v: unknown) => ago(String(v));
+const SAME = (v: unknown) => (Array.isArray(v) ? v.join("; ") : String(v));
+const NAME = (v: unknown) => SAME(v).charAt(0).toUpperCase() + SAME(v).slice(1);
+/** The email service's name, from the word used in the settings. */
+const SENDER = (v: unknown) => (v === "none" ? "Nothing set up" : v === "smtp" ? "Your own mail server" : NAME(v));
+
+/** What each figure of a check is called, and how it reads. Anything not listed is technical and stays off the page. */
+const DETAILS: Record<string, [string, (v: unknown) => string]> = {
+  configuration_warnings: ["Settings to fix", SAME],
+  environment: ["Runs as", SAME],
+  development_key: ["Test encryption key", YES_NO],
+  pending_migrations: ["Changes waiting", SAME],
+  workers: ["Workers running", SAME],
+  free_mb: ["Free", (v) => size(num(v))],
+  total_mb: ["Size", (v) => size(num(v))],
+  sender: ["Sent through", SENDER],
+  address_refused: ["This server's address", (v) => (v ? "Refused by the email service" : "")],
+  provider: ["Provider", NAME],
+  model: ["Model", SAME],
+  sent_24h: ["Sent in 24 h", SAME],
+  failed_24h: ["Failed in 24 h", SAME],
+  last_email_at: ["Last email", TIME],
+  last_sent_at: ["Last notification", TIME],
+  answers_today: ["Answers today", SAME],
+  questions_this_month: ["Questions this month", SAME],
+  cost_usd_this_month: ["Cost this month", (v) => dollars(Number(v))],
+  last_error: ["Last question", SAME],
+  reason: ["Why", SAME],
+  http_status: ["Answered with", SAME],
+  error: ["Error", SAME],
+};
+
+/** The drawer's details, in plain words. */
+export function detailRows(detail: Record<string, unknown>): [string, string][] {
+  return Object.entries(DETAILS)
+    .filter(([key]) => {
+      const v = detail[key];
+      return v !== undefined && v !== null && v !== "" && !(Array.isArray(v) && v.length === 0);
+    })
+    .map(([key, [label, show]]): [string, string] => [label, show(detail[key])])
+    .filter(([, shown]) => shown !== "");
+}
+
 /** The card's one-line state. */
 export function cardLine(card: OpsCard): string {
   const d = card.detail;
   if (card.status === "skipped") return "Not set up";
-  if (card.status === "down") return "Not answering";
+  if (card.status === "down") return card.key === "email" || card.key === "push" ? "Not sending" : "Not answering";
   switch (card.key) {
     case "database":
       return num(d.pending_migrations) ? plural(num(d.pending_migrations), "change waiting", "changes waiting") : "Answering";
     case "worker":
       return plural(num(d.workers), "worker running", "workers running");
     case "storage":
-      return typeof d.free_gb === "number" ? `${d.free_gb} GB free` : "Answering";
+      return typeof d.free_mb === "number" ? `${size(d.free_mb)} free` : "Answering";
     case "email":
     case "push":
-      return num(d.failed_24h) ? `${num(d.failed_24h)} failed today` : `${num(d.sent_24h)} sent today`;
+      return d.last_failed ? "The last one didn't send" : `${num(d.sent_24h)} sent in 24 h`;
     case "familyai":
+      if (d.last_error) return "Couldn't answer last time";
       return typeof d.reason === "string" && d.reason ? "Not ready" : plural(num(d.answers_today), "answer today", "answers today");
     case "server":
       return Array.isArray(d.configuration_warnings) && d.configuration_warnings.length ? "Settings need attention" : "Answering";
+    case "console":
+      return card.status === "ok" ? "Answering" : `Error ${num(d.http_status)}`;
     default:
       return "Answering";
   }

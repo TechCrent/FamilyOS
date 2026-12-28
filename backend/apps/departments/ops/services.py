@@ -9,17 +9,22 @@ business or personal records.
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.conf import settings
+from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
 from apps.platform.audit.services import record_audit
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import checks
+from . import checks, service_checks
 from .logging import redact
 from .models import HealthSnapshot, InfrastructureComponent, JobRun, Status
+
+logger = logging.getLogger(__name__)
+WEB_SERVER_EVERY_SECONDS = 4 * 60  # a little under the worker's 5 minutes
 
 
 def is_technical_operator(account) -> bool:
@@ -73,9 +78,31 @@ def record(results: list[checks.CheckResult]) -> None:
     HealthSnapshot.objects.filter(created_at__lt=now - datetime.timedelta(days=history_days())).delete()
 
 
-def run_and_record() -> list[checks.CheckResult]:
-    results = checks.run_all()
+def run_and_record(keys=None) -> list[checks.CheckResult]:
+    """Every check, or only the ones named."""
+    results = checks.run_all() if keys is None else checks.run(keys)
     record(results)
+    return results
+
+
+def record_web_server() -> None:
+    """The web server records its own state when it is asked whether it is ready, at most every few minutes."""
+    try:
+        if cache.add("ops:web-server-recorded", True, WEB_SERVER_EVERY_SECONDS):
+            run_and_record(checks.WEB_SERVER_CHECKS)
+    except Exception as exc:  # noqa: BLE001 - keeping history must never make a ready server look unready
+        logger.warning("The server's own state couldn't be recorded: %s", type(exc).__name__)
+
+
+def run_from_worker() -> list[checks.CheckResult]:
+    """The scheduled checks. The worker can't see the web server's settings or disk, so it calls the server from
+    outside, as a phone would, and the server records its own part. No answer is recorded as down."""
+    results = run_and_record([key for key in checks.CHECKS if key not in checks.WEB_SERVER_CHECKS])
+    if service_checks.server_answers() is False:
+        down = checks.CheckResult(key="application", name="Backend application", status=Status.DOWN,
+                                  kind=InfrastructureComponent.Kind.APPLICATION, detail={"error": "no answer"})
+        record([down])
+        results = [*results, down]
     return results
 
 

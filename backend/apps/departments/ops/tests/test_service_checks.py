@@ -5,11 +5,15 @@ import json
 from decimal import Decimal
 
 import pytest
+from django.core.cache import cache
 from django.utils import timezone
 
 from apps.departments.ops import checks, service_checks, services
 from apps.departments.ops.deployment import deployment_info
 from apps.departments.ops.models import HealthSnapshot
+from apps.platform.assistant import providers
+from apps.platform.assistant.providers.anthropic import AnthropicProvider
+from apps.platform.notifications import email_log
 
 from .test_ops import _account, _client
 
@@ -67,34 +71,59 @@ def test_email_not_set_up_needs_attention_when_deployed(settings):
     assert service_checks.check_email().status == "degraded"
 
 
-@pytest.mark.django_db
-def test_email_counts_the_last_day_only(settings, family_group):
-    settings.EMAIL_PROVIDER = "resend"
-    settings.ANYMAIL = {"RESEND_API_KEY": "secret-key-value"}
-    ada = _account("ada", family_group)
-    _delivery(ada, "email", "sent")
-    _delivery(ada, "email", "delivered")
-    _delivery(ada, "email", "sent", hours_ago=30)  # older than a day
-    _delivery(ada, "email", "failed", hours_ago=30)
-    _delivery(ada, "push", "failed")  # another channel
-    result = service_checks.check_email()
-    assert result.status == "ok"
-    assert result.detail["sender"] == "resend"
-    assert result.detail["sent_24h"] == 2 and result.detail["failed_24h"] == 0
-    assert "secret-key-value" not in json.dumps(result.as_dict())
+def _send(monkeypatch, works=True):
+    from django.core.mail import EmailMessage
+
+    from apps.platform.notifications import channels
+
+    def go(self, fail_silently=False):
+        if not works:
+            raise ConnectionRefusedError("no")
+        return 1
+
+    monkeypatch.setattr(EmailMessage, "send", go)
+    if works:
+        return channels.send_security_email("a@example.com", "Reset code", "123456")
+    with pytest.raises(channels.ChannelError):
+        channels.send_security_email("a@example.com", "Reset code", "123456")
 
 
-@pytest.mark.django_db
-def test_some_failed_emails_need_attention_and_all_failed_is_down(settings, family_group):
+def test_every_email_counts_and_the_newest_says_whether_email_works(settings, monkeypatch):
     settings.EMAIL_PROVIDER = "resend"
-    settings.ANYMAIL = {"RESEND_API_KEY": "secret-key-value"}
-    ada = _account("ada", family_group)
-    _delivery(ada, "email", "failed")
+    cache.clear()
+    assert service_checks.check_email().status == "ok"  # nothing tried yet
+    _send(monkeypatch, works=False)
     assert service_checks.check_email().status == "down"
-    _delivery(ada, "email", "sent")
+    _send(monkeypatch)
     result = service_checks.check_email()
-    assert result.status == "degraded" and result.detail["failed_24h"] == 1
-    assert result.detail["last_failure_at"]
+    assert result.status == "ok"  # a reset code went out, so email works again
+    assert result.detail["sender"] == "resend"
+    assert result.detail["sent_24h"] == 1 and result.detail["failed_24h"] == 1
+    _send(monkeypatch, works=False)
+    assert service_checks.check_email().status == "degraded"
+    shown = json.dumps(service_checks.check_email().as_dict())
+    assert "example.com" not in shown and "123456" not in shown
+
+
+def test_emails_from_before_the_last_day_are_not_counted(settings, monkeypatch):
+    from apps.platform.notifications import email_log
+
+    settings.EMAIL_PROVIDER = "resend"
+    cache.clear()
+    _send(monkeypatch)
+    later = timezone.now() + datetime.timedelta(hours=25)
+    monkeypatch.setattr(email_log.timezone, "now", lambda: later)
+    assert email_log.last_day()["sent_24h"] == 0 and email_log.sent_today() == 0
+
+
+def test_a_broken_cache_never_stops_an_email(monkeypatch):
+    from apps.platform.notifications import email_log
+
+    def broken(*a, **k):
+        raise ConnectionError("no cache")
+
+    monkeypatch.setattr(email_log.cache, "add", broken)
+    assert _send(monkeypatch)["provider"] == "email"
 
 
 # ---- push -------------------------------------------------------------------------------
@@ -119,8 +148,22 @@ def test_push_counts_sent_and_failed(settings, family_group):
     result = service_checks.check_push()
     assert result.key == "push" and result.status == "ok"
     assert result.detail == {**result.detail, "provider": "expo", "sent_24h": 2, "failed_24h": 0}
-    _delivery(ada, "push", "failed")
+    _delivery(ada, "push", "failed", hours_ago=0.5)
     assert service_checks.check_push().status == "degraded"
+    _delivery(ada, "push", "sent", hours_ago=0.2)
+    assert service_checks.check_push().status == "ok"  # the newest one went out, so push works
+
+
+@pytest.mark.django_db
+def test_a_push_still_being_tried_again_counts_and_a_removed_app_does_not(settings, family_group):
+    settings.PUSH_PROVIDER = "expo"
+    ada = _account("ada", family_group)
+    gone = _delivery(ada, "push", "failed")
+    type(gone).objects.filter(id=gone.id).update(error="DeviceNotRegistered; DeviceNotRegistered")
+    result = service_checks.check_push()
+    assert result.status == "ok" and result.detail["failed_24h"] == 0
+    _delivery(ada, "push", "retrying", hours_ago=0.2)
+    assert service_checks.check_push().status == "down"
 
 
 # ---- FamilyAI ---------------------------------------------------------------------------
@@ -151,7 +194,7 @@ def test_familyai_reports_answers_today_and_the_month(settings, family_group):
     )
 
     settings.ASSISTANT_PROVIDER = "anthropic"
-    settings.ASSISTANT_API_KEY = "sk-ant-secret-value"
+    settings.ASSISTANT_API_KEY = "test-key"
     settings.ASSISTANT_MODEL = "claude-haiku-5-5"
     ada = _account("ada", family_group)
     convo = AssistantConversation.objects.create(account=ada, family_group=family_group, title="x",
@@ -230,3 +273,94 @@ def test_new_checks_are_recorded_every_run(settings, tmp_path):
     keys = {r.key for r in services.run_and_record()}
     assert {"email", "push", "familyai", "console"} <= keys
     assert set(HealthSnapshot.objects.values_list("component_key", flat=True)) >= {"email", "push", "familyai", "console"}
+
+
+@pytest.mark.parametrize("code", [403, 404, 500])
+def test_a_console_that_answers_with_an_error_is_not_working(settings, monkeypatch, code):
+    settings.WEB_APP_URL = "https://console.example.com"
+    monkeypatch.setattr(service_checks, "_fetch_status", lambda url, timeout: code)
+    assert service_checks.check_console().status == "degraded"
+
+
+# ---- accuracy -------------------------------------------------------------------
+
+
+def test_an_address_the_email_service_refuses_is_said_until_an_email_goes_out(settings, monkeypatch):
+    settings.EMAIL_PROVIDER = "resend"
+    email_log.record(sent=False, address_refused=True)
+    result = service_checks.check_email()
+    assert result.status == "down" and result.detail["address_refused"]
+    _send(monkeypatch)
+    result = service_checks.check_email()
+    assert result.status == "ok" and result.detail["address_refused"] is False
+
+
+@pytest.mark.django_db
+def test_familyai_really_asks_its_provider(settings, monkeypatch):
+    settings.ASSISTANT_PROVIDER, settings.ASSISTANT_API_KEY = "anthropic", "test-key"
+    assert service_checks.check_familyai().status == "ok"
+    monkeypatch.setattr(AnthropicProvider, "reachable", lambda self: (False, "its API key was refused"))
+    result = service_checks.check_familyai()
+    assert result.status == "down" and result.detail["reason"] == "its API key was refused"
+
+
+@pytest.mark.django_db
+def test_an_unanswered_question_shows_until_one_is_answered(settings, monkeypatch):
+    settings.ASSISTANT_PROVIDER, settings.ASSISTANT_API_KEY = "anthropic", "test-key"
+
+    def fail(self, **kw):
+        raise providers.ProviderUnavailable("The assistant couldn't answer. Try again.")
+
+    monkeypatch.setattr(AnthropicProvider, "answer", fail)
+    with pytest.raises(providers.ProviderUnavailable):
+        providers.ask("chat")
+    result = service_checks.check_familyai()
+    assert result.status == "degraded" and "couldn't answer" in result.detail["last_error"]
+    monkeypatch.setattr(AnthropicProvider, "answer", lambda self, **kw: providers.Answer(parts=[]))
+    providers.ask("chat")
+    assert service_checks.check_familyai().status == "ok"
+
+
+@pytest.mark.django_db
+def test_the_worker_never_reports_the_web_servers_disk_or_settings(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    services.run_from_worker()
+    keys = set(HealthSnapshot.objects.values_list("component_key", flat=True))
+    assert "file-storage" not in keys and "application" not in keys and "database" in keys
+
+
+@pytest.mark.django_db
+def test_the_web_server_records_itself_when_asked_if_it_is_ready(client, settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path
+    for _ in range(3):
+        assert client.get(service_checks.READY_PATH).status_code == 200
+    assert sorted(HealthSnapshot.objects.values_list("component_key", flat=True)) == ["application", "file-storage"]
+    detail = HealthSnapshot.objects.get(component_key="file-storage").detail
+    assert detail["total_mb"] >= detail["free_mb"] > 0
+
+
+@pytest.mark.django_db
+def test_a_server_that_does_not_answer_is_recorded_as_down(settings, monkeypatch):
+    settings.WEB_APP_URL = "https://console.example.com"
+    monkeypatch.setattr(service_checks, "_fetch_status", lambda url, timeout: 502 if url.endswith("/ready/") else 200)
+    services.run_from_worker()
+    assert HealthSnapshot.objects.get(component_key="application").status == "down"
+
+
+@pytest.mark.django_db
+def test_with_the_console_out_too_nothing_is_said_about_the_server(settings, monkeypatch):
+    settings.WEB_APP_URL = "https://console.example.com"
+    monkeypatch.setattr(service_checks, "_fetch_status", lambda url, timeout: 502)
+    services.run_from_worker()
+    assert not HealthSnapshot.objects.filter(component_key="application").exists()
+
+
+@pytest.mark.django_db
+def test_one_service_can_be_checked_by_itself(family_group):
+    _account("tech", family_group, staff=True)
+    tech = _client("tech", family_group)
+    url = "/api/v1/ops/checks/run/"
+    assert tech.post(url, {"service": "email"}, format="json").status_code == 200
+    assert list(HealthSnapshot.objects.values_list("component_key", flat=True)) == ["email"]
+    assert tech.post(url, {"service": "nonsense"}, format="json").status_code == 400
+    assert HealthSnapshot.objects.count() == 1

@@ -20,13 +20,14 @@ import urllib.request
 from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
-from . import email_design
+from . import email_design, email_log
 from .hints import hint
 
 logger = logging.getLogger(__name__)
 
 
 PUSH_TOKEN_RE = re.compile(r"^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$")
+ADDRESS_REFUSED = "this server's IP address isn't authorised with the email service"
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
 
 
@@ -122,7 +123,7 @@ def _why(exc: Exception) -> str:
     code = str(answer.get("code") or "")
     parts = [type(exc).__name__, f"status {status}" if status else "", f"code {code}" if re.fullmatch(r"[a-z_]{1,40}", code) else ""]
     if re.search(r"unrecogni[sz]ed IP", str(answer.get("message") or ""), re.I):
-        parts.append("this server's IP address isn't authorised with the email service")
+        parts.append(ADDRESS_REFUSED)
     return ", ".join(p for p in parts if p)
 
 
@@ -175,8 +176,11 @@ def send_email(to: str, subject: str, text: str = "", *, mail: email_design.Mail
             message.attach(name, content, mimetype)
         sent = message.send(fail_silently=False)
     except Exception as exc:  # noqa: BLE001 - any transport error is a failed delivery
-        logger.warning("Email not sent: %s", _why(exc))
+        why = _why(exc)
+        logger.warning("Email not sent: %s", why)
+        email_log.record(sent=False, address_refused=ADDRESS_REFUSED in why)
         raise ChannelError(type(exc).__name__) from exc
+    email_log.record(sent=bool(sent))
     if not sent:
         raise ChannelError("not_sent")
     return {"provider": "email", "backend": settings.EMAIL_BACKEND.rsplit(".", 1)[-1]}
