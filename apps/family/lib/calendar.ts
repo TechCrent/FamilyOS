@@ -7,6 +7,8 @@ export type Calendar = {
   colour: string;
   visibility: string;
   my_access: "busy" | "view" | "edit" | "manage";
+  /** The Birthdays calendar: worked out by the server, nobody adds to it. */
+  read_only?: boolean;
 };
 
 export type CalEvent = {
@@ -21,6 +23,8 @@ export type CalEvent = {
   status?: string;
   repeats?: boolean;
   occurrence_start?: string | null;
+  /** "birthday" on the Birthdays calendar: read-only, day and month only. */
+  kind?: string;
 };
 
 export type Conflict = { title: string; starts_at: string; ends_at: string };

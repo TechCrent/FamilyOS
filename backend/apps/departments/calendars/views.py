@@ -7,12 +7,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.platform.common.api.family_context import resolve_family_group
-from apps.platform.common.exceptions import ValidationPlatformError
-from apps.platform.notifications import lead, rings
+from apps.platform.authz.services import has_active_membership
+from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.identity.models import Person, UserAccount
+from apps.platform.notifications import lead, rings
 
-from . import services
-from .models import Calendar, CalendarAccess, EventOrganiser
+from . import birthdays, services
+from .models import Calendar, CalendarAccess, Event, EventOrganiser
 
 
 def _calendar(cal: Calendar, level: str) -> dict:
@@ -157,6 +158,21 @@ def _bool(value) -> bool:
     return str(value).lower() in {"1", "true", "yes", "on"}
 
 
+def _birthdays_in(request, family, start, end, params) -> list[dict]:
+    """Birthdays in the range for a member; left out when the list is narrowed by reply, type or status."""
+    from apps.platform.common.api.filters import person_ids
+
+    if not has_active_membership(person=request.user.person, family_group=family):
+        return []
+    if (params.get("reply") or "").strip() or params.get("type") or params.get("status"):
+        return []
+    rows = birthdays.events_between(family, start, end)
+    people = person_ids(params)
+    if people is not None:
+        rows = [r for r in rows if r["people"][0]["person_id"] in {str(p) for p in people}]
+    return rows
+
+
 def _data(request) -> dict:
     return request.data.dict() if hasattr(request.data, "dict") else dict(request.data)
 
@@ -169,7 +185,11 @@ class CalendarListCreateView(APIView):
             family_group=family,
             include_archived=_bool(request.query_params.get("archived")),
         )
-        return Response([_calendar(c, lvl) for c, lvl in rows])
+        out = [_calendar(c, lvl) for c, lvl in rows]
+        # The Birthdays calendar is worked out, not stored: it exists for every family member to see.
+        if not _bool(request.query_params.get("archived")) and has_active_membership(person=request.user.person, family_group=family):
+            out.append(birthdays.calendar_dict(family))
+        return Response(out)
 
     def post(self, request):
         family = resolve_family_group(request)
@@ -313,16 +333,21 @@ class EventListCreateView(APIView):
         bare_end = len(str(params.get("to") or "").strip()) == 10
         start, end = _utc(start), _utc(end.date() if bare_end and isinstance(end, datetime.datetime) else end, through=bare_end)
         calendar_ids = [c for c in (params.get("calendars") or "").split(",") if c.strip()] or None
-        rows = services.list_events(
+        birthday_cal = birthdays.calendar_id(family)
+        real_ids = [c for c in calendar_ids if c.strip() != birthday_cal] if calendar_ids else None
+        rows = [] if calendar_ids and not real_ids else services.list_events(
             account=request.user,
             family_group=family,
             start=start,
             end=end,
-            calendar_ids=calendar_ids,
+            calendar_ids=real_ids,
             include_archived=_bool(params.get("archived")),
         )
         rows = _admin_filters(rows, params)
-        return Response([_event(e, v, ed) for e, v, ed in rows[:1000]])
+        data = [_event(e, v, ed) for e, v, ed in rows[:1000]]
+        if (not calendar_ids or birthday_cal in calendar_ids) and not _bool(params.get("archived")):
+            data = sorted(data + _birthdays_in(request, family, start, end, params), key=lambda e: e["starts_at"])
+        return Response(data)
 
     def post(self, request):
         family = resolve_family_group(request)
@@ -356,9 +381,18 @@ class EventListCreateView(APIView):
 class EventDetailView(APIView):
     def get(self, request, event_id):
         family = resolve_family_group(request)
-        event, visibility, edit = services.get_event(
-            account=request.user, event_id=event_id, family_group=family, need_full=False
-        )
+        try:
+            event, visibility, edit = services.get_event(
+                account=request.user, event_id=event_id, family_group=family, need_full=False
+            )
+        except PermissionDeniedError:
+            birthday = _birthday(request, family, event_id)
+            if birthday is None:
+                raise
+            return Response({
+                **birthday, "first_occurrence": True, "rings": False, "can_ring": False, "my_invitation": None,
+                "can": {k: False for k in ("edit", "contribute", "invite", "confirm", "cancel", "archive", "restore", "repeat", "organisers", "history")},
+            })
         series = event
         first = True
         wanted = parse_datetime(request.query_params.get("occurrence") or "")
@@ -485,6 +519,12 @@ from . import planning  # noqa: E402
 from .models import EventInvitation  # noqa: E402
 
 
+def _birthday(request, family, event_id):
+    if not has_active_membership(person=request.user.person, family_group=family):
+        return None
+    return birthdays.event_by_id(family, event_id)
+
+
 def _ev(request, event_id, need_full=True):
     family = resolve_family_group(request)
     return services.get_event(account=request.user, event_id=event_id, family_group=family, need_full=need_full)
@@ -550,6 +590,8 @@ class EventOccurrenceView(APIView):
 
 class EventInvitationView(APIView):
     def get(self, request, event_id):
+        if not Event.objects.filter(id=event_id).exists() and _birthday(request, resolve_family_group(request), event_id):
+            return Response([])
         event, _, edit = _ev(request, event_id)
         invs = event.invitations.select_related("account")
         if edit != "manage":

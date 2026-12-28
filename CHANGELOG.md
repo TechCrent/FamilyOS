@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-28
+
+### Added
+
+- A **Birthdays** calendar for the family. It shows each living member's birthday every year, by day and month, never the year or
+  the age. Only family members see it, and nobody can add to it or change it.
+- Take your own birthday off it in **Me** (family app) or on your page in **Members** (console).
+
 ## [0.13.0] - 2026-12-28
 
 ### Added

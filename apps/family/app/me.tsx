@@ -20,6 +20,7 @@ import { PushToggle } from "@/design/PushToggle";
 import { ExportSheet } from "@/design/ExportSheet";
 import { MutedList } from "@/design/MutedList";
 import { AlarmSettings } from "@/design/AlarmSettings";
+import { BirthdayToggle } from "@/design/BirthdayToggle";
 import { QuietHours } from "@/design/QuietHours";
 import { FormSheet } from "@/design/forms";
 import { RecoveryEmail } from "@/design/RecoveryEmail";
@@ -168,6 +169,9 @@ export default function MeScreen() {
 
       <SectionHead title="Quiet hours" />
       <QuietHours />
+      <AlarmSettings />
+
+      <BirthdayToggle />
 
       <SectionHead title="Muted" />
       <MutedList />
