@@ -273,7 +273,7 @@ class FinancialEntityDetailView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id)
         handing = _handover_note(entity)
-        data = {**entity_dict(entity, access),
+        data = {**entity_dict(entity, access), "console_only": services.console_only(request.user, entity),
                 "accounts": [{**account_dict(a, request.user), "handover": handing.get(str(a.id))} for a in keepers.main_accounts(entity)],
                 "month": services.month_summary(entity),
                 "categories": [category_dict(c) for c in entity.ledger_accounts.filter(

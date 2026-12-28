@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.43.0] - 2026-12-28
+
+### Added
+
+- A fund added from the console opens on its own page. While only the console can use it, the page says so and offers to give people
+  access, starting with whoever holds the console. FamilyAI's card offers the same.
+- The notice about a new fund says when your own account can't open it yet, and how to give it access.
+
 ## [0.42.0] - 2026-12-28
 
 ### Added

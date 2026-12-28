@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { list, text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { useMembers } from "@/components/ui/PersonPicker";
 import { Status } from "@/components/ui/Status";
-import { type Act, type Entity, type Who, ctx, fmt, label, send, today } from "./lib";
+import { ConsoleOnlyNote } from "./consoleOnly";
+import { type Act, type ConsoleOnly, type Entity, type Who, ctx, fmt, label, send, today } from "./lib";
 import { formatDateTime, formatDate, statusTone } from "@/lib/format";
 import { DATE_MIN, dateMax } from "@/lib/dates";
 import { asPage, withPage, type Page } from "@/lib/paging";
@@ -33,6 +34,8 @@ type Detail = Entity & {
   categories: Category[];
   month: { month: string; income: string; spent: string; net: string; expected_income: string; expected_out: string };
   counts?: Record<string, number>;
+  /** Nobody but the console can use this fund yet, and who to offer first. */
+  console_only?: ConsoleOnly | null;
 };
 type Tx = {
   id: string; direction: "in" | "out" | "move"; reference: string; kind: string; kind_label: string; status: string; date: string; amount: string;
@@ -139,6 +142,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
         <p className="muted">{detail.entity_type_label} · {cur}{detail.purpose ? ` · ${detail.purpose}` : ""}</p>
       </header>
       {a.via_emergency ? <p className="private-note">Emergency access: read-only, and recorded.</p> : null}
+      {detail.console_only ? <ConsoleOnlyNote base={base} name={detail.name} first={detail.console_only.first} act={act} /> : null}
       <TabStrip label="Workspace sections" kind="line" value={group.label} onChange={(id) => setTab(groups.find((g) => g.label === id)!.inside[0].id)}
         tabs={groups.map((g) => ({ id: g.label, label: g.label, count: g.inside.reduce((n, x) => n + x.count, 0) }))} />
       {group.inside.length > 1 ? (

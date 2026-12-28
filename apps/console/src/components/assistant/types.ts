@@ -12,7 +12,7 @@ export type ActionCard = {
   missing?: string[];
   status: "waiting" | "done" | "sent_for_approval" | "cancelled" | "expired" | "failed";
   status_label: string; fingerprint: string; expires_at: string; conversation: string | null; can_edit?: boolean;
-  result: { type?: string; id?: string; label?: string; reason?: string; area?: string; open?: { type: string; id: string; draft: string } };
+  result: { type?: string; id?: string; label?: string; reason?: string; area?: string; next?: string; open?: { type: string; id: string; draft: string } };
 };
 /** A request that takes several steps. Nothing runs until Start; each change still gets its own card. */
 export type AssistantTask = {
