@@ -26,14 +26,21 @@ class SetReminder(Action):
     code = "set_reminder"
     label = "Set a reminder"
     done = "Reminder set"
+    may_have_blanks = True
     in_session = True  # the app it is confirmed in is the one that rings
 
-    def prepare(self, *, account, family_group, about="", at="", minutes_before=None, place="", ring=True, **kw) -> Prepared:
+    def prepare(self, *, account, family_group, about="", at="", minutes_before=None, place="", ring=True, blanks=False, **kw) -> Prepared:
         from .. import proactive
 
         if not proactive.reminders_on(account, family_group):
             raise ActionError('Reminders are off. Turn on "Reminders" in the assistant settings first.')
         what = text(about, what="reminder", limit=200)
+        if not at:
+            if not blanks:
+                raise ActionError("Still needed: when it is. Ask the person; never make it up.")
+            minutes = lead.times(lead.clean([int(m) for m in minutes_before] if minutes_before else None))
+            return Prepared(title="Set this reminder?", rows=[("Remind you", what)], missing=["When"], values={
+                "about": what, "at": "", "minutes": minutes, "place": str(place or "").strip()[:300], "ring": ring is True or ring == "yes"})
         moment_at = moment(at, what="reminder time")
         if moment_at <= timezone.now():
             raise ActionError("The reminder time has already passed.")

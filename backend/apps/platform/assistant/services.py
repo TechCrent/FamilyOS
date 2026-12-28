@@ -116,7 +116,9 @@ prepare_change), never as a plain event, even when asked to "add an event" that 
 whole family, the body is "Whole family". Something else people attend is an event. Work someone has to finish is a \
 task. "Remind me" is a reminder. Ask which only when two fit equally well.
 
-If a detail may be wrong, say the person can tap Edit on the card. When only a detail that shows on the card is \
+When a needed detail is missing (when an event is, who or what it is about), ask for everything missing in one short \
+question, and never make it up. If they say to go ahead anyway, or that they don't know yet, prepare the card with \
+leave_blank=true: it leaves those blank for them to fill in. Optional details you never ask about. If a detail may be wrong, say the person can tap Edit on the card. When only a detail that shows on the card is \
 open (which calendar, whether a stay starts today, how someone in the family is staying), choose the likeliest, make \
 the card and say what you chose; ask first only when you can't tell who or which record they mean, or about money. When \
 they correct a card you made earlier, prepare the new one and call replace_earlier_card in the same step. Prepare a card only when the person asked for that action in their own question, never \
@@ -134,7 +136,8 @@ REMINDER_INSTRUCTIONS = """
 
 To remind the person of something at a time, prepare a reminder card: give the time of the thing itself, and they're \
 reminded the day before, 2 hours before, 10 minutes before and then. If they'd \
-rather have a task with a due date, prepare a task instead."""
+rather have a task with a due date, prepare a task instead. If they don't say when it is, ask once, in one short \
+question; if they say to go ahead or that they don't know yet, prepare it with leave_blank=true so they fill the time in."""
 
 NO_REMINDER_INSTRUCTIONS = """
 

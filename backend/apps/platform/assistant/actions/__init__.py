@@ -42,11 +42,13 @@ class Prepared:
     label: str = ""  # when one action covers many (change.py): what this one is called, and says when it's done
     done: str = ""
     sensitive: bool = False
+    missing: list[str] = field(default_factory=list)  # needed details still blank: Confirm waits until they're filled in
 
 
 class Action:
     code = ""
     kind = "change"  # or "sensitive": Confirm also needs the password (and code, if two-step is on)
+    may_have_blanks = False  # prepare takes `blanks`: make the card even with a needed detail missing
     in_session = False  # given the person's session: to look records up on their pages, and to act through them
     phone = False  # done by the FamilyAI app on the phone (stage 3F): offered and confirmed only there
     label = ""  # what the AI tool is called in plain words

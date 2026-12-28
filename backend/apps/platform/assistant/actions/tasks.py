@@ -22,6 +22,11 @@ def _ids(people) -> str:
     return ",".join(str(p.id) for p in people)
 
 
+def _priority(said: str) -> str:
+    said = (said or "normal").strip().lower()
+    return "normal" if said == "medium" else said
+
+
 def _shared_fields(account, family_group, values) -> list[Field]:
     from apps.departments.tasks.models import Task
 
@@ -76,19 +81,17 @@ class CreateTask(_Tasks):
 
         title = text(title, what="task's title", limit=200)
         description = text(description, what="description", limit=2000, required=False)
-        priority = (priority or "normal").lower()
+        priority = _priority(priority)
         if priority not in Task.Priority.values:
-            raise ActionError("The priority must be critical, high, normal, low or optional.")
+            raise ActionError("The priority must be critical, high, medium, low or optional.")
         due = date(due_date, what="due date")
         who, shown = _who(account, family_group, assignee)
         cat = None
         if category:
             cats = _categories(family_group)
             chosen = [c for c in cats if str(c.id) == category]
-            cats = chosen or list(cats.filter(name__icontains=category.strip()))
-            if len(cats) != 1:
-                raise ActionError("That category wasn't found. Leave it out or name an existing one.")
-            cat = cats[0]
+            cats = chosen or list(cats.filter(name__iexact=category.strip())) or list(cats.filter(name__icontains=category.strip()))
+            cat = cats[0] if len(cats) == 1 else None  # not one of theirs: the card leaves it for the person to pick
         rows = [("Title", title), ("For", shown),
                 ("Due", f"{due:%a %d %b %Y}" if due else "No due date"),
                 ("Priority", Task.Priority(priority).label), ("Category", cat.name if cat else "None")]
@@ -141,9 +144,9 @@ class CreateTasks(_Tasks):
             raise ActionError("For one task, use a single task card.")
         if len(names) > self.MOST:
             raise ActionError(f"At most {self.MOST} tasks on one card. Ask for the rest after.")
-        priority = (priority or "normal").lower()
+        priority = _priority(priority)
         if priority not in Task.Priority.values:
-            raise ActionError("The priority must be critical, high, normal, low or optional.")
+            raise ActionError("The priority must be critical, high, medium, low or optional.")
         due = date(due_date, what="due date")
         who, shown = _who(account, family_group, assignee)
         rows = [("Tasks", "; ".join(f"{i}. {n}" for i, n in enumerate(names, 1))),

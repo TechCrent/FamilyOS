@@ -132,7 +132,7 @@ CHANGES = {
         F("title", "Step", required=True, limit=255), F("assignee", "For", "account"), F("due_date", "Due", "date"), ABOUT), on="task"),
     "add_task_helper": Change("tasks", "Add them to this task?", "Added to the task", "tasks/{id}/participants/", (
         F("username", "Who", "account", required=True),
-        F("role", "As", "choice", choices="tasks.TaskParticipant.role", default="support")), on="task"),
+        F("role", "As", "choice", choices=("support", "reviewer", "verifier", "watcher"), default="support")), on="task"),
     "task_waits_for": Change("tasks", "Make this task wait?", "Task waits", "tasks/{id}/dependencies/", (
         F("depends_on_id", "Until this is done", "task", required=True),), on="task"),
     "snooze_task": Change("tasks", "Snooze this task's reminders?", "Reminders snoozed", "tasks/{id}/snooze/", (

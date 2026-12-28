@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-28
+
+### Added
+
+- When something is missing, such as when an event is, FamilyAI asks for it in one short question before it makes a card.
+- If you don't know yet, say so: the card leaves it blank, with a "Fill in the rest" button. It can't be confirmed until it's filled in.
+
+### Changed
+
+- A task category FamilyAI can't match is left for you to pick, instead of stopping the card.
+
 ## [0.35.0] - 2026-12-28
 
 ### Added

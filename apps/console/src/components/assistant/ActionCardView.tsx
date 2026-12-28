@@ -94,9 +94,11 @@ export function ActionCardView({ card, onChange, onOpen }: {
           ) : null}
           {error ? <p className="ui-error" role="alert">{error}</p> : null}
           <div className="ai-card-do">
-            <Button type="submit" disabled={busy !== null || (card.sensitive && !password)}>{busy === "confirm" ? "Doing it" : "Confirm"}</Button>
+            {card.missing?.length ? <Button type="button" onClick={() => setEditing(true)}>Fill in the rest</Button> : (
+              <Button type="submit" disabled={busy !== null || (card.sensitive && !password)}>{busy === "confirm" ? "Doing it" : "Confirm"}</Button>
+            )}
             <Button type="button" variant="secondary" disabled={busy !== null} onClick={() => void act("cancel")}>Cancel</Button>
-            {card.can_edit ? <button type="button" className="ui-btn quiet" disabled={busy !== null} onClick={() => setEditing(true)}>Edit</button> : null}
+            {card.can_edit && !card.missing?.length ? <button type="button" className="ui-btn quiet" disabled={busy !== null} onClick={() => setEditing(true)}>Edit</button> : null}
           </div>
         </>
       ) : (

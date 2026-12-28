@@ -8,6 +8,8 @@ export type CardField = {
 /** A card FamilyAI prepared. Nothing happens until the person clicks Confirm (ADR 0004). */
 export type ActionCard = {
   id: string; action: string; label: string; title: string; rows: [string, string][]; sensitive: boolean; needs_approval: boolean;
+  /** Needed details still blank: it can't be confirmed until they're filled in. */
+  missing?: string[];
   status: "waiting" | "done" | "sent_for_approval" | "cancelled" | "expired" | "failed";
   status_label: string; fingerprint: string; expires_at: string; conversation: string | null; can_edit?: boolean;
   result: { type?: string; id?: string; label?: string; reason?: string; area?: string; open?: { type: string; id: string; draft: string } };

@@ -98,9 +98,9 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
       <View accessible accessibilityLabel={`${card.title} ${card.rows.map(([k, v]) => `${k}: ${v}`).join(". ")}`}>
         <Body style={{ fontWeight: "600" }}>{card.title}</Body>
         {card.rows.map(([label, value]) => (
-          <View key={label} style={{ marginTop: 6 }}>
+          <View key={label} style={/^\d+$/.test(label) ? { marginTop: 6, flexDirection: "row", alignItems: "flex-start", gap: 10 } : { marginTop: 6 }}>
             <Meta>{label}</Meta>
-            <Body>{value}</Body>
+            <Body style={{ flexShrink: 1 }}>{value}</Body>
           </View>
         ))}
       </View>
@@ -114,14 +114,16 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
           ) : null}
           <View style={{ marginTop: 12, flexDirection: "row", gap: 10 }}>
             <View style={{ flex: 1 }}>
-              <PrimaryButton label="Confirm" busy={busy === "confirm"}
-                disabled={busy !== null || (card.sensitive && usePassword && !password)} onPress={() => void decide("confirm")} />
+              {card.missing?.length ? <PrimaryButton label="Fill in the rest" disabled={busy !== null} onPress={() => setEditing(true)} /> : (
+                <PrimaryButton label="Confirm" busy={busy === "confirm"}
+                  disabled={busy !== null || (card.sensitive && usePassword && !password)} onPress={() => void decide("confirm")} />
+              )}
             </View>
             <View style={{ flex: 1 }}>
               <SecondaryButton label="Cancel" disabled={busy !== null} onPress={() => void decide("cancel")} />
             </View>
           </View>
-          {card.can_edit ? <LinkButton label="Edit" onPress={() => { if (!busy) setEditing(true); }} /> : null}
+          {card.can_edit && !card.missing?.length ? <LinkButton label="Edit" onPress={() => { if (!busy) setEditing(true); }} /> : null}
           {editing ? <EditCard card={card} onChange={onChange} onClose={() => setEditing(false)} /> : null}
           {card.sensitive && lockUsable ? (
             <View style={{ marginTop: 8 }}>

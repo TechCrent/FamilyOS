@@ -34,6 +34,8 @@ export type CardField = {
 /** A card FamilyAI prepared. Nothing happens until the person taps Confirm (stage 2). */
 export type ActionCard = {
   id: string; action: string; label: string; title: string; rows: [string, string][]; sensitive: boolean;
+  /** Needed details still blank: it can't be confirmed until they're filled in. */
+  missing?: string[];
   needs_approval: boolean; status: "waiting" | "done" | "sent_for_approval" | "cancelled" | "expired" | "failed";
   status_label: string; fingerprint: string; expires_at: string; conversation: string | null;
   /** A phone action, asked in the FamilyAI app: confirmed only there (stage 3F). */
