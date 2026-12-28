@@ -102,7 +102,15 @@ def to_or_from_q(account, family_group) -> Q:
 def in_accounts(qs, account_ids):
     if not account_ids:
         return qs
+    account_ids = with_places(account_ids)
     return qs.filter(Q(account_id__in=account_ids) | Q(to_account_id__in=account_ids))
+
+
+def with_places(account_ids) -> list[str]:
+    """A multi-account's money is in its places, so choosing it chooses them."""
+    from .models import FinancialAccount
+
+    return [str(i) for i in FinancialAccount.objects.filter(Q(id__in=account_ids) | Q(parent_id__in=account_ids)).values_list("id", flat=True)]
 
 
 def summarize(transactions, *, account_ids=None, expected=None) -> list[dict]:
@@ -110,7 +118,7 @@ def summarize(transactions, *, account_ids=None, expected=None) -> list[dict]:
     outside the choice counts as out (and the reverse as in)."""
     from .views import tx_direction
 
-    chosen = set(str(i) for i in account_ids) if account_ids else set()
+    chosen = set(with_places(account_ids)) if account_ids else set()
     totals: dict[str, dict] = {}
 
     def add(currency, key, amount):

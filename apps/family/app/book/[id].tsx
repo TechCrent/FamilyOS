@@ -11,7 +11,7 @@ import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
-import { movable, openOnes, waitsFor } from "@/lib/accounts";
+import { movable, places, waitsFor } from "@/lib/accounts";
 import { accessWords, isAmount, money, paymentActions, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -142,7 +142,7 @@ export default function BookScreen() {
   if (!book) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={4} />}</Screen>;
 
   const b = book;
-  const spots = openOnes(b.accounts);
+  const spots = places(b.accounts);
   // Managers record anywhere (it waits for that account's keeper); a keeper only in their own.
   const recordIn = b.access.manage ? spots : movable(b.accounts);
   const moveFrom = movable(b.accounts);
@@ -157,7 +157,7 @@ export default function BookScreen() {
   const claimsToDecide = b.access.approve ? claims.filter((c) => c.status === "submitted" && c.claimant !== session?.username) : [];
   // A claim is paid from an account someone else keeps: whoever approves it never pays it too.
   const canPay = spots.filter((a) => !a.is_mine);
-  const defaultSpot = spots.find((a) => a.id === b.default_account_id);
+  const defaultSpot = spots.find((a) => a.id === b.default_account_id || a.parent_id === b.default_account_id);
   const payFrom = (canPay.find((a) => a.id === defaultSpot?.id) || canPay[0])?.id || "";
   const payFromName = spots.find((a) => a.id === payFrom)?.name;
 
@@ -269,10 +269,10 @@ export default function BookScreen() {
         ? { label: "New", icon: Plus, onPress: () => setNewMenu(true) }
         : canRecord ? { label: "Record", icon: Plus, onPress: () => startRecord() } : undefined
       : !b.personal ? { label: "Ask", icon: HandCoins, onPress: () => setAsking(true) } : undefined;
-  /** Where a contribution can be recorded: the account it was paid into, or the person's own ones. */
+  /** Where a contribution can be recorded: the account it was paid into (or its places), or the person's own ones. */
   const confirmInto = (n: Notice) => {
     const all = spots.filter((a) => a.currency === n.currency);
-    const said = all.filter((a) => a.id === n.account_id);
+    const said = all.filter((a) => n.account_id && (a.id === n.account_id || a.parent_id === n.account_id));
     const own = all.filter((a) => a.may_move && !said.includes(a));
     return said.length || own.length ? [...said, ...own] : all;
   };

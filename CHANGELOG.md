@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.42.0] - 2026-12-28
+
+### Added
+
+- Multi-accounts: one account whose money is kept in several places, such as cash, a bank and a payment app. Each place has its own
+  balance, and the account shows the total. Its keeper arranges the places.
+- An ordinary account can become a multi-account. What is in it becomes its first place, with its history unchanged.
+- Paying from a multi-account asks which place the money comes from.
+
 ## [0.41.0] - 2026-12-28
 
 ### Added

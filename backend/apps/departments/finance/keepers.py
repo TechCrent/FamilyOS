@@ -2,7 +2,8 @@
 
 Each account of a fund has one keeper: the person who physically has the money. `may_move` decides every movement of
 money in or out of an account. Managers run the fund and see everything; what they record in someone else's account waits
-for its keeper's yes (services.record_transaction), as does money moved to another keeper's account."""
+for its keeper's yes (services.record_transaction), as does money moved to another keeper's account. A multi-account
+holds nothing itself: its places do, and they always have its keeper."""
 
 from __future__ import annotations
 
@@ -15,12 +16,13 @@ from django.utils import timezone
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from . import ledger
-from .models import AccountHandover, FinancialAccount, Transaction
+from .models import AccountHandover, FinancialAccount, FinancialEntity, Transaction
 
 H = AccountHandover.Status
 FA = FinancialAccount
 GONE = (FA.Status.CLOSED,)
 REMIND_AGAIN = datetime.timedelta(days=7)
+MAX_PLACES = 20
 
 
 # --- who may move money -----------------------------------------------------------------------------
@@ -88,15 +90,30 @@ def keeper_or_managers(fa: FinancialAccount) -> list:
     return [g.account for g in active_grants(fa.entity).filter(access_level=G.MANAGE).select_related("account")]
 
 
-# --- accounts ---------------------------------------------------------------------------------------
+# --- multi-accounts and their places ----------------------------------------------------------------
+
+
+def places_of(fa: FinancialAccount) -> list:
+    return [p for p in fa.places.all() if not p.is_archived] if fa.is_multi else []
+
+
+def leaves(fa: FinancialAccount) -> list:
+    """Where the money really is: the account itself, or a multi-account's places."""
+    return places_of(fa) if fa.is_multi else [fa]
 
 
 def balance(fa: FinancialAccount):
-    return ledger.native_balance(fa)
+    return sum((ledger.native_balance(p) for p in leaves(fa)), ledger.ZERO)
 
 
 def main_accounts(entity):
-    return entity.accounts.filter(is_archived=False).select_related("keeper__person")
+    """The accounts a fund lists: places are shown inside their multi-account."""
+    return entity.accounts.filter(is_archived=False, parent__isnull=True).select_related("keeper__person").prefetch_related("places")
+
+
+def place_label(fa: FinancialAccount) -> str:
+    """Said on its own, a place is named with its multi-account: "Ama's account, Cash"."""
+    return f"{fa.parent.name}, {fa.name}" if fa.parent_id else fa.name
 
 
 def check_kind(account_type: str, institution_name: str) -> None:
@@ -104,12 +121,84 @@ def check_kind(account_type: str, institution_name: str) -> None:
         raise ValidationPlatformError("Name where the money is kept.")
 
 
+def _place_name(d: dict) -> str:
+    kind = d.get("account_type") or ""
+    if kind not in FA.PLACE_TYPES:
+        raise ValidationPlatformError("A place is cash, a bank, savings, mobile money or other.")
+    check_kind(kind, d.get("institution_name") or "")
+    return (d.get("name") or "").strip() or (d.get("institution_name") or "").strip() or FA.AccountType(kind).label
+
+
+def make_place(*, actor, parent: FinancialAccount, d: dict) -> FinancialAccount:
+    """Callers check who may first."""
+    from .services import mask_reference, set_opening_balance
+
+    label = _place_name(d)[:255]
+    now = places_of(parent)
+    if len(now) >= MAX_PLACES:
+        raise ValidationPlatformError(f"A multi-account has at most {MAX_PLACES} places.")
+    if any(p.name.lower() == label.lower() and p.status not in GONE for p in now):
+        raise ValidationPlatformError(f"There's already a place called {label}. Give this one another name.")
+    place = FA.objects.create(entity=parent.entity, parent=parent, keeper=parent.keeper, name=label, currency=parent.currency,
+                              account_type=d["account_type"], institution_name=(d.get("institution_name") or "").strip()[:255],
+                              masked_reference=mask_reference(d.get("masked_reference") or ""))
+    ledger.ledger_for(place)
+    opening = d.get("opening_balance")
+    if opening not in (None, "") and ledger.money(opening) != 0:
+        set_opening_balance(actor=actor, fin_account=place, amount=opening, date=timezone.localdate())
+    parent._prefetched_objects_cache = {}
+    return place
+
+
+def add_place(*, actor, fa: FinancialAccount, data: dict) -> FinancialAccount:
+    from .services import _event
+
+    require_move(actor, fa, "add a place to it")
+    if not fa.is_multi:
+        raise ValidationPlatformError("Make it a multi-account first.")
+    if fa.status in (*GONE, FA.Status.FROZEN):
+        raise ValidationPlatformError(f"{fa.name} is {fa.status}; it can't be used.")
+    with transaction.atomic():
+        place = make_place(actor=actor, parent=fa, d=data)
+        _event(fa.entity, actor, "place_added", f"Added {place.name} to {fa.name}", place)
+    return place
+
+
+def make_multi(*, actor, fa: FinancialAccount, place_name: str = "") -> FinancialAccount:
+    """A new multi-account goes above this account, which becomes its first place with its history untouched."""
+    from .services import _event
+
+    require_move(actor, fa, "make it a multi-account")
+    with transaction.atomic():
+        fa = FA.objects.select_for_update(of=("self",)).select_related("entity", "keeper").get(pk=fa.pk)
+        if fa.is_multi or fa.parent_id:
+            raise ValidationPlatformError("It's already part of a multi-account.")
+        if fa.account_type not in FA.PLACE_TYPES:
+            raise ValidationPlatformError("Only cash, bank, savings, mobile money and other accounts can become one.")
+        if fa.status != FA.Status.ACTIVE:
+            raise ValidationPlatformError(f"{fa.name} is {fa.status}; it can't be changed.")
+        if fa.handovers.filter(status=H.WAITING).exists():
+            raise ValidationPlatformError("Finish handing it over first.")
+        parent = FA.objects.create(entity=fa.entity, name=fa.name, account_type=FA.AccountType.MULTI, currency=fa.currency,
+                                   keeper=fa.keeper, opened_on=fa.opened_on)
+        fa.parent = parent
+        fa.name = ((place_name or "").strip() or fa.institution_name or fa.get_account_type_display())[:255]
+        fa.save(update_fields=["parent", "name", "updated_at"])
+        fa.handovers.update(account=parent)  # who has kept it belongs to the whole account, not to its first place
+        FinancialEntity.objects.filter(pk=fa.entity_id, default_account=fa).update(default_account=parent)
+        _event(fa.entity, actor, "made_multi", f"{parent.name} is now a multi-account; {fa.name} is its first place", parent)
+    return parent
+
+
 def check_closing(fa: FinancialAccount) -> None:
-    """Before an account is closed."""
+    """Before an account or a place is closed."""
     if balance(fa) != 0:
         raise ValidationPlatformError("Bring the balance to zero before closing the account.")
-    if Transaction.objects.filter(Q(account=fa) | Q(to_account=fa), status=Transaction.Status.AWAITING).exists():
+    ids = [p.id for p in leaves(fa)]
+    if Transaction.objects.filter(Q(account__in=ids) | Q(to_account__in=ids), status=Transaction.Status.AWAITING).exists():
         raise ValidationPlatformError("Money is still waiting to be confirmed there.")
+    if fa.parent_id and not fa.parent.places.exclude(pk=fa.pk).filter(is_archived=False).exclude(status__in=GONE).exists():
+        raise ValidationPlatformError(f"It's the last place in {fa.parent.name}. Close {fa.parent.name} instead.")
 
 
 # --- changing the keeper ----------------------------------------------------------------------------
@@ -128,23 +217,31 @@ def check_keeper(who, entity) -> None:
 
 
 def _figures(fa, counted=None) -> tuple[list, bool]:
-    """What the books say is in it, and what was counted: a list with one line."""
-    counted = counted or {}
-    if set(counted) - {str(fa.id)}:
-        raise ValidationPlatformError("Count the money in this account.")
-    recorded = ledger.native_balance(fa)
-    said = counted.get(str(fa.id))
-    got = recorded if said in (None, "") else ledger.money(said)
-    return [{"account_id": str(fa.id), "name": fa.name, "currency": fa.currency, "recorded": str(recorded), "counted": str(got)}], got != recorded
+    """What the books say is in each place, and what was counted there."""
+    counted, rows, differs = counted or {}, [], False
+    known = {str(p.id) for p in leaves(fa)}
+    if set(counted) - known:
+        raise ValidationPlatformError("Count the money in this account's own places.")
+    for p in leaves(fa):
+        recorded = ledger.native_balance(p)
+        said = counted.get(str(p.id))
+        got = recorded if said in (None, "") else ledger.money(said)
+        differs = differs or got != recorded
+        rows.append({"account_id": str(p.id), "name": p.name, "currency": p.currency, "recorded": str(recorded), "counted": str(got)})
+    return rows, differs
 
 
 def _set_keeper(fa, keeper) -> None:
-    fa.keeper = keeper
-    fa.save(update_fields=["keeper", "updated_at"])
+    # Saved one by one, not updated together: saving is what clears the request's remembered access.
+    for x in [fa, *fa.places.all()]:
+        x.keeper = keeper
+        x.save(update_fields=["keeper", "updated_at"])
 
 
 def _locked(fa) -> FinancialAccount:
-    fa = FA.objects.select_for_update(of=("self",)).select_related("entity", "keeper").get(pk=fa.pk)
+    fa = FA.objects.select_for_update(of=("self",)).select_related("entity", "keeper", "parent").get(pk=fa.pk)
+    if fa.parent_id:
+        raise ValidationPlatformError(f"It goes with {fa.parent.name}. Change that one's keeper.")
     if fa.status in GONE or fa.is_archived:
         raise ValidationPlatformError("This account is closed.")
     return fa
@@ -299,7 +396,7 @@ def confirmer_of(tx: Transaction):
 def waiting_for(account, family_group) -> list:
     rows = Transaction.objects.filter(status=Transaction.Status.AWAITING, entity__family_group=family_group).filter(
         Q(to_account__keeper=account) | Q(to_account__isnull=True, account__keeper=account))
-    return list(rows.select_related("entity", "account", "to_account", "category", "created_by__person", "journal"))
+    return list(rows.select_related("entity", "account__parent", "to_account__parent", "category", "created_by__person", "journal"))
 
 
 def handovers_for(account, family_group) -> list:

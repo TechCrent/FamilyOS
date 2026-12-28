@@ -1,14 +1,16 @@
 /**
- * Adding an account, and handing one over.
+ * Adding an account and its places, and handing one over.
  */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Body, Chips, Dropdown, Meta, PrimaryButton, Sheet, TextField, useToast } from "./ui";
+import { Body, Card, Chips, Dropdown, Meta, PrimaryButton, SecondaryButton, Sheet, TextField, useToast } from "./ui";
 import { errorText } from "@/lib/api";
-import { ACCOUNT_KINDS, countCheck, draftBody, draftProblem, type AccountDraft } from "@/lib/accounts";
+import { ACCOUNT_KINDS, PLACE_KINDS, countCheck, draftBody, draftProblem, placeBody, type AccountDraft, type PlaceDraft } from "@/lib/accounts";
 import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { isAmount, money, type Account, type Handover, type Who } from "@/lib/finance";
 import { useSession } from "@/lib/session";
+
+const PLACE: PlaceDraft = { type: "cash", name: "", opening: "" };
 
 /** Who can keep money: the family's adults. Loaded when a sheet that needs them opens. */
 function useCandidates(base: string, wanted: boolean) {
@@ -48,20 +50,34 @@ function useSaving(open: boolean, onClose: () => void, onDone: () => void) {
   return { busy, error, setError, save };
 }
 
+function PlaceFields({ value, currency, onChange }: { value: PlaceDraft; currency: string; onChange: (p: PlaceDraft) => void }) {
+  return (
+    <>
+      <Meta style={{ marginBottom: 2 }}>Kind</Meta>
+      <Chips label="Kind of place" value={value.type} onChange={(type) => onChange({ ...value, type })} options={PLACE_KINDS} />
+      <View style={{ height: 12 }} />
+      <TextField label={value.type === "other" ? "Where it's kept" : "Name (optional)"} value={value.name} onChangeText={(name) => onChange({ ...value, name })}
+        placeholder={value.type === "other" ? "e.g. the app's name" : undefined} />
+      <TextField label={`Money in it today (${currency}, optional)`} value={value.opening} onChangeText={(opening) => onChange({ ...value, opening })} keyboardType="decimal-pad" placeholder="0.00" />
+    </>
+  );
+}
+
 export function AddAccountSheet({ open, base, personal, currency, onClose, onDone }: {
   open: boolean; base: string; personal: boolean; currency: string; onClose: () => void; onDone: () => void;
 }) {
   const { call } = useSession();
-  const [d, setD] = useState<AccountDraft>({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "" });
+  const [d, setD] = useState<AccountDraft>({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", places: [PLACE] });
   const { people, error: peopleError } = useCandidates(base, open && !personal);
   const { busy, error, setError, save } = useSaving(open, onClose, onDone);
   useEffect(() => {
-    if (open) setD({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "" });
+    if (open) setD({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", places: [PLACE] });
   }, [open, currency]);
   const set = (part: Partial<AccountDraft>) => setD((x) => ({ ...x, ...part }));
+  const multi = d.type === "multi";
   return (
     <Sheet open={open} title="Add an account" onClose={onClose}>
-      <TextField label="Name" value={d.name} onChangeText={(name) => set({ name })} placeholder="e.g. Current account" />
+      <TextField label="Name" value={d.name} onChangeText={(name) => set({ name })} placeholder={multi ? "e.g. Ama's account" : "e.g. Current account"} />
       {!personal ? (
         <>
           <Meta style={{ marginBottom: 6 }}>Who keeps this money</Meta>
@@ -71,18 +87,57 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
       ) : null}
       <Meta style={{ marginBottom: 2 }}>Kind</Meta>
       <Chips label="Kind" value={d.type} onChange={(type) => set({ type })} options={ACCOUNT_KINDS} />
+      {multi ? <Meta style={{ marginTop: 6 }}>For money kept in more than one place.</Meta> : null}
       <View style={{ height: 12 }} />
       <Meta style={{ marginBottom: 6 }}>Currency</Meta>
       <Dropdown label="Currency" value={d.currency} onChange={(c) => set({ currency: c })} options={withCurrent(CURRENCIES, currency).map((c) => ({ id: c.value, label: c.label }))} />
       <View style={{ height: 16 }} />
-      <TextField label={d.type === "other" ? "Where it's kept" : "Bank or provider (optional)"} value={d.institution} onChangeText={(institution) => set({ institution })}
-        placeholder={d.type === "other" ? "e.g. the app's name" : undefined} />
-      <TextField label="Money in it today (optional)" value={d.opening} onChangeText={(opening) => set({ opening })} keyboardType="decimal-pad" placeholder="0.00" />
+      {multi ? (
+        <>
+          {d.places.map((p, i) => (
+            <Card key={i} style={{ marginBottom: 12 }}>
+              <View style={{ padding: 14 }}>
+                <PlaceFields value={p} currency={d.currency} onChange={(next) => set({ places: d.places.map((x, at) => (at === i ? next : x)) })} />
+                {d.places.length > 1 ? <SecondaryButton label="Remove this place" onPress={() => set({ places: d.places.filter((_, at) => at !== i) })} /> : null}
+              </View>
+            </Card>
+          ))}
+          <SecondaryButton label="Add another place" onPress={() => set({ places: [...d.places, PLACE] })} />
+          <View style={{ height: 14 }} />
+        </>
+      ) : (
+        <>
+          <TextField label={d.type === "other" ? "Where it's kept" : "Bank or provider (optional)"} value={d.institution} onChangeText={(institution) => set({ institution })}
+            placeholder={d.type === "other" ? "e.g. the app's name" : undefined} />
+          <TextField label="Money in it today (optional)" value={d.opening} onChangeText={(opening) => set({ opening })} keyboardType="decimal-pad" placeholder="0.00" />
+        </>
+      )}
       {error || peopleError ? <Body tone="danger" style={{ marginBottom: 12 }}>{error || peopleError}</Body> : null}
       <PrimaryButton label="Add the account" busy={busy} onPress={() => {
         const problem = draftProblem(d, personal, isAmount);
         if (problem) return setError(problem);
         void save(() => call(`${base}/accounts/`, { method: "POST", body: JSON.stringify(draftBody(d, currency)) }), "Account added");
+      }} />
+    </Sheet>
+  );
+}
+
+export function AddPlaceSheet({ account, onClose, onDone }: { account: Account | null; onClose: () => void; onDone: () => void }) {
+  const { call } = useSession();
+  const [p, setP] = useState(PLACE);
+  const { busy, error, setError, save } = useSaving(Boolean(account), onClose, onDone);
+  useEffect(() => {
+    if (account) setP(PLACE);
+  }, [account]);
+  return (
+    <Sheet open={Boolean(account)} title={`Add a place to ${account?.name || ""}`} onClose={onClose}>
+      <PlaceFields value={p} currency={account?.currency || ""} onChange={setP} />
+      {error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}
+      <PrimaryButton label="Add the place" busy={busy} onPress={() => {
+        if (!account) return;
+        if (p.type === "other" && !p.name.trim()) return setError("Name where the money is kept.");
+        if (p.opening.trim() && Number(p.opening) !== 0 && !isAmount(p.opening)) return setError("Write the amount, e.g. 120 or 120.50.");
+        void save(() => call(`/finance/accounts/${account.id}/places/`, { method: "POST", body: JSON.stringify(placeBody(p)) }), "Place added");
       }} />
     </Sheet>
   );
@@ -117,7 +172,7 @@ export function HandOverSheet({ account, base, onClose, onDone }: { account: Acc
   );
 }
 
-/** The new keeper counts the money. A different amount needs a note; the books aren't changed. */
+/** The new keeper counts the money in each place. A different amount needs a note; the books aren't changed. */
 export function CountSheet({ handover, onClose, onDone }: { handover: Handover | null; onClose: () => void; onDone: () => void }) {
   const { call } = useSession();
   const [counted, setCounted] = useState<Record<string, string>>({});
@@ -134,7 +189,7 @@ export function CountSheet({ handover, onClose, onDone }: { handover: Handover |
   return (
     <Sheet open={Boolean(handover)} title={`How much is in ${handover?.account || ""}?`} onClose={onClose}>
       {rows.map((b) => (
-        <TextField key={b.account_id} label={`Amount (${b.currency})`} hint={`Recorded: ${money(b.recorded, b.currency)}`}
+        <TextField key={b.account_id} label={rows.length > 1 ? `${b.name} (${b.currency})` : `Amount (${b.currency})`} hint={`Recorded: ${money(b.recorded, b.currency)}`}
           value={counted[b.account_id] ?? ""} onChangeText={(v) => setCounted((x) => ({ ...x, [b.account_id]: v }))} keyboardType="decimal-pad" />
       ))}
       {differs ? <TextField label="What's different" value={note} onChangeText={setNote} /> : null}

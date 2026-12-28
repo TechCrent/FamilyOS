@@ -11,7 +11,7 @@ import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { toDateParam } from "@/lib/format";
 import { isAmount, money, type Account, type Tx } from "@/lib/finance";
-import { openOnes } from "@/lib/accounts";
+import { places } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
@@ -61,7 +61,7 @@ export function ExpectedActions({ tx, base, accounts, onClose, onDone }: {
     <>
       <ActionSheet open={Boolean(tx) && !sheet} title={tx ? `${money(tx.amount, tx.currency)}: ${tx.description}` : ""} actions={actions} onClose={onClose} />
       {sheet === "arrive" && target ? <ArriveSheet tx={target} onClose={() => { setSheet(null); onClose(); }} post={post} /> : null}
-      {sheet === "edit" && target ? <EditSheet tx={target} accounts={openOnes(accounts)} onClose={() => { setSheet(null); onClose(); }} post={post} /> : null}
+      {sheet === "edit" && target ? <EditSheet tx={target} accounts={places(accounts)} onClose={() => { setSheet(null); onClose(); }} post={post} /> : null}
       <ReasonSheet
         open={sheet === "cancel"}
         title="Cancel the expected money"

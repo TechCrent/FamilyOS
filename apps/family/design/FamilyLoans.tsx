@@ -15,7 +15,7 @@ import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { isAmount, money, type Account } from "@/lib/finance";
-import { movable, openOnes } from "@/lib/accounts";
+import { movable, places } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
@@ -220,7 +220,7 @@ export function FundLoans({ loans, base, accounts, onChanged, mask = (t: string)
 /** The person's own accounts; an approver standing in for a keeper who is the borrower keeps none, so they see them all. */
 function payInto(accounts: Account[]) {
   const own = movable(accounts);
-  return own.length ? own : openOnes(accounts);
+  return own.length ? own : places(accounts);
 }
 
 function RepaySheet({ value, base, accounts, onClose, onDone }: { value: { loan: LoanRow; report?: Report } | null; base: string; accounts: Account[]; onClose: () => void; onDone: () => void }) {

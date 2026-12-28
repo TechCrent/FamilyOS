@@ -51,7 +51,7 @@ def create(*, actor, entity, name, payee, amount, frequency, starts_on, account_
     end = services._parse_date(ends_on, "last date") if ends_on else None
     if end and end < start:
         raise ValidationPlatformError("The last date is before the first.")
-    account = services._account(entity, account_id or entity.default_account_id)
+    account = services._account(entity, account_id or entity.default_account_id, multi=True)  # its keeper picks the place
     with transaction.atomic():
         plan = RegularPayment.objects.create(
             entity=entity, name=_text(name, "Name the payment.", 128), payee=_text(payee, "Say who is paid."),
@@ -109,7 +109,7 @@ def change(*, actor, plan: RegularPayment, changes: dict, reason: str) -> Regula
         if "category_id" in changes:
             plan.category = _category(entity, changes["category_id"])
         if "account_id" in changes:
-            account = services._account(entity, changes["account_id"])
+            account = services._account(entity, changes["account_id"], multi=True)
             if account.currency != plan.currency:
                 raise ValidationPlatformError(f"Choose a {plan.currency} account.")
             plan.account = account

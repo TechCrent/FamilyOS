@@ -139,7 +139,8 @@ def account_dict(a, account=None) -> dict:
            "institution_name": a.institution_name, "masked_reference": a.masked_reference, "is_active": a.is_active,
            "balance": str(keepers.balance(a)), "opened_on": str(a.opened_on) if a.opened_on else None,
            "credit_limit": str(a.credit_limit) if a.credit_limit is not None else None,
-           "keeper": _who(a.keeper) if a.keeper_id else None, }
+           "keeper": _who(a.keeper) if a.keeper_id else None, "parent_id": str(a.parent_id) if a.parent_id else None,
+           "places": [account_dict(p, account) for p in keepers.places_of(a)]}
     if account is not None:
         out["may_move"] = keepers.may_move(account, a)
         out["is_mine"] = keepers.holds(account, a)
@@ -174,8 +175,8 @@ def tx_direction(t) -> str:
 def tx_dict(t) -> dict:
     return {"id": str(t.id), "direction": tx_direction(t), "reference": t.reference, "kind": t.kind, "kind_label": t.get_kind_display(), "status": t.status,
             "date": str(t.date), "amount": str(t.amount), "currency": t.currency, "exchange_rate": str(t.exchange_rate),
-            "description": t.description, "account": t.account.name, "account_id": str(t.account_id),
-            "to_account": t.to_account.name if t.to_account_id else None,
+            "description": t.description, "account": keepers.place_label(t.account), "account_id": str(t.account_id),
+            "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
             "to_amount": str(t.to_amount) if t.to_amount is not None else None,
             "category": t.category.name if t.category_id else None, "counterparty": t.counterparty,
             "external_reference": t.external_reference, "journal": t.journal.reference if t.journal_id else None,
@@ -195,7 +196,7 @@ def _name(account):
 
 def payment_dict(p, user) -> dict:
     return {"id": str(p.id), "reference": p.reference, "kind": p.kind, "status": p.status, "amount": str(p.amount),
-            "currency": p.currency, "from_account": p.from_account.name, "payee": p.payee, "description": p.description,
+            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "payee": p.payee, "description": p.description,
             "category": p.category.name if p.category_id else None, "required_approvals": p.required_approvals,
             "approvals": [{"approver": a.approver.username, "decision": a.decision, "reason": a.reason, "at": a.created_at}
                           for a in p.approvals.all()],
@@ -279,7 +280,7 @@ class FinancialEntityDetailView(APIView):
                     kind__in=[LedgerAccount.Kind.INCOME, LedgerAccount.Kind.EXPENSE], is_archived=False)]}
         if access.minor:
             for a in data["accounts"]:
-                _redact([a], "balance", "credit_limit", "masked_reference")
+                _redact([a, *a["places"]], "balance", "credit_limit", "masked_reference")
             data["month"] = None
         elif services.is_circle(request.user) and not access.view:
             # Family Circle with summary or linked-member access sees the total, not the accounts
@@ -317,12 +318,15 @@ class FinancialAccountCreateView(APIView):
             keeper = UserAccount.objects.filter(username=d["keeper"]).select_related("person").first()
         if keeper is None and not entity.is_personal:
             raise ValidationPlatformError("Choose who keeps this money.")
+        places = d.get("places") or []
+        if not isinstance(places, list) or not all(isinstance(p, dict) for p in places):
+            raise ValidationPlatformError("Give each place's details as a set of fields.")
         account = services.add_account(
             actor=request.user, entity=entity, name=d.get("name") or "", account_type=d.get("account_type") or "bank",
             currency=d.get("currency") or "", institution_name=d.get("institution_name") or "",
             masked_reference=d.get("masked_reference") or "", opening_balance=d.get("opening_balance"),
             opened_on=_date(d.get("opened_on")), credit_limit=d.get("credit_limit"), interest_rate=d.get("interest_rate"),
-            keeper=keeper,
+            keeper=keeper, places=places,
         )
         return Response(account_dict(account, request.user), status=status.HTTP_201_CREATED)
 
@@ -355,7 +359,7 @@ class CategoryView(APIView):
 class TransactionListView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id, "view")
-        qs = entity.transactions.select_related("entity", "account", "account__keeper__person", "to_account",
+        qs = entity.transactions.select_related("entity", "account__parent", "account__keeper__person", "to_account__parent",
                                                  "to_account__keeper__person", "category", "journal", "created_by").prefetch_related(
             "journal__lines", "revisions__actor__person")
         p = request.query_params
@@ -653,7 +657,7 @@ class HandOverView(APIView):
 def _family_account(request, account_id):
     """An account of this family's, in a fund the person can see."""
     family = resolve_family_group(request)
-    fa = _get(FinancialAccount.objects.select_related("entity", "keeper"), id=account_id, entity__family_group=family, is_archived=False)
+    fa = _get(FinancialAccount.objects.select_related("entity", "keeper", "parent"), id=account_id, entity__family_group=family, is_archived=False)
     services.get_entity(request.user, family, fa.entity_id)
     return family, fa
 
@@ -711,13 +715,31 @@ class HandoverActionView(APIView):
         if action == "confirm":
             counted = d.get("counted") or {}
             if not isinstance(counted, dict):
-                raise ValidationPlatformError("Give the amount that was counted.")
+                raise ValidationPlatformError("Give the amount for each place.")
             row = keepers.confirm_handover(actor=request.user, row=row, counted=counted, note=d.get("note") or "")
         elif action in ("decline", "cancel"):
             row = keepers.end_handover(actor=request.user, row=row, reason=d.get("reason") or "")
         else:
             raise ValidationPlatformError("Unknown action.")
         return Response(keepers.handover_dict(row, request.user))
+
+
+class PlaceView(APIView):
+    """A new place in a multi-account."""
+
+    def post(self, request, account_id):
+        _, fa = _family_account(request, account_id)
+        place = keepers.add_place(actor=request.user, fa=fa, data=_data(request))
+        return Response(account_dict(place, request.user), status=status.HTTP_201_CREATED)
+
+
+class MakeMultiView(APIView):
+    """An ordinary account becomes a multi-account, and its first place: {place_name}."""
+
+    def post(self, request, account_id):
+        _, fa = _family_account(request, account_id)
+        parent = keepers.make_multi(actor=request.user, fa=fa, place_name=_data(request).get("place_name") or "")
+        return Response(account_dict(parent, request.user))
 
 
 class FamilyApproversView(APIView):
@@ -1003,7 +1025,7 @@ class DueActionView(APIView):
 def notice_dict(n) -> dict:
     due = n.due
     return {"id": str(n.id), "status": n.status, "amount": str(n.amount), "currency": due.plan.currency, "paid_on": str(n.paid_on),
-            "account_id": str(n.account_id) if n.account_id else None, "account": n.account.name if n.account_id else None,
+            "account_id": str(n.account_id) if n.account_id else None, "account": keepers.place_label(n.account) if n.account_id else None,
             "reference": n.reference, "note": n.note, "contributor": str(due.contributor), "plan": due.plan.name,
             "due_on": str(due.due_on), "outstanding": str(due.outstanding), "reported_at": n.created_at, "decline_reason": n.decline_reason}
 
@@ -1017,7 +1039,7 @@ class DueNoticeListView(APIView):
         _, entity, access = _ctx(request, entity_id, "view")
         _no_child(access)
         rows = DuePaymentNotice.objects.filter(due__plan__entity=entity, status=DuePaymentNotice.Status.WAITING).select_related(
-            "due__plan__entity", "due__contributor", "reported_by", "account__keeper", "account")
+            "due__plan__entity", "due__contributor", "reported_by", "account__keeper", "account__parent")
         # Only the ones this person may decide: never their own report.
         return Response([notice_dict(n) for n in rows if services.may_decide_due_notice(request.user, n)])
 
@@ -1042,7 +1064,7 @@ class PaymentListView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id, "view")
         qs = entity.payment_requests.exclude(kind=PaymentRequest.Kind.MEMBER_REQUEST).select_related(
-            "from_account", "category", "prepared_by", "executed_by").prefetch_related("approvals__approver")
+            "from_account__parent", "category", "prepared_by", "executed_by").prefetch_related("approvals__approver")
         if request.query_params.get("status"):
             qs = qs.filter(status=request.query_params["status"])
         rows = [payment_dict(p, request.user) for p in qs[:300]]
@@ -1376,13 +1398,13 @@ class AllHistoryView(APIView):
         if p.get("q"):
             qs = qs.filter(Q(description__icontains=p["q"]) | Q(counterparty__icontains=p["q"]) | Q(reference__iexact=p["q"]))
         minors = {e.id for e, a in books if a.minor}
-        qs = qs.select_related("entity", "account", "to_account", "category", "journal").prefetch_related("journal__lines").order_by(
+        qs = qs.select_related("entity", "account__parent", "to_account__parent", "category", "journal").prefetch_related("journal__lines").order_by(
             "-date", "-created_at", "-reference", "-id")
 
         def row(t):
             r = {"id": str(t.id), "reference": t.reference, "date": str(t.date), "direction": tx_direction(t), "amount": str(t.amount),
-                 "currency": t.currency, "fund": t.entity.name, "fund_id": str(t.entity_id), "account": t.account.name,
-                 "account_id": str(t.account_id), "to_account": t.to_account.name if t.to_account_id else None,
+                 "currency": t.currency, "fund": t.entity.name, "fund_id": str(t.entity_id), "account": keepers.place_label(t.account),
+                 "account_id": str(t.account_id), "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
                  "kind_label": t.get_kind_display(), "status": t.status, "description": t.description,
                  "category": t.category.name if t.category_id else None}
             if t.entity_id in minors:
