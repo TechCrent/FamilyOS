@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.2] - 2026-12-28
+
+### Security
+
+- The three phone apps use `node-forge` 1.5.0. Older versions could accept a certificate that had been changed. It is part of
+  Expo's build tools, not of what runs on your phone, so there is nothing new to install.
+
 ## [0.72.1] - 2026-12-28
 
 ### Added
