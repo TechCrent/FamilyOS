@@ -361,3 +361,13 @@ def test_uploading_in_pieces_sends_only_the_update_notice(office, account, famil
     assert [(n.recipient, n.source_object_type) for n in Notification.objects.all()] == [(account, "AppUpdate")]
     log = AuditRecord.objects.values_list("action", flat=True)
     assert "post:app-build-piece" not in log and "app_build.published" in log
+
+
+def test_long_notes_are_kept_whole_and_the_notice_shows_the_start(office, files, account, family_group):
+    phone(account, family_group)
+    notes = "Something new. " * 150
+    assert put(office[0], app_file(code=5, name="2.1.0"), notes=notes).notes == notes.strip()
+    notice = Notification.objects.get(recipient=account, source_object_type="AppUpdate")
+    assert len(notice.body) <= services.NOTICE_NOTES and notice.body.startswith("Something new.")
+    with pytest.raises(ValidationPlatformError):
+        put(office[0], app_file(code=6, name="2.2.0"), notes="x" * (services.MAX_NOTES + 1))

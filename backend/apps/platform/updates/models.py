@@ -15,7 +15,7 @@ class AppBuild(UUIDPrimaryKeyModel, TimeStampedModel):
     app = models.CharField(max_length=16, choices=App.choices, unique=True)  # one row, and one file, for each app
     version_code = models.PositiveIntegerField()
     version_name = models.CharField(max_length=40, blank=True)
-    notes = models.CharField(max_length=500, blank=True)
+    notes = models.CharField(max_length=3000, blank=True)
     file_name = models.CharField(max_length=120)
     size = models.PositiveBigIntegerField()
     sha256 = models.CharField(max_length=64)
