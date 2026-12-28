@@ -7,6 +7,10 @@ const RECORD_PAGES: Record<string, string> = {
 
 export const recordPage = (type: string, id: string): string | null => (RECORD_PAGES[type] ? `${RECORD_PAGES[type]}?id=${encodeURIComponent(id)}` : null);
 
+/** An investment opens inside Finance's Investments view (`id` there means a book). */
+export const INVESTMENT_PAGE = "/command-centre/finance?view=investments&investment=";
+export const investmentPage = (id: string): string => `${INVESTMENT_PAGE}${encodeURIComponent(id)}`;
+
 /** The kind of record a page opens with `?id=`, if it opens one. */
 export const recordTypeOf = (pathname: string): string | null =>
   Object.keys(RECORD_PAGES).find((type) => RECORD_PAGES[type] === pathname) || null;

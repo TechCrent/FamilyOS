@@ -1,5 +1,5 @@
 import { DEPARTMENT_ROUTES } from "../components/shell/navigation.ts";
-import { recordPage } from "./recordPages.ts";
+import { INVESTMENT_PAGE, recordPage } from "./recordPages.ts";
 
 export type NoticeTarget = {
   id?: string; department?: string; source_object_type?: string; source_object_id?: string; restricted?: boolean;
@@ -24,6 +24,7 @@ const OPENS: Record<string, string> = {
   PrivateAccessRequest: `${CC}/private-access?id=`, Conversation: `${CC}/messages?id=`, SocialRelationship: `${CC}/relationships?id=`,
   WelfareCase: `${CC}/welfare?section=cases&id=`, Meeting: `${CC}/governance?section=meetings&id=`, Election: `${CC}/governance?section=elections&id=`,
   Proposal: `${CC}/governance?section=decisions&id=`, FamilyDebt: `${CC}/finance?view=debt&debt=`,
+  Investment: INVESTMENT_PAGE,
 };
 const opens = (type: string, id?: string): string | null =>
   !id ? null : OPENS[type] ? `${OPENS[type]}${encodeURIComponent(id)}` : recordPage(type, id);

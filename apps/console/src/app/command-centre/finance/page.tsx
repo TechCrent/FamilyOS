@@ -23,6 +23,8 @@ import { EntityWorkspace } from "./workspace";
 import { InvestmentsOverview } from "./investments";
 import { PermissionsPage } from "./permissions";
 import { FinanceTotals } from "./totals";
+import { ChangesPanel } from "./changes";
+import { MoneyHistory } from "./MoneyHistory";
 import { FamilyDebtPage } from "./familyDebt";
 import { groupOfBook } from "./areaMoney";
 import { useRecordOpened } from "@/lib/navigation";
@@ -31,7 +33,7 @@ import { SectionNav } from "@/components/ui/SectionNav";
 type Run = (fn: () => Promise<unknown>, done?: string, fromDialog?: boolean) => Promise<void>;
 
 const GROUPS = [["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
-const VIEWS = ["workspaces", "investments", "debt", "permissions"] as const;
+const VIEWS = ["workspaces", "investments", "history", "debt", "permissions"] as const;
 
 const ENTITY_TYPES = [
   { value: "household", label: "Household" },
@@ -129,6 +131,7 @@ export default function FinancePage() {
     if (next === "workspaces") query.delete("view");
     else query.set("view", next);
     query.delete("debt");
+    query.delete("investment");
     const qs = query.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
@@ -163,9 +166,12 @@ export default function FinancePage() {
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
 
       <SectionNav label="Finance views" value={view} onChange={(id) => setView(id as typeof view)}
-        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "debt", label: "Family debt" }, { id: "permissions", label: "Permissions" }]} />
+        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "history", label: "Money history" }, { id: "debt", label: "Family debt" }, { id: "permissions", label: "Permissions" }]} />
       {view === "permissions" ? <PermissionsPage /> : null}
       {view === "debt" ? <FamilyDebtPage /> : null}
+      {view === "history" ? (
+        entities ? <MoneyHistory books={entities.filter((e) => e.access.view)} /> : <LoadState label="Loading money history" />
+      ) : null}
       {view === "investments" ? (
         entities ? <InvestmentsOverview books={entities.filter((e) => e.access.view).map((e) => ({ id: e.id, name: e.name, primary_currency: e.primary_currency }))} /> : <LoadState label="Loading investments" />
       ) : null}
@@ -174,7 +180,10 @@ export default function FinancePage() {
       {/* The console has no finances of its own: each fund's
           Contributions, Claims and Loans tabs show everyone's, with a person filter. */}
 
-      <FinanceTotals onOpenInvestments={() => setView("investments")} onOpenDebt={() => setView("debt")} />
+      <FinanceTotals onOpenInvestments={() => setView("investments")} onOpenDebt={() => setView("debt")} onOpenHistory={() => setView("history")} />
+
+      {/* Nothing shows here unless something is waiting, or a book was deleted in the last few days. */}
+      <ChangesPanel onChanged={() => void load()} />
 
       <section aria-label="Financial workspaces" className="finance-workspaces">
         {!entities ? <LoadState label="Loading workspaces" /> : (entities.length ? GROUPS : GROUPS.slice(0, 1)).map(([group, label]) => {
@@ -196,6 +205,7 @@ export default function FinancePage() {
           </div>;
         })}
       </section>
+      <ChangesPanel deleted onChanged={() => void load()} />
       </> : null}
     </div>
   );

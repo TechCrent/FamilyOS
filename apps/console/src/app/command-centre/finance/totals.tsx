@@ -30,7 +30,7 @@ export function hide(v: string) {
   return v.split(" · ").map((p) => { const code = /[A-Z]{3}/.exec(p)?.[0]; return code ? `${code} *****` : "*****"; }).join(" · ");
 }
 
-export function FinanceTotals({ onOpenInvestments, onOpenDebt }: { onOpenInvestments: () => void; onOpenDebt?: () => void }) {
+export function FinanceTotals({ onOpenInvestments, onOpenDebt, onOpenHistory }: { onOpenInvestments: () => void; onOpenDebt?: () => void; onOpenHistory?: () => void }) {
   const [t, setT] = useState<Totals | null>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -61,6 +61,7 @@ export function FinanceTotals({ onOpenInvestments, onOpenDebt }: { onOpenInvestm
           {(t.funds.groups || []).length > 1 ? (t.funds.groups || []).map((g) => (
             <p key={g.group} className="muted num">{g.label}: {show(line(g.currencies.map((c) => ({ currency: c.currency, amount: c.held }))))}</p>
           )) : null}
+          {onOpenHistory ? <Button type="button" variant="quiet" size="small" onClick={onOpenHistory}>See money history</Button> : null}
         </div>
         <button type="button" className="figure" onClick={onOpenInvestments} style={{ textAlign: "left", font: "inherit", cursor: "pointer" }}>
           <span className="figure-label" style={{ display: "block" }}>Total invested</span>
