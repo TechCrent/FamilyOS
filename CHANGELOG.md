@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-28
+
+### Added
+
+- A page of its own for a wrong or old link in the phone apps, with a way back to Home.
+
 ## [0.1.9] - 2026-12-28
 
 ### Security
