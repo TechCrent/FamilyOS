@@ -159,6 +159,7 @@ from .models_stage2 import (  # noqa: E402,F401
     HistoricalAccountNote,
     IdentityCorrection,
     IdentityMerge,
+    RecordPhoto,
     RestrictionRequest,
     VerificationEvent,
 )

@@ -1,6 +1,6 @@
 import { Text, View } from "react-native";
 import { type Href, router } from "expo-router";
-import { CalendarPlus, FilePlus2, HandCoins, ListChecks, ListPlus, UserPlus } from "lucide-react-native";
+import { BookOpen, CalendarPlus, FilePlus2, HandCoins, ListChecks, ListPlus, UserPlus } from "lucide-react-native";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
 import { Tap } from "./Motion";
@@ -14,6 +14,7 @@ export const QUICK_ACTIONS: { label: string; words: string; icon: typeof ListPlu
   { label: "Ask for money", words: "ask money fund request", icon: HandCoins, href: "/finance?ask=1" },
   { label: "Add a document", words: "add upload document file", icon: FilePlus2, href: "/documents?new=1" },
   { label: "Add a contact", words: "add contact person", icon: UserPlus, href: "/contacts?new=1" },
+  { label: "Tell a story", words: "tell story family history memory", icon: BookOpen, href: "/history?tell=1" },
   { label: "Start a workflow", words: "start workflow checklist", icon: ListChecks, href: "/workflows" },
 ];
 

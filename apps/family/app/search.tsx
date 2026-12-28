@@ -37,6 +37,7 @@ const ACTIONS: { label: string; words: string; href: Href }[] = [
   { label: "Family", words: "family members tree", href: "/family" }, { label: "Contacts", words: "contacts people", href: "/contacts" },
   { label: "Education", words: "education school fees", href: "/education" }, { label: "Welfare", words: "welfare support emergency", href: "/welfare" },
   { label: "Vault", words: "vault passwords secrets", href: "/vault" }, { label: "Approvals", words: "approvals decisions requests", href: "/approvals" },
+  { label: "Family history", words: "family history stories archive pictures photos", href: "/history" },
   { label: "Notifications", words: "notifications alerts", href: "/notifications" }, { label: "Me", words: "me settings devices sign out", href: "/me" },
 ]
 
