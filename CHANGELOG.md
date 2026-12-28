@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.69.0] - 2026-12-28
+
+### Added
+- **Accounts held by a relative who doesn't use the app**, such as a grandparent with the cash box. One or more people record the money for them.
+- When money leaves such an account, its other recorders and the approvers are told.
+### Changed
+- The console's Permissions page also shows who holds an account and who records it.
+
 ## [0.68.0] - 2026-12-28
 
 ### Added

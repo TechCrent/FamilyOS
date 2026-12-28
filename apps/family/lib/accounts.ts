@@ -5,7 +5,9 @@
 import type { Account } from "./finance";
 
 export type PlaceDraft = { type: string; name: string; opening: string };
-export type AccountDraft = { name: string; type: string; currency: string; institution: string; opening: string; keeper: string; places: PlaceDraft[] };
+export type AccountDraft = { name: string; type: string; currency: string; institution: string; opening: string; keeper: string;
+  /** Set when a relative who doesn't use the app has the money: who they are, and who records it. */
+  how?: "app" | "relative"; heldBy?: string; recorders?: string[]; places: PlaceDraft[] };
 
 export const PLACE_KINDS = [
   { id: "cash", label: "Cash" },
@@ -30,13 +32,23 @@ export function movable(accounts: Account[]): Account[] {
 
 /** Whose yes money recorded or moved there waits for, or null when it counts at once. */
 export function waitsFor(account: Account | undefined): string | null {
-  return account && !account.may_move && account.keeper ? account.keeper.name || "its keeper" : null;
+  return account && !account.may_move && account.keeper ? account.answers || (account.held_by ? "someone who records it" : account.keeper.name) || "its keeper" : null;
+}
+
+/** Who has an account's money, and who writes it down when that is someone else. */
+export function keptWords(a: Account): string {
+  if (!a.held_by) return a.keeper ? (a.is_mine ? "You keep it" : `Kept by ${a.keeper.name}`) : "No keeper yet";
+  const who = (a.recorders || []).map((r) => r.name).join(", ");
+  return `Held by ${a.held_by.name} · ${who ? `Recorded by ${who}` : "Nobody records it"}`;
 }
 
 /** What's wrong with a new account, in plain words, or null. */
 export function draftProblem(d: AccountDraft, personal: boolean, isAmount: (v: string) => boolean): string | null {
   if (!d.name.trim()) return "Give the account a name.";
-  if (!personal && !d.keeper) return "Choose who keeps this money.";
+  if (!personal && d.how === "relative") {
+    if (!d.heldBy) return "Choose who holds this money.";
+    if (!d.recorders?.length) return "Choose at least one person to record it.";
+  } else if (!personal && !d.keeper) return "Choose who keeps this money.";
   if (d.type === "multi") {
     if (!d.places.length) return "Add at least one place where the money is kept.";
     if (d.places.some((p) => p.type === "other" && !p.name.trim())) return "Name each place marked Other.";
@@ -56,7 +68,8 @@ export function placeName(p: PlaceDraft): string {
 
 /** What the server is sent for a new account. */
 export function draftBody(d: AccountDraft, currency: string): Record<string, unknown> {
-  const base = { name: d.name.trim(), account_type: d.type, currency: d.currency.trim() || currency, keeper_id: d.keeper || undefined };
+  const base = { name: d.name.trim(), account_type: d.type, currency: d.currency.trim() || currency,
+    ...(d.how === "relative" ? { held_by_id: d.heldBy, recorder_ids: d.recorders } : { keeper_id: d.keeper || undefined }) };
   if (d.type !== "multi") return { ...base, institution_name: d.institution.trim(), opening_balance: d.opening.trim() };
   return { ...base, places: d.places.map(placeBody) };
 }

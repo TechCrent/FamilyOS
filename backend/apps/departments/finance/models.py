@@ -180,6 +180,10 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     # Who physically holds this money. Null: nobody yet, or a personal book.
     # A place always has its multi-account's keeper; keepers.py changes them together.
     keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_accounts")
+    # Held by a relative who doesn't use the app, and recorded by people who do.
+    # Never together with a keeper. A place has its multi-account's `held_by`; the recorders are only on the multi-account.
+    held_by = models.ForeignKey("identity.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="held_accounts")
+    recorders = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="recorded_accounts")
     # The multi-account this is a place of. One level only: a multi-account has no parent and no ledger account.
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="places")
     name = models.CharField(max_length=255)
@@ -210,10 +214,18 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(keeper__isnull=True) | models.Q(held_by__isnull=True), name="kept_or_held_not_both"),
+        ]
 
     @property
     def is_multi(self) -> bool:
         return self.account_type == self.AccountType.MULTI
+
+    @property
+    def is_kept(self) -> bool:
+        """Someone has this money: a keeper, or a relative whose recorders write it down."""
+        return self.keeper_id is not None or self.held_by_id is not None
 
 
 class AccountHandover(UUIDPrimaryKeyModel, TimeStampedModel):

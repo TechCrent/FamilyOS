@@ -7,6 +7,11 @@ export type FundAccount = {
   account_type_label?: string;
   /** Who holds this money; none in a personal book, or while nobody has been chosen. */
   keeper?: { id: string; name: string | null } | null;
+  /** A relative who has the money but doesn't use the app, and who records it for them. */
+  held_by?: { id: string; name: string | null } | null;
+  recorders?: { id: string; name: string | null }[];
+  /** Whose yes waiting money needs: the keeper, or any one recorder. */
+  answers?: string | null;
   /** A multi-account's: where the money really is. */
   places?: FundAccount[];
   parent_id?: string | null;
@@ -37,12 +42,19 @@ export function inPlaces<T extends FundAccount, D extends { accounts: T[]; defau
 
 /** Whose yes money recorded there waits for, or null when it counts at once. */
 export function waitsFor(a: FundAccount | undefined): string | null {
-  return a && !a.may_move && a.keeper ? a.keeper.name || "its keeper" : null;
+  return a && !a.may_move && a.keeper ? a.answers || (a.held_by ? "someone who records it" : a.keeper.name) || "its keeper" : null;
+}
+
+type Named = { name: string | null };
+/** Who has an account's money, and who writes it down when that is someone else. */
+export function keptWords(a: { keeper?: Named | null; held_by?: Named | null; recorders?: Named[] }): string {
+  if (a.held_by) return `Held by ${a.held_by.name}. ${a.recorders?.length ? `Recorded by ${a.recorders.map((r) => r.name).join(", ")}` : "Nobody records it"}`;
+  return a.keeper ? `Kept by ${a.keeper.name}` : "No keeper yet";
 }
 
 /** An account in a list to choose from: its name, its money and who keeps it. */
 export function accountOption(a: FundAccount): { value: string; label: string } {
-  return { value: a.id, label: `${a.name} (${a.currency}${a.keeper?.name ? `, kept by ${a.keeper.name}` : ""})` };
+  return { value: a.id, label: `${a.name} (${a.currency}${a.keeper?.name ? `, ${a.held_by ? "held" : "kept"} by ${a.keeper.name}` : ""})` };
 }
 
 export function placeName(p: PlaceDraft): string {

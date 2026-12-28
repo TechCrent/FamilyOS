@@ -34,6 +34,11 @@ export type Entity = {
 export type Account = { id: string; name: string; account_type: string; currency: string; status: string; balance: string | null; masked_reference: string | null; institution_name: string;
   /** Who holds this money; none in a personal book. */
   keeper?: Who | null;
+  /** A relative who has the money but doesn't use the app, and who records it for them. */
+  held_by?: Who | null;
+  recorders?: Who[];
+  /** Whose yes waiting money needs: the keeper, or any one recorder. */
+  answers?: string | null;
   /** Inside a multi-account: which one. */
   parent_id?: string | null;
   /** A multi-account's: where the money really is. */
@@ -118,7 +123,7 @@ export type DueNotice = { id: string; status: "waiting" | "declined"; amount: st
 export type Due = { id: string; fund: string; plan: string; due_on: string; outstanding: string; amount_due: string; status: string; overdue: boolean; currency: string; reason: string;
   /** You said you'd paid: waiting for the keeper to confirm, or why they didn't. */
   notice?: DueNotice | null;
-  accounts?: { id: string; name: string; keeper: string | null; default: boolean }[] };
+  accounts?: { id: string; name: string; keeper: string | null; held_by?: string | null; default: boolean }[] };
 export type MyClaim = { id: string; reference: string; entity: string; category: string; amount: string; currency: string; spent_on: string; description: string; status: string; approved_amount: string | null; decision_reason: string };
 export type MyLoan = import("@/design/FamilyLoans").LoanRow & { lender: string; schedule: { instalment: string; arrears: string } };
 export type Mine = {
@@ -201,8 +206,8 @@ export function isAmount(value: string) {
 export function accessWords(a: Access) {
   if (a.owner) return "Yours";
   if (a.guardian) return "You look after it";
-  if (a.manage) return a.keeper ? "You manage it and keep some of its money" : "You manage it";
-  if (a.keeper) return "You keep some of its money";
+  if (a.manage) return a.keeper ? "You manage it and look after some of its money" : "You manage it";
+  if (a.keeper) return "You look after some of its money";
   if (a.approve) return "You approve releases";
   if (a.member) return "You're linked to it";
   if (a.view) return "You can see it";

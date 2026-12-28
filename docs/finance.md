@@ -29,6 +29,18 @@ allows it.
 Every account of a fund has one keeper: the person who really holds that money. Only they move it. What a manager or the
 console records in someone else's account waits for its keeper's yes, and counts in no total until then.
 
+### Money held by a relative who doesn't use the app
+
+An account can be held by a relative instead, such as a grandparent with the cash box. One or more people record it for them.
+
+- Any one recorder does what a keeper does: records money in and out, and confirms what others recorded.
+- When money leaves the account, the other recorders and the approvers are told.
+- A recorder can't approve and pay their own request.
+- The holder must be a living adult of the family. The console or a family finance administrator changes the holder and recorders,
+  and must say why. A living relative who starts using the app can be made its keeper.
+
+### Handing over
+
 A keeper can hand an account over. The new keeper counts the money first, and a different amount is written down beside the books.
 
 ### Accounts in several places

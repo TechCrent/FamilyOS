@@ -10,6 +10,7 @@ from decimal import Decimal, InvalidOperation
 from django.utils import timezone
 
 from . import Action, ActionError, Field, Prepared, date, text
+from apps.platform.common.text import money_text
 
 
 def _manageable_entities(account, family_group):
@@ -43,7 +44,7 @@ def _accounts(due, account) -> list:
 
     found = FinancialAccount.objects.filter(entity=due.plan.entity, is_archived=False, currency=due.plan.currency).exclude(
         status__in=(FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)).exclude(
-        account_type=FinancialAccount.AccountType.MULTI).select_related("entity", "parent", "keeper__person")
+        account_type=FinancialAccount.AccountType.MULTI).select_related("entity", "parent", "keeper__person", "held_by")
     return list(found) if access_of(account, due.plan.entity).manage else [a for a in found if may_move(account, a)]
 
 
@@ -55,8 +56,7 @@ class RecordDuePayment(Action):
 
     def prepare(self, *, account, family_group, contributor="", fund="", amount="", into_account="", paid_on="",
                 due_date="", reference="", due="", **kw) -> Prepared:
-        from apps.departments.finance.keepers import may_move, place_label
-        from apps.departments.finance.keepers import name as keeper_name
+        from apps.departments.finance.keepers import answers_for, may_move, place_label
 
         entities = _manageable_entities(account, family_group)
         if not entities:
@@ -106,7 +106,7 @@ class RecordDuePayment(Action):
                 ("Amount received", f"{value} {due.plan.currency}"), ("Into", place_label(into)),
                 ("Date received", f"{day:%a %d %b %Y}")] + ([("Reference", ref)] if ref else []) + [
                 ("Note", "This records money already received. Nothing is paid or sent." if may_move(account, into) else
-                 f"{keeper_name(into.keeper)} keeps this account, so it counts once they confirm.")]
+                 f"It counts once {answers_for(into) or 'its keeper'} confirms it.")]
         return Prepared(title="Record this payment?", rows=rows, values={
             "due_id": str(due.id), "amount": str(value), "account_id": str(into.id), "date": day.isoformat(),
             "reference": ref})
@@ -129,7 +129,7 @@ class RecordDuePayment(Action):
             Field("reference", "Reference", values["reference"], extra=not values["reference"])]
 
     def run(self, *, account, family_group, values) -> dict:
-        from apps.departments.finance.keepers import name as keeper_name
+        from apps.departments.finance.keepers import answers_for
         from apps.departments.finance.models import ContributionDue, DuePaymentNotice
         from apps.departments.finance.services import pay_due
         from apps.platform.common.exceptions import ValidationPlatformError
@@ -140,6 +140,6 @@ class RecordDuePayment(Action):
             raise ValidationPlatformError("That contribution is no longer there.")
         done = pay_due(actor=account, due=due, amount=Decimal(values["amount"]), account_id=values["account_id"],
                        date=values["date"], external_reference=values["reference"])
-        waits = {"waiting_for": keeper_name(done.account.keeper)} if isinstance(done, DuePaymentNotice) else {}
+        waits = {"waiting_for": answers_for(done.account)} if isinstance(done, DuePaymentNotice) else {}
         return {**waits, "type": "FinancialEntity", "id": str(due.plan.entity_id),
                 "label": f"{values['amount']} {due.plan.currency} from {due.contributor}"}

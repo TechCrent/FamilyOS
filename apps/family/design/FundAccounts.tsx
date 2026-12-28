@@ -11,6 +11,7 @@ import { AddAccountSheet, AddPlaceSheet, HandOverSheet } from "./AccountForms";
 import { EyeButton } from "./HiddenAmounts";
 import { errorText } from "@/lib/api";
 import { labelFor } from "@/lib/format";
+import { keptWords } from "@/lib/accounts";
 import { money, type Account, type Book } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 
@@ -46,7 +47,7 @@ export function FundAccounts({ book: b, base, hidden, onChanged }: { book: Book;
       ...(a.may_move && active && a.account_type === "multi" ? [{ label: "Add a place", icon: Plus, onPress: () => setPlaceIn(a) }] : []),
       ...(a.may_move && active && ["cash", "bank", "savings", "mobile_money", "other"].includes(a.account_type)
         ? [{ label: "Make it a multi-account", icon: Layers, hint: "For money kept in more than one place", onPress: () => setSplitting(a) }] : []),
-      ...(a.is_mine && active && !a.handover ? [{ label: "Hand it over", icon: ArrowRightLeft, onPress: () => setHanding(a) }] : []),
+      ...(a.is_mine && !a.held_by && active && !a.handover ? [{ label: "Hand it over", icon: ArrowRightLeft, onPress: () => setHanding(a) }] : []),
     ];
   }
 
@@ -55,7 +56,7 @@ export function FundAccounts({ book: b, base, hidden, onChanged }: { book: Book;
     const multi = a.account_type === "multi";
     const inside = (a.places || []).filter((p) => p.status !== "closed");
     const can = actionsFor({ account: a, parent }).length > 0;
-    const keeper = b.personal || parent ? null : a.keeper ? (a.is_mine ? "You keep it" : `Kept by ${a.keeper.name}`) : "No keeper yet";
+    const keeper = b.personal || parent ? null : keptWords(a);
     const changing = !a.handover ? null : a.handover.immediate ? "Balance not confirmed yet" : `Waiting for ${a.handover.to} to confirm`;
     return (
       <Row key={a.id} icon={multi ? Layers : isDefault ? Star : Banknote} strong={!parent} title={parent ? `  ${a.name}` : a.name}
