@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-28
+
+### Fixed
+
+- A record id that isn't valid gets a clear answer instead of a server error.
+
 ## [0.1.12] - 2026-12-28
 
 ### Fixed
