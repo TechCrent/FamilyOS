@@ -1,10 +1,11 @@
-"""A house that keeps its own money in Finance (rent, a deposit held for the tenant, a repair), and a debt of the family."""
+"""A house that keeps its own money in Finance (rent, a deposit held for the tenant, a repair), a debt of the family,
+and debts between Ada and Kwame."""
 
 import datetime
 
 from django.utils import timezone
 
-from apps.departments.finance import area_money, family_debt
+from apps.departments.finance import area_money, debts, debts_money, family_debt
 from apps.departments.finance.area_money_records import record_payment as put_in_finance
 from apps.departments.finance.models import FinancialEntity, Loan
 from apps.departments.finance.services import add_account
@@ -15,6 +16,7 @@ from apps.departments.properties.models import PropertyAccessGrant
 def seed_money(world) -> None:
     _house_money(world.family, world.ada, world.kwame, world.house)
     _family_debt(world.family, world.ada)
+    _people_debts(world.family, world.ada, world.kwame)
 
 
 def _house_money(family, ada, kwame, house) -> None:
@@ -54,3 +56,19 @@ def _family_debt(family, ada) -> None:
         actor=ada, entity=fund, amount="1200.00", lender_name="Dev Bank", rate=6, plan="instalments", term_months=12,
         first_due_on=today - datetime.timedelta(days=16), purpose="New roof (Dev)", account_id=account.id, date=today - datetime.timedelta(days=46))
     family_debt.repay(actor=ada, loan=debt, account_id=account.id, amount="103.28", date=today - datetime.timedelta(days=16))
+
+
+def _people_debts(family, ada, kwame) -> None:
+    """One agreed and partly paid back, and one waiting for Ada's yes."""
+    if debts.mine(ada, family).exists():
+        return
+    today = timezone.localdate()
+
+    def debt(actor, other, amount, reason, days_ago, **more):
+        return debts.add_debt(actor=actor, family_group=family, direction="lent", person_id=str(other.person_id), amount=amount, currency="USD",
+                              reason=reason, happened_on=today - datetime.timedelta(days=days_ago), **more)
+
+    fare = debt(ada, kwame, "120.00", "Bus fare to Kumasi (Dev)", 21, pay_back_by=today + datetime.timedelta(days=10))
+    debts.answer(actor=kwame, family_group=family, debt_id=fare.id, accept=True)
+    debts_money.repay(actor=ada, family_group=family, debt_id=fare.id, amount="50.00", note="First part (Dev)")
+    debt(kwame, ada, "35.00", "Birthday cake (Dev)", 3)

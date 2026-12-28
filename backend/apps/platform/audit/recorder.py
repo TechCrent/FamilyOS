@@ -38,6 +38,9 @@ DEFAULT_DEPARTMENT = "D01"
 SKIP_ROUTES = {
     "auth-session", "auth-device-sync", "notification-detail", "command-discover", "command-assist",
     "command-preview", "search", "search-history", "app-build-piece",
+    # Debts between people: only the two people may know one exists, and the log's actor line would tell the console.
+    # Their own history (DebtEvent) is the record; skipping also keeps the console's change notice from going to the family.
+    "people-debt-list", "people-debt", "people-debt-people",
 }
 SKIP_SEGMENTS = {"audit", "activity", "schema", "health"}
 NO_BODY_SEGMENTS = {"vault"}

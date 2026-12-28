@@ -82,6 +82,20 @@ Its page then has a **Money** section: money in, money out and what is left, for
 - Letting a debt go, cancelling one recorded by mistake, and undoing the last repayment each need **another adult's yes**.
 - Borrowed money isn't income, and the debt is shown apart from the funds.
 
+## Debts between people
+
+Money one person lent another, such as a bus fare. **Only the two people on a debt can see it, or that it exists.** That includes
+the console, the family manager and FamilyAI. A locked phone shows only "A debt needs your answer".
+
+- The other person is asked to agree. The debt counts once they do. A no needs a reason.
+- Pay back in parts. When the person who owes records a payment, the lender confirms it.
+- The lender can forgive all or part of it. Changing an agreed debt needs the other person's yes.
+- Either can say something is wrong. It stays marked until both close it.
+- A debt with someone outside the family is private to whoever wrote it, and nobody is told.
+- **Add to my book** records it as a loan in your own book. It is never income, and never automatic.
+
+It is for family members aged 18 and over. Nothing about these debts is written in the activity log.
+
 ## Investments
 
 | Kind | What you give | What is worked out |
