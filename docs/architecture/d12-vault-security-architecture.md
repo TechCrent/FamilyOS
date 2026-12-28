@@ -121,7 +121,7 @@ device key (OS keystore, biometric-gated) ────wraps──┤
   
   No biometric data is ever stored by D12 (§7.1).
 - **Locking:** the unlocked private key and vault keys are kept only in memory.
-  - Auto-lock defaults to 5 minutes, configurable up to the platform's 60-minute idle limit.
+  - Auto-lock defaults to 5 minutes, configurable up to the platform's idle limit (15 minutes by default).
   - The vault also locks when the app closes, when the platform session ends, when the device is revoked, and on any D13 security event.
   - Five wrong passphrases in a row trigger a cooling-off delay.
 - **The vault passphrase is separate from the login password.** The login password is sent to the server; if it also unlocked the vault, the server would be able to open the vault (§10 D2).

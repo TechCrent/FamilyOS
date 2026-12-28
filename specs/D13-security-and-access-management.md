@@ -263,7 +263,7 @@ Support:
 
 The established platform requirement is:
 
-- After at least 60 minutes of inactivity, protected information must be concealed or the application locked.
+- After 15 minutes of inactivity (the default, which a server owner can change), protected information must be concealed or the application locked.
 - Access to protected information must require password reauthentication.
 
 This is a minimum platform-wide idle protection.
@@ -1115,7 +1115,7 @@ Security controls must fail closed where access decisions cannot be safely estab
 3. Family membership does not imply unrestricted departmental access.
 4. Device fingerprints alone do not establish device trust.
 5. New devices require an explicit verification and authorisation process.
-6. The platform-wide idle protection requires password reauthentication after at least 60 minutes of inactivity.
+6. The platform-wide idle protection asks for the password, or the phone's own lock, after 15 minutes of inactivity by default.
 7. More sensitive areas may enforce shorter locking periods.
 8. Revoked sessions and devices must lose access.
 9. Delegated authority cannot exceed the authority of the delegator.
@@ -1142,7 +1142,7 @@ D13 will be considered functionally implemented and verified when:
 - Device registration requires appropriate verification.
 - Device revocation invalidates associated access.
 - Session management and remote logout work correctly.
-- The 60-minute idle protection is enforced.
+- The idle protection is enforced.
 - Sensitive areas can enforce shorter locks.
 - Server-side authorisation is consistently enforced.
 - Role, attribute, relationship and resource permissions operate correctly.

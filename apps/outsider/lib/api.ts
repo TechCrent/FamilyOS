@@ -1,3 +1,4 @@
+import { isQuiet } from "./touchActivity";
 import { signRequest } from "./deviceKey";
 import { checkPaused, isPausedResponse, setPaused } from "./paused";
 import { phoneId } from "./phoneId";
@@ -58,6 +59,7 @@ export async function apiFetch<T>(
     const phone = phoneId();
     if (phone) headers["X-Phone-Id"] = phone;
   }
+  if (token && isQuiet()) headers["X-Quiet-Refresh"] = "1"; // not someone using the app: the idle lock still counts
   // Every request with the session is signed by this phone's key (§3b).
   if (token) {
     const proof = await signRequest(init.method || "GET", `${API_BASE}${path}`).catch(() => null);

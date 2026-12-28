@@ -186,7 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const unlocked = useCallback(() => setStatus("signed-in"), []);
 
-  // Back in front after a while: ask the server whether the hour without use has passed (the screen may be
+  // Back in front after a while: ask the server whether too long has passed without use (the screen may be
   // showing what it loaded before, with nothing to fetch). The check itself is a quiet refresh.
   useEffect(() => {
     const sub = AppState.addEventListener("change", (state) => {
@@ -240,6 +240,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const sub = AppState.addEventListener("change", (state) => { if (state === "active") void keepLink(); });
     return () => sub.remove();
   }, [status, keepLink]);
+
+  // Once a minute while the app is open: use without a request (writing something long) keeps it open, and a screen left
+  // open without use locks on time.
+  useEffect(() => {
+    if (status !== "signed-in") return;
+    const tick = setInterval(() => {
+      const current = sessionRef.current;
+      if (AppState.currentState !== "active" || !current) return;
+      void apiFetch<{ is_locked?: boolean }>("/auth/session/", { token: current.token, familyGroupId: current.familyGroupId })
+        .then((info) => { if (info?.is_locked) setStatus("locked"); })
+        .catch(() => undefined); // an ended session reaches the handler in apiFetch
+    }, 60_000);
+    return () => clearInterval(tick);
+  }, [status]);
 
   const call = useCallback(<T,>(path: string, init: RequestInit = {}) => {
     const current = sessionRef.current;

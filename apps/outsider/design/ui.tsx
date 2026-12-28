@@ -24,6 +24,7 @@ import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Eye, Ey
 import { useTheme } from "./theme";
 import { FONT } from "./fonts";
 import type { ThemeTokens } from "./tokens";
+import { noteTouch } from "@/lib/touchActivity";
 import type { StatusTone } from "@/lib/format";
 import { useUnread } from "@/lib/unread";
 import { useReducedMotion } from "./motionSetting";
@@ -660,6 +661,10 @@ export function TextField({ label, error, hint, style, autoFocus, ...input }: Te
           cursorColor={colors.text}
           {...(secret ? { autoCapitalize: "none" as const, autoCorrect: false } : {})}
           {...input}
+          onChangeText={(t) => {
+            noteTouch(); // typing is use too: the keyboard's own touches never reach the app
+            input.onChangeText?.(t);
+          }}
           secureTextEntry={secret && !shown}
           onFocus={(e) => {
             setFocused(true);
