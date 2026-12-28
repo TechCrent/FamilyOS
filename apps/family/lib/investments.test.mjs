@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { addDays, addMonths, billFigures, bondFigures, checkNew, dueWords, frequencyWords, firstCouponDate, workingLine } from "./investments.ts";
+import { partsLeft, partsPayload, partsProblem, splitEqually, addDays, addMonths, billFigures, bondFigures, checkNew, dueWords, frequencyWords, firstCouponDate, workingLine } from "./investments.ts";
 
 const today = new Date(2026, 11, 1);
 assert.equal(dueWords({ date: "2026-12-10", what: "payout", amount: "50" }, today), "Payout in 9 days");
@@ -40,6 +40,16 @@ assert.equal(checkNew(billForm), null);
 assert.match(checkNew({ ...billForm, returnValue: "" }), /interest rate/);
 assert.match(checkNew({ ...billForm, maturityOn: "2026-11-02" }), /before/);
 
+assert.deepEqual(splitEqually(2, "percent", 0), ["50", "50"]);
+assert.deepEqual(splitEqually(3, "percent", 0), ["33.33", "33.33", "33.34"]);
+assert.deepEqual(splitEqually(3, "amount", 1000), ["333.33", "333.33", "333.34"]);
+assert.equal(partsLeft("amount", ["600", ""], 1000), 400);
+assert.equal(partsLeft("percent", ["70", "40"], 0), -10);
+assert.equal(partsProblem("percent", ["", ""], 0), null);
+assert.match(partsProblem("percent", ["70", ""], 0), /Give everyone/);
+assert.match(partsProblem("amount", ["600", "300"], 1000), /100 is still left/);
+assert.equal(partsProblem("amount", ["600.00", "400"], 1000), null);
+assert.deepEqual(partsPayload(["a", "b"], "percent", ["", ""]), [{ person_id: "a", amount: "", share: "" }, { person_id: "b", amount: "", share: "" }]);
 
 console.log("investments ok");
 

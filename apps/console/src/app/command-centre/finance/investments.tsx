@@ -22,7 +22,8 @@ import { asPage, withPage, type Page } from "@/lib/paging";
 import { ctx, fmt, send, today, type Act } from "./lib";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Chart } from "@/components/charts/Chart";
-import { BILL_TERMS, addDays, addMonths, daysBetween, billFigures, bondFigures, workingLine } from "./investmentFigures";
+import { InvestorParts, readParts } from "./InvestorParts";
+import { BILL_TERMS, partsPayload, partsProblem, addDays, addMonths, daysBetween, billFigures, bondFigures, workingLine } from "./investmentFigures";
 
 type Due = { date: string; what: "maturity" | "payout" | "lock_in"; amount: string | null };
 export type InvRow = {
@@ -171,6 +172,10 @@ function detailFields(cur: string, platforms: string[], d?: InvDetail, book?: Bo
       help: "The bank, platform, business or person.", suggestions: platforms.map((p) => ({ value: p, label: p })) },
     { name: "external_reference", label: "Reference", type: "text", defaultValue: d?.external_reference, help: "Certificate, account, order or agreement number." },
     { name: "investors", label: "Who invested", type: "people", valueKey: "person_id", defaultValue: d?.investors.map((i) => i.person_id) },
+    { name: "parts", label: "Their parts", type: "custom", when: (v) => list(v, "investors").length > 1,
+      defaultValue: partsDefault(d),
+      render: (value, set, v) => <InvestorParts value={value} onChange={set} ids={list(v, "investors")} currency={cur}
+        principal={numOf(d?.amount_invested) || numOf(v.face_value) || numOf(v.amount) || numOf(v.amount_other) || 0} /> },
     ...(adding ? [
       { name: "face_value", label: "Face value", type: "money", currency: cur, min: 0, step: 0.01, required: true, when: bondNow, help: "What the bond pays back at maturity." },
       { name: "price_paid", label: "Price paid, if not the face value", type: "money", currency: cur, min: 0, step: 0.01, when: bondNow },
@@ -253,12 +258,30 @@ export function onlyWhatChanged(body: Record<string, unknown>, before: InvDetail
   return out;
 }
 
+/** The "their parts" box as the form opens it (blank when the parts are equal, so equal shares stay blank shares). */
+function partsDefault(d?: InvDetail): string {
+  return d && d.parts_by !== "equal" ? JSON.stringify({ mode: d.parts_by === "amount" ? "amount" : "percent",
+    parts: Object.fromEntries(d.investors.map((i) => [i.person_id, (d.parts_by === "amount" ? i.part : i.percent) || ""])) }) : "";
+}
+
 /** The form's fields for the server. The expected total goes only when typed or changed, so a new rate can recompute it. */
 function detailBody(v: FormValues, before?: InvDetail) {
   const out: Record<string, unknown> = {};
   for (const k of ["name", "kind", "kind_other", "platform", "external_reference", "risk", "notes"]) out[k] = text(v, k);
   const ids = list(v, "investors");
-  out.investors = ids.map((person_id) => ({ person_id }));
+  // Who invested goes only when that part of the form changed: a note-only save never rewrites shares (equal thirds stay blank).
+  const sameWho = Boolean(before) && ids.length === before!.investors.length && ids.every((id) => before!.investors.some((i) => i.person_id === id));
+  const sameParts = ids.length <= 1 || text(v, "parts") === partsDefault(before);
+  if (!(sameWho && sameParts)) out.investors = ids.map((person_id) => ({ person_id }));
+  if (ids.length > 1 && !(sameWho && sameParts)) {
+    // Several people: their parts go as given (blank clears them, so everyone shares equally); one person needs none.
+    const pv = readParts(text(v, "parts"));
+    const principal = numOf(before?.amount_invested) || numOf(v.price_paid) || numOf(v.face_value) || numOf(v.amount) || numOf(v.amount_other);
+    const values = ids.map((id) => pv.parts[id] ?? "");
+    const problem = partsProblem(pv.mode, values, principal);
+    if (problem) throw new Error(problem);
+    out.investors = partsPayload(ids, pv.mode, values);
+  }
   const kind = text(v, "kind");
   if (TIMED_KINDS.includes(kind)) {
     const begins = text(v, "start_on") || before?.invested_on || text(v, "invested_on");
@@ -570,7 +593,9 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
         <dt>Where the money went</dt><dd>{d.platform}{d.external_reference ? ` · ${d.external_reference}` : ""}</dd>
         <dt>Book</dt><dd>{d.book}</dd>
         <dt>Paid from</dt><dd>{d.paid_from_outside ? "Outside the books" : d.paid_from}</dd>
-        <dt>Who invested</dt><dd>{d.investors.map((i) => `${i.name}${i.amount ? ` ${fmt(i.amount, cur)}` : ""}${i.share ? ` (${i.share}%)` : ""}`).join(", ") || "Nobody tagged"}</dd>
+        <dt>Who invested</dt><dd>{d.investors.length ? <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{d.investors.map((i) => (
+          <li key={i.person_id}>{i.name}{i.part ? ` put in ${fmt(i.part, cur)}` : ""}{i.percent ? ` (${i.percent}%)` : ""}{i.profit_part && d.figures ? <> · profit <span className="money-in">+{fmt(i.profit_part, cur)}</span></> : null}{i.back_part && d.figures ? <> · back <span className="money-in">{fmt(i.back_part, cur)}</span></> : null}</li>
+        ))}</ul> : "Nobody tagged"}</dd>
         <dt>{d.return_heading || "Expected return"}</dt><dd>{d.return_label}{d.expected_total ? <> · <span className="money-in">{fmt(d.expected_total, cur)}</span> {d.kind === "bond" || d.payout_frequency && d.payout_frequency !== "once" && d.kind === "fixed_deposit" ? "back at maturity" : "expected back at the end (principal and interest)"}</> : null}</dd>
         {d.figures ? (
           <>

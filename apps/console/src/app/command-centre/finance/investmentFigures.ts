@@ -132,3 +132,40 @@ export function firstCouponDate(start: string, frequency: string, maturity: stri
 export function workingLine(ratePct: number, days: number, interest: number, show: (n: number) => string): string {
   return `${ratePct}% a year for ${days} days = ${show(interest)}`;
 }
+
+// --- who invested what -------------------------------------------------------------------------------------------
+
+export type PartsMode = "percent" | "amount";
+
+/** An equal split to start from: percentages that make 100, or amounts that make the principal. The last person takes the rounding. */
+export function splitEqually(count: number, mode: PartsMode, principal: number): string[] {
+  if (count <= 0) return [];
+  const whole = mode === "percent" ? 100 : principal;
+  const places = 2;
+  const each = Math.floor((whole / count) * 10 ** places) / 10 ** places;
+  const out = Array.from({ length: count }, () => each);
+  out[count - 1] = Math.round((whole - each * (count - 1)) * 10 ** places) / 10 ** places;
+  return out.map((n) => n.toFixed(2).replace(/(\.\d*?[1-9])0+$|\.0+$/, "$1"));
+}
+
+/** What is left to share out (negative: too much). Blank boxes count as nothing. */
+export function partsLeft(mode: PartsMode, values: string[], principal: number): number {
+  const whole = mode === "percent" ? 100 : principal;
+  const used = values.reduce((sum, v) => sum + (Number(v) || 0), 0);
+  return Math.round((whole - used) * 100) / 100;
+}
+
+/** Nothing given (shared equally), or everything given and adding up to within a cent: the same rule as the server. */
+export function partsProblem(mode: PartsMode, values: string[], principal: number): string | null {
+  const given = values.filter((v) => v.trim() !== "");
+  if (!given.length) return null;
+  if (given.length !== values.length) return "Give everyone's part, or leave them all blank to share it equally.";
+  const left = partsLeft(mode, values, principal);
+  if (Math.abs(left) <= 0.01) return null;
+  return left > 0 ? `${left} is still left to share out.` : `${-left} too much: the parts add up to more than the whole.`;
+}
+
+/** The investors as the server wants them. Blank parts are sent blank on purpose, so "Split equally" clears what was set. */
+export function partsPayload(ids: string[], mode: PartsMode, values: string[]) {
+  return ids.map((person_id, i) => ({ person_id, amount: mode === "amount" ? values[i] || "" : "", share: mode === "percent" ? values[i] || "" : "" }));
+}

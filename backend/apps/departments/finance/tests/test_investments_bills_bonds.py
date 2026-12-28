@@ -251,6 +251,73 @@ def _both(p, **parts):
     return [{"person_id": str(p[n].person_id), **v} for n, v in parts.items()]
 
 
+@pytest.mark.django_db
+def test_parts_by_amount_must_add_up_and_become_percentages(fund):
+    p, e, bank, _ = fund
+    with pytest.raises(ValidationPlatformError, match="add up to 300000"):
+        _make(p, e, bank, investors=_both(p, nana={"amount": "100000"}, esi={"amount": "100000"}))
+    with pytest.raises(ValidationPlatformError):  # one left blank
+        _make(p, e, bank, investors=_both(p, nana={"amount": "300000"}, esi={}))
+    inv = _make(p, e, bank, investors=_both(p, nana={"amount": "200000"}, esi={"amount": "100000"}))
+    shares = {i.person.username if hasattr(i.person, "username") else str(i.person_id): i.share for i in inv.investors.all()}
+    assert sorted(shares.values()) == [Decimal("33.3333"), Decimal("66.6667")]
+    fractions = inv_s.weights(inv)
+    assert round(sum(fractions.values()), 3) == 1
+    # a top-up keeps the percentages, so each person's part grows with it
+    assert max(fractions.values()) > Decimal("0.66")
+
+
+@pytest.mark.django_db
+def test_an_old_record_with_amounts_and_no_percentages_keeps_each_persons_part(fund):
+    p, e, bank, _ = fund
+    inv = _make(p, e, bank, investors=_both(p, nana={"amount": "200000"}, esi={"amount": "100000"}))
+    inv.investors.update(share=None)  # as saved before percentages existed
+    fractions = inv_s.weights(inv)
+    by_amount = {i.person_id: i.amount for i in inv.investors.all()}
+    for pid, amount in by_amount.items():
+        assert round(fractions[pid] * inv.amount_invested, 2) == amount
+    inv_s.record(actor=p["kofi"], inv=inv, kind="top_up", data={"amount": "150000", "date": str(TODAY), "account_id": str(bank.id)})
+    inv.refresh_from_db()
+    fractions = inv_s.weights(inv)
+    assert round(sum(fractions.values()), 6) == 1
+    assert round(fractions[p["nana"].person_id], 4) == Decimal("0.6667") and round(fractions[p["esi"].person_id], 4) == Decimal("0.3333")
+
+
+@pytest.mark.django_db
+def test_parts_by_percentage_must_make_100_and_blank_means_equal(fund):
+    p, e, bank, _ = fund
+    with pytest.raises(ValidationPlatformError, match="add up to 100"):
+        _make(p, e, bank, investors=_both(p, nana={"share": "60"}, esi={"share": "30"}))
+    inv = _make(p, e, bank, investors=_both(p, nana={"share": "70"}, esi={"share": "30"}))
+    assert sorted(inv_s.weights(inv).values()) == [Decimal("0.3"), Decimal("0.7")]
+    equal = _make(p, e, bank, investors=_both(p, nana={}, esi={}))
+    assert set(inv_s.weights(equal).values()) == {Decimal("0.5")}
+
+
+@pytest.mark.django_db
+def test_changing_parts_later_tells_those_whose_part_moved_and_names_only_keeps_them(fund):
+    p, e, bank, _ = fund
+    from apps.platform.notifications.models import Notification
+    inv = _make(p, e, bank, investors=_both(p, nana={"share": "50"}, esi={"share": "50"}))
+    inv_s.update_investment(actor=p["kofi"], inv=inv, data={"investors": _both(p, nana={"share": "80"}, esi={"share": "20"})})
+    assert Notification.objects.filter(recipient=p["esi"], title__contains="your part changed").exists()
+    assert not Notification.objects.filter(recipient=p["kofi"], title__contains="your part changed").exists()
+    inv_s.update_investment(actor=p["kofi"], inv=inv, data={"notes": "x", "investors": [{"person_id": str(p["nana"].person_id)}, {"person_id": str(p["esi"].person_id)}]})
+    assert sorted(inv.investors.values_list("share", flat=True)) == [Decimal("20"), Decimal("80")]
+    # "Split equally" sends blanks, which clears them
+    inv_s.update_investment(actor=p["kofi"], inv=inv, data={"investors": _both(p, nana={"amount": "", "share": ""}, esi={"amount": "", "share": ""})})
+    assert set(inv_s.weights(inv).values()) == {Decimal("0.5")}
+
+
+@pytest.mark.django_db
+def test_the_detail_shows_each_persons_part_profit_and_maturity_amount(fund):
+    p, e, bank, _ = fund
+    inv = _make(p, e, bank, investors=_both(p, nana={"share": "75"}, esi={"share": "25"}))
+    rows = inv_s.detail(inv, inv_s.rights(p["kofi"], inv), p["kofi"])["investors"]
+    big = next(r for r in rows if r["percent"] == "75.00")
+    assert big["part"] == "225000.00" and big["profit_part"] == "8414.39" and big["back_part"] == "233414.39"
+
+
 # --- review findings: only what changed is saved, short periods, top-ups, chain rights ------------------------------------
 
 import json  # noqa: E402
@@ -478,6 +545,16 @@ def test_the_migration_fixes_only_old_deposits_that_still_hold_the_old_formula(f
     mig.fix_old_figures(live_apps, None)
     old.refresh_from_db(); typed.refresh_from_db()
     assert old.expected_total == Decimal("12000.00") and typed.expected_total == Decimal("12999.00")
+
+
+@pytest.mark.django_db
+def test_a_note_only_save_never_fills_in_a_partly_set_list(fund):
+    p, e, bank, _ = fund
+    inv = _make(p, e, bank, investors=_both(p, nana={}, esi={}))
+    inv.investors.filter(person_id=p["nana"].person_id).update(share=Decimal("50"))
+    inv_s.update_investment(actor=p["kofi"], inv=inv, data={"notes": "hi", "investors": [{"person_id": str(p["nana"].person_id)}, {"person_id": str(p["esi"].person_id)}]})
+    rows = {i.person_id: (i.share, i.amount) for i in inv.investors.all()}
+    assert rows[p["nana"].person_id][0] == Decimal("50.0000") and rows[p["esi"].person_id] == (None, None)
 
 
 # --- old records, typed figures and edges ---------------------------------------------------------------------------------
