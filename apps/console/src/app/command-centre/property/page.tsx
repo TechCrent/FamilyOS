@@ -22,9 +22,11 @@ import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
 import { formatDate, formatDateTime, formatMoney, labelFor, statusTone } from "@/lib/format";
 import { COUNTRIES, CURRENCIES, METER_UNITS, HOME_COUNTRY, HOME_CURRENCY } from "@/lib/choices";
+import { today } from "@/lib/dates";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { SectionNav } from "@/components/ui/SectionNav";
+import { AreaMoney } from "../finance/areaMoney";
 import { RecordDocuments } from "@/components/RecordDocuments";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -320,6 +322,7 @@ const GROUPS = [
   { id: "ownership", label: "Ownership", has: ["ownership", "encumbrances", "valuations", "insurance"] },
   { id: "occupancy", label: "Occupancy", has: ["occupancy", "tenancies"] },
   { id: "upkeep", label: "Upkeep", has: ["maintenance", "upkeep", "inspections", "contractors", "utilities", "farm"] },
+  { id: "money", label: "Money", has: ["money"] },
   { id: "access", label: "Access", has: ["access"] },
   { id: "documents", label: "Documents", has: ["documents"] },
 ];
@@ -355,6 +358,7 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
     ...(p.policies ? [{ id: "insurance", label: "Insurance" }] : []),
     ...(p.utilities ? [{ id: "utilities", label: "Utilities" }] : []),
     ...(p.farms || p.livestock ? [{ id: "farm", label: "Farm" }] : []),
+    ...(can("view") || can("finance") ? [{ id: "money", label: "Money" }] : []),
     ...(p.grants ? [{ id: "access", label: "Access" }] : []),
     // Titles, plans, permits and the rest.
     ...(can("view") || can("documents") ? [{ id: "documents", label: "Documents" }] : []),
@@ -675,6 +679,8 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
         {current === "access" && p.grants ? <Access p={p} act={act} post={post} /> : null}
       </div>
 
+      {current === "money" ? <AreaMoney kind="property" id={p.id} /> : null}
+
       {current === "documents" ? <RecordDocuments recordType="Property" recordId={p.id} /> : null}
 
       {current === "history" && p.events?.length ? (
@@ -730,7 +736,8 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
     moduleDialog(act, `Record a payment from ${t.tenant_name}`, "Record payment", [
       { name: "amount", label: "Amount received", type: "money", currency: t.currency, required: true, min: 0, step: 0.01 },
       { name: "reference", label: "Reference", type: "text", help: "Receipt or transaction number." },
-    ], (v) => post(`tenancies/${t.id}/payment/`, { amount: text(v, "amount"), reference: text(v, "reference"), paid_on: new Date().toISOString().slice(0, 10) }),
+      { name: "paid_on", label: "Received on", type: "date", required: true, defaultValue: today(), max: today() },
+    ], (v) => post(`tenancies/${t.id}/payment/`, { amount: text(v, "amount"), reference: text(v, "reference"), paid_on: text(v, "paid_on") || today() }),
     "Payment recorded; someone else verifies it.", "Someone else verifies it before it counts as paid.");
   }
 

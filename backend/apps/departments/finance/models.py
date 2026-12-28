@@ -40,6 +40,8 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
         PURPOSE_FUND = "purpose_fund", "Purpose-specific fund"
         TRUST = "trust", "Trust"
         OTHER = "other", "Other authorised entity"
+        BUSINESS = "business", "Business"
+        PROPERTY = "property", "Property"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"

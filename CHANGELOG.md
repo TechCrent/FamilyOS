@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.65.0] - 2026-12-28
+
+### Added
+- A business or a property can have **its own book** in Finance, with a **Money** section on its page: money in, money out and what is left, for any period.
+- **Verified rent, tenants' deposits and finished repairs** can be put in that book, once each, when someone chooses to. A deposit is kept as money owed back, never as income. Paying it back can keep a part, with a reason.
+- The money page groups books into **Funds, Businesses, Properties and Personal**, each with its own total. Money history can be filtered the same way on the phone.
+- Rent can be recorded in the console with the day it was received.
+### Changed
+- Seeing a business no longer tells you which book it uses unless you can open that book.
+- A book used by a business or property can't be deleted until it is taken off it.
+
 ## [0.64.0] - 2026-12-28
 
 ### Added

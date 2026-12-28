@@ -105,10 +105,13 @@ class Property(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     currency = models.CharField(max_length=3, default=home_currency)
     maintenance_limit = models.DecimalField(max_digits=14, decimal_places=2, default=1000,
                                             help_text="Managers may approve maintenance up to this; above needs the owner's authority.")
+    finance_entity_id = models.UUIDField(null=True, blank=True, help_text="Its one Finance book (business-and-property money).")
 
     class Meta:
         verbose_name_plural = "properties"
         ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["finance_entity_id"], condition=models.Q(finance_entity_id__isnull=False),
+                                               name="uniq_property_finance_book")]
 
     def save(self, *args, **kwargs):
         if not self.public_id:
@@ -406,9 +409,28 @@ class RentPayment(UUIDPrimaryKeyModel, TimeStampedModel):
     recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     verify_note = models.TextField(blank=True)
+    # The Finance record it became, when someone chose to put it there. Free again when that record is undone.
+    finance_transaction_id = models.UUIDField(null=True, blank=True)
 
     class Meta:
         ordering = ["-paid_on"]
+        constraints = [models.UniqueConstraint(fields=["finance_transaction_id"], condition=models.Q(finance_transaction_id__isnull=False),
+                                               name="uniq_rent_payment_finance_tx")]
+
+
+class DepositReturn(UUIDPrimaryKeyModel, TimeStampedModel):
+    """A deposit paid back (all or part), with any part kept. Its Finance record is the money out; kept money is income."""
+
+    tenancy = models.ForeignKey(Tenancy, on_delete=models.CASCADE, related_name="deposit_returns")
+    finance_transaction_id = models.UUIDField(null=True, blank=True, unique=True, help_text="The money paid back. None when all was kept.")
+    journal_id = models.UUIDField(null=True, blank=True, unique=True, help_text="The journal entry when nothing was paid back (no cash moved).")
+    returned = models.DecimalField(max_digits=14, decimal_places=2)
+    kept = models.DecimalField(max_digits=14, decimal_places=2, default=0)
+    kept_reason = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["-created_at"]
 
 
 class MaintenanceSchedule(UUIDPrimaryKeyModel, TimeStampedModel):
@@ -488,10 +510,16 @@ class MaintenanceRequest(UUIDPrimaryKeyModel, TimeStampedModel):
     task_id = models.UUIDField(null=True, blank=True)
     schedule = models.ForeignKey(MaintenanceSchedule, null=True, blank=True, on_delete=models.SET_NULL, related_name="requests")
     history = models.JSONField(default=list, blank=True)
+    # The Finance record it became ("Property and maintenance"), when someone chose to put it there.
+    finance_transaction_id = models.UUIDField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
-        constraints = [models.UniqueConstraint(fields=["property", "reference"], name="uniq_maintenance_reference")]
+        constraints = [
+            models.UniqueConstraint(fields=["property", "reference"], name="uniq_maintenance_reference"),
+            models.UniqueConstraint(fields=["finance_transaction_id"], condition=models.Q(finance_transaction_id__isnull=False),
+                                    name="uniq_maintenance_finance_tx"),
+        ]
 
 
 class Contractor(UUIDPrimaryKeyModel, TimeStampedModel):

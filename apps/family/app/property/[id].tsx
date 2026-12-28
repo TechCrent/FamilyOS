@@ -2,7 +2,8 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert } from "lucide-react-native";
+import { FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert, Wallet } from "lucide-react-native";
+import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
 import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Facts, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, StatusDot, TextField, Title, useToast, type SheetAction } from "@/design/ui";
@@ -19,7 +20,7 @@ import { useRecordNav } from "@/lib/navigation";
 import { useRefocus } from "@/lib/useRefocus";
 import { dateProblem } from "@/lib/households";
 
-type Section = "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents";
+type Section = "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
 
 /** One property: its record, upkeep and tenancies, with only the actions the server allows this person. */
@@ -32,7 +33,7 @@ export default function PropertyScreen() {
   const [p, setP] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("property", ["about", "maintenance", "tenancies", "ownership", "parts", "documents"]);
+  const [section, setSection] = useAreaPage<Section>("property", ["about", "maintenance", "tenancies", "ownership", "parts", "documents", "money"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -75,6 +76,8 @@ export default function PropertyScreen() {
     ...(p.interests ? [{ id: "ownership" as const, label: "Ownership", icon: Scale }] : []),
     // Titles, plans, permits and the rest: for people
     // who may see more than the basic details, as the server decides.
+    // Its money in Finance: the server shows nothing to people who couldn't know about it.
+    ...(["view", "finance", "owner"].some((a) => p.my_access.includes(a)) ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
   ];
   const current = sections.some((s) => s.id === section) ? section : "about";
@@ -308,6 +311,8 @@ export default function PropertyScreen() {
           </Rows>
         </>
       ) : null}
+
+      {current === "money" ? <AreaMoney kind="property" id={p.id} /> : null}
 
       {current === "documents" ? <RecordDocuments recordType="Property" recordId={p.id} /> : null}
 

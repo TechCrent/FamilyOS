@@ -1055,17 +1055,12 @@ def end_service(*, account, service: SharedService, reason: str) -> SharedServic
     return service
 
 
-def link_finance(*, account, business, entity_id) -> Business:
-    """Point the business at its D07 ledger. D07's own access rules still
-    decide who sees the money."""
-    require(account, business, "manage")
-    from apps.departments.finance.models import FinancialEntity
-    from apps.departments.finance.services import access_of
+def link_finance(*, account, business, entity_id, reason="") -> Business:
+    """Point the business at its one Finance book. The rules (manage on both sides, same family, not personal, not used by
+    another business or property) are Finance's, in finance/area_money.py; Finance's own access rules still decide who
+    sees the money."""
+    from apps.departments.finance import area_money
 
-    entity = FinancialEntity.objects.filter(id=entity_id, family_group=business.family_group).first() if _uuid(entity_id) else None
-    if entity is None or not access_of(account, entity).manage:
-        raise ValidationPlatformError("Choose a ledger you manage in Finance.")
-    business.finance_entity_id = entity.id
-    business.save(update_fields=["finance_entity_id", "updated_at"])
-    _event(business, account, "finance_linked", entity.name)
+    area_money.set_book(actor=account, family=business.family_group, kind="business", area_id=business.id, entity_id=entity_id, reason=reason)
+    business.refresh_from_db()
     return business

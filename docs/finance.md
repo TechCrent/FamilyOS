@@ -11,7 +11,8 @@ reversed, and the reversal stays in the history.
 
 ## Books, and who may do what
 
-A book is a set of accounts: a family fund, a welfare fund, or one person's own money.
+A book is a set of accounts: a family fund, a welfare fund, the money of a business or property, or one person's own money. The money
+page groups them: Funds, Businesses, Properties and Personal, each with its own total.
 
 | Who | What they may do |
 |---|---|
@@ -47,6 +48,23 @@ balance, such as an exchange difference, it has a line of its own.
 
 The money page shows two totals that never overlap: money in funds, and money invested. Different currencies are listed next to each
 other, never added together.
+
+## Businesses and properties
+
+A business or a property can have **one book of its own**. Someone who manages it creates the book, or picks one they already manage.
+Its page then has a **Money** section: money in, money out and what is left, for any period.
+
+| Money | In the book |
+|---|---|
+| Rent someone has verified | Rental income |
+| A tenant's deposit | Money you owe back. It is never counted as income |
+| A deposit paid back | Clears what was held. Any part you keep becomes income, with the reason |
+| A finished repair | Property and maintenance |
+
+- **Nothing is recorded by itself.** Each item says "Not in Finance yet" until someone puts it there, once.
+- Seeing a property doesn't show you its money, and seeing the book doesn't open the property.
+- A property owned by a business uses that business's book until it has its own.
+- A book can't be changed or removed while it holds a tenant's deposit.
 
 ## Investments
 

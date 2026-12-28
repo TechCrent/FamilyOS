@@ -45,6 +45,7 @@ DEFAULT_CHART = [
     ("1300", "Loans given", K.ASSET, "loans_receivable"),
     ("1400", "Investments", K.ASSET, "investments"),
     ("2100", "Reimbursements owed", K.LIABILITY, "reimbursements_payable"),
+    ("2150", "Deposits held", K.LIABILITY, "deposits_held"),
     ("2200", "Loans taken", K.LIABILITY, "loans_payable"),
     ("3000", "Opening balances", K.EQUITY, "opening_equity"),
     ("4000", "Salary and wages", K.INCOME, ""),
@@ -116,7 +117,7 @@ def ensure_chart(entity: FinancialEntity) -> None:
         LedgerAccount(entity=entity, code=code, name=name, kind=kind, system_role=role)
         for code, name, kind, role in DEFAULT_CHART
         if code not in existing
-    ])
+    ], ignore_conflicts=True)  # books made before a row was added get it when first needed; two at once make it only once
 
 
 def system_account(entity: FinancialEntity, role: str) -> LedgerAccount:

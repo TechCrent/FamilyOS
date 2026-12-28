@@ -99,10 +99,13 @@ def _get(model_or_qs, **kwargs):
 
 
 def entity_dict(e, access=None) -> dict:
+    from .area_money import group_of
+
     return {"id": str(e.id), "public_id": e.public_id, "name": e.name, "entity_type": e.entity_type,
             "entity_type_label": e.get_entity_type_display(), "status": e.status, "primary_currency": e.primary_currency,
             "description": e.description, "purpose": e.purpose, "restricted": e.restricted, "personal": e.is_personal,
             "access": access.as_dict() if access else None,
+            "group": group_of(e),  # funds, businesses, properties or personal, for the overview
             # Whose books these are, for personal workspaces.
             "owner": _owner_name(e), "owner_id": str(e.owner_person_id) if e.owner_person_id else None, **roles_dict(e)}
 
@@ -1365,7 +1368,9 @@ def _readable_books(request):
         a = services.access_of(request.user, e)
         if a.view:
             out.append((e, a))
-    return family, out
+    from .area_money import group_filter
+
+    return family, group_filter(out, request.query_params.get("group"))  # ?group=funds|businesses|properties|personal
 
 
 class AllSummaryView(APIView):

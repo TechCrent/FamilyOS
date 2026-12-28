@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.home import home_currency
 
+from . import area_money
 from . import investments as inv_s
 from . import services
 from .ledger import money
@@ -96,7 +97,8 @@ def totals_for(account, family) -> dict:
     funds = _main_first(_held(counted), counted)
     invested = _invested(account, family, visible)
     invested["currencies"] = _main_first([{**r, "currency": r["currency"]} for r in invested["currencies"]], counted)
-    return {"funds": {"books": len(counted), "currencies": funds}, "invested": invested,
+    groups = [{**g, "currencies": _main_first(g["currencies"], counted)} for g in area_money.group_totals(counted)]
+    return {"funds": {"books": len(counted), "currencies": funds, "groups": groups}, "invested": invested,
             "note": "Money in investments is not in the funds' balances: the two are never added together."}
 
 

@@ -3,7 +3,8 @@ import { RecordDocuments } from "@/design/RecordDocuments";
 import { Files } from "lucide-react-native";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { BadgeCheck, FileSignature, Flag, Landmark, Scale, UserRound } from "lucide-react-native";
+import { BadgeCheck, FileSignature, Flag, Landmark, Scale, UserRound, Wallet } from "lucide-react-native";
+import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
 import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Skeleton, StatusDot, Title, useToast, type SheetAction } from "@/design/ui";
@@ -16,7 +17,7 @@ import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
 
-type Section = "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents";
+type Section = "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; destructive?: boolean; run: (v: Record<string, string>) => Promise<void> };
 
 /** One business workspace, showing only the sections this person's role opens. */
@@ -29,7 +30,7 @@ export default function BusinessScreen() {
   const [b, setB] = useState<Business | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("business", ["projects", "contracts", "ownership", "people", "governance", "compliance", "documents"]);
+  const [section, setSection] = useAreaPage<Section>("business", ["projects", "contracts", "ownership", "people", "governance", "compliance", "documents", "money"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 
@@ -76,6 +77,8 @@ export default function BusinessScreen() {
     ...(b.contracts || b.licences ? [{ id: "contracts" as const, label: "Contracts", icon: FileSignature }] : []),
     ...(b.interests ? [{ id: "ownership" as const, label: "Ownership", icon: Scale }] : []),
     ...(b.members || b.appointments ? [{ id: "people" as const, label: "People", icon: UserRound }] : []),
+    // Its money in Finance: only for people who manage it or work in its finance module.
+    ...(b.my_access?.includes("manage") || b.my_access?.includes("read:finance") ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     // Registration, licences, contracts, accounts.
     ...(b.my_access?.includes("read:documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
   ];
@@ -333,6 +336,7 @@ export default function BusinessScreen() {
         }}
         onClose={() => setForm(null)}
       />
+      {current === "money" ? <AreaMoney kind="business" id={b.id} /> : null}
       <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
     </Screen>
   );

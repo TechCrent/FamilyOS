@@ -5,6 +5,7 @@ import { Body, CheckRow, Chips, PrimaryButton, SecondaryButton, Sheet, TextField
 import { PartialAddError } from "@/lib/addMany";
 import type { FormField } from "./forms";
 import { DateField } from "./DateField";
+import { MoneyField } from "./MoneyField";
 import { ISO_DATE } from "@/lib/dates";
 
 export type ChoiceField = FormField & {
@@ -101,6 +102,16 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
             hint={f.hint}
             value={values[f.name] ?? ""}
             onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
+            error={i === lastText ? error : null}
+          />
+        ) : f.money ? (
+          <MoneyField
+            key={f.name}
+            label={f.label}
+            hint={f.hint}
+            value={values[f.name] ?? ""}
+            onChangeText={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
+            autoFocus={i === 0}
             error={i === lastText ? error : null}
           />
         ) : (
