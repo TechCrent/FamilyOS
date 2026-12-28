@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { CircleCheck, CircleDashed, Clock, Hourglass, Link2, Lock, XCircle } from "lucide-react-native";
+import { CircleCheck, CircleDashed, CircleMinus, Clock, Hourglass, Link2, Lock, XCircle } from "lucide-react-native";
 import { ReasonSheet } from "@/design/forms";
 import { ActionSheet, Body, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, Title, useToast, type SheetAction } from "@/design/ui";
 import { errorText, loadError } from "@/lib/api";
@@ -10,7 +10,7 @@ import { useSession } from "@/lib/session";
 import { useRefocus } from "@/lib/useRefocus";
 
 type Step = {
-  key: string; title: string; restricted: boolean; status: string; status_label?: string; area?: string; gate?: boolean;
+  key: string; title: string; restricted: boolean; status: string; status_label?: string; area?: string; gate?: boolean; optional?: boolean;
   done_by?: string | null; done_at?: string | null; note?: string; linked?: { reference: string; status: string } | null;
 };
 type Run = {
@@ -27,7 +27,7 @@ const AREA: Record<string, Href> = {
   messages: "/messages", education: "/education", documents: "/documents", properties: "/properties",
 };
 
-const ICON = { done: CircleCheck, ready: CircleDashed, waiting: Clock, waiting_approval: Hourglass, refused: XCircle, cancelled: XCircle };
+const ICON = { done: CircleCheck, skipped: CircleMinus, ready: CircleDashed, waiting: Clock, waiting_approval: Hourglass, refused: XCircle, cancelled: XCircle };
 
 /** One workflow: its steps, who did what, and the step you can do next. */
 export default function WorkflowScreen() {
@@ -51,7 +51,7 @@ export default function WorkflowScreen() {
   useEffect(() => void load(), [load]);
   useRefocus(() => void load());
 
-  async function act(step: Step, action: "done" | "link", body: object = {}) {
+  async function act(step: Step, action: "done" | "link" | "skip", body: object = {}) {
     try {
       setRun(await call<Run>(`/workflows/runs/${id}/steps/${step.key}/${action}/`, { method: "POST", body: JSON.stringify(body) }));
     } catch (err) {
@@ -75,6 +75,7 @@ export default function WorkflowScreen() {
     ...(s.area ? [{ label: "Open where it's done", onPress: () => router.push(AREA[s.area!] || "/home") }] : []),
     ...(running && s.status === "ready" && !s.gate ? [{ label: "Mark as done", onPress: () => void act(s, "done") }] : []),
     ...(running && s.status === "ready" && s.gate ? [{ label: "Link my money request", onPress: () => void startLink(s) }] : []),
+    ...(running && s.status === "ready" && s.optional ? [{ label: "Not needed", onPress: () => void act(s, "skip") }] : []),
   ];
 
   return (

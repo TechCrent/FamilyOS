@@ -73,6 +73,49 @@ def test_an_approved_request_completes_its_step(family_group, people, fund):
 
 
 @pytest.mark.django_db
+def test_an_event_that_needs_no_money_can_finish(family_group, people):
+    kofi = people["kofi"]
+    w = wf.start(account=kofi, family_group=family_group, template="family_event")
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")  # earlier steps first
+    wf.complete(account=kofi, w=w, key="event")
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="tasks")  # only a step that may not be needed
+    r = _client("kofi", family_group).post(f"/api/v1/workflows/runs/{w.id}/steps/money/skip/", {}, format="json")
+    step = next(s for s in r.json()["steps"] if s["key"] == "money")
+    assert step["status"] == "skipped" and step["status_label"] == "Not needed" and step["optional"] and r.json()["done"] == 2
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")
+    wf.complete(account=kofi, w=w, key="tasks")
+    wf.complete(account=kofi, w=w, key="announce")
+    w.refresh_from_db()
+    assert w.status == WorkflowInstance.Status.DONE
+
+
+@pytest.mark.django_db
+def test_where_the_money_is_the_point_it_cant_be_left_out(family_group, people):
+    kofi = people["kofi"]
+    w = wf.start(account=kofi, family_group=family_group, template="property_maintenance")
+    for key in ("report", "quote"):
+        wf.complete(account=kofi, w=w, key=key)
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")
+
+
+@pytest.mark.django_db
+def test_a_step_waiting_for_its_request_cant_be_left_out(family_group, people, fund):
+    entity, _ = fund
+    kofi = people["kofi"]
+    w = wf.start(account=kofi, family_group=family_group, template="family_event")
+    wf.complete(account=kofi, w=w, key="event")
+    _linked(people, entity)
+    req = fin.request_money(actor=kofi, entity=entity, amount="300", description="Food")
+    wf.link(account=kofi, w=w, key="money", linked_id=str(req.id))
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")
+
+
+@pytest.mark.django_db
 def test_cancelling_needs_a_reason_and_lists_what_was_done(family_group, people):
     kofi = people["kofi"]
     w = wf.start(account=kofi, family_group=family_group, template="welcome_household")
