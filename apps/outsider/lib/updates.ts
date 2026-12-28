@@ -22,9 +22,16 @@ async function askForNotices() {
 export const updatesAvailable = () => Boolean(AppUpdater);
 export const installedVersion = () => AppUpdater?.installed() || null;
 
+/** "?abi=..." for this kind of phone (64-bit or 32-bit), so the server gives the file made for it. Nothing when the build
+ *  can't say: the server then gives the 64-bit one, as it always has. */
+const kind = () => {
+  const abi = AppUpdater?.abi?.();
+  return abi ? `abi=${encodeURIComponent(abi)}` : "";
+};
+
 type Call = <T>(path: string, init?: RequestInit) => Promise<T>;
 export async function lookForUpdate(call: Call): Promise<Build | null> {
-  const { update } = await call<{ update: Build | null }>(`/apps/update/?code=${AppUpdater?.installed().code || 0}`);
+  const { update } = await call<{ update: Build | null }>(`/apps/update/?code=${AppUpdater?.installed().code || 0}&${kind()}`);
   return update;
 }
 
@@ -65,7 +72,7 @@ export function useUpdates() {
     await askForNotices();
     try {
       const { token, familyGroupId } = access();
-      const { url, headers } = await downloadRequest("/apps/update/file/", token, familyGroupId);
+      const { url, headers } = await downloadRequest(`/apps/update/file/?${kind()}`, token, familyGroupId);
       AppUpdater.start(url, headers, found.size, found.sha256, `${NAME} ${found.version}`, UPDATE_LINK);
     } catch (err) {
       setError(errorText(err));

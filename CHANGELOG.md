@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.57.0] - 2026-12-28
+
+### Added
+- **Two files for each phone app**: one for 64-bit phones and one for 32-bit phones. Each phone gets its own, and nobody is told until both are uploaded.
+- Operations → Phone apps shows how much room the server has, measured live, and what the next update will need. A file that won't fit is refused before it is sent.
+- **Older phone?** on the download pages gives the 32-bit file.
+
+### Fixed
+- An app file missing a part it needs to open, a test-only file, or one for computer emulators is refused with the reason.
+
+Files already published stay out as the 64-bit ones. The next version of each app needs two files: [how to build them](docs/setup/app-updates.md).
+
 ## [0.56.0] - 2026-12-28
 
 ### Added

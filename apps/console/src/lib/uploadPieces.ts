@@ -4,4 +4,6 @@ export function nextPiece(sent: number, size: number, piece: number): { from: nu
   return { from: sent, to: Math.min(size, sent + piece) };
 }
 
-export const megabytes = (bytes: number) => `${Math.max(1, Math.round(bytes / (1024 * 1024)))} MB`;
+const MB = 1024 * 1024;
+/** "87 MB", and "1.5 GB" from a gigabyte up. */
+export const megabytes = (bytes: number) => (bytes <= 0 ? "0 MB" : bytes >= 1024 * MB ? `${(bytes / (1024 * MB)).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);

@@ -6,31 +6,51 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorText } from "@/components/ui/ErrorText";
 import { TextArea } from "@/components/ui/TextArea";
-import { loadBuilds, makeLink, publishBuild, type AppRow } from "@/lib/appBuilds";
+import { ABIS, loadBuilds, loadRoom, makeLink, newestFile, publishBuild, type Abi, type AppBuild, type AppRow, type Room } from "@/lib/appBuilds";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { useEvery } from "@/lib/useEvery";
 import { megabytes } from "@/lib/uploadPieces";
 
 /**
- * New versions of the three phone apps. The server keeps one build of each and deletes the one
- * before; everyone who uses that app gets a notice and updates from their own phone.
+ * New versions of the three phone apps. Each app has one file for 64-bit phones and one for 32-bit
+ * phones. A new version is announced only when both are up; then the server deletes the ones before and everyone who
+ * uses that app gets a notice and updates from their own phone.
  */
+type Slot = { row: AppRow; abi: Abi; label: string };
+const line = (b: AppBuild) => `Version ${b.version} (${b.version_code}) · ${megabytes(b.size)} · ${formatDateTime(b.published_at)}`;
+
 export function PhoneApps() {
   const [rows, setRows] = useState<AppRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [chosen, setChosen] = useState<AppRow | null>(null);
+  const [chosen, setChosen] = useState<Slot | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [room, setRoom] = useState<Room | null>(null);
 
+  const measure = useCallback(() => { loadRoom().then(setRoom).catch(() => setRoom(null)); }, []);
+  // Measured again while the page is open, so it moves as files come and go.
+  useEvery(measure, chosen ? 5_000 : 20_000);
   const load = useCallback(() => {
+    measure();
     loadBuilds()
       .then((found) => { setRows(found); setError(null); })
       .catch((err: Error) => setError(err.message));
-  }, []);
+  }, [measure]);
   useEffect(load, [load]);
 
+  const tight = Boolean(room?.wanted && room.free < room.wanted);
   return (
     <section className="section-card" aria-labelledby="phone-apps-title">
       <h2 id="phone-apps-title">Phone apps</h2>
-      <p className="muted">The version people get when they check for updates. Publishing a new one deletes the one before.</p>
+      <p className="muted">
+        The version people get when they check for updates. Upload a file for each kind of phone, 64-bit and 32-bit, built from the
+        same version. Phones are told only when both are here, and the version before is then deleted.
+      </p>
+      {room ? (
+        <p className={tight ? "notice" : "muted"}>
+          Space on the server: {megabytes(room.free)} free of {megabytes(room.total)}. The apps use {megabytes(room.apps)}.
+          {tight && room.wanted ? ` The next update needs about ${megabytes(room.wanted)} free for its two files. The old ones are removed only after both are in.` : ""}
+        </p>
+      ) : null}
       {error ? <ErrorText>{error}</ErrorText> : null}
       {done ? <p className="notice" role="status">{done}</p> : null}
       {!rows && !error ? <p className="muted">Loading…</p> : null}
@@ -40,20 +60,34 @@ export function PhoneApps() {
             <span className="phone-apps-icon" aria-hidden="true"><Smartphone size={20} /></span>
             <div>
               <strong>{row.name}</strong>
-              <p className="muted">
-                {row.build
-                  ? `Version ${row.build.version} (${row.build.version_code}) · ${megabytes(row.build.size)} · ${formatDateTime(row.build.published_at)}`
-                  : "Nothing published yet"}
-              </p>
+              <p className="muted">{row.summary}</p>
+              {ABIS.map(({ abi, label }) => {
+                const out = row.live[abi];
+                const waiting = row.waiting[abi];
+                return (
+                  <p key={abi} className="muted">
+                    {label}: {waiting ? `waiting, ${line(waiting)}` : out ? line(out) : "no file"}
+                  </p>
+                );
+              })}
             </div>
-            <Button type="button" variant="secondary" aria-label={`Publish an update of ${row.name}`} onClick={() => { setDone(null); setChosen(row); }}>
-              Publish an update
-            </Button>
+            <div className="phone-apps-buttons">
+              {ABIS.map(({ abi, label }) => {
+                const have = newestFile(row, abi);
+                return (
+                  <Button key={abi} type="button" variant={have ? "primary" : "secondary"}
+                    aria-label={have ? `${label} file of ${row.name}, version ${have.version}, is uploaded. Replace it` : `Upload the ${label} file of ${row.name}`}
+                    onClick={() => { setDone(null); setChosen({ row, abi, label }); }}>
+                    {have ? <><Check size={16} aria-hidden="true" /> {label} uploaded</> : `Upload ${label}`}
+                  </Button>
+                );
+              })}
+            </div>
           </li>
         ))}
       </ul>
-      {rows?.some((r) => r.app !== "circle" && r.build) ? <DownloadLink /> : null}
-      <PublishDialog row={chosen} onClose={() => setChosen(null)} onDone={(text) => { setChosen(null); setDone(text); load(); }} />
+      {rows?.some((r) => r.app !== "circle" && r.live["arm64-v8a"]) ? <DownloadLink /> : null}
+      <PublishDialog slot={chosen} room={room} onClose={() => setChosen(null)} onDone={(text) => { setChosen(null); setDone(text); load(); }} />
     </section>
   );
 }
@@ -104,27 +138,29 @@ function DownloadLink() {
   );
 }
 
-function PublishDialog({ row, onClose, onDone }: { row: AppRow | null; onClose: () => void; onDone: (text: string) => void }) {
+function PublishDialog({ slot, room, onClose, onDone }: { slot: Slot | null; room: Room | null; onClose: () => void; onDone: (text: string) => void }) {
   const running = useRef<AbortController | null>(null);
   const close = () => {
     running.current?.abort();
     onClose();
   };
   return (
-    <Dialog open={row !== null} title={row ? `Update ${row.name}` : ""} onClose={close}>
-      {row ? <PublishForm key={row.app} row={row} runningRef={running} onClose={close} onDone={onDone} /> : null}
+    <Dialog open={slot !== null} title={slot ? `${slot.row.name}: ${slot.label} file` : ""} onClose={close}>
+      {slot ? <PublishForm key={`${slot.row.app}-${slot.abi}`} slot={slot} room={room} runningRef={running} onClose={close} onDone={onDone} /> : null}
     </Dialog>
   );
 }
 
-function PublishForm({ row, runningRef, onClose, onDone }: {
-  row: AppRow; runningRef: { current: AbortController | null }; onClose: () => void; onDone: (text: string) => void;
+function PublishForm({ slot, room, runningRef, onClose, onDone }: {
+  slot: Slot; room: Room | null; runningRef: { current: AbortController | null }; onClose: () => void; onDone: (text: string) => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [notes, setNotes] = useState("");
   const [sent, setSent] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = sent !== null;
+  const needed = file ? file.size + (room?.spare || 0) : 0;
+  const noRoom = Boolean(room && file && !busy && room.free < needed);
   const percent = file && sent !== null ? Math.floor((sent / file.size) * 100) : 0;
 
   async function submit(event: FormEvent) {
@@ -135,8 +171,8 @@ function PublishForm({ row, runningRef, onClose, onDone }: {
     setError(null);
     setSent(0);
     try {
-      const build = await publishBuild({ app: row.app, file, notes: notes.trim(), onProgress: setSent, signal: control.signal });
-      onDone(`${row.name} ${build.version} is out. Everyone who uses it is being told.`);
+      const build = await publishBuild({ app: slot.row.app, abi: slot.abi, file, notes: notes.trim(), onProgress: setSent, signal: control.signal });
+      onDone(build.out ? `${slot.row.name} ${build.version} is out. Everyone who uses it is being told.` : build.summary);
     } catch (err) {
       if (control.signal.aborted) return;
       setError(err instanceof Error ? err.message : "That didn't work. Try again.");
@@ -148,10 +184,11 @@ function PublishForm({ row, runningRef, onClose, onDone }: {
     <form onSubmit={submit} className="form-dialog" noValidate>
       <label className={`phone-apps-file${file ? " chosen" : ""}`}>
         <FileUp size={20} aria-hidden="true" />
-        <span>{file ? `${file.name} · ${megabytes(file.size)}` : "Choose the app file (.apk)"}</span>
+        <span>{file ? `${file.name} · ${megabytes(file.size)}` : `Choose the ${slot.label} app file (.apk)`}</span>
         <input type="file" accept=".apk,application/vnd.android.package-archive" aria-label="App file" disabled={busy}
           onChange={(e) => { setFile(e.target.files?.[0] || null); setError(null); }} />
       </label>
+      {noRoom && room ? <ErrorText>{`This file needs ${megabytes(needed)} free on the server, and ${megabytes(room.free)} is free.`}</ErrorText> : null}
       <TextArea label="What's new (optional)" name="notes" rows={6} maxLength={3000} value={notes} disabled={busy} onChange={(e) => setNotes(e.target.value)} />
       {busy ? (
         <div className="phone-apps-progress" role="status">
@@ -162,7 +199,7 @@ function PublishForm({ row, runningRef, onClose, onDone }: {
       {error ? <ErrorText>{error}</ErrorText> : null}
       <div className="dialog-actions">
         <Button type="button" variant="secondary" onClick={onClose}>Cancel</Button>
-        <Button type="submit" disabled={!file || busy}>{busy ? "Publishing…" : "Publish"}</Button>
+        <Button type="submit" disabled={!file || busy}>{busy ? "Uploading…" : "Upload"}</Button>
       </div>
     </form>
   );

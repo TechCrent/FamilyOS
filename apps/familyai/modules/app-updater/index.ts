@@ -12,6 +12,8 @@ export type UpdateState = {
 
 type AppUpdater = {
   installed(): { code: number; name: string };
+  /** "arm64-v8a" (64-bit) or "armeabi-v7a" (32-bit); empty when it is neither. Missing in older builds. */
+  abi?(): string;
   state(): UpdateState;
   /** `link` opens the update page from the notification. */
   start(url: string, headers: Record<string, string>, size: number, sha256: string, title: string, link: string): void;

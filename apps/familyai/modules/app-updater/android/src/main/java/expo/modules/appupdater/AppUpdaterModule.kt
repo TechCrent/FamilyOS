@@ -32,6 +32,8 @@ class AppUpdaterModule : Module() {
       val me = context.packageManager.getPackageInfo(context.packageName, 0)
       mapOf("code" to Updates.codeOf(me).toDouble(), "name" to (me.versionName ?: ""))
     }
+    // Which kind of phone this is, so the server gives the file made for it. Empty when it is neither of ours.
+    Function("abi") { Build.SUPPORTED_ABIS.firstOrNull { it == "arm64-v8a" || it == "armeabi-v7a" } ?: "" }
     Function("state") { Updates.state() }
     Function("start") { url: String, headers: Map<String, String>, size: Double, sha256: String, title: String, link: String ->
       Updates.start(context.applicationContext, Updates.Want(url, headers, size.toLong(), sha256, title, link))
