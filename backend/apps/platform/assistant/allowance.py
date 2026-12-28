@@ -119,18 +119,22 @@ def mine(*, account, family_group) -> dict:
             "later": later(account, family_group, ready=False)}
 
 
-def for_question(account, family_group) -> str:
-    """One line that goes with the question, so the AI knows."""
+def each_question(account, family_group) -> Decimal:
+    """What one question usually costs this person, or the family until there's something to go by."""
     from .services import _month
 
-    limit = limit_of(account, family_group)
-    left = left_for(account, family_group)
     used = _used(account, family_group)
     if used and used.questions >= 3:
-        each = used.cost_usd / used.questions
-    else:
-        total = AssistantUsage.objects.filter(family_group=family_group, month=_month()).first()
-        each = total.cost_usd / total.questions if total and total.questions >= 3 else TYPICAL
+        return used.cost_usd / used.questions
+    total = AssistantUsage.objects.filter(family_group=family_group, month=_month()).first()
+    return total.cost_usd / total.questions if total and total.questions >= 3 else TYPICAL
+
+
+def for_question(account, family_group) -> str:
+    """One line that goes with the question, so the AI knows."""
+    limit = limit_of(account, family_group)
+    left = left_for(account, family_group)
+    each = each_question(account, family_group)
     asked, _ = _today(account)
     share = each / limit * 100 if limit > 0 else Decimal("100")
     about = f"{share:.0f}%" if share >= 1 else "under 1%"

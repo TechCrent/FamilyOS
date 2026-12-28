@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-28
+
+### Added
+
+- A FamilyAI plan can have up to 25 steps. Its spending limit and working time grow with them.
+
+### Changed
+
+- FamilyAI checks every step before it shows a plan. If something can't be done, it says what and why, and asks whether to do the rest.
+- A plan stops at the first step that can't be done, so nothing is spent on the ones after it. A step with nothing to do is passed over.
+- A card made by a plan waits 30 minutes instead of 10. The time it waits doesn't count against the plan.
+- Signing out stops a plan that is running.
+
 ## [0.31.0] - 2026-12-28
 
 ### Added

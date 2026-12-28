@@ -273,12 +273,14 @@ class AssistantTask(UUIDPrimaryKeyModel):
                                      related_name="tasks")
     message = models.ForeignKey(AssistantMessage, null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     goal = models.CharField(max_length=300)
-    # [{"text": str, "status": "pending"|"running"|"waiting"|"done"|"skipped"|"failed", "result": str}]
+    # [{"text": str, "uses": str, "status": "pending"|"running"|"waiting"|"done"|"skipped"|"failed", "result": str}]
     steps = models.JSONField(default=list)
     current = models.PositiveSmallIntegerField(default=0)  # the step being worked on
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PLANNED, db_index=True)
     stop_reason = models.CharField(max_length=300, blank=True)
     phone = models.BooleanField(default=False)  # planned in the FamilyAI app: its steps may use the phone
+    # The signed-in session that started it: its steps open pages as that session could. Signing out stops the task.
+    session = models.ForeignKey("authn.AuthSession", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cost_usd = models.DecimalField(max_digits=8, decimal_places=4, default=Decimal("0"))
     limit_usd = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.50"))
     # One worker at a time: whoever holds an unexpired lease runs the next step.

@@ -157,7 +157,7 @@ export default function AssistantScreen() {
               <ActionCardView key={c.id} card={c} onChange={() => void waitingCards.reload()} />
             ))}
           </View>
-          <Meta style={{ marginTop: 6 }}>Cards expire after 10 minutes.</Meta>
+          <Meta style={{ marginTop: 6 }}>Cards expire after 10 minutes, or 30 in a plan.</Meta>
         </>
       ) : null}
 

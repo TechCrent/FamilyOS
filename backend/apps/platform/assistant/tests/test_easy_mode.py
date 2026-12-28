@@ -88,7 +88,7 @@ def test_not_in_the_family_app_but_in_every_step_of_a_plan(family_group, people)
     assert _made(ama, family_group, "create_task", deps=step, title="Buy rice")[1]["now"]
     for heard, starts in ((False, True), (True, False)):
         deps = Ctx(account=ama, family_group=family_group, phone=True, outside=heard)
-        multistep.plan(deps, "Lunch", ["Find a day", "Tell Kofi"])
+        multistep.plan(deps, "Lunch", ["Find a day", "Tell Kofi"], ["upcoming_events", "prepare_message"])
         assert multistep.present(AssistantTask.objects.get(id=deps.tasks[0]), ama)["now"] is starts
 
 

@@ -144,7 +144,7 @@ def test_a_plan_runs_step_by_step_and_waits_for_each_card(room):
     _, _, c = room
     from apps.platform.assistant import multistep
 
-    chat = _ask(c, "Find what's open, then add a task", [("plan_task", {"goal": "Tidy up", "steps": ["Look at tasks", "Add a task"]})])
+    chat = _ask(c, "Find what's open, then add a task", [("plan_task", {"goal": "Tidy up", "steps": ["Look at tasks", "Add a task"], "uses": ["tasks", "prepare_task"]})])
     plan = chat["messages"][-1]["tasks"][0]
     TestProvider.scripts = [[("tasks", {})], [("prepare_task", {"title": "Sweep"})]]
     assert c.post(f"{A}tasks/{plan['id']}/start/", {}, format="json").status_code == 200
