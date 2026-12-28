@@ -103,10 +103,13 @@ export default function FinancePage() {
       ],
       onSubmit: (v: FormValues) => {
         // The console holds no position of its own, so there is no Person kind here.
-        return run(() => send("/entities/", "POST", {
+        return run(async () => {
+          const made = await send<{ id: string }>("/entities/", "POST", {
           name: text(v, "name"), entity_type: text(v, "entity_type"), primary_currency: text(v, "primary_currency").toUpperCase(),
           purpose: text(v, "purpose"), restricted: v.restricted === true,
-        }), `Created ${text(v, "name")}.`, true);
+          });
+          setOpen(made.id);  // its page says who can use it, and offers to give access
+        }, `Created ${text(v, "name")}.`, true);
       },
     });
   }

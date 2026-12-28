@@ -105,7 +105,7 @@ export function ActionCardView({ card, onChange, onOpen }: {
         <div className="ai-card-end" role="status">
           <span className="ai-card-mark"><Icon size={15} aria-hidden="true" /></span>
           <span>{state === "expired" ? "Expired. Ask again." : card.status_label}</span>
-          {href ? <button type="button" className="ui-btn quiet small" onClick={() => onOpen(href)}>Open</button> : null}
+          {href ? <button type="button" className="ui-btn quiet small" onClick={() => onOpen(href)}>{card.result.next || "Open"}</button> : null}
           {state === "failed" && card.result.reason ? <p>{card.result.reason}</p> : null}
         </div>
       )}

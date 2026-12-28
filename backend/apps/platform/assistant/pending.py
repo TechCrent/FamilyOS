@@ -215,6 +215,14 @@ def _expire(qs) -> None:
         status=PendingAction.Status.EXPIRED, decided_at=timezone.now())
 
 
+def _console_only(account, pa, result) -> bool:
+    from apps.departments.finance.models import FinancialEntity
+    from apps.departments.finance.services import console_only
+
+    entity = FinancialEntity.objects.filter(id=result["id"], family_group=pa.family_group).first() if result.get("id") else None
+    return entity is not None and console_only(account, entity) is not None
+
+
 def present(pa: PendingAction, account=None) -> dict:
     from apps.platform.authz.record_visibility import can_view_record
 
@@ -232,6 +240,9 @@ def present(pa: PendingAction, account=None) -> dict:
         label = phone_result.get("note") or label
     if waits := result.pop("waiting_for", None):
         label = f"Waiting for {waits} to confirm"
+    if (pa.values or {}).get("change") == "add_fund" and status == PendingAction.Status.DONE and account is not None and _console_only(account, pa, result):
+        label = f"{label}. Only the console can manage it so far."
+        result["next"] = "Give access"
     result.pop("made", None)
     result.pop("announce", None)
     undone = bool(result.pop("undone", False))

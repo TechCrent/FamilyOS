@@ -386,5 +386,6 @@ def present(notification: Notification, *, restricted: bool) -> dict:
         "source_object_type": notification.source_object_type,
         "source_object_id": notification.source_object_id,
         "metadata": notification.metadata,
-        "restricted": False,
+        # It says itself that there is nothing to open yet, so a tap leads nowhere, on older apps too.
+        "restricted": bool((notification.metadata or {}).get("opens_nothing")),
     }

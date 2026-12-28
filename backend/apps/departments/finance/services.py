@@ -121,6 +121,23 @@ def _day(d) -> str:
     return f"{d.day} {d:%b %Y}"
 
 
+def console_only(account, entity) -> dict | None:
+    """For the console: nobody else can use this fund yet. Names the family member who holds the console, as the first
+    person to give access to. None once anyone has access, or for anyone but the console."""
+    from apps.platform.identity.models import UserAccount
+    from apps.surfaces.console import is_console_office, name_of, steward_of
+
+    if entity.is_personal or not is_console_office(account):
+        return None
+    if active_grants(entity).exclude(account=account).exists() or entity.accounts.filter(is_archived=False, keeper__isnull=False).exists():
+        return None
+    steward = steward_of(account)
+    own = UserAccount.objects.filter(person=steward, is_active=True, is_console_holder=False).first() if steward else None
+    if own is not None and not has_active_membership(person=steward, family_group=entity.family_group):
+        own = None
+    return {"first": {"username": own.username, "name": name_of(own)} if own else None}
+
+
 def active_grants(entity=None):
     now = timezone.now()
     qs = FinancialAccessGrant.objects.filter(is_archived=False).filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))

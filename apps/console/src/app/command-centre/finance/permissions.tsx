@@ -34,7 +34,7 @@ type Child = {
 type Data = { funds: Fund[]; family_approvers: Person[]; candidates: Who[]; children: Child[]; outsiders: null };
 type View = "funds" | "people" | "approvers" | "children";
 
-const LEVELS = [
+export const LEVELS = [
   { value: "member", label: "Linked member: may ask it for money" },
   { value: "view", label: "Viewer: sees its records" },
   { value: "summary", label: "Summary only: sees its totals" },

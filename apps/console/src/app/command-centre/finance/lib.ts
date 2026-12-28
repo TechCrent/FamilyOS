@@ -30,6 +30,7 @@ export type Entity = {
   /** "fund": the fund's own approvers; "family": the family-wide ones. */
   approvers_from?: "fund" | "family" | null;
 };
+export type ConsoleOnly = { first: { username: string; name: string | null } | null };
 export type Act = (fn: () => Promise<unknown>, done?: string) => Promise<void>;
 
 export function ctx() {
