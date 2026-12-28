@@ -15,6 +15,7 @@ import { formatDate, labelFor } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
+import { AddToPhoneCalendar } from "@/design/AddToPhoneCalendar";
 import { Directions, RemindersOn } from "@/design/ReminderParts";
 
 type Full = {
@@ -250,6 +251,7 @@ export default function EventScreen() {
       />
 
       <Directions place={ev.location || ""} />
+      <AddToPhoneCalendar event={{ title: ev.title, starts_at: shownStart, ends_at: shownEnd, all_day: allDay, location: ev.location, description: ev.description, repeat: ev.repeat }} />
       <RemindersOn record={{ type: "Event", id }} rings={Boolean(ev.rings)} canRing={Boolean(ev.can_ring)} times={ev.reminder_minutes || []} dated={Boolean(ev.all_day)} canChange={Boolean(can.edit)}
         save={(minutes) => send(`${base}/reminders/`, { minutes })} onDone={() => void load()} />
 

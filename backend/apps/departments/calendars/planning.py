@@ -290,6 +290,9 @@ def invitation_for(account, event):
 def _notify_invitees(event, title, actor=None):
     _notify([i.account for i in event.invitations.select_related("account")
              if i.account_id and i.response != I.DECLINED], event, title, actor=actor)
+    from .guest_mail import send_changed
+
+    send_changed(event, cancelled=event.status == S.CANCELLED)  # guests without an account get the new calendar file
 
 
 def invite(*, account, event, usernames=(), guests=()) -> list[EventInvitation]:
@@ -343,7 +346,9 @@ def _email_guest(inv, token):
             + (f"Where: {e.location}\n" if e.location else "")
             + f"\nPlease let the organisers know if you can come:\n{app_url('/rsvp#token=' + token)}\n")
     try:
-        send_email(inv.guest_email, f"Invitation: {e.title}", text)
+        from .guest_mail import attachment
+
+        send_email(inv.guest_email, f"Invitation: {e.title}", text, attachments=[attachment(e)])
     except ChannelError:
         return False  # the organiser is told, and the guest stays awaiting a response
     return True

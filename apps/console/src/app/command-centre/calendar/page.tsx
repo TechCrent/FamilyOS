@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Cake, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
 import { ConflictNote, EventDetail, PlannerSection } from "./detail";
+import { CalendarLinks } from "./links";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { askConfirm, askForm } from "@/components/ui/ask";
@@ -136,6 +137,7 @@ export default function CalendarPage() {
   const [selectedDay, setSelectedDay] = useState(isoDate(new Date()));
   const [capped, setCapped] = useState(false);
   const [planner, setPlanner] = useState(false);
+  const [links, setLinks] = useState(false);
   // The administrator view.
   const [people, setPeople] = usePeopleFilter();
   const [reply, setReply] = useState("");
@@ -416,6 +418,7 @@ export default function CalendarPage() {
         action={
           <div className="cluster">
             <Button type="button" variant="quiet" onClick={() => setPlanner(true)}>Find a time</Button>
+            <Button type="button" variant="quiet" onClick={() => setLinks(true)}>Calendar on other apps</Button>
             {writable.length ? <NewButton onClick={newEvent}>New event</NewButton> : null}
           </div>
         }
@@ -595,6 +598,9 @@ export default function CalendarPage() {
 
       <Drawer open={Boolean(open)} title="Event" onClose={() => setOpen(null)}>
         {open ? <EventDetail key={`${open.id}-${open.occurrence ?? ""}`} id={open.id} occurrence={open.occurrence} onChanged={load} onClose={() => setOpen(null)} /> : null}
+      </Drawer>
+      <Drawer open={links} title="Calendar on other apps" onClose={() => setLinks(false)}>
+        {links ? <CalendarLinks /> : null}
       </Drawer>
       <Drawer open={planner} title="Find a time" onClose={() => setPlanner(false)}>
         <PlannerSection />

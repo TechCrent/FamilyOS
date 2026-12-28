@@ -8,6 +8,7 @@
 | [hosting-platforms.md](hosting-platforms.md) | Any platform that runs containers |
 | [setup/email.md](setup/email.md) | Sending email |
 | [setup/push-notifications.md](setup/push-notifications.md) | Alerts on phones |
+| [setup/calendar-links.md](setup/calendar-links.md) | The family calendar in Google, Apple and other calendar apps |
 | [setup/region.md](setup/region.md) | Country, currency, time zone and phone code |
 | [phone-permissions.md](phone-permissions.md) | What the phone apps ask for, why, and how to refuse |
 | [setup/app-updates.md](setup/app-updates.md) | Publishing a new version of the phone apps |

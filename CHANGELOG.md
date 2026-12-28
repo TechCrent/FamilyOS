@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-28
+
+### Added
+
+- **Calendar on other apps:** a private link that shows your calendar in Google Calendar, Apple Calendar or another app. Choose
+  full details or busy times only, and whether birthdays, your tasks and your reminders go with it. Stop or replace a link any
+  time ([guide](docs/setup/calendar-links.md)).
+- **Add to my phone's calendar** on an event.
+- Guests invited by email get a calendar file. They get a new one when the event changes or is cancelled.
+
+### Security
+
+- The server's log and Caddy's log leave out the secret part of calendar links.
+
 ## [0.14.0] - 2026-12-28
 
 ### Added
