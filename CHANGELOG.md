@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.64.0] - 2026-12-28
+
+### Added
+- A workflow step that may not be needed can be marked **Not needed**, so the workflow can still finish. An example is asking a fund for money when an event costs nothing.
+- Steps that matter can't be left out, and neither can one whose request is waiting for a decision.
+
 ## [0.63.0] - 2026-12-28
 
 ### Added

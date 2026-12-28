@@ -3,7 +3,8 @@
 Each step opens an area's own screen (`area`), where the person does the real thing with that area's
 own rules. `after` lists steps that must be done first; steps with no unfinished `after` can be done side
 by side. `gate` marks a step that waits on an approval: the person links the money request they made,
-and the step is done only when it's approved. A refusal stops the workflow.
+and the step is done only when it's approved. A refusal stops the workflow. `optional` marks a step that may
+turn out not to be needed: a person says so, and the workflow carries on without it.
 """
 
 TEMPLATES = {
@@ -25,7 +26,8 @@ TEMPLATES = {
         "steps": [
             {"key": "event", "title": "Put the event in the calendar", "area": "calendar"},
             {"key": "tasks", "title": "Share out the preparation as tasks", "area": "tasks", "after": ["event"]},
-            {"key": "money", "title": "Ask a fund for the money", "area": "finance", "after": ["event"], "gate": "PaymentRequest"},
+            {"key": "money", "title": "Ask a fund for the money", "area": "finance", "after": ["event"], "gate": "PaymentRequest",
+             "optional": True},
             {"key": "announce", "title": "Tell the family in a chat", "area": "messages", "after": ["event"]},
         ],
     },

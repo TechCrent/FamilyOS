@@ -119,6 +119,8 @@ class StepActionView(APIView):
         w = wf.get(account=request.user, family_group=resolve_family_group(request), workflow_id=workflow_id)
         if action == "done":
             wf.complete(account=request.user, w=w, key=key, note=str(request.data.get("note") or ""))
+        elif action == "skip":
+            wf.skip(account=request.user, w=w, key=key)
         elif action == "link":
             wf.link(account=request.user, w=w, key=key, linked_id=str(request.data.get("id") or ""))
         else:

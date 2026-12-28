@@ -100,6 +100,7 @@ class WorkflowStep(UUIDPrimaryKeyModel, TimeStampedModel):
         READY = "ready", "Ready"
         WAITING_APPROVAL = "waiting_approval", "Waiting for approval"
         DONE = "done", "Done"
+        SKIPPED = "skipped", "Not needed"
         REFUSED = "refused", "Refused"
         CANCELLED = "cancelled", "Cancelled"
 
