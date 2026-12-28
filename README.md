@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.png" alt="FamilyOS: a private home for your family's shared life, on a server you control" width="100%">
+  <img src="docs/assets/banner.png" alt="FamilyOS: a private home for your family's shared life, on a server you control. The console's calendar, and Home on a phone" width="100%">
 </p>
 
 <p align="center">
@@ -76,6 +76,13 @@ your family's records.
   <img src="docs/assets/phones-dark.png" alt="Four phone screens: Home with what to do next, the calendar for a month, family stories, and my tasks" width="100%">
 </picture>
 
+<p align="center"><b>Money</b>, hidden until you ask to see it</p>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/money-light.png">
+  <img src="docs/assets/money-dark.png" alt="Four phone screens: the family's totals, debts between two people, a shared cost split three ways, and one fund's month" width="100%">
+</picture>
+
 <p align="center"><sub>All with the made-up sample family. The pictures follow your light or dark setting.</sub></p>
 
 ## What's in it
@@ -115,7 +122,7 @@ flowchart LR
 - **Family:** members, relationships, a drawn family tree, stories and an archive with photos, households, welfare and
   emergencies.
 - **Together:** family meetings with an agenda, elections, offices and family rules, on the phone and in the console.
-- **Everyday:** tasks for one person or for any of several, messages with photos and files, quiet hours. Add several people to
+- **Everyday:** tasks with subtasks, for one person or for any of several, step-by-step workflows, messages with photos and files, quiet hours. Add several people to
   anything at once.
 - **Reminders:** a day, hours or minutes before, in each person's own time zone. They can ring and fill the phone's screen, and
   show the way there ([phone permissions](docs/phone-permissions.md)).
@@ -125,12 +132,14 @@ flowchart LR
   passkey, and money, votes and approvals need it each time ([how](docs/setup/web-app.md)).
 - **Money:** family funds with a keeper for each account, requests and approvals, loans, and books that add up to the cent. Bills, bonds
   and deposits work out their own interest, and each person sees their part. Mistakes are deleted or corrected only when someone
-  else agrees. It is a ledger: it never moves real money ([how it works](docs/finance.md)).
+  else agrees. A business or property has its own book, and rent and repairs find their way there. It is a ledger: it never moves real money ([how it works](docs/finance.md)).
+- **Debts:** what the family has borrowed, and debts between two people that nobody else can see, not even the console. Split a
+  shared cost and each person agrees to their part.
 - **Records:** documents, property, businesses, education, and reports you can export.
 - **FamilyAI, if you want it:** ask in your own words, by voice or in a family chat with `@ai`. It finds people by nickname, counts
   for you, and prepares tasks, events and plans. It sees only what you may see, and does nothing until you confirm, unless you
   switch on Easy mode. It can run on your own model ([how](docs/local-ai.md)).
-- **Vault:** passwords and secrets, encrypted on the phone. The server can't read them. It never opens in a browser.
+- **Vault:** passwords and secrets, encrypted on the phone and opened with its own lock. The server can't read them. It never opens in a browser.
 - **Looking after it:** Operations shows what is working, what it costs and when the last backup was made. Backups are encrypted
   and leave the server every night ([how](docs/backup-recovery.md)).
 - **Private by default:** the person managing the system can't open someone's private records without their permission or
