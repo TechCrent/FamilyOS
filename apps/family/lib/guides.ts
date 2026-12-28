@@ -660,4 +660,20 @@ export const GUIDE_AREAS: GuideArea[] = [
       ] },
     ],
   },
+  {
+    id: "governance", label: "Meetings and votes", meta: "Meetings, elections and rules",
+    guides: [
+      { id: "meeting-answer", title: "Say whether you'll come to a meeting", words: "meeting attend rsvp council", steps: [
+        ...more("governance", "Meetings and votes"),
+        { target: "tap:Next meeting", text: "Tap the next meeting.", press: true, none: "No meeting is coming up." },
+        see("tap:I'll be there|tap:I can't come", "Choose one. You can change it."),
+      ] },
+      { id: "election", title: "Put someone forward or vote", words: "election nominate vote candidate office", steps: [
+        ...more("governance", "Meetings and votes"),
+        tap("Elections", "Tap Elections."),
+        { target: "election.first", text: "Tap the election.", press: true, none: "No election is open." },
+        see("tap:Put someone forward|tap:Vote", "Put someone forward, or vote when it is open."),
+      ] },
+    ],
+  },
 ];

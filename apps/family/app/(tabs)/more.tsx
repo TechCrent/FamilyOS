@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Handshake, AppWindow, BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
+import { Gavel, Handshake, AppWindow, BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
 import { ShieldCheck, UserRoundPlus } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -58,6 +58,7 @@ export default function MoreScreen() {
         <Tile tour="more.contacts" icon={Contact} title="Contacts" meta="Who to call, text or email" onPress={() => router.push("/contacts")} />
         <Tile tour="more.relationships" icon={Handshake} title="Relationships" meta="People and organisations the family knows, and what is next" onPress={() => router.push("/relationships")} />
         <Tile tour="more.history" icon={BookOpen} title="Family history" meta="Stories and the archive of pictures and papers" onPress={() => router.push("/history")} />
+        <Tile tour="more.governance" icon={Gavel} title="Meetings and votes" meta="Meetings, elections, offices and the family's rules" onPress={() => router.push("/governance")} />
         {adult ? <Tile tour="more.circle" icon={UserRoundPlus} title="Circle" meta="People you brought into the Circle, and inviting someone" onPress={() => router.push("/circle")} /> : null}
       </Tiles>
       <SectionHead title="Holdings" />

@@ -4,14 +4,14 @@ import { routeFor } from "./recordRoutes.ts";
  *  about many things, and its own say what they are about (a briefing opened Approvals). */
 const PLACE: Record<string, string> = {
   D02: "/family", D03: "/relationships", D04: "/contacts", D05: "/properties", D06: "/businesses", D07: "/finance",
-  D08: "/calendar", D18: "/services", D09: "/tasks", D10: "/messages", D11: "/documents", D12: "/vault", D13: "/me",
+  D08: "/calendar", D14: "/governance", D18: "/services", D09: "/tasks", D10: "/messages", D11: "/documents", D12: "/vault", D13: "/me",
   D15: "/welfare", D16: "/education", D17: "/households", D19: "/reports",
 };
 /** What some kinds open, whatever department sent them. */
 const BY_SOURCE: Record<string, string> = {
   ConsoleOffice: "/console-office", AuthSession: "/me", UserAccount: "/me", RegisteredDevice: "/me", SuccessionRelease: "/vault",
   AdminEditDispute: "/family-log", FullLogRequest: "/family-log", LifeStatusReport: "/family",
-  FamilyTree: "/family?page=review", FamilyNews: "/family", Dashboard: "/boards", CircleRequest: "/circle", Subscription: "/services", DirectoryRequest: "/services",
+  FamilyTree: "/family?page=review", FamilyNews: "/family", Dashboard: "/boards", CircleRequest: "/circle", Office: "/governance?part=offices", GovernanceBody: "/governance", Subscription: "/services", DirectoryRequest: "/services",
   ApprovalRequest: "/approvals", ApprovalDelegation: "/approvals-away",
   AssistantJob: "/assistant", PrivateAccessRequest: "/private-access", MessageReport: "/messages", SocialRelationship: "/relationships",
 };

@@ -295,3 +295,53 @@ def test_votes_cannot_be_closed_early(people, council, family_group):
     _vote(people, p, kofi="for")
     r = _client("chair", family_group).post(f"/api/v1/governance/proposals/{p.id}/", {"action": "close"}, format="json")
     assert r.status_code == 400 and p.status == "voting"
+
+
+# --- answering whether you will come ---------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_a_member_answers_for_themselves_before_the_meeting(people, council, family_group):
+    m = pr.schedule_meeting(account=people["chair"], body=council, title="Reunion planning", starts_at=SOON())
+    kofi = _client("kofi", family_group)
+    seen = kofi.get("/api/v1/governance/meetings/").json()[0]
+    assert seen["can_rsvp"] is True and seen["my_status"] is None
+    out = kofi.post(f"/api/v1/governance/meetings/{m.id}/", {"action": "rsvp", "coming": True}, format="json").json()
+    assert out["my_status"] == "coming" and out["quorum"]["voting_present"] == 0  # saying so isn't being there
+    with pytest.raises(ValidationPlatformError):
+        pr.record_attendance(account=people["chair"], meeting=m, entries=[{"person_id": str(people["kofi"].person.id), "status": "coming"}])
+    out = kofi.post(f"/api/v1/governance/meetings/{m.id}/", {"action": "rsvp", "coming": False}, format="json").json()
+    assert out["my_status"] == "apologies"
+    rows = list(m.attendance.all())
+    assert len(rows) == 1 and str(rows[0].person_id) == str(people["kofi"].person.id)  # only their own row
+
+
+@pytest.mark.django_db
+def test_nobody_answers_for_a_body_they_are_not_in_or_after_the_start(people, council, family_group):
+    m = pr.schedule_meeting(account=people["chair"], body=council, title="Reunion planning", starts_at=SOON())
+    outsider = _client("outsider_member", family_group)
+    # Not in the body: the meeting is visible (the body is), but they cannot answer for it.
+    seen = outsider.get("/api/v1/governance/meetings/").json()
+    assert all(row["can_rsvp"] is False for row in seen)
+    assert outsider.post(f"/api/v1/governance/meetings/{m.id}/", {"action": "rsvp", "coming": True}, format="json").status_code == 403
+    past = pr.schedule_meeting(account=people["chair"], body=council, title="Last month", starts_at=timezone.now() - datetime.timedelta(days=1))
+    kofi = _client("kofi", family_group)
+    assert kofi.post(f"/api/v1/governance/meetings/{past.id}/", {"action": "rsvp", "coming": True}, format="json").status_code == 400
+    assert not past.attendance.exists()
+
+
+@pytest.mark.django_db
+def test_a_cancelled_meeting_takes_no_answers(people, council, family_group):
+    m = pr.schedule_meeting(account=people["chair"], body=council, title="Reunion planning", starts_at=SOON())
+    pr.cancel_meeting(account=people["chair"], meeting=m, reason="Clash")
+    kofi = _client("kofi", family_group)
+    assert kofi.post(f"/api/v1/governance/meetings/{m.id}/", {"action": "rsvp", "coming": True}, format="json").status_code == 400
+
+
+@pytest.mark.django_db
+def test_only_voters_are_offered_nominating(people, council, family_group):
+    office = gov.create_office(account=people["admin"], family_group=family_group, data={"title": "Treasurer", "selection_method": "election", "term_months": 24}, body=council)
+    pr.create_election(account=people["admin"], office=office, electorate_body=council)
+    assert _client("kofi", family_group).get("/api/v1/governance/elections/").json()[0]["can_nominate"] is True
+    assert _client("observer", family_group).get("/api/v1/governance/elections/").json()[0]["can_nominate"] is False
+    assert _client("outsider_member", family_group).get("/api/v1/governance/elections/").json()[0]["can_nominate"] is False
