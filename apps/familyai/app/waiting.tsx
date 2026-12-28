@@ -15,7 +15,7 @@ export default function Waiting() {
           <View style={{ marginTop: 12, gap: 10 }}>
             {cards.data.map((c) => <ActionCardView key={c.id} card={c} onChange={() => void cards.reload()} />)}
           </View>
-          <Meta style={{ marginTop: 8 }}>Nothing happens unless you tap Confirm. Cards expire after 10 minutes.</Meta>
+          <Meta style={{ marginTop: 8 }}>Nothing happens unless you tap Confirm. Cards expire after 10 minutes, or 30 in a plan.</Meta>
         </>
       ) : <Empty icon={Hourglass}>Nothing is waiting for you.</Empty>}
     </Screen>

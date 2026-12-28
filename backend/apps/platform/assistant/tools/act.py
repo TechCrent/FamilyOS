@@ -335,21 +335,57 @@ def offer_background(ctx, minutes: int) -> str:
 BACKGROUND_TOOLS = [offer_background]
 
 
-def plan_task(ctx, goal: str, steps: list[str]) -> str:
+def plan_task(ctx, goal: str, steps: list[str], uses: list[str]) -> str:
     """Show the person a plan for a request that needs several steps, for example "find the document John sent last
     week, summarise it and prepare a message to Ama with the summary". Nothing runs until the person taps Start, and
     each step that changes anything gets its own card then. Use it only when the request needs more than one step
     that depends on another; for a single change, prepare its card directly. Don't prepare cards for the plan's
     steps yourself.
 
+    Before calling this, make sure every step can be done: look up each change with changes_i_can_prepare, and ask the
+    person for any needed detail that neither they nor an earlier step will give. Every step is checked: if one can't
+    be done, no plan is shown and you are told why.
+
     Args:
         goal: The request, in a few words of the person's own.
-        steps: 2 to 10 steps, in order, each one thing in plain words (for example "Find John's document from last
-            week", "Summarise it", "Prepare a message to Ama with the summary").
+        steps: 2 to 25 steps, in order, each one thing in plain words (for example "Find John's document from last
+            week", "Summarise it", "Prepare a message to Ama with the summary"). A step can prepare 3 cards at most.
+        uses: For each step, in the same order, the one thing it uses: a tool's name (like search_records or
+            prepare_message), a change's name from changes_i_can_prepare (like add_calendar), or "answer" for a step
+            that only works out or writes something from the steps before it. For a step nothing here can do, "none".
     """
     from ..multistep import plan
 
-    return plan(ctx.deps, goal, steps)
+    return plan(ctx.deps, goal, steps, uses)
+
+
+# --- Offered only while a step of a started plan runs -----------------------------------------------------------
+
+def step_cant_be_done(ctx, why: str) -> str:
+    """Stop the plan here, because this step can't be done or something it needs is missing or unclear. Nothing after
+    it runs. Call it as soon as you know, and don't try to work around it.
+
+    Args:
+        why: The reason in one plain sentence, for the person, with what they could give or do about it.
+    """
+    ctx.deps.tool_calls += 1
+    ctx.deps.stuck = " ".join(str(why or "").split()) or "it can't be done"
+    return "<data tool=\"step_cant_be_done\"><done>The plan stops here. Repeat the reason as your answer.</done></data>"
+
+
+def step_not_needed(ctx, why: str) -> str:
+    """Go on to the next step, because there turned out to be nothing for this one to do (for example, no task is
+    overdue, so there is none to change). Never for a step that can't be done.
+
+    Args:
+        why: The reason in one plain sentence, for the person.
+    """
+    ctx.deps.tool_calls += 1
+    ctx.deps.not_needed = " ".join(str(why or "").split()) or "There was nothing to do."
+    return "<data tool=\"step_not_needed\"><done>The plan goes on. Repeat the reason as your answer.</done></data>"
+
+
+STEP_TOOLS = [step_cant_be_done, step_not_needed]
 
 
 def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: list[int] | None = None,

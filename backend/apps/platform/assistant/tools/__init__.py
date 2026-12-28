@@ -39,6 +39,8 @@ class Ctx:
     phone: bool = False  # asked in the FamilyAI app, which can do phone actions (stage 3F)
     tasks: list = field(default_factory=list)  # ids of the multi-step plans made for this question (stage 4)
     in_task: bool = False  # running one step of a started task (stage 4)
+    stuck: str = ""  # why that step can't be done, in the AI's words: the task stops there
+    not_needed: str = ""  # why that step turned out to have nothing to do: the task goes on
     memory: bool = False  # the person has memory on: remember and forget are offered (stage 5)
     remembered: list = field(default_factory=list)  # what remember/forget changed for this question (stage 5)
     texts: bool = False  # the FamilyAI app may read the person's texts for this question (stage 7a)

@@ -17,7 +17,8 @@ from apps.platform.common.exceptions import PermissionDeniedError, ValidationPla
 from .test_actions import people  # noqa: F401 - the fixture
 
 PLAN = ("plan_task", {"goal": "Sort out the gate", "steps": [
-    "Look up my open tasks", "Prepare a task to fix the gate", "Prepare a message to Kofi about it"]})
+    "Look up my open tasks", "Prepare a task to fix the gate", "Prepare a message to Kofi about it"],
+    "uses": ["tasks", "prepare_task", "prepare_message"]})
 
 
 @pytest.fixture(autouse=True)
@@ -129,7 +130,7 @@ def test_cancel_at_every_point(family_group, people):
     out = multistep.cancel(account=ama, family_group=family_group, task_id=task.id)
     pa.refresh_from_db()
     assert out["status"] == "cancelled" and pa.status == "cancelled"
-    assert "Step 1 had run and stay done" in out["events"][-1]["text"]
+    assert "Step 1 had run and stays done" in out["events"][-1]["text"]
     with pytest.raises(ValidationPlatformError):
         pending.confirm(account=ama, family_group=family_group, action_id=pa.id, shown_fingerprint=pa.fingerprint)
 
@@ -168,18 +169,18 @@ def test_a_cancelled_or_expired_card_stops_the_task(family_group, people):
     PendingAction.objects.filter(task=task).update(expires_at=timezone.now() - datetime.timedelta(seconds=1))
     multistep.advance(task.id)
     task.refresh_from_db()
-    assert task.status == "stopped" and "wasn't confirmed within 10 minutes" in task.stop_reason
+    assert task.status == "stopped" and "wasn't confirmed within 30 minutes" in task.stop_reason
 
 
 @pytest.mark.django_db
 def test_limits_stop_the_task(family_group, people, settings):
     ama = people["ama"]
     # Too many steps: no plan.
-    TestProvider.scripts = [[("plan_task", {"goal": "Lots", "steps": [f"Step {i}" for i in range(11)]})]]
+    TestProvider.scripts = [[("plan_task", {"goal": "Lots", "steps": [f"Step {i}" for i in range(26)], "uses": ["tasks"] * 26})]]
     out = ai.ask(account=ama, family_group=family_group, question="do lots of things")
-    assert out["messages"][-1]["tasks"] == [] and "2 to 10 steps" in TestProvider.sent[-1]["tool_outputs"][0][1]
+    assert out["messages"][-1]["tasks"] == [] and "2 to 25 steps" in TestProvider.sent[-1]["tool_outputs"][0][1]
 
-    # Time: 30 minutes from Start.
+    # Time: 30 minutes of work.
     task, _ = _plan(ama, family_group)
     task = _start(ama, family_group, task)
     AssistantTask.objects.filter(id=task.id).update(deadline=timezone.now() - datetime.timedelta(seconds=1))

@@ -444,7 +444,8 @@ class TaskStartView(APIView):
     def post(self, request, task_id):
         from . import multistep
 
-        return Response(multistep.start(account=request.user, family_group=resolve_family_group(request), task_id=task_id))
+        return Response(multistep.start(account=request.user, family_group=resolve_family_group(request), task_id=task_id,
+                                        session=getattr(request, "auth_session", None)))
 
 
 class TaskCancelView(APIView):

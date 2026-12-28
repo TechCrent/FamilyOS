@@ -314,7 +314,7 @@ def _earlier(job: AssistantJob) -> list[tuple[str, str]]:
 
 
 def run(job_id) -> None:
-    from . import office, pending, phone_texts, services, web
+    from . import office, pending, phone_texts, plan_check, services, web
     from .tools import Ctx, all_tools
 
     if not AssistantJob.objects.filter(id=job_id, status=S.RUNNING, taken=False).update(taken=True):
@@ -329,7 +329,7 @@ def run(job_id) -> None:
 
     # Pages open only with a session that could open them now; signing out ends that.
     s = job.session
-    usable = bool(s and s.is_active and not s.revoked_at and not s.is_locked and (not s.expires_at or s.expires_at > timezone.now()))
+    usable = plan_check.usable(s)
     deps = Ctx(account=account, family_group=family_group, session=s if usable else None, signed_out=not usable, in_task=True, progress=working,
                conversation=job.conversation_id, question=job.question)
     answer, problem, sources, phone = None, "", [], None
