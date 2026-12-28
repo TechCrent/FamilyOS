@@ -19,6 +19,7 @@ import {
   Rows,
   Screen,
   SecondaryButton,
+  LinkButton,
   SectionHead,
   Skeleton,
   StatusDot,
@@ -37,7 +38,7 @@ import { addEach } from "@/lib/addMany";
 import { formatDate, formatDue, formatRelative, labelFor, statusTone, formatDueAt } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
-import { actionsFor, anyOf, doers, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
+import { actionsFor, anyOf, doers, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, subtaskProgress, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
 import { useRecordNav } from "@/lib/navigation";
 import { useCloseDetail, useDetailParams, useOpenDetail } from "@/design/Split";
 
@@ -130,6 +131,14 @@ export default function TaskScreen() {
     toast(done);
     await load();
   };
+  const canAddSubtask = Boolean(can.structure) && !FINISHED.includes(d.status);
+  const addSubtask = () => setForm({
+    title: "Add a subtask", submitLabel: "Add",
+    fields: [{ name: "title", label: "Title", required: true },
+      { name: "assignee", label: "Who does it (optional)", kind: "choice" as const, options: people },
+      { name: "due_date", label: "Due (optional)", kind: "date" as const }],
+    run: (v) => saveFrom(() => post(`${base}/subtasks/`, { title: v.title, assignee: v.assignee || null, due_date: v.due_date || null }), "Subtask added.")(),
+  });
   const manage: { label: string; destructive?: boolean; onPress: () => void }[] = [
     ...(can.edit ? [{
       label: "Edit details",
@@ -180,16 +189,7 @@ export default function TaskScreen() {
           run: (v) => saveFrom(() => addEach(v.username.split(","), (k) => people.find((x) => x.id === k)?.label || k, (username) => post(`${base}/participants/`, { username, role: v.role }), errorText), "Added.")(),
         }),
       },
-      {
-        label: "Add a subtask",
-        onPress: () => setForm({
-          title: "Add a subtask", submitLabel: "Add",
-          fields: [{ name: "title", label: "Title", required: true },
-            { name: "assignee", label: "Who does it (optional)", kind: "choice" as const, options: people },
-            { name: "due_date", label: "Due (optional)", kind: "date" as const }],
-          run: (v) => saveFrom(() => post(`${base}/subtasks/`, { title: v.title, assignee: v.assignee || null, due_date: v.due_date || null }), "Subtask added.")(),
-        }),
-      },
+      ...(canAddSubtask ? [{ label: "Add a subtask", onPress: addSubtask }] : []),
       {
         label: "Wait for another task",
         onPress: () => void (async () => {
@@ -260,6 +260,12 @@ export default function TaskScreen() {
           {FINISHED.includes(d.status) ? "" : d.due_date ? formatDueAt(d.due_date, d.due_time, d.overdue) : "No due date"}
         </Text>
       </View>
+
+      {d.parent ? (
+        <View style={{ alignItems: "flex-start", marginTop: 4, marginLeft: -2 }}>
+          <LinkButton label={`Part of ${d.parent.title}`} onPress={() => openTask({ id: d.parent!.id })} />
+        </View>
+      ) : null}
 
       {error ? <View style={{ marginTop: 12 }}><ErrorNote message={error} /></View> : null}
       {d.blockers.length ? <View style={{ marginTop: 12 }}><ErrorNote message={d.blockers.join(" · ")} /></View> : null}
@@ -349,9 +355,12 @@ export default function TaskScreen() {
         <Empty>No steps.</Empty>
       )}
 
+      {d.subtasks.length || d.hidden_subtasks || canAddSubtask ? (
+        <SectionHead title="Subtasks" aside={subtaskProgress(d.subtasks) || undefined}
+          action={canAddSubtask ? { label: "Add subtask", onPress: addSubtask } : undefined} />
+      ) : null}
       {d.subtasks.length ? (
         <>
-          <SectionHead title="Subtasks" aside={d.subtasks.length} />
           <Rows>
             {d.subtasks.map((s) => (
               <Row
@@ -365,7 +374,8 @@ export default function TaskScreen() {
             ))}
           </Rows>
         </>
-      ) : null}
+      ) : canAddSubtask && !d.hidden_subtasks ? <Empty>Nothing yet. Split a big task into smaller ones.</Empty> : null}
+      {d.hidden_subtasks ? <Meta style={{ marginTop: 6 }}>{`${d.hidden_subtasks} more you can't see.`}</Meta> : null}
 
       {d.dependencies.length ? (
         <>

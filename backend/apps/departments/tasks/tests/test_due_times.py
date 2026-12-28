@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from apps.departments.tasks import work
 from apps.departments.tasks.models import Task
-from apps.departments.tasks.tests.test_tasks_phase2 import _client, people  # noqa: F401
+from apps.departments.tasks.tests.test_tasks_phase2 import _client, _task, people  # noqa: F401
 
 
 @pytest.mark.django_db
@@ -45,3 +45,18 @@ def test_clearing_the_date_clears_the_time(family_group, people):
                     format="json").json()
     r = ama.patch(f"/api/v1/tasks/{body['id']}/", {"due_date": ""}, format="json")
     assert r.status_code == 200 and r.json()["due_date"] is None and r.json()["due_time"] is None
+
+
+@pytest.mark.django_db
+def test_the_steps_inside_a_task_say_when_they_are_overdue(family_group, people):
+    """The phone and the console colour a late step red, as they do a late task."""
+    from apps.departments.tasks.views import _detail
+
+    ama = people["ama"]
+    parent = _task(people, family_group, title="Paint the gate", assignee=ama)
+    today = timezone.localdate()
+    for title, days in (("Late", -1), ("Not yet", 3)):
+        step = work.create_subtask(account=ama, parent=parent, title=title, assignee=ama)
+        Task.objects.filter(pk=step.pk).update(due_date=today + datetime.timedelta(days=days))
+    steps = _client("ama", family_group).get(f"/api/v1/tasks/{parent.id}/").json()["subtasks"]
+    assert {s["title"]: s["overdue"] for s in steps} == {"Late": True, "Not yet": False}

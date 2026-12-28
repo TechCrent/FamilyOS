@@ -74,6 +74,13 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("tap:Start|tap:Mark as done|tap:Mark done|tap:Submit for review", "Tap this button as you go: start it, then finish it."),
         field("Write to everyone on this task", "Ask a question or give an update here."),
       ] },
+      { id: "subtasks", title: "Split a task into smaller ones", words: "subtask part break down share steps", steps: [
+        tab("tasks", "Tasks"),
+        page("Mine"),
+        first("Tap the task.", "You have no tasks yet. When you do, tap one here."),
+        see("tap:Add subtask", "Add each part here, with who does it and when it's due."),
+        see("tap:Mark as done|tap:Mark done|tap:Submit for review|tap:More actions", "Finish every part first, then the task itself."),
+      ] },
       { id: "change-task", title: "Change, repeat or hand over a task", words: "edit due date subtask unassign", steps: [
         tab("tasks", "Tasks"),
         page("Mine"),

@@ -42,7 +42,9 @@ type Detail = {
   accountable: string[];
   participants: Participant[];
   checklist: { id: string; text: string; done: boolean; done_by: string | null }[];
-  subtasks: { id: string; title: string; status: string; assignee: string | null; due_date: string | null }[];
+  subtasks: { id: string; title: string; status: string; assignee: string | null; due_date: string | null; overdue?: boolean }[];
+  hidden_subtasks?: number;
+  parent?: { id: string; title: string } | null;
   dependencies: { id: string; title: string; status: string; done: boolean }[];
   blockers: string[];
   comments: { id: string; author: string; kind: string; body: string; at: string }[];
@@ -92,7 +94,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ item: "", sub: "", comment: "" });
+  const [draft, setDraft] = useState({ item: "", comment: "" });
   const [commentKind, setCommentKind] = useState("comment");
   const personName = usePersonNames("username");
 
@@ -120,6 +122,8 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 
   const base = `/tasks/${d.id}`;
   const done = d.checklist.filter((c) => c.done).length;
+  const counted = d.subtasks.filter((s) => s.status !== "cancelled");
+  const finished = counted.filter((s) => s.status === "completed" || s.status === "verified").length;
   const working = d.is_mine || d.can_manage;
   const pending = d.participants.find((p) => p.is_me && p.response === "pending");
   const actions = actionsFor(d);
@@ -186,6 +190,21 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
         { name: "reason", label: "Why", type: "textarea", required: true },
       ],
       onSubmit: (v: FormValues) => write(() => apiPost(`${base}/handover/`, { username: text(v, "username"), reason: text(v, "reason") }), "Handed over."),
+    });
+  }
+
+  function addSubtask() {
+    void askForm({
+      title: "Add a subtask",
+      submitLabel: "Add",
+      fields: [
+        { name: "title", label: "Title", type: "text", required: true },
+        { name: "assignee", label: "Who does it (optional)", type: "person", valueKey: "username" },
+        { name: "due_date", label: "Due (optional)", type: "date" },
+      ],
+      onSubmit: (v: FormValues) => write(() => apiPost(`${base}/subtasks/`, {
+        title: text(v, "title"), assignee: text(v, "assignee") || null, due_date: text(v, "due_date") || null,
+      }), "Subtask added."),
     });
   }
 
@@ -300,6 +319,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
               ["Done by", nameOf(d.completed_by) || null],
               ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
               ["Project", d.project?.name],
+              ["Part of", d.parent ? <button key="parent" type="button" className="link" onClick={() => onOpen(d.parent!.id)}>{d.parent.title}</button> : null],
               ["Repeats", d.series ? `${d.series.interval > 1 ? `Every ${d.series.interval} ` : ""}${labelFor(d.series.frequency).toLowerCase()}${d.series.until ? ` until ${formatDate(d.series.until)}` : ""}${d.series.active ? "" : " (stopped)"}` : null],
               ["Reminders", d.can_manage || d.is_mine ? (said(d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440), !d.due_time)) : null],
               ["Snoozed until", d.reminders_snoozed_until ? formatDate(d.reminders_snoozed_until) : null],
@@ -369,7 +389,12 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
         </Part>
 
         <Part label="Subtasks" count={d.subtasks.length}>
-          <DetailSection title="Subtasks" isEmpty={!d.subtasks.length && !d.can_manage} empty="No subtasks.">
+          <DetailSection
+            title={counted.length ? `Subtasks · ${finished} of ${counted.length} done` : "Subtasks"}
+            isEmpty={!d.subtasks.length && !d.hidden_subtasks}
+            empty="No subtasks."
+            action={structure && !FINISHED.includes(d.status) ? <Button type="button" variant="quiet" size="small" onClick={addSubtask}>Add</Button> : null}
+          >
             {d.subtasks.length ? (
               <ul className="plain-list">
                 {d.subtasks.map((s) => (
@@ -383,12 +408,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
                 ))}
               </ul>
             ) : null}
-            {d.can_manage ? (
-              <form className="inline-add" onSubmit={(e) => { e.preventDefault(); void write(() => apiPost(`${base}/subtasks/`, { title: draft.sub }), undefined, { sub: "" }); }}>
-                <input aria-label="New subtask" value={draft.sub} onChange={(e) => setDraft({ ...draft, sub: e.target.value })} placeholder="Break it down into a subtask" required />
-                <Button type="submit" variant="secondary" size="small">Add</Button>
-              </form>
-            ) : null}
+            {d.hidden_subtasks ? <p className="muted small">{d.hidden_subtasks} more you can&apos;t see.</p> : null}
           </DetailSection>
 
           <DetailSection

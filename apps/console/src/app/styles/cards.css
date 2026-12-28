@@ -596,3 +596,7 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 /* Long record names wrap inside the popup instead of making it scroll sideways. */
 .ai-pop .assistant-links > *, .ai-pop .assistant-links .ui-btn { max-width: 100%; white-space: normal; text-align: left; height: auto; overflow-wrap: anywhere; box-sizing: border-box; }
 .ai-pop .assistant-links { min-width: 0; max-width: 100%; }
+
+/* A subtask being written in the New task form. */
+.subtask-draft { display: grid; gap: 10px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; }
+.subtask-draft > button { justify-self: start; }
