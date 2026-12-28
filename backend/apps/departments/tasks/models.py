@@ -186,6 +186,9 @@ class TaskParticipant(UUIDPrimaryKeyModel, TimeStampedModel):
     accountable; the lead assignee (Task.assignee) does the work."""
 
     class Role(models.TextChoices):
+        # The task is for several people: Task.assignee is the first of them, these are the rest.
+        # Any one of them may do it, and it is then done for all. Set through assigning, never as a helper.
+        ASSIGNEE = "assignee", "One of the people it's for"
         SUPPORT = "support", "Supporting assignee"
         REVIEWER = "reviewer", "Reviewer"
         VERIFIER = "verifier", "Verifier"

@@ -10,6 +10,8 @@ export type Task = {
   due_time?: string | null;
   owner_type: string;
   assignee: string | null;
+  /** Everyone it's for: any one of them can do it. The first is `assignee`. */
+  assignees?: string[];
   created_by: string;
   requires_verification: boolean;
   category: { id: string; name: string } | null;
@@ -27,6 +29,9 @@ export type TaskDetail = {
   title: string;
   status: string;
   assignee: string | null;
+  assignees?: string[];
+  /** Who finished it. */
+  completed_by?: string | null;
   due_time?: string | null;
   due_date: string | null;
   overdue: boolean;
@@ -82,6 +87,14 @@ export const STATUS_GROUPS = {
   cancelled: "cancelled",
 } as const;
 export type StatusGroup = keyof typeof STATUS_GROUPS;
+
+/** The people a task is for; an older server only names one. */
+export const doers = (t: { assignee: string | null; assignees?: string[] }): string[] => t.assignees || (t.assignee ? [t.assignee] : []);
+
+/** "Ama", "Ama or Kofi", "Ama, Kofi or Esi": any one of them can do it. */
+export function anyOf(names: string[]): string {
+  return names.length < 2 ? names[0] || "" : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+}
 
 export const PRIORITIES = ["critical", "high", "normal", "low", "optional"] as const;
 

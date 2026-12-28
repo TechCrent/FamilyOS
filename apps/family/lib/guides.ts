@@ -64,7 +64,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Owned by", "Yours, or the whole family's."),
         field("Due", "Choose when it's due."),
         field("Priority", "Say how important it is."),
-        see("tap:Assign to", "Tap here to give it to someone."),
+        see("tap:For", "Tap here to give it to someone."),
         end("Create task"),
       ] },
       { id: "do-task", title: "Finish a task", words: "done complete accept decline", steps: [

@@ -1,7 +1,7 @@
 """D09 Phase 2: working together on tasks.
 
 Accountability (§6.3, rules 1-4): the task's OWNER stays accountable; the lead
-ASSIGNEE (Task.assignee) does the work; supporting assignees help; reviewers
+ASSIGNEE (Task.assignee, or any one of several people it is for) does the work; supporting assignees help; reviewers
 and verifiers check it. Handing work over or adding helpers never moves
 ownership or grants other permissions.
 
@@ -28,7 +28,7 @@ from apps.platform.authz.services import has_active_membership
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from .models import ChecklistItem, Project, Task, TaskComment, TaskDependency, TaskParticipant, TaskReminderLog, TaskSeries
-from .services import S, _Context, _can_view, _is_manager, _record, concerns, create_task
+from .services import S, _Context, _can_view, _is_manager, _names, _record, _set_doers, concerns, create_task, doers, is_doer
 
 DONE = {S.COMPLETED, S.VERIFIED}
 CLOSED = DONE | {S.CANCELLED, S.ARCHIVED}
@@ -70,6 +70,10 @@ def _notify(recipients, task, title, actor=None, body="", channels=None, metadat
                             channels=channels or EXTERNAL, metadata=metadata)
 
 
+def shown_name(account) -> str:
+    return account.person.display_name if account.person_id else account.username
+
+
 def accountable_accounts(task) -> list:
     """Who answers for the task: a personal owner, else whoever assigned it,
     else its creator (§6.3 'identify who is ultimately accountable')."""
@@ -91,12 +95,12 @@ def involved(task) -> list:
 
 def add_participant(*, account, task, user, role: str) -> TaskParticipant:
     _require_manager(account, task)
-    if role not in TaskParticipant.Role.values:
+    if role not in TaskParticipant.Role.values or role == TaskParticipant.Role.ASSIGNEE:
         raise ValidationPlatformError("Choose supporting assignee, reviewer, verifier or kept informed.")
     _member(user, task.family_group)
-    if role == TaskParticipant.Role.SUPPORT and task.assignee_id == user.id:
-        raise ValidationPlatformError("They're already the lead assignee.")
-    if role in (TaskParticipant.Role.REVIEWER, TaskParticipant.Role.VERIFIER) and task.assignee_id == user.id:
+    if role == TaskParticipant.Role.SUPPORT and is_doer(task, user):
+        raise ValidationPlatformError("The task is already for them.")
+    if role in (TaskParticipant.Role.REVIEWER, TaskParticipant.Role.VERIFIER) and is_doer(task, user):
         raise ValidationPlatformError("The person doing the work can't also review or verify it.")
     p, created = TaskParticipant.objects.get_or_create(task=task, account=user, role=role, defaults={"added_by": account})
     if not created and p.response == TaskParticipant.Response.DECLINED:
@@ -114,7 +118,7 @@ def remove_participant(*, account, task, participant: TaskParticipant, reason=""
 
 
 def respond(*, account, task, participant: TaskParticipant, accept: bool, reason="") -> TaskParticipant:
-    if participant.account_id != account.id:
+    if participant.account_id != account.id or participant.role == TaskParticipant.Role.ASSIGNEE:
         raise PermissionDeniedError("Only the person asked can answer.")
     if not accept and not (reason or "").strip():
         raise ValidationPlatformError("Say why you're declining, so it can be rearranged.")
@@ -129,9 +133,9 @@ def respond(*, account, task, participant: TaskParticipant, accept: bool, reason
 
 
 def handover(*, account, task, to, reason: str) -> Task:
-    """The lead assignee passes the work on (§6.1). The new person must accept;
+    """Someone the task is for passes it on (§6.1), and it stays for any others. The new person must accept;
     the owner is told; ownership and accountability don't move."""
-    if task.assignee_id != account.id:
+    if not is_doer(task, account):
         raise PermissionDeniedError("Only the person the task is assigned to can hand it over.")
     if task.status not in WORKING:
         raise ValidationPlatformError("This task can't be handed over in its current state.")
@@ -140,10 +144,16 @@ def handover(*, account, task, to, reason: str) -> Task:
     _member(to, task.family_group)
     if to.id == account.id:
         raise ValidationPlatformError("Choose someone else.")
+    if is_doer(task, to):
+        raise ValidationPlatformError("The task is already for them.")
     old_status = task.status
+    before = _names(doers(task))
+    people = [to] + [a for a in doers(task) if a.id != account.id]
     task.assignee, task.assigned_by, task.assigned_at, task.status = to, account, timezone.now(), S.ASSIGNED
-    task.save()
-    _record(task, account, "handed_over", {"assignee": [account.username, to.username], "status": [old_status, S.ASSIGNED]}, reason)
+    with transaction.atomic():
+        task.save()
+        _set_doers(task, people, account)
+        _record(task, account, "handed_over", {"assignee": [before, _names(people)], "status": [old_status, S.ASSIGNED]}, reason)
     _notify([to], task, f"{account.username} handed a task to you: {task.title}", account, reason)
     _notify(accountable_accounts(task), task, f"{account.username} handed '{task.title}' to {to.username}", account, reason)
     return task
@@ -170,7 +180,7 @@ def create_subtask(*, account, parent: Task, title: str, assignee=None, due_date
 
 
 def checklist_add(*, account, task, text: str) -> ChecklistItem:
-    if not (_is_manager(_ctx(account, task), task) or task.assignee_id == account.id):
+    if not (_is_manager(_ctx(account, task), task) or is_doer(task, account)):
         raise PermissionDeniedError("Only the owner, a manager or the assignee can change the checklist.")
     text = (text or "").strip()[:255]
     if not text:
@@ -182,7 +192,7 @@ def checklist_add(*, account, task, text: str) -> ChecklistItem:
 def checklist_toggle(*, account, item: ChecklistItem, done: bool) -> ChecklistItem:
     task = item.task
     helpers = set(task.participants.filter(role=TaskParticipant.Role.SUPPORT).values_list("account_id", flat=True))
-    if not (_is_manager(_ctx(account, task), task) or task.assignee_id == account.id or account.id in helpers):
+    if not (_is_manager(_ctx(account, task), task) or is_doer(task, account) or account.id in helpers):
         raise PermissionDeniedError("Only people working on the task can tick it off.")
     if task.status in CLOSED:
         raise ValidationPlatformError("The task is closed.")
@@ -193,7 +203,7 @@ def checklist_toggle(*, account, item: ChecklistItem, done: bool) -> ChecklistIt
 
 def checklist_remove(*, account, item: ChecklistItem) -> None:
     task = item.task
-    if not (_is_manager(_ctx(account, task), task) or task.assignee_id == account.id):
+    if not (_is_manager(_ctx(account, task), task) or is_doer(task, account)):
         raise PermissionDeniedError("Only the owner, a manager or the assignee can change the checklist.")
     item.delete()
 
@@ -312,6 +322,7 @@ def make_recurring(*, account, task, frequency: str, interval: int = 1, until=No
     template.update({"category_id": str(task.category_id) if task.category_id else None,
                      "owner_person_id": str(task.owner_person_id) if task.owner_person_id else None,
                      "assignee_id": str(task.assignee_id) if task.assignee_id else None,
+                     "assignee_ids": [str(a.id) for a in doers(task)],
                      "project_id": str(task.project_id) if task.project_id else None})
     with transaction.atomic():
         series = TaskSeries.objects.create(family_group=task.family_group, frequency=frequency, interval=interval,
@@ -344,11 +355,12 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
     from apps.platform.identity.models import Person, UserAccount
 
     t = series.template
-    assignee = UserAccount.objects.filter(id=t.get("assignee_id")).first() if t.get("assignee_id") else None
-    if assignee is not None and not has_active_membership(person=assignee.person, family_group=series.family_group):
-        assignee = None
+    ids = t.get("assignee_ids") or ([t["assignee_id"]] if t.get("assignee_id") else [])
+    found = {str(a.id): a for a in UserAccount.objects.filter(id__in=ids).select_related("person")}
+    people = [found[i] for i in ids if i in found and has_active_membership(person=found[i].person, family_group=series.family_group)]
+    assignee = people[0] if people else None
     owner_person = Person.objects.filter(id=t.get("owner_person_id")).first() if t.get("owner_person_id") else None
-    status = S.AWAITING_ASSIGNMENT if assignee is None else (S.ACCEPTED if assignee.id == series.created_by_id else S.ASSIGNED)
+    status = S.AWAITING_ASSIGNMENT if assignee is None else (S.ACCEPTED if [a.id for a in people] == [series.created_by_id] else S.ASSIGNED)
     task = Task.objects.create(
         family_group=series.family_group, title=t["title"], description=t.get("description", ""),
         expected_outcome=t.get("expected_outcome", ""), completion_criteria=t.get("completion_criteria", ""),
@@ -359,9 +371,10 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
         created_by=series.created_by, assignee=assignee, assigned_by=series.created_by if assignee else None,
         assigned_at=timezone.now() if assignee else None,
     )
+    if people:
+        _set_doers(task, people, series.created_by)
     _record(task, series.created_by, "occurrence_created", {"due_date": str(due), "after": str(latest.due_date)})
-    if assignee and assignee.id != series.created_by_id:
-        _notify([assignee], task, f"Repeating task due {due:%d %b}: {task.title}")
+    _notify(people, task, f"Repeating task due {due:%d %b}: {task.title}", series.created_by)
     return task
 
 
@@ -447,11 +460,11 @@ def send_timed_reminders(now=None) -> int:
     qs = Task.objects.filter(due_time__isnull=False, due_date__gte=today - datetime.timedelta(days=1),
                              due_date__lte=today + datetime.timedelta(minutes=lead.FURTHEST) + datetime.timedelta(days=1)).exclude(
         reminder_minutes=[]).exclude(status__in=list(CLOSED) + [S.DRAFT, S.PROPOSED]).select_related(
-        "assignee", "owner_person", "assigned_by", "created_by")
+        "assignee", "owner_person", "assigned_by", "created_by").prefetch_related("participants__account")
     for task in qs:
         if task.reminders_snoozed_until and task.reminders_snoozed_until >= today:
             continue
-        for person in [task.assignee] if task.assignee_id else accountable_accounts(task):
+        for person in doers(task) or accountable_accounts(task):
             due = due_moment(task, person)
             for m in lead.times(task.reminder_minutes):
                 at = lead.due_at(due, m)
@@ -470,11 +483,12 @@ def send_reminders(today=None) -> int:
     today = today or timezone.localdate()
     sent = 0
     qs = Task.objects.filter(due_date__isnull=False).exclude(status__in=list(CLOSED) + [S.DRAFT, S.PROPOSED]).select_related(
-        "assignee", "owner_person", "assigned_by", "created_by")
+        "assignee", "owner_person", "assigned_by", "created_by").prefetch_related("participants__account")
     for task in qs:
         if task.reminders_snoozed_until and task.reminders_snoozed_until >= today:
             continue
-        doer = [task.assignee] if task.assignee_id else accountable_accounts(task)
+        doing = doers(task)
+        doer = doing or accountable_accounts(task)
         days_left = (task.due_date - today).days
         if days_left >= 0:
             if task.due_time and days_left <= 1:
@@ -492,16 +506,16 @@ def send_reminders(today=None) -> int:
             # One escalation, a day after the due date, to whoever assigned it (Batch 9.3-9.4), worded as a
             # fact (rule 16); never back to the person doing it.
             told = [task.assigned_by] if task.assigned_by_id and task.assigned_by.is_active else accountable_accounts(task)
-            told = [a for a in told if a.id != task.assignee_id]
+            told = [a for a in told if a.id not in {d.id for d in doing}]
             if told:
                 sent += _send_once(task, "escalation", f"escalation:{task.due_date}", told,
                                    f"Still open after its due date: {task.title}",
-                                   f"Assigned to {task.assignee.username}. You may want to check in or rearrange it.")
+                                   f"Assigned to {_names(doing)}. You may want to check in or rearrange it.")
     return sent
 
 
 def snooze(*, account, task, until) -> Task:
-    if not (task.assignee_id == account.id or _is_manager(_ctx(account, task), task)):
+    if not (is_doer(task, account) or _is_manager(_ctx(account, task), task)):
         raise PermissionDeniedError("Only the assignee or the owner can snooze reminders.")
     if until is not None and until <= timezone.localdate():
         raise ValidationPlatformError("Snooze until a future date.")
@@ -631,7 +645,7 @@ def on_completed(task, actor):
     if task.parent_id:
         parent = task.parent
         if not open_subtasks(parent):
-            _notify([parent.assignee] if parent.assignee_id else accountable_accounts(parent), parent,
+            _notify(doers(parent) or accountable_accounts(parent), parent,
                     f"All subtasks are done: {parent.title}", actor)
 
 
