@@ -72,6 +72,8 @@ def save(*, account, request, data) -> dict:
     password, new_password = data.get("password") or "", data.get("new_password") or ""
     username = (data.get("username") or account.username).strip()
     new_password = "" if new_password == password else new_password
+    if new_password and getattr(getattr(request, "auth_session", None), "surface", "") == "family_web":
+        raise ValidationPlatformError("Passwords can't be changed on the web.")
     if new_password or username != account.username:
         _require_password(account, password, request)  # before anything is saved
     fg = None if _circle(account) else _family(account, request)

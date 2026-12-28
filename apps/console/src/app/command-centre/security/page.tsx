@@ -5,12 +5,14 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Tabs } from "@/components/ui/Tabs";
 import { Devices, Sessions, SignInAlerts, SignInProtection } from "./family";
 import { ThisConsole } from "./own";
+import { WebVersion } from "./web";
 
 const TABS = [
   { id: "devices", label: "Devices" },
   { id: "sessions", label: "Sessions" },
   { id: "protection", label: "Sign-in protection" },
   { id: "alerts", label: "Sign-in alerts" },
+  { id: "web", label: "Web version" },
   { id: "console", label: "This console" },
 ];
 
@@ -30,6 +32,7 @@ export default function SecurityPage() {
         {tab === "sessions" ? <Sessions /> : null}
         {tab === "protection" ? <SignInProtection /> : null}
         {tab === "alerts" ? <SignInAlerts /> : null}
+        {tab === "web" ? <WebVersion /> : null}
         {tab === "console" ? <ThisConsole /> : null}
       </div>
     </div>

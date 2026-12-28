@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.52.0] - 2026-12-28
+
+### Added
+- The server and console are ready for the family app in a browser, for people the console chooses. **It is off for everyone** until the console switches it on in Security → Web version. The pages themselves come in the next version.
+- Sign-in there is with a passkey only. The first time also needs a one-time code from the console, and a six-digit number read out to it.
+- Every session is tied to its browser, locks after 10 minutes without use and ends after 12 hours. A shared computer gets 5 minutes and one hour.
+- An optional daily limit for people who also have the Android app. There is none to begin with.
+- Ten recovery codes, for someone who loses every passkey. The console must approve them again.
+- New settings: `FAMILY_WEB_ORIGIN` (the https address people open) and `FAMILY_WEB_NAME`. The web version can't be switched on without the address.
+
+### Changed
+- ADR 0003 said family members have no web access. [ADR 0007](docs/adr/0007-family-app-on-the-web.md) changes that for chosen people. The vault stays off the web.
+
 ## [0.51.0] - 2026-12-28
 
 ### Added

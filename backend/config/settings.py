@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     "apps.platform.identity",
     "apps.departments.families",
     "apps.platform.authn",
+    "apps.platform.family_web",
     "apps.platform.authz",
     "apps.platform.audit",
     "apps.platform.activity",
@@ -282,6 +283,9 @@ CORS_ALLOW_HEADERS = (*default_headers, "x-family-group-id", "x-request-id", "x-
 SESSION_PROOF_REQUIRED = env_bool("SESSION_PROOF_REQUIRED", True)
 CONSOLE_SESSION_COOKIE = env_bool("CONSOLE_SESSION_COOKIE", True)
 CONSOLE_COOKIE_SECURE = env_bool("CONSOLE_COOKIE_SECURE", True)
+# The family app on the web (ADR 0007). Passkeys belong to this address: changing it means new passkeys for everyone.
+FAMILY_WEB_ORIGIN = (env("FAMILY_WEB_ORIGIN", "") or "http://localhost:8082").rstrip("/")
+FAMILY_WEB_NAME = env("FAMILY_WEB_NAME", "") or "FamilyOS"
 CORS_EXPOSE_HEADERS = ("x-request-id",)
 
 REST_FRAMEWORK = {

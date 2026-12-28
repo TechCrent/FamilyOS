@@ -84,6 +84,8 @@ class AuthSession(UUIDPrimaryKeyModel, TimeStampedModel):
         OUTSIDER = "outsider", "Family Circle"
         # ADR 0005: the FamilyAI app, linked to a family session on the same phone; it reaches the assistant only.
         FAMILYAI = "familyai", "FamilyAI"
+        # ADR 0007: the family app in a browser.
+        FAMILY_WEB = "family_web", "Family app on the web"
 
     account = models.ForeignKey(
         settings.AUTH_USER_MODEL,
@@ -146,7 +148,9 @@ class AuthSession(UUIDPrimaryKeyModel, TimeStampedModel):
 
     @property
     def auth_strength(self) -> str:
-        return "multi_factor" if len(set(self.auth_methods or [])) >= 2 else "single_factor"
+        methods = set(self.auth_methods or [])
+        # A passkey is two in one: the device, and the face, finger or PIN that opens it.
+        return "multi_factor" if len(methods) >= 2 or "passkey" in methods else "single_factor"
 
     @classmethod
     def issue(

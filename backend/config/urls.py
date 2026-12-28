@@ -9,6 +9,7 @@ from apps.platform.updates.views import GetAppsView
 urlpatterns = [
     path("api/v1/", include("apps.platform.common.urls")),
     path("api/v1/auth/", include("apps.platform.authn.urls")),
+    path("api/v1/family-web/", include("apps.platform.family_web.urls")),
     path("api/v1/identity/", include("apps.platform.identity.urls")),
     path("api/v1/families/", include("apps.departments.families.urls")),
     path("api/v1/authz/", include("apps.platform.authz.urls")),
