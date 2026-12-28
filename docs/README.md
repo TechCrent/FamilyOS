@@ -11,7 +11,7 @@
 | [setup/calendar-links.md](setup/calendar-links.md) | The family calendar in Google, Apple and other calendar apps |
 | [setup/google-calendar.md](setup/google-calendar.md) | Optional: a two-way link with Google Calendar |
 | [setup/region.md](setup/region.md) | Country, currency, time zone and phone code |
-| [finance.md](finance.md) | The family's money: keepers, investments, approvals, deleting and correcting |
+| [finance.md](finance.md) | The family's money: keepers, businesses and properties, debts, investments, approvals, deleting and correcting |
 | [phone-permissions.md](phone-permissions.md) | What the phone apps ask for, why, and how to refuse |
 | [setup/web-app.md](setup/web-app.md) | Optional: the family app in a browser, for iPhones and computers |
 | [setup/app-updates.md](setup/app-updates.md) | Publishing a new version of the phone apps |
