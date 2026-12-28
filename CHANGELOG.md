@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-28
+
+### Added
+
+- The calendar also shows tasks that are due, your own reminders and the meetings you are invited to, in every view. Each kind has its
+  own icon, colour and switch, on the phone and in the console.
+- Tapping one opens the task, the reminder or the meeting.
+
+### Changed
+
+- The console's "Task deadlines" list is replaced by these.
+
 ## [0.26.0] - 2026-12-28
 
 ### Added

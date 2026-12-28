@@ -25,6 +25,7 @@ urlpatterns = [
     path("availability/", views.AvailabilityView.as_view(), name="calendar-availability"),
     path("suggest/", views.SuggestView.as_view(), name="calendar-suggest"),
     path("tasks-due/", views.TasksDueView.as_view(), name="calendar-tasks-due"),
+    path("also-on/", views.AlsoOnView.as_view(), name="calendar-also-on"),
     path("feeds/", feed_views.FeedListCreateView.as_view(), name="calendar-feeds"),
     path("feeds/<uuid:feed_id>/", feed_views.FeedDetailView.as_view(), name="calendar-feed-detail"),
     path("feeds/<uuid:feed_id>/renew/", feed_views.FeedRenewView.as_view(), name="calendar-feed-renew"),

@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Linking, View } from "react-native";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { BellRing } from "lucide-react-native";
 import {
   ActionSheet, CheckRow, Empty, ErrorNote, Meta, Rows, Row, Screen, SecondaryButton, SectionHead, Skeleton,
@@ -30,6 +30,15 @@ export default function AssistantProactiveScreen() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [cancelling, setCancelling] = useState<Reminder | null>(null);
+  // Opened from one reminder on the calendar: that one comes up, once.
+  const { reminder } = useLocalSearchParams<{ reminder?: string }>();
+  const asked = useRef<string | null>(null);
+  useEffect(() => {
+    const r = reminder && asked.current !== reminder ? reminders.data?.find((x) => x.id === reminder) : undefined;
+    if (!r) return;
+    asked.current = r.id;
+    setCancelling(r);
+  }, [reminder, reminders.data]);
 
   async function save(body: object, done?: string) {
     setBusy(true);
@@ -116,7 +125,7 @@ export default function AssistantProactiveScreen() {
         </View>
       ) : null}
 
-      <ActionSheet open={cancelling !== null} title={cancelling?.text || "Reminder"} onClose={() => setCancelling(null)}
+      <ActionSheet open={cancelling !== null} title={cancelling ? `${cancelling.text}, ${formatDateTime(cancelling.remind_at)}` : "Reminder"} onClose={() => setCancelling(null)}
         actions={cancelling ? [
           ...(cancelling.place ? [{ label: "Directions", hint: cancelling.place, onPress: () => { void Linking.openURL(directionsTo(cancelling.place)); setCancelling(null); } }] : []),
           ...(cancelling.status === "scheduled" && ReminderAlarm ? [{ label: cancelling.ring ? "Don't ring" : "Ring at the time", onPress: () => { void ring(cancelling, !cancelling.ring); setCancelling(null); } }] : []),

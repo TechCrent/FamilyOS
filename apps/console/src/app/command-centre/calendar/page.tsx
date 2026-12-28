@@ -3,7 +3,7 @@
 import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Cake, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
+import { Bell, Cake, ChevronLeft, ChevronRight, ListTodo, Repeat, Users } from "lucide-react";
 import { ConflictNote, EventDetail, PlannerSection } from "./detail";
 import { CalendarLinks } from "./links";
 import { apiFetch } from "@/lib/api";
@@ -73,6 +73,30 @@ type CalEvent = {
   occurrence_start?: string | null;
 };
 type TaskDue = { id: string; title: string; due_date: string; status: string; mine: boolean };
+type ReminderDue = { id: string; title: string; remind_at: string; place: string };
+type MeetingDue = { id: string; title: string; starts_at: string; body: string; location: string };
+type AlsoOn = { tasks: TaskDue[]; reminders: ReminderDue[]; meetings: MeetingDue[] };
+
+/** What else shows in every view, each with its own icon and colour, and a switch to hide it. */
+const EXTRA_KINDS = {
+  task: { label: "Tasks due", Icon: ListTodo, colour: "var(--info)" },
+  reminder: { label: "My reminders", Icon: Bell, colour: "var(--warning)" },
+  meeting: { label: "Meetings", Icon: Users, colour: "var(--success)" },
+} as const;
+type ExtraKind = keyof typeof EXTRA_KINDS;
+type Extra = { key: string; kind: ExtraKind; title: string; day: string; time: string | null; meta: string; href: string | null };
+
+function extrasOf(data: AlsoOn): Extra[] {
+  const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return [
+    ...data.tasks.map((t): Extra => ({ key: `task-${t.id}`, kind: "task", title: t.title, day: String(t.due_date).slice(0, 10), time: null,
+      meta: `Task due${t.mine ? " · Yours" : ""}`, href: `/command-centre/tasks?id=${t.id}` })),
+    ...data.reminders.map((x): Extra => ({ key: `reminder-${x.id}`, kind: "reminder", title: x.title, day: localDay(x.remind_at), time: hhmm(x.remind_at),
+      meta: ["Your reminder", x.place].filter(Boolean).join(" · "), href: "/command-centre/ask?view=briefing" })),
+    ...data.meetings.map((m): Extra => ({ key: `meeting-${m.id}`, kind: "meeting", title: m.title, day: localDay(m.starts_at), time: hhmm(m.starts_at),
+      meta: [m.body, m.location].filter(Boolean).join(" · "), href: `/command-centre/governance?section=meetings&id=${m.id}` })),
+  ];
+}
 type Conflict = { title: string; starts_at: string; ends_at: string };
 
 const ACCESS: Record<Calendar["my_access"], string> = {
@@ -130,7 +154,8 @@ export default function CalendarPage() {
   const openId = params.get("id");
   useRecordOpened("Event", openId);
   const open = openId ? { id: openId, occurrence: params.get("occurrence") } : null;
-  const [tasksDue, setTasksDue] = useState<TaskDue[]>([]);
+  const [also, setAlso] = useState<AlsoOn>({ tasks: [], reminders: [], meetings: [] });
+  const [hiddenKinds, setHiddenKinds] = useState<Set<ExtraKind>>(new Set());
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [view, setView] = useState<"month" | "agenda">("month");
   const [cursor, setCursor] = useState(() => new Date());
@@ -189,13 +214,15 @@ export default function CalendarPage() {
     Promise.all([
       apiFetch<Calendar[]>(`/calendar/calendars/${showArchived ? "?archived=true" : ""}`, { token, familyGroupId }),
       apiFetch<CalEvent[]>(`/calendar/events/?from=${isoDate(from)}&to=${isoDate(to)}${filterQuery}`, { token, familyGroupId }),
-      apiFetch<TaskDue[]>(`/calendar/tasks-due/?start=${isoDate(from)}&end=${isoDate(to)}`, { token, familyGroupId }),
+      apiFetch<AlsoOn>(`/calendar/also-on/?start=${isoDate(from)}&end=${isoDate(new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1))}`, { token, familyGroupId })
+        .catch(() => null), // the events still show without them
     ])
       .then(([c, e, t]) => {
         setCalendars(c);
         setEvents(e);
         setCapped(e.length === 1000);
-        setTasksDue(t);
+        setAlso(t || { tasks: [], reminders: [], meetings: [] });
+        if (!t) setError("Tasks, reminders and meetings couldn't be loaded. Try again.");
       })
       .catch((err: Error) => setError(err.message));
   }, [cursor, view, filterQuery, showArchived]);
@@ -217,6 +244,25 @@ export default function CalendarPage() {
     return Array.from(groups.entries()).sort(([a], [b]) => a.localeCompare(b));
   }, [visible]);
   const dayEvents = visible.filter((e) => localDay(e.starts_at) === selectedDay);
+  const extras = useMemo(() => extrasOf(also).filter((x) => !hiddenKinds.has(x.kind)), [also, hiddenKinds]);
+  const extrasByDay = useMemo(() => {
+    const groups = new Map<string, Extra[]>();
+    for (const x of extras) groups.set(x.day, [...(groups.get(x.day) || []), x]);
+    return groups;
+  }, [extras]);
+  const agendaDays = useMemo(() => {
+    const keys = new Set([...agenda.map(([day]) => day), ...extrasByDay.keys()]);
+    return Array.from(keys).sort().map((day) => [day, agenda.find(([d]) => d === day)?.[1] || []] as [string, CalEvent[]]);
+  }, [agenda, extrasByDay]);
+  const dayExtras = extrasByDay.get(selectedDay) || [];
+  function toggleKind(kind: ExtraKind) {
+    setHiddenKinds((prev) => {
+      const next = new Set(prev);
+      if (next.has(kind)) next.delete(kind);
+      else next.add(kind);
+      return next;
+    });
+  }
   // View-only personal calendars take no proposals on the server (services.create_event), so they are not offered.
   const writable = calendars.filter((c) => !c.is_archived && (c.my_access === "edit" || c.my_access === "manage" || (c.my_access === "view" && c.category !== "personal" && !c.read_only)));
 
@@ -311,6 +357,7 @@ export default function CalendarPage() {
   function newEvent() {
     void askForm({
       title: "New event",
+      intro: "An event happens at a time and people attend it. Work to finish is a task; a reminder only nudges you.",
       submitLabel: "Add event",
       fields: [
         { name: "title", label: "Title", type: "text", required: true },
@@ -408,6 +455,22 @@ export default function CalendarPage() {
     );
   }
 
+  function extraRow(x: Extra) {
+    const { Icon, colour } = EXTRA_KINDS[x.kind];
+    const inner = (
+      <>
+        <span className="cal-event-title"><Icon size={12} aria-hidden="true" className="cal-repeat" style={{ color: colour }} />{x.title}</span>
+        <span className="cal-event-meta">{x.meta}</span>
+      </>
+    );
+    return (
+      <li key={x.key} className="cal-event">
+        <span className="cal-event-time num">{x.time || "All day"}</span>
+        {x.href ? <button type="button" className="cal-event-main" onClick={() => router.push(x.href!)}>{inner}</button> : <span className="cal-event-main">{inner}</span>}
+      </li>
+    );
+  }
+
   const monthLabel = cursor.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
   return (
@@ -492,16 +555,16 @@ export default function CalendarPage() {
       <div className="cal-layout">
         <div className="cal-main">
           {view === "month" ? (
-            <MonthGrid cursor={cursor} events={visible} selectedDay={selectedDay} onSelect={setSelectedDay} people={people} />
-          ) : agenda.length ? (
+            <MonthGrid cursor={cursor} events={visible} extrasByDay={extrasByDay} selectedDay={selectedDay} onSelect={setSelectedDay} people={people} />
+          ) : agendaDays.length ? (
             <div className="cal-agenda">
-              {agenda.map(([day, items]) => (
+              {agendaDays.map(([day, items]) => (
                 <section key={day} className="cal-agenda-day" aria-label={dayHeading(day)}>
                   <h3 className="cal-agenda-date">
                     <span className="cal-agenda-num">{new Date(`${day}T12:00:00`).getDate()}</span>
                     <span>{new Date(`${day}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", month: "long" })}</span>
                   </h3>
-                  <ul className="cal-events">{items.map((e) => eventRow(e))}</ul>
+                  <ul className="cal-events">{items.map((e) => eventRow(e))}{(extrasByDay.get(day) || []).map(extraRow)}</ul>
                 </section>
               ))}
             </div>
@@ -514,8 +577,8 @@ export default function CalendarPage() {
           {view === "month" ? (
             <section className="cal-day" aria-label={dayHeading(selectedDay)}>
               <h3 className="cal-day-title">{dayHeading(selectedDay)}</h3>
-              {dayEvents.length ? (
-                <ul className="cal-events">{dayEvents.map((e) => eventRow(e))}</ul>
+              {dayEvents.length || dayExtras.length ? (
+                <ul className="cal-events">{dayEvents.map((e) => eventRow(e))}{dayExtras.map(extraRow)}</ul>
               ) : (
                 <p className="empty-line">Nothing on this day.</p>
               )}
@@ -574,25 +637,25 @@ export default function CalendarPage() {
             ) : null}
           </section>
 
-          {tasksDue.length ? (
-            <section className="cal-deadlines" aria-label="Task deadlines">
-              <div className="section-head">
-                <h3>Task deadlines</h3>
-              </div>
-              <p className="muted small section-lead">From Tasks. Change them there.</p>
-              <ul className="plain-list">
-                {tasksDue.map((t) => (
-                  <li key={t.id}>
-                    <span>
-                      <span className="cal-toggle-name">{t.title}</span>
-                      <span className="cal-toggle-meta">{formatDate(t.due_date)}{t.mine ? " · Yours" : ""}</span>
-                    </span>
-                    <Status tone={statusTone(t.status)}>{labelFor(t.status)}</Status>
+          <section className="cal-deadlines" aria-label="Also on the calendar">
+            <div className="section-head">
+              <h3>Also on the calendar</h3>
+            </div>
+            <p className="muted small section-lead">Tasks come from Tasks and meetings from Governance. Reminders are only yours.</p>
+            <ul className="cal-toggle-list">
+              {(Object.keys(EXTRA_KINDS) as ExtraKind[]).map((kind) => {
+                const { label, Icon, colour } = EXTRA_KINDS[kind];
+                return (
+                  <li key={kind}>
+                    <label className="check">
+                      <input type="checkbox" checked={!hiddenKinds.has(kind)} onChange={() => toggleKind(kind)} />
+                      <span><span className="cal-toggle-name"><Icon size={13} aria-hidden="true" style={{ color: colour, marginRight: 6 }} />{label}</span></span>
+                    </label>
                   </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+                );
+              })}
+            </ul>
+          </section>
         </aside>
       </div>
 
@@ -612,12 +675,14 @@ export default function CalendarPage() {
 function MonthGrid({
   cursor,
   events,
+  extrasByDay,
   selectedDay,
   onSelect,
   people,
 }: {
   cursor: Date;
   events: CalEvent[];
+  extrasByDay: Map<string, Extra[]>;
   selectedDay: string;
   onSelect: (day: string) => void;
   people: string[];
@@ -640,8 +705,10 @@ function MonthGrid({
         {cells.map((day) => {
           const key = isoDate(day);
           const mine = events.filter((event) => localDay(event.starts_at) === key);
+          const more = extrasByDay.get(key) || [];
+          const total = mine.length + more.length;
           const outside = day.getMonth() !== cursor.getMonth();
-          const label = `${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${mine.length ? `, ${mine.length} event${mine.length === 1 ? "" : "s"}` : ""}`;
+          const label = `${day.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}${total ? `, ${total} item${total === 1 ? "" : "s"}` : ""}`;
           return (
             <button
               key={key}
@@ -659,7 +726,15 @@ function MonthGrid({
                   {!event.busy_only && whoseEvent(event, people, true) ? <span className="month-who"> · {whoseEvent(event, people, true)}</span> : null}
                 </span>
               ))}
-              {mine.length > 3 ? <span className="month-more">{mine.length - 3} more</span> : null}
+              {more.slice(0, Math.max(0, 3 - mine.length)).map((x) => {
+                const { Icon, colour } = EXTRA_KINDS[x.kind];
+                return (
+                  <span key={x.key} className="month-title">
+                    <Icon size={10} aria-hidden="true" style={{ color: colour, marginRight: 3 }} />{x.title}
+                  </span>
+                );
+              })}
+              {total > 3 ? <span className="month-more">{total - 3} more</span> : null}
             </button>
           );
         })}
