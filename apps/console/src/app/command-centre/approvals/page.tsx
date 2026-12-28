@@ -5,21 +5,20 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { askForm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/Button";
-import { DetailHeader, DetailSection } from "@/components/ui/Detail";
-import { text } from "@/components/ui/FormDialog";
+import { DetailHeader, DetailSection, Facts } from "@/components/ui/Detail";
+import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { ApprovalRecords } from "@/components/ApprovalRecords";
-import { PersonPicker } from "@/components/ui/PersonPicker";
 import { SectionNav } from "@/components/ui/SectionNav";
 import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
 import { DEPARTMENT_LABELS } from "@/components/shell/navigation";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
 import { getUsername } from "@/lib/session";
-import { labelFor, statusTone } from "@/lib/format";
+import { formatDateTime, formatMoney, labelFor, statusTone } from "@/lib/format";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useEvery } from "@/lib/useEvery";
 import { Part, Split } from "@/components/ui/Split";
@@ -39,17 +38,45 @@ type Detail = {
   department: string;
   status: string;
   requester: string;
+  status_label?: string;
+  amount?: string | null;
+  terms?: string | null;
+  is_emergency?: boolean;
+  emergency_justification?: string;
+  review?: { due_at?: string | null; done: boolean; outcome?: string | null; note?: string | null; by?: string | null } | null;
+  conditions?: { id: string; text: string; met: boolean; met_at?: string | null; met_by?: string | null; proof_note?: string }[];
+  finance_change?: FinanceChange | null;
   decisions: { decision: string; actor: string; for?: string | null; reason: string }[];
   discussions: { visibility: string; body: string; author: string }[];
+  you?: { asked: boolean; decide: boolean; deciding_for: { username: string; name: string }[]; can_review: boolean };
 };
 
-type Decision = "approve" | "reject" | "return";
+type FinanceChange = {
+  kind_label: string; target_label: string; name: string; reason: string; status_label: string; waiting_for: string[]; impact: string | null;
+  rows: { label: string; before: string; after: string }[];
+};
+
+type Decision = "approve" | "reject" | "return" | "conditional";
 
 const DECISION: Record<Decision, { label: string; title: string; prompt: string; required: boolean; destructive?: boolean; done: string }> = {
   approve: { label: "Approve", title: "Approve this request", prompt: "Note for the record", required: false, done: "Approved." },
   return: { label: "Return", title: "Return for changes", prompt: "What needs to change?", required: true, done: "Returned to the requester." },
   reject: { label: "Reject", title: "Reject this request", prompt: "Why is it rejected?", required: true, destructive: true, done: "Rejected." },
+  conditional: { label: "Approve with conditions", title: "Approve with conditions", prompt: "Note for the record", required: false, done: "Approved with conditions." },
 };
+
+/** The form field naming whose vote it is, only when you are standing in for more than one person. */
+function standInField(you: Detail["you"]): FieldSpec[] {
+  const people = you && !you.decide ? you.deciding_for : [];
+  if (people.length < 2) return [];
+  return [{ name: "for", label: "Deciding for", type: "select", required: true, options: people.map((p) => ({ value: p.username, label: p.name })) }];
+}
+
+/** Who a stand-in decision is for. An approver deciding for themselves sends nothing. */
+function onBehalfOf(you: Detail["you"], values: FormValues): string | undefined {
+  if (!you || you.decide) return undefined;
+  return you.deciding_for.length === 1 ? you.deciding_for[0].username : text(values, "for") || undefined;
+}
 
 /** The department that owns the rule, in words. D01 is the Approval Centre itself. */
 function owner(code: string) {
@@ -85,17 +112,30 @@ export default function ApprovalsPage() {
     };
   }, [openId]);
 
+  async function reload() {
+    if (!openId) return;
+    setDetail(await api<Detail>(`/approvals/requests/${openId}/`));
+  }
+
   function decide(decision: Decision) {
     if (!openId || !detail) return;
     const spec = DECISION[decision];
+    const you = detail.you;
+    const conditional = decision === "conditional";
     void askForm({
       title: spec.title,
-      intro: detail.title,
+      intro: conditional ? "The request reads “Approved, conditions open” until the person who asked ticks each one off with proof." : detail.title,
       submitLabel: spec.label,
       destructive: spec.destructive,
-      fields: [{ name: "reason", label: spec.prompt, type: "textarea", required: spec.required }],
+      fields: [
+        ...standInField(you),
+        ...(conditional ? [{ name: "conditions", label: "Conditions, one per line", type: "textarea", required: true } as FieldSpec] : []),
+        { name: "reason", label: spec.prompt, type: "textarea", required: spec.required },
+      ],
       onSubmit: async (values) => {
-        await apiPost(`/approvals/requests/${openId}/decide/`, { decision, reason: text(values, "reason") });
+        const body: Record<string, unknown> = { decision, reason: text(values, "reason"), on_behalf_of: onBehalfOf(you, values) };
+        if (conditional) body.conditions = text(values, "conditions").split(/\n+/).map((x) => x.trim()).filter(Boolean);
+        await apiPost(`/approvals/requests/${openId}/decide/`, body);
         setNotice(spec.done);
         setOpenId(null);
         setDetail(null);
@@ -108,12 +148,44 @@ export default function ApprovalsPage() {
     });
   }
 
+  function markMet(condition: { id: string; text: string }) {
+    void askForm({
+      title: "Mark a condition as met",
+      intro: condition.text,
+      submitLabel: "Mark as met",
+      fields: [{ name: "note", label: "Proof: what was done?", type: "textarea", required: true }],
+      onSubmit: async (values) => {
+        await apiPost(`/approvals/requests/${openId}/conditions/${condition.id}/met/`, { note: text(values, "note") });
+        setNotice("Marked as met.");
+        await reload();
+      },
+    });
+  }
+
+  function reviewEmergency(outcome: "confirmed" | "concern") {
+    void askForm({
+      title: outcome === "confirmed" ? "Confirm it was right" : "Raise a concern",
+      intro: detail?.title,
+      submitLabel: outcome === "confirmed" ? "Confirm" : "Raise it",
+      destructive: outcome === "concern",
+      fields: outcome === "concern" ? [{ name: "note", label: "What is the concern?", type: "textarea", required: true }] : [],
+      onSubmit: async (values) => {
+        await apiPost(`/approvals/requests/${openId}/emergency-review/`, { outcome, note: outcome === "concern" ? text(values, "note") : "" });
+        setNotice(outcome === "confirmed" ? "Confirmed." : "Concern raised. The family manager is told.");
+        await reload();
+      },
+    });
+  }
+
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const section = params.get("section") === "family" ? "family" : "mine";
   const shown = openId && detail?.id === openId ? detail : null;
-  const ownRequest = shown ? shown.requester === me : false;
+  const ownRequest = shown ? (shown.you ? shown.you.asked : shown.requester === me) : false;
+  const canDecide = Boolean(shown?.you && (shown.you.decide || shown.you.deciding_for.length > 0));
+  const standingIn = shown?.you && !shown.you.decide ? shown.you.deciding_for : [];
+  const change = shown?.finance_change || null;
 
   return (
     <div>
@@ -162,18 +234,40 @@ export default function ApprovalsPage() {
                 />
                 <Split label="Request">
                   <Part label="Request">
-                    <p className="prose request-summary">{shown.summary || "No summary was given."}</p>
+                    {change ? <FinanceChangeBlock change={change} /> : <p className="prose request-summary">{shown.summary || "No summary was given."}</p>}
+                    <Facts
+                      items={[
+                        ["Amount", shown.amount ? formatMoney(shown.amount) : null],
+                        ["Terms", shown.terms],
+                        ["Why it is an emergency", shown.is_emergency ? shown.emergency_justification : null],
+                      ]}
+                    />
+                    {shown.review ? (
+                      <p className="muted">
+                        {shown.review.done
+                          ? `Emergency approval reviewed by ${shown.review.by}: ${shown.review.outcome === "confirmed" ? "confirmed" : `concern raised (${shown.review.note})`}.`
+                          : `Emergency approval: another approver reviews it by ${shown.review.due_at ? formatDateTime(shown.review.due_at) : "7 days after"}.`}
+                      </p>
+                    ) : null}
 
                     <div className="decision-bar">
                       {ownRequest ? (
                         <p className="muted">You asked for this, so someone else decides it.</p>
-                      ) : (
+                      ) : canDecide ? (
                         <>
+                          {standingIn.length ? <p className="muted">{`You are standing in for ${standingIn.map((p) => p.name).join(", ")}.`}</p> : null}
                           <Button type="button" onClick={() => decide("approve")}>Approve</Button>
+                          {/* A money change is a plain yes or no: it is carried out the moment everyone agrees. */}
+                          {change ? null : <Button type="button" variant="secondary" onClick={() => decide("conditional")}>Approve with conditions</Button>}
                           <Button type="button" variant="secondary" onClick={() => decide("return")}>Return for changes</Button>
                           <Button type="button" variant="destructive" onClick={() => decide("reject")}>Reject</Button>
                         </>
-                      )}
+                      ) : shown.you?.can_review ? (
+                        <>
+                          <Button type="button" onClick={() => reviewEmergency("confirmed")}>Confirm it was right</Button>
+                          <Button type="button" variant="destructive" onClick={() => reviewEmergency("concern")}>Raise a concern</Button>
+                        </>
+                      ) : null}
                     </div>
                   </Part>
 
@@ -193,6 +287,31 @@ export default function ApprovalsPage() {
                       </ol>
                     </DetailSection>
                   </Part>
+
+                  {shown.conditions?.length ? (
+                    <Part label="Conditions" count={shown.conditions.length}>
+                      <DetailSection title="Conditions">
+                        <ol className="timeline">
+                          {shown.conditions.map((c) => (
+                            <li key={c.id} className="timeline-item">
+                              <span className="timeline-body">
+                                <span className="timeline-title">
+                                  <Status tone={c.met ? "success" : "warning"}>{c.met ? "Met" : "Open"}</Status> {c.text}
+                                </span>
+                                {c.met ? (
+                                  <span className="timeline-meta">
+                                    {`${c.met_by || "Someone"}${c.met_at ? `, ${formatDateTime(c.met_at)}` : ""}${c.proof_note ? ` · ${c.proof_note}` : ""}`}
+                                  </span>
+                                ) : ownRequest && shown.status === "conditionally_approved" ? (
+                                  <Button type="button" variant="secondary" onClick={() => markMet(c)}>Mark as met</Button>
+                                ) : null}
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      </DetailSection>
+                    </Part>
+                  ) : null}
 
                   <Part label="Discussion" count={shown.discussions.length}>
                     <DetailSection title="Discussion you can see" isEmpty={!shown.discussions.length} empty="No discussion yet.">
@@ -221,6 +340,22 @@ export default function ApprovalsPage() {
   );
 }
 
+
+/** What a request to delete or correct a money record would do: before and after, why, and who still has to answer. */
+function FinanceChangeBlock({ change }: { change: FinanceChange }) {
+  return (
+    <DetailSection title={`${change.kind_label} ${change.target_label.toLowerCase()}: ${change.name}`}>
+      {change.impact ? <p className="muted">{change.impact}</p> : null}
+      <Facts
+        items={[
+          ...change.rows.map((r): [string, string] => [r.label, `${r.before} to ${r.after}`]),
+          ["Why", change.reason],
+          ["Status", change.waiting_for.length ? `Waiting for ${change.waiting_for.join(" and ")}` : change.status_label],
+        ]}
+      />
+    </DetailSection>
+  );
+}
 
 type FamilyRequest = {
   id: string; title: string; title_hidden: boolean; department: string; status: string; requester: string | null;
