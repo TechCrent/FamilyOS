@@ -95,3 +95,10 @@ class WebDayUse(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["account", "day"], name="one_web_day_use_per_day")]
+
+
+class WebPush(models.Model):
+    """Where one browser's notices go. The rest (whose, which browser, on or off) is on the contact."""
+
+    contact = models.OneToOneField("notifications.ContactMethod", on_delete=models.CASCADE, primary_key=True, related_name="web_push")
+    endpoint = models.TextField()

@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.56.0] - 2026-12-28
+
+### Added
+- **Notices in a browser**, switched on under Me in each one. They carry nothing: they only say "You have a new notice".
+- New setting `WEB_PUSH_KEY`. Make one with `python manage.py generate_web_push_key`. Without it, notices can't be switched on. [How](docs/setup/web-app.md#notices-in-the-browser).
+- They stop when someone signs out, the browser is removed or the web version is switched off. On a shared computer they move to whoever switched them on last.
+
 ## [0.55.0] - 2026-12-28
 
 ### Added

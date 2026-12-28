@@ -180,6 +180,10 @@ def _signed_in(phones, account) -> list[ContactMethod]:
                .values_list("device_id", "surface"))
 
     def on(contact) -> bool:
+        if contact.app == "web":
+            from apps.platform.family_web import push as web_push
+
+            return web_push.may_receive(contact)
         surfaces = {surface for device, surface in live if device == contact.device_id}
         return "familyai" in surfaces if contact.app == "familyai" else bool(surfaces - {"familyai"})
 
@@ -194,7 +198,9 @@ def push_targets(notification, prefs) -> list[ContactMethod]:
         own = [c for c in phones if c.app == "familyai"]
         if own:
             return own
-    return [c for c in phones if c.app == "main"] if prefs.channels_enabled.get("push", False) else []
+    # A browser is switched on by itself, in that browser.
+    web = [c for c in phones if c.app == "web"]
+    return web + ([c for c in phones if c.app == "main"] if prefs.channels_enabled.get("push", False) else [])
 
 
 
@@ -253,6 +259,10 @@ def send_delivery(delivery: NotificationDelivery) -> NotificationDelivery:
         try:
             if delivery.channel == "email":
                 result = channels.send_email(contact.address, subject, text, mail=channels.safe_mail(notification))
+            elif contact.app == "web":
+                from apps.platform.family_web import push as web_push
+
+                result = web_push.send(contact)
             else:
                 title, preview = channels.push_content(notification, contact.app)
                 result = channels.send_push(contact.address, title, preview,

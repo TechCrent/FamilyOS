@@ -302,6 +302,10 @@ def logout(*, request) -> None:
     if session is None:
         return
     session.revoke()
+    if session.surface == AuthSession.Surface.FAMILY_WEB and session.device_id:
+        from apps.platform.family_web import push as web_push
+
+        web_push.switch_off(device=session.device)
     # Searches are forgotten on sign-out.
     from apps.platform.search.services import clear_history
 

@@ -11,7 +11,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from apps.platform.common.net import client_ip
 from apps.surfaces.permissions import ConsoleSurfaceOnly, FamilyWebSurfaceOnly
 
-from . import passkeys, services
+from . import passkeys, push, services
 from .actions import FRESH_SECONDS, require_fresh
 from .models import WebLink, WebSettings
 
@@ -152,6 +152,21 @@ class RecoveryCodesView(_Member):
     def post(self, request):
         self.fresh(request)
         return Response({"recovery_codes": services.new_recovery_codes(request.user)})
+
+
+class PushView(_Member):
+    """Notices in this browser: whether they can be on, and switching them on or off."""
+
+    def get(self, request):
+        return Response({"key": push.public_key(), "on": push.is_on(device=request.auth_session.device)})
+
+    def post(self, request):
+        push.switch_on(account=request.user, device=request.auth_session.device, endpoint=request.data.get("endpoint"))
+        return Response({"on": True})
+
+    def delete(self, request):
+        push.switch_off(device=request.auth_session.device)
+        return Response({"on": False})
 
 
 # ---- The console ----

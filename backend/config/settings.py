@@ -285,6 +285,8 @@ CONSOLE_SESSION_COOKIE = env_bool("CONSOLE_SESSION_COOKIE", True)
 CONSOLE_COOKIE_SECURE = env_bool("CONSOLE_COOKIE_SECURE", True)
 # The family app on the web (ADR 0007). Passkeys belong to this address: changing it means new passkeys for everyone.
 FAMILY_WEB_ORIGIN = (env("FAMILY_WEB_ORIGIN", "") or "http://localhost:8082").rstrip("/")
+# The key for notices in a browser (manage.py generate_web_push_key). Unset: they can't be switched on.
+WEB_PUSH_KEY = env("WEB_PUSH_KEY", "") or ""
 FAMILY_WEB_NAME = env("FAMILY_WEB_NAME", "") or "FamilyOS"
 CORS_EXPOSE_HEADERS = ("x-request-id",)
 

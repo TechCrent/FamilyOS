@@ -15,6 +15,7 @@ urlpatterns = [
     path("passkeys/", views.PasskeysView.as_view()),
     path("passkeys/options/", views.AddPasskeyOptionsView.as_view()),
     path("recovery-codes/", views.RecoveryCodesView.as_view()),
+    path("push/", views.PushView.as_view()),
     path("console/", views.ConsoleView.as_view()),
     path("console/people/<uuid:account_id>/", views.ConsolePersonView.as_view()),
     path("console/people/<uuid:account_id>/code/", views.ConsoleCodeView.as_view()),
