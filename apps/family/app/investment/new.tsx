@@ -12,8 +12,9 @@ import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
 import type { Entity } from "@/lib/finance";
 import { MoneyField } from "@/design/MoneyField";
+import { InvestorParts } from "@/design/InvestorParts";
 import { money } from "@/lib/finance";
-import { ACCESS, BILL_TERMS, FREQUENCIES, KINDS, RETURNS, addDays, addMonths, billFigures, bondFigures, checkNew, firstCouponDate, workingLine } from "@/lib/investments";
+import { ACCESS, BILL_TERMS, FREQUENCIES, KINDS, RETURNS, addDays, addMonths, billFigures, bondFigures, checkNew, firstCouponDate, partsPayload, partsProblem, workingLine, type PartsMode } from "@/lib/investments";
 import type { FamilyOverview, Member } from "@/lib/people";
 import { HOME_CURRENCY } from "@/lib/choices";
 import { useSession } from "@/lib/session";
@@ -90,6 +91,8 @@ export default function NewInvestmentScreen() {
   const [couponEvery, setCouponEvery] = useState<string>("half_yearly");
   const [depositEvery, setDepositEvery] = useState<string>("once"); // a deposit: when its interest is paid
   const [firstEdit, setFirstEdit] = useState<string | null>(null);
+  const [partsMode, setPartsMode] = useState<PartsMode>("percent");
+  const [parts, setParts] = useState<Record<string, string>>({});
   const [rollKind, setRollKind] = useState<string>("none");
   const [rollFor, setRollFor] = useState<string>("times");
   const [rollTimes, setRollTimes] = useState("1");
@@ -125,6 +128,7 @@ export default function NewInvestmentScreen() {
   const shownTotal = totalEdit ?? (bill ? bill.maturityAmount.toFixed(2) : "");
   const firstCoupon = firstEdit ?? (pays && maturity ? firstCouponDate(begins, every, maturity) || "" : "");
   const show = (n: number | string) => money(String(n), cur);
+  const partValues = investors.map((id) => parts[id] ?? "");
   const chosen = writable.find((b) => b.id === bookId);
   const personal = Boolean(chosen?.personal);
   const accounts = (book.data?.accounts || []).filter((a) => a.status === "active");
@@ -145,6 +149,8 @@ export default function NewInvestmentScreen() {
       || (rollKind !== "none" && rollFor === "until" && !rollUntil ? "Say the date the roll-over runs until." : null);
     if (!bookId) return setError("Choose the book it belongs to.");
     if (problem) return setError(problem);
+    const partsIssue = !personal && investors.length > 1 ? partsProblem(partsMode, partValues, Number(isBond ? amount || faceValue : amount)) : null;
+    if (partsIssue) return setError(partsIssue);
     setBusy(true);
     setError(null);
     try {
@@ -179,7 +185,7 @@ export default function NewInvestmentScreen() {
             maturity_on: access === "maturity" ? maturityOn : "", first_payout_on: access === "payouts" ? firstPayoutOn : "",
             payout_frequency: access === "payouts" ? frequency : "", payout_amount: access === "payouts" ? payoutAmount.trim() : "",
           }),
-          investors: personal ? [] : investors.map((person_id) => ({ person_id })),
+          investors: personal ? [] : partValues.some((v) => v.trim()) ? partsPayload(investors, partsMode, partValues) : investors.map((person_id) => ({ person_id })),
         }),
       });
       toast("Investment added");
@@ -238,6 +244,14 @@ export default function NewInvestmentScreen() {
             ))}
             {!investors.length ? <Row icon={UserPlus} title="Tag who invested" onPress={() => setPicking(true)} /> : null}
           </Rows>
+          {investors.length > 1 ? (
+            <>
+              <SectionHead title="Their parts" />
+              <InvestorParts people={investors.map((id) => ({ id, name: nameOf(id) }))} mode={partsMode} values={partValues}
+                onMode={setPartsMode} onValues={(v) => setParts(Object.fromEntries(investors.map((id, i) => [id, v[i]])))}
+                principal={Number(isBond ? amount || faceValue : amount) || 0} currency={cur} />
+            </>
+          ) : null}
         </Appear>
       ) : null}
 

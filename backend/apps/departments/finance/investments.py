@@ -524,8 +524,9 @@ def _check_plan(inv: Investment) -> None:
         raise ValidationPlatformError("Say how long it rolls over: a number of times, until a date, or until told otherwise.")
 
 
-def _investors(entity, rows) -> list[dict]:
-    """[{person_id, amount?, share?}] → checked rows: active family members, no repeats."""
+def _investors(entity, rows, principal: Decimal | None = None, check: bool = True) -> list[dict]:
+    """[{person_id, amount?, share?}] → checked rows: active family members, no repeats. An amount also gives the percentage
+    (of `principal`), so every later calculation can work from percentages."""
     from apps.platform.authz.services import has_active_membership
     from apps.platform.identity.models import Person
 
@@ -543,11 +544,18 @@ def _investors(entity, rows) -> list[dict]:
         if entity.entity_type == FinancialEntity.EntityType.PERSON and person.id != entity.owner_person_id:
             raise ValidationPlatformError("A personal book's investments are its owner's; record shared ones in a family fund.")
         seen.add(pid)
-        out.append({"person": person, "amount": _decimal(row.get("amount"), "their amount", low=Decimal("0"), high=Decimal("1e14")),
-                    "share": _decimal(row.get("share"), "their share", low=Decimal("0"), high=Decimal("100"))})
+        amount = _decimal(row.get("amount"), "their amount", low=Decimal("0"), high=Decimal("1e14"))
+        share = _decimal(row.get("share"), "their share", low=Decimal("0"), high=Decimal("100"))
+        out.append({"person": person, "amount": amount, "share": share, "given_amount": amount is not None, "given_share": share is not None})
     shares = [r["share"] for r in out if r["share"] is not None]
     if sum(shares, ZERO) > 100:
         raise ValidationPlatformError("The shares add up to more than 100%.")
+    if check:
+        _check_parts(out, principal)
+    if principal:
+        for r in out:  # a part given as an amount is worked from as a percentage
+            if r["share"] is None and r["amount"] is not None:
+                r["share"] = (r["amount"] * 100 / principal).quantize(Decimal("0.0001"))
     return out
 
 
@@ -571,6 +579,26 @@ def weights(inv) -> dict:
     blank = [r for r in rows if r.person_id not in known]
     each = max(Decimal(1) - sum(known.values(), ZERO), ZERO) / len(blank) if blank else ZERO
     return {r.person_id: known.get(r.person_id, each) for r in rows}
+
+
+def _check_parts(rows: list[dict], principal: Decimal | None) -> None:
+    """When anyone's part is given, every part is, and they add up to the principal (amounts) or to 100 (percentages),
+    to within a cent. Nobody given: it is shared equally."""
+    amounts = [r["amount"] for r in rows if r.get("given_amount")]
+    shares = [r["share"] for r in rows if r.get("given_share")]
+    if not amounts and not shares:
+        return
+    if amounts:
+        if len(amounts) != len(rows):
+            raise ValidationPlatformError("Give everyone's part, or leave them all blank to share it equally.")
+        if principal is not None and abs(sum(amounts, ZERO) - principal) > Decimal("0.01"):
+            left = principal - sum(amounts, ZERO)
+            raise ValidationPlatformError(f"The parts must add up to {principal.normalize():f}: {abs(left).normalize():f} {'left to share out' if left > 0 else 'too much'}.")
+    else:
+        if len(shares) != len(rows):
+            raise ValidationPlatformError("Give everyone's percentage, or leave them all blank to share it equally.")
+        if abs(sum(shares, ZERO) - 100) > Decimal("0.01"):
+            raise ValidationPlatformError(f"The percentages must add up to 100: {abs(100 - sum(shares, ZERO)).normalize():f} {'left to share out' if sum(shares, ZERO) < 100 else 'too much'}.")
 
 
 def _set_investors(inv, rows):
@@ -743,7 +771,7 @@ def create_investment(*, actor, entity, data: dict) -> Investment:
     quantity = _decimal(data.get("quantity"), "the quantity", low=Decimal("0"), high=Decimal("1e20"))
     if asset and not quantity:
         raise ValidationPlatformError(f"Say how much {asset} was bought.")
-    rows = _investors(entity, data.get("investors") or [])
+    rows = _investors(entity, data.get("investors") or [], principal=amount)
     if not rows and not is_shared_book(entity) and entity.owner_person_id:
         rows = _investors(entity, [{"person_id": str(entity.owner_person_id)}])  # a personal book's are its owner's
     elif not rows and not console and actor.person_id:
@@ -781,6 +809,7 @@ def update_investment(*, actor, inv: Investment, data: dict) -> Investment:
     if unknown:
         raise ValidationPlatformError("Amounts and dates already recorded are changed by recording, or reversing, an entry.")
     console = _console(actor)
+    moved: list = []
     changes = _clean_details(data, inv)
     if changes.get("rollover_kind", inv.rollover_kind) in ("", im.ROLL_NONE):  # no plan: its sub-fields mean nothing
         for k in ("rollover_for", "rollover_times", "rollover_until"):
@@ -796,21 +825,17 @@ def update_investment(*, actor, inv: Investment, data: dict) -> Investment:
         # A row without "amount" or "share" (an older app sending only names) keeps what was recorded for that person.
         sent = {str(_uuid_or_none(g.get("person_id") if isinstance(g, dict) else g)): g for g in given if g}
         sets_parts = any(isinstance(g, dict) and ("amount" in g or "share" in g) for g in given)
-        rows = _investors(inv.entity, given)
-        # A row without "amount" or "share" keeps what was recorded for that person.
-        sent = {str(_uuid_or_none(g.get("person_id") if isinstance(g, dict) else g)): g for g in given if g}
+        rows = _investors(inv.entity, given, principal=inv.amount_invested, check=sets_parts)
         old = {str(i.person_id): i for i in inv.investors.all()}
         for row in rows:
             g, o = sent.get(str(row["person"].id)), old.get(str(row["person"].id))
-            if o is not None:
-                if not (isinstance(g, dict) and "amount" in g):
-                    row["amount"] = o.amount
-                if not (isinstance(g, dict) and "share" in g):
-                    row["share"] = o.share
+            if o is not None and not (isinstance(g, dict) and ("amount" in g or "share" in g)):
+                row["amount"], row["share"] = o.amount, o.share
         if not rows:
             raise ValidationPlatformError("Tag who invested.")
         before = {(i.person_id, i.amount, i.share) for i in inv.investors.all()}
         if before != {(x["person"].id, x["amount"], x["share"]) for x in rows}:
+            moved = [x["person"].id for x in rows if (x["person"].id, x["amount"], x["share"]) not in before]  # whose part is new or different
             _set_investors(inv, rows)
             changed.append("investors")
     if not changed:
@@ -826,6 +851,11 @@ def update_investment(*, actor, inv: Investment, data: dict) -> Investment:
     if console:
         # The labels listed after the name, so any label reads right.
         _tell_investors(inv, actor, f"The console changed {inv.name}: {', '.join(what)}", "Check it and confirm, or say what's wrong.")
+    elif moved:
+        from apps.platform.identity.models import UserAccount
+
+        _tell([a for a in UserAccount.objects.filter(person_id__in=moved, is_active=True) if a.id != actor.id], inv,
+              f"{inv.name}: your part changed", "Open it to see your part.", child_body="")
     return inv
 
 
@@ -1349,8 +1379,8 @@ def detail(inv, r: dict, account, today=None) -> dict:
         "value": m(inv.value), "value_on": inv.value_on, "value_source": inv.value_source, "status_reason": inv.status_reason,
         "recorded_by": name_of(inv.recorded_by), "recorded_by_console": bool(inv.recorded_by and getattr(inv.recorded_by, "is_console_holder", False)),
         "confirmation_label": inv.get_confirmation_display(), "dispute_reason": inv.dispute_reason,
-        "investors": [{"person_id": str(i.person_id), "name": name_of_person(i.person), "amount": m(i.amount), "share": m(i.share)}
-                      for i in inv.investors.select_related("person")],
+        "investors": _investor_rows(inv, hide, m),
+        "parts_by": "amount" if any(i.amount is not None for i in inv.investors.all()) else "share" if any(i.share is not None for i in inv.investors.all()) else "equal",
         "standing": None if hide else {"received": str(st["received"]), "money_back": str(st["money_back"]), "realised": str(st["realised"]),
                                        "expected_so_far": m(st["expected_so_far"]), "unrealised": m(st["unrealised"]),
                                        "late": [_due_row(d) for d in st["late"]]},
@@ -1363,6 +1393,25 @@ def detail(inv, r: dict, account, today=None) -> dict:
                      for a in inv.activity.select_related("account", "recorded_by__person").order_by("date", "created_at")],
         "can": {k: r[k] for k in ("manage", "approve", "confirm", "record")},
     })
+    return out
+
+
+def _investor_rows(inv, hide, m) -> list[dict]:
+    """Who invested, each with their part now, their percentage, and their part of the profit and of what comes back."""
+    from apps.surfaces.console import name_of_person
+
+    fractions = weights(inv)
+    fig = figures(inv)
+    back = Decimal(fig["total_back"]) if fig and fig.get("total_back") else inv.expected_total
+    held = _held(inv)  # money still put in (fees excluded): what profit is measured against
+    out = []
+    for i in inv.investors.select_related("person"):
+        w = fractions.get(i.person_id, ZERO)
+        part = im.cents(w * inv.amount_invested)
+        out.append({"person_id": str(i.person_id), "name": name_of_person(i.person), "amount": m(i.amount), "share": m(i.share),
+                    "percent": None if hide else str(im.cents(w * 100)), "part": m(part),
+                    "profit_part": m(im.cents(w * max(back - held, ZERO))) if back is not None and not hide else None,
+                    "back_part": m(im.cents(w * back)) if back is not None and not hide else None})
     return out
 
 

@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.46.0] - 2026-12-28
+
+### Added
+
+- When several people invest together, each can have their own part, as an amount or a percentage. "Split equally" fills it in, and
+  the form says how much is still left to share out.
+- The investment shows what each person put in, their percentage, and their part of the profit and of what comes back.
+
+### Changed
+
+- The parts must add up to the whole. Leaving them all blank still means equal shares.
+- When a part changes, only the people whose part moved are told, without the amount in the notice.
+- Rolling an investment over keeps everyone's share in proportion.
+
 ## [0.45.0] - 2026-12-28
 
 ### Added

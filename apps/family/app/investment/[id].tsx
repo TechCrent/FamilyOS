@@ -8,6 +8,7 @@ import { RecordDocuments } from "@/design/RecordDocuments";
 import { DateField } from "@/design/DateField";
 import { MoneyField } from "@/design/MoneyField";
 import { InvestmentProgress } from "@/design/InvestmentProgress";
+import { InvestorParts } from "@/design/InvestorParts";
 import { moneyColor } from "@/design/ui";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { FONT } from "@/design/fonts";
@@ -15,7 +16,7 @@ import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
 import { money } from "@/lib/finance";
 import { formatDate, formatDateTime, toDateParam } from "@/lib/format";
-import { addDays, daysBetween, dueWords, frequencyWords, type InvestmentDetail } from "@/lib/investments";
+import { addDays, daysBetween, dueWords, frequencyWords, partsPayload, partsProblem, type InvestmentDetail, type PartsMode } from "@/lib/investments";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
@@ -71,6 +72,10 @@ export default function InvestmentScreen() {
   const [newRate, setNewRate] = useState("");
   const [matTouched, setMatTouched] = useState(false);
   const [fixing, setFixing] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  const [partsMode, setPartsMode] = useState<PartsMode>("percent");
+  const [partValues, setPartValues] = useState<string[]>([]);
+  const [partsError, setPartsError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [disputing, setDisputing] = useState(false);
@@ -126,6 +131,32 @@ export default function InvestmentScreen() {
       setPart(Math.max(Number(d!.expected_total) - Number(d!.capital), 0).toFixed(2));
     }
     setFormError(null);
+  }
+
+  function openParts() {
+    const by: PartsMode = d!.parts_by === "amount" ? "amount" : "percent";
+    setPartsMode(by);
+    // Start from what is recorded; equal when nothing was set.
+    setPartValues(d!.parts_by === "equal" ? d!.investors.map(() => "") : d!.investors.map((i) => (by === "amount" ? i.part : i.percent) || ""));
+    setPartsError(null);
+    setSharing(true);
+  }
+
+  async function saveParts() {
+    const problem = partsProblem(partsMode, partValues, Number(d!.amount_invested));
+    if (problem) return setPartsError(problem);
+    setBusy(true);
+    try {
+      await call(`/finance/investments/${d!.id}/`, { method: "PATCH", body: JSON.stringify({ investors: partsPayload(d!.investors.map((i) => i.person_id), partsMode, partValues) }) });
+      setSharing(false);
+      toast("Parts changed");
+      void inv.reload();
+      void history.reload();
+    } catch (err) {
+      setPartsError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function fixRate() {
@@ -291,10 +322,11 @@ export default function InvestmentScreen() {
         </>
       ) : null}
 
-      <SectionHead title="Who invested" aside={d.investors.length} />
+      <SectionHead title="Who invested" aside={d.investors.length} action={d.can.manage && d.investors.length > 1 && d.amount_invested !== null ? { label: "Change parts", onPress: openParts } : undefined} />
       <Rows>
         {d.investors.map((i) => (
-          <Row key={i.person_id} title={i.name} meta={[i.amount ? m(i.amount) : null, i.share ? `${i.share}%` : null].filter(Boolean).join(" · ") || null}
+          <Row key={i.person_id} title={i.name}
+            meta={[i.part ? `Put in ${m(i.part)}` : null, i.percent ? `${i.percent}%` : null, i.profit_part && dated ? `profit +${m(i.profit_part)}` : null, i.back_part && dated ? `back ${m(i.back_part)}` : null].filter(Boolean).join(" · ") || null}
             onPress={() => router.push({ pathname: "/person/[id]", params: { id: i.person_id } })} />
         ))}
       </Rows>
@@ -335,6 +367,13 @@ export default function InvestmentScreen() {
         </Rows>
       ) : null}
 
+      <Sheet open={sharing} title="Who invested what" onClose={() => setSharing(false)}>
+        {partsError ? <View style={{ marginBottom: 10 }}><ErrorNote message={partsError} /></View> : null}
+        <InvestorParts people={d.investors.map((i) => ({ id: i.person_id, name: i.name }))} mode={partsMode} values={partValues}
+          onMode={setPartsMode} onValues={setPartValues} principal={Number(d.amount_invested)} currency={cur} />
+        <View style={{ height: 12 }} />
+        <PrimaryButton label="Save" onPress={() => void saveParts()} busy={busy} />
+      </Sheet>
       <ActionSheet open={menu} title="Record" onClose={() => setMenu(false)} actions={actions.map((k) => ({ label: KIND_TITLES[k], onPress: () => start(k) }))} />
       <Sheet open={Boolean(kind)} title={kind ? KIND_TITLES[kind] : ""} onClose={() => setKind(null)}>
         {formError ? <View style={{ marginBottom: 10 }}><ErrorNote message={formError} /></View> : null}
