@@ -8,7 +8,7 @@ import { api, apiPost, errorMessage, isForbidden } from "@/lib/useApi";
 import { formatRelative } from "@/lib/format";
 
 type Target = { kind: string; id: string; at?: string };
-type Suggestion = { key: string; kind: string; tone: "danger" | "warning" | "neutral"; title: string; why: string; open: Target };
+type Suggestion = { key: string; kind: string; tone: "danger" | "warning" | "success" | "neutral"; title: string; why: string; open: Target };
 type Figure = { title: string; status: string; total: number | string | null; unit: string; kind: string };
 type Widget = {
   id: string;
@@ -68,7 +68,9 @@ export function ForYou() {
       setRows([]);
     }
   }, []);
-  useEffect(() => void load(), [load]);
+  useEffect(() => {
+    void Promise.resolve().then(load);
+  }, [load]);
 
   async function dismiss(s: Suggestion) {
     setRows((current) => (current || []).filter((r) => r.key !== s.key));

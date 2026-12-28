@@ -19,7 +19,7 @@ import { formatDue, formatRelative, formatTime, labelFor, statusTone, toDatePara
 import { useWide } from "@/design/Split";
 import { QuickActions } from "@/design/QuickActions";
 import { EmergencyPanel } from "@/design/EmergencyPanel";
-import { ReportsOnHome, SuggestionsOnHome } from "@/design/HomeExtras";
+import { ReportsOnHome, SuggestionsOnHome, taskStatus } from "@/design/HomeExtras";
 
 type Member = { username?: string | null; display_name: string };
 type Approval = { id: string; title: string; status: string; requester: string; created_at: string };
@@ -169,7 +169,7 @@ export default function HomeScreen() {
                   title={t.title}
                   meta={t.due_date ? formatDue(t.due_date) : "No due date"}
                   metaDanger={Boolean(t.overdue)}
-                  status={{ label: labelFor(t.status), tone: statusTone(t.status) }}
+                  status={taskStatus(t, colors)}
                   onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })}
                 />
               ))}

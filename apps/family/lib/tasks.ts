@@ -25,6 +25,13 @@ export type Task = {
   project: { id: string; name: string } | null;
 };
 
+/** One set of colours for tasks, as in "For you" (dashboards/home.py): red when late, gray until accepted, yellow until finished, then green. */
+export function taskTone(task: { status: string; overdue?: boolean }): "danger" | "neutral" | "warning" | "success" {
+  if (["completed", "verified"].includes(task.status)) return "success";
+  if (task.overdue) return "danger";
+  return ["accepted", "in_progress", "on_hold", "blocked", "under_review"].includes(task.status) ? "warning" : "neutral";
+}
+
 export type Participant = { id: string; username: string; role: string; response: string; response_reason: string; is_me: boolean };
 
 export type TaskDetail = {

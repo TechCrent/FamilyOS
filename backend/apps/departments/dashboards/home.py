@@ -138,6 +138,19 @@ def _day(d: datetime.date, today: datetime.date) -> str:
     return f"on {d:%a %d %b}"
 
 
+# What each open task says about itself on Home. "Accepted" and what follows share one colour; the words say which.
+TASK_WORDS = {"assigned": "Waiting for you to accept", "accepted": "Accepted", "in_progress": "In progress",
+              "on_hold": "On hold", "blocked": "Blocked", "under_review": "Waiting for review"}
+DAYS_AHEAD = 2
+
+
+def _task_tone(task, late: bool) -> str:
+    """Red when overdue whatever the status, gray until it's accepted, yellow until it's finished."""
+    if late:
+        return "danger"
+    return "warning" if task.status in TASK_WORDS and task.status != "assigned" else "neutral"
+
+
 def _tasks(account, family_group, today):
     from apps.departments.tasks.models import Task
     from apps.departments.tasks.services import done_by
@@ -146,20 +159,30 @@ def _tasks(account, family_group, today):
     mine = Task.objects.filter(done_by(account), family_group=family_group, status__in=OPEN_STATUSES - {"draft", "rejected"},
                                due_date__isnull=False)
     # Late ones (most recently late first) and ones due in the next two days, so old tasks can't crowd out new deadlines.
-    from apps.departments.tasks.work import is_overdue
+    from apps.departments.tasks.work import DONE, is_overdue
 
     now = timezone.localtime()
+    horizon = today + datetime.timedelta(days=DAYS_AHEAD)
     past_time = Q(due_date=today, due_time__isnull=False, due_time__lte=now.time())
     late = list(mine.filter(Q(due_date__lt=today) | past_time).order_by("-due_date")[:3])
-    soon = list(mine.filter(due_date__gte=today, due_date__lte=today + datetime.timedelta(days=2)).exclude(past_time)
+    soon = list(mine.filter(due_date__gte=today, due_date__lte=horizon).exclude(past_time)
                 .order_by("due_date")[:3])
     for t in late + soon:
         late = is_overdue(t, now)
         yield {
-            "key": f"task:{t.id}:{t.due_date.isoformat()}", "kind": "deadline", "tone": "danger" if late else "warning",
+            "key": f"task:{t.id}:{t.due_date.isoformat()}", "kind": "deadline", "tone": _task_tone(t, late),
             "rank": 0 if late else 2, "title": t.title,
-            "why": f"Assigned to you, {'was due' if late else 'due'} {_day(t.due_date, today)}.",
+            "why": f"{TASK_WORDS.get(t.status, 'For you')}, {'was due' if late else 'due'} {_day(t.due_date, today)}.",
             "open": {"kind": "task", "id": str(t.id)},
+        }
+    # Finished ones stay until the end of that day, so finishing something is seen.
+    midnight = timezone.make_aware(datetime.datetime.combine(today, datetime.time.min))
+    finished = (Task.objects.filter(done_by(account), family_group=family_group, status__in=DONE, due_date__lte=horizon)
+                .filter(Q(completed_at__gte=midnight) | Q(verified_at__gte=midnight)).order_by("-completed_at")[:3])
+    for t in finished:
+        yield {
+            "key": f"task:{t.id}:{t.due_date.isoformat()}", "kind": "done", "tone": "success", "rank": 6, "title": t.title,
+            "why": "Finished today.", "open": {"kind": "task", "id": str(t.id)},
         }
 
 

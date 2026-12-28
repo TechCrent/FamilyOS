@@ -31,6 +31,7 @@ import { ReasonSheet } from "@/design/forms";
 import { ChoiceSheet, type ChoiceField } from "@/design/ChoiceSheet";
 import { Sheet } from "@/design/ui";
 import { FONT } from "@/design/fonts";
+import { taskStatus } from "@/design/HomeExtras";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { RemindersOn } from "@/design/ReminderParts";
@@ -255,7 +256,7 @@ export default function TaskScreen() {
       <Title size={25}>{d.title}</Title>
       <AskAboutThis area="tasks" type="Task" id={String(d.id)} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8, flexWrap: "wrap" }}>
-        <StatusDot label={statusLabel(d.status)} tone={statusTone(d.status)} />
+        <StatusDot {...taskStatus(d, colors)} />
         <Text style={{ color: d.overdue ? colors.danger : colors["text-muted"], fontFamily: d.overdue ? FONT.strong : FONT.body, fontSize: 14 }}>
           {FINISHED.includes(d.status) ? "" : d.due_date ? formatDueAt(d.due_date, d.due_time, d.overdue) : "No due date"}
         </Text>
@@ -368,7 +369,7 @@ export default function TaskScreen() {
                 icon={ListTodo}
                 title={s.title}
                 meta={[s.assignee ? nameOf(s.assignee) : "Unassigned", s.due_date ? formatDue(s.due_date) : null].filter(Boolean).join(" · ")}
-                status={{ label: statusLabel(s.status), tone: statusTone(s.status) }}
+                status={taskStatus(s, colors)}
                 onPress={() => openTask({ id: s.id })}
               />
             ))}
@@ -382,7 +383,7 @@ export default function TaskScreen() {
           <SectionHead title="Waits for" />
           <Rows>
             {d.dependencies.map((x) => (
-              <Row key={x.id} title={x.title} status={{ label: x.done ? "Done" : statusLabel(x.status), tone: x.done ? "success" : statusTone(x.status) }}
+              <Row key={x.id} title={x.title} status={x.done ? { ...taskStatus({ status: "completed" }, colors), label: "Done" } : taskStatus(x, colors)}
                 onPress={can.structure ? () => setConfirm({ title: `Stop waiting for “${x.title}”?`, label: "Stop waiting", done: "No longer waits for it.",
                   run: () => post(`/tasks/dependencies/${x.id}/`, undefined, "DELETE") }) : undefined} />
             ))}

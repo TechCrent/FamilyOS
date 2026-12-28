@@ -322,7 +322,7 @@ export function Row({
   meta?: string | null;
   aside?: string | null;
   /** A status word with its colour dot, e.g. { label: "Blocked", tone: "warning" }. */
-  status?: { label: string; tone: StatusTone } | null;
+  status?: { label: string; tone: StatusTone; dot?: string } | null;
   icon?: Icon;
   onPress?: () => void;
   accessibilityLabel?: string;
@@ -366,7 +366,7 @@ export function Row({
         {meta || status ? (
           <View style={{ gap: 6, marginTop: 1 }}>
             {meta ? <Text style={{ color: metaDanger ? colors.danger : colors["text-muted"], fontFamily: metaDanger ? FONT.strong : FONT.body, fontSize: 13, lineHeight: 18 }} numberOfLines={2}>{meta}</Text> : null}
-            {status ? <StatusDot label={status.label} tone={status.tone} /> : null}
+            {status ? <StatusDot label={status.label} tone={status.tone} dot={status.dot} /> : null}
           </View>
         ) : null}
         {below ? (
@@ -468,11 +468,12 @@ export function ToggleRow({ label, value, onChange, disabled, style }: {
 }
 
 /** A status word with a colour dot. Colour always sits next to the word. */
-export function StatusDot({ label, tone }: { label: string; tone: StatusTone }) {
+/** `dot` replaces the tone's colour: Home's task dots share one set of colours. */
+export function StatusDot({ label, tone, dot }: { label: string; tone: StatusTone; dot?: string }) {
   const { colors } = useTheme();
   return (
     <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: colors["surface-2"], borderRadius: 8, paddingHorizontal: 9, paddingVertical: 3 }}>
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: toneColor(colors, tone) }} />
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot || toneColor(colors, tone) }} />
       <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 12 }}>{label}</Text>
     </View>
   );
