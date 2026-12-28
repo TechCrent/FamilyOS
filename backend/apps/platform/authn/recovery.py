@@ -89,11 +89,13 @@ def _tell(account, subject: str, text: str, title: str):
     """Tell the person by every verified email and in the app."""
     from apps.platform.notifications.channels import ChannelError, send_security_email
     from apps.platform.notifications.contacts import usable
+    from apps.platform.notifications.email_design import Mail
     from apps.platform.notifications.services import create_notification
 
+    mail = Mail.from_plain(text, heading=title, tone="security", brand="circle" if account.realm == "outside" else "family")
     for contact in usable(account, "email"):
         try:
-            send_security_email(contact.address, subject, text)
+            send_security_email(contact.address, subject, text, mail=mail)
         except ChannelError:
             pass  # the in-app notice and audit record still stand
     create_notification(recipient=account, department="D13", title=title, body=text, priority="high",
@@ -136,23 +138,32 @@ def request_reset(*, request, username: str) -> str:
             f"minutes, copy this link and paste it into the app, under Forgot your password? › I already have a link. "
             f"On a computer you can open it instead:\n{link}\n\nIf it wasn't you, ignore this email: your password stays "
             "the same. The link works once.")
+    from apps.platform.notifications.email_design import Mail
+
+    mail = Mail(heading="Choose a new password", brand="circle" if account.realm == "outside" else "family", tone="security",
+                paragraphs=[f"Someone asked to reset the password for {account.username}.",
+                            f"The link works once and lasts {minutes} minutes."],
+                button_label="Choose a new password", button_url=link, preheader="Your password reset link.",
+                after=["On a phone? Press and hold the button, copy the link, and paste it in the app under "
+                       "Forgot your password? › I already have a link.",
+                       "Wasn't you? Ignore this email. Your password stays the same."])
     for contact in emails:
-        _send_later(contact.address, "reset your password", text)
+        _send_later(contact.address, "reset your password", text, mail.to_dict())
     record_audit(department="D13", action="auth.password_reset_requested", summary=f"Password reset link sent for {account.username}",
                  actor=None, object_type="UserAccount", object_id=str(account.id), metadata={"ip": ip or ""})
     return answer
 
 
-def _send_later(address: str, subject: str, text: str) -> None:
+def _send_later(address: str, subject: str, text: str, mail: dict | None = None) -> None:
     """Security email via the worker, so a reset request for a real account
     takes as long to answer as one for a made-up name (review finding)."""
     from apps.platform.notifications.tasks import send_security_email_task
 
     def go():
         try:
-            send_security_email_task.apply_async(args=[address, subject, text], retry=False)
+            send_security_email_task.apply_async(args=[address, subject, text, mail], retry=False)
         except Exception:  # noqa: BLE001 - no broker: send inline rather than lose it
-            send_security_email_task(address, subject, text)
+            send_security_email_task(address, subject, text, mail)
 
     transaction.on_commit(go)
 

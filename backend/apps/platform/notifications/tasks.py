@@ -39,11 +39,11 @@ def send_external_delivery(self, delivery_id: str) -> str:
         raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries) from exc
 
 @shared_task
-def send_security_email_task(address: str, subject: str, text: str) -> str:
+def send_security_email_task(address: str, subject: str, text: str, mail: dict | None = None) -> str:
     from .channels import ChannelError, send_security_email
 
     try:
-        send_security_email(address, subject, text)
+        send_security_email(address, subject, text, mail=mail)
         return "sent"
     except ChannelError:
         return "failed"

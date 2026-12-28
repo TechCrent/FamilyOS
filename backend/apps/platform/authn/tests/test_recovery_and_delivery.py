@@ -44,7 +44,7 @@ def _verified_email(account, address="ada@example.org"):
 def _send_security_email_now(monkeypatch):
     """Security emails normally go out after commit via the worker; tests
     run inside a rolled-back transaction, so send them straight away."""
-    monkeypatch.setattr(recovery, "_send_later", lambda address, subject, text: channels.send_security_email(address, subject, text))
+    monkeypatch.setattr(recovery, "_send_later", lambda address, subject, text, mail=None: channels.send_security_email(address, subject, text, mail=mail))
 
 
 def _member(username, family_group):

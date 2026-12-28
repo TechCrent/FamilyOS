@@ -24,7 +24,7 @@ from django.utils import timezone
 from apps.platform.audit.services import record_audit
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import channels
+from . import channels, email_design
 from .models import ContactMethod, NotificationDelivery
 
 CODE_MINUTES = 15
@@ -80,10 +80,18 @@ def send_code(contact: ContactMethod) -> None:
     contact.code_expires_at = timezone.now() + datetime.timedelta(minutes=CODE_MINUTES)
     contact.save(update_fields=["code_hash", "code_attempts", "code_expires_at", "updated_at"])
     try:
+        circle = getattr(contact.account, "realm", "") == "outside"
+        app = "Family Circle" if circle else "FamilyOS"
         channels.send_security_email(
             contact.address, "confirm your email address",
             f"Your confirmation code is {code}\n\nIt expires in {CODE_MINUTES} minutes. If you didn't add this address to "
-            "FamilyOS, you can ignore this email; nothing will be sent to it.",
+            f"{app}, you can ignore this email; nothing will be sent to it.",
+            mail=email_design.Mail(
+                heading="Confirm your email address", brand="circle" if circle else "family", tone="security",
+                paragraphs=[f"Enter this code in {app} to confirm this address."], code=code, code_label="Your confirmation code",
+                after=[f"The code works for {CODE_MINUTES} minutes. Don't share it with anyone.",
+                       f"Didn't add this address to {app}? Ignore this email. Nothing will be sent to it."],
+                preheader="Confirm your email address."),
         )
     except channels.ChannelError as exc:
         # Nothing was sent: no code to enter, and no wait before trying again. The reason is in the server log.
@@ -242,7 +250,7 @@ def send_delivery(delivery: NotificationDelivery) -> NotificationDelivery:
     for contact in targets:
         try:
             if delivery.channel == "email":
-                result = channels.send_email(contact.address, subject, text)
+                result = channels.send_email(contact.address, subject, text, mail=channels.safe_mail(notification))
             else:
                 title, preview = channels.push_content(notification)
                 result = channels.send_push(contact.address, title, preview, _push_data(notification, contact), app=contact.app)

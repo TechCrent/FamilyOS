@@ -342,13 +342,16 @@ def _email_guest(inv, token):
 
     e = inv.event
     when = e.starts_at.astimezone(ZoneInfo(e.timezone or "UTC")).strftime("%A %d %B %Y, %H:%M")
-    text = (f"Hello {inv.guest_name},\n\nYou're invited to {e.title}\nWhen: {when} ({e.timezone})\n"
-            + (f"Where: {e.location}\n" if e.location else "")
-            + f"\nPlease let the organisers know if you can come:\n{app_url('/rsvp#token=' + token)}\n")
+    from apps.platform.notifications.email_design import Mail
+
+    mail = Mail(heading=f"You're invited to {e.title}", paragraphs=[f"Hello {inv.guest_name},", "Please let the organisers know if you can come."],
+                facts=[("When", f"{when} ({e.timezone})"), *([("Where", e.location)] if e.location else [])],
+                button_label="Reply to the invitation", button_url=app_url("/rsvp#token=" + token),
+                after=["This link is only for you. Please don't forward it."], preheader="You have an invitation.")
     try:
         from .guest_mail import attachment
 
-        send_email(inv.guest_email, f"Invitation: {e.title}", text, attachments=[attachment(e)])
+        send_email(inv.guest_email, f"Invitation: {e.title}", mail=mail, attachments=[attachment(e)])
     except ChannelError:
         return False  # the organiser is told, and the guest stays awaiting a response
     return True

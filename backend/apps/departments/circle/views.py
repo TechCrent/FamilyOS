@@ -453,13 +453,20 @@ class CircleGetAppView(APIView):
         code = (request.GET.get("code") or "").strip()[:64]
         scheme, name, colour = _settings.CIRCLE_APP_SCHEME, _settings.CIRCLE_APP_NAME, _settings.CIRCLE_APP_COLOUR
         open_link = f"{scheme}://join?code={quote(code)}"
-        html = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{escape(name)}</title><style>body{{font-family:system-ui,sans-serif;background:#0b0b0b;color:#f5f5f5;margin:0;padding:48px 24px;text-align:center}}
+        from apps.platform.notifications.brand import preview_head
+
+        html = f"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{preview_head(request, "circle-app")}<title>{escape(name)}</title><style>body{{font-family:system-ui,sans-serif;background:#0b0b0b;color:#f5f5f5;margin:0;padding:48px 24px;text-align:center}}
 a{{display:block;max-width:320px;margin:16px auto;padding:16px;border-radius:999px;text-decoration:none;font-weight:600}}
+body{{animation:rise .2s ease-out}}a{{transition:transform .12s ease-out}}a:active{{transform:scale(.98)}}@keyframes rise{{from{{opacity:0;transform:translateY(8px)}}to{{opacity:1;transform:none}}}}@media (prefers-reduced-motion:reduce){{*{{animation:none!important;transition:none!important}}}}
 .main{{background:{colour};color:#141414}}.second{{border:1px solid #444;color:#f5f5f5}}p{{color:#bbb;line-height:1.5}}</style></head>
-<body><h1>{escape(name)}</h1><p>1. Download and install the app.<br>2. Come back here and tap Open.</p>
+<body><img src="/api/v1/notifications/brand/mail-circle.png" width="72" height="72" alt="" style="border-radius:18px"><h1>{escape(name)}</h1><p>1. Download and install the app.<br>2. Come back here and tap Open.</p>
 <a class="main" href="/api/v1/circle/get/app.apk">Download</a><a class="second" href="{escape(open_link)}">Open</a></body></html>"""
-        return HttpResponse(html)
+        response = HttpResponse(html)
+        response["Cache-Control"] = "no-store"
+        response["Referrer-Policy"] = "no-referrer"  # the invite code is in this address
+        response["X-Robots-Tag"] = "noindex, nofollow"
+        return response
 
 
 class CircleAppFileView(APIView):
