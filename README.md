@@ -89,13 +89,13 @@ your family's records.
 
 ## What's in it
 
-| | Part | What it is |
-|:-:|---|---|
-| <img src="docs/assets/icon-family.png" width="48" alt=""> | **Family app**<br>[`apps/family`](apps/family) | Android app for family members: everything from day to day. It can also [open in a browser](docs/setup/web-app.md), for iPhones and computers |
-| <img src="docs/assets/icon-outsider.png" width="48" alt=""> | **Family Circle**<br>[`apps/outsider`](apps/outsider) | Android app for people outside the family, who see only what is shared with them |
-| <img src="docs/assets/icon-familyai.png" width="48" alt=""> | **FamilyAI**<br>[`apps/familyai`](apps/familyai) | Optional Android assistant that answers from the records you may see |
-| <img src="docs/assets/icon-console.svg" width="48" alt=""> | **Console**<br>[`apps/console`](apps/console) | Next.js website for the one person who manages the system |
-| <img src="docs/assets/icon-backend.svg" width="48" alt=""> | **Backend**<br>[`backend`](backend) | The server: Django, Django REST Framework, PostgreSQL, Celery and Redis |
+| Part | What it is |
+|:-:|:--|
+| <img src="docs/assets/icon-family.png" width="48" alt=""><br>**Family app**<br>[`apps/family`](apps/family) | Android app for family members: everything from day to day. It can also [open in a browser](docs/setup/web-app.md), for iPhones and computers |
+| <img src="docs/assets/icon-outsider.png" width="48" alt=""><br>**Family Circle**<br>[`apps/outsider`](apps/outsider) | Android app for people outside the family, who see only what is shared with them |
+| <img src="docs/assets/icon-familyai.png" width="48" alt=""><br>**FamilyAI**<br>[`apps/familyai`](apps/familyai) | Optional Android assistant that answers from the records you may see |
+| <img src="docs/assets/icon-console.svg" width="48" alt=""><br>**Console**<br>[`apps/console`](apps/console) | Next.js website for the one person who manages the system |
+| <img src="docs/assets/icon-backend.svg" width="48" alt=""><br>**Backend**<br>[`backend`](backend) | The server: Django, Django REST Framework, PostgreSQL, Celery and Redis |
 
 The family app and Family Circle can't be used on the same phone.
 
@@ -121,44 +121,36 @@ flowchart LR
 
 ## What it does
 
-**For the family**
-
-| | |
+| For the family | |
 |:--|:--|
-| 👪 **People** | Members, relationships, a drawn family tree, households, welfare and emergencies |
-| 📖 **History** | Family stories, and an archive with photos and papers |
-| 🗳️ **Deciding together** | Family meetings with an agenda, elections, offices and family rules |
-| 📁 **Records** | Documents, property, businesses, education, and reports you can export |
+| 👪&nbsp;**People** | Members, relationships, a drawn family tree, households, welfare and emergencies |
+| 📖&nbsp;**History** | Family stories, and an archive with photos and papers |
+| 🗳️&nbsp;**Deciding** | Family meetings with an agenda, elections, offices and family rules |
+| 📁&nbsp;**Records** | Documents, property, businesses, education, and reports you can export |
 
-**Every day**
-
-| | |
+| Every day | |
 |:--|:--|
-| ✅ **Tasks** | With subtasks, for one person or several, and step-by-step workflows |
-| 💬 **Messages** | Photos, files and voice notes, `@all` for a whole group, and quiet hours |
-| 📅 **Calendar** | Events, due tasks, reminders and meetings together. Birthdays show the day and month only. [Private links](docs/setup/calendar-links.md) put it in any calendar app |
-| ⏰ **Reminders** | A day, hours or minutes before, in each person's own time zone. They can ring, fill the screen and show the way there ([phone permissions](docs/phone-permissions.md)) |
+| ✅&nbsp;**Tasks** | With subtasks, for one person or several, and step-by-step workflows |
+| 💬&nbsp;**Messages** | Photos, files and voice notes, `@all` for a whole group, and quiet hours |
+| 📅&nbsp;**Calendar** | Events, due tasks, reminders and meetings together. Birthdays show the day and month only. [Private links](docs/setup/calendar-links.md) put it in any calendar app |
+| ⏰&nbsp;**Reminders** | A day, hours or minutes before, in each person's own time zone. They can ring, fill the screen and show the way there ([phone permissions](docs/phone-permissions.md)) |
 
-**Money**
-
-| | |
+| Money | |
 |:--|:--|
-| 🏦 **Funds** | A keeper for each account, requests and approvals, loans, and books that add up to the cent ([how it works](docs/finance.md)) |
-| 📈 **Investments** | Bills, bonds and deposits work out their own interest, and each person sees their part |
-| 🤝 **Debts** | What the family has borrowed, and debts between two people that nobody else can see, not even the console. Split a shared cost and each person agrees to their part |
-| 🏠 **Property and business** | Each has its own book, and rent and repairs find their way there |
+| 🏦&nbsp;**Funds** | A keeper for each account, requests and approvals, loans, and books that add up to the cent ([how it works](docs/finance.md)) |
+| 📈&nbsp;**Investments** | Bills, bonds and deposits work out their own interest, and each person sees their part |
+| 🤝&nbsp;**Debts** | What the family has borrowed, and debts between two people that nobody else can see, not even the console. Split a shared cost and each person agrees to their part |
+| 🏠&nbsp;**Property,&nbsp;business** | Each has its own book, and rent and repairs find their way there |
 
 It is a ledger: it never moves real money. Mistakes are deleted or corrected only when someone else agrees.
 
-**FamilyAI and safety**
-
-| | |
+| FamilyAI and safety | |
 |:--|:--|
-| ✨ **FamilyAI, if you want it** | Ask in your own words, by voice or in a chat with `@ai`. It sees only what you may see, and does nothing until you confirm, unless you switch on Easy mode. It can run on [your own model](docs/local-ai.md) |
-| 🔑 **Vault** | Passwords and secrets, encrypted on the phone and opened with its own lock. The server can't read them, and it never opens in a browser |
-| 📱 **Signing in** | A password, two-step codes, or the phone's own lock. Every new phone is approved by hand |
-| 🌐 **In a browser, if you want it** | The family app on iPhones and computers, for the people you choose. They sign in with a passkey, and money, votes and approvals need it each time ([how](docs/setup/web-app.md)) |
-| 🛠️ **Looking after it** | Operations shows what is working, what it costs and when the last backup was made. Backups can leave the server every night, encrypted ([how](docs/backup-recovery.md)) |
+| ✨&nbsp;**FamilyAI** | Optional. Ask in your own words, by voice or in a chat with `@ai`. It sees only what you may see, and does nothing until you confirm, unless you switch on Easy mode. It can run on [your own model](docs/local-ai.md) |
+| 🔑&nbsp;**Vault** | Passwords and secrets, encrypted on the phone and opened with its own lock. The server can't read them, and it never opens in a browser |
+| 📱&nbsp;**Signing&nbsp;in** | A password, two-step codes, or the phone's own lock. Every new phone is approved by hand |
+| 🌐&nbsp;**Web&nbsp;app** | Optional. The family app on iPhones and computers, for the people you choose. They sign in with a passkey, and money, votes and approvals need it each time ([how](docs/setup/web-app.md)) |
+| 🛠️&nbsp;**Operations** | See what is working, what it costs and when the last backup was made. Backups can leave the server every night, encrypted ([how](docs/backup-recovery.md)) |
 
 **Private by default:** the person managing the system can't open someone's private records without their permission or a family
 vote, and both are recorded.
