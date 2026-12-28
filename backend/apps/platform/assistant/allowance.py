@@ -90,12 +90,15 @@ def _percent(part: Decimal, whole: Decimal) -> int:
 
 
 def _today(account) -> tuple[int, datetime.datetime | None]:
-    """Questions asked in the last 24 hours, and when the oldest of them stops counting."""
+    """Questions asked in the last 24 hours (in chats with @ai too), and when the oldest of them stops counting."""
+    from apps.departments.messaging.models import ChatAIRun
+
     since = timezone.now() - datetime.timedelta(days=1)
     asked = AssistantMessage.objects.filter(conversation__account=account, role=AssistantMessage.Role.QUESTION,
                                             created_at__gte=since).order_by("created_at")
-    first = asked.values_list("created_at", flat=True).first()
-    return asked.count(), first + datetime.timedelta(days=1) if first else None
+    in_chats = ChatAIRun.objects.filter(account=account, created_at__gte=since).order_by("created_at")
+    firsts = [t for qs in (asked, in_chats) if (t := qs.values_list("created_at", flat=True).first())]
+    return asked.count() + in_chats.count(), min(firsts) + datetime.timedelta(days=1) if firsts else None
 
 
 def refresh_day() -> datetime.date:

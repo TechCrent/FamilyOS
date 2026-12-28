@@ -5,8 +5,10 @@ from .services import purge_expired
 
 @shared_task
 def purge_assistant_conversations_task() -> int:
-    """Daily: conversations are kept 30 days after the last question."""
-    return purge_expired()
+    """Daily: conversations are kept 30 days after the last question, and calls made in chats two days."""
+    from .in_chat import purge_runs
+
+    return purge_expired() + purge_runs()
 
 
 @shared_task(acks_late=True)
@@ -56,3 +58,11 @@ def sweep_memories_task() -> int:
     from .memory import sweep
 
     return sweep()
+
+
+@shared_task
+def run_chat_ai(run_id: str) -> None:
+    """Answer one @ai call in a family chat (in_chat.py)."""
+    from .in_chat import run
+
+    run(run_id)

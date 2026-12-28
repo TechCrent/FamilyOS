@@ -45,6 +45,8 @@ export type Msg = {
   forwarded?: boolean;
   poll?: { question: string; multiple: boolean; anonymous: boolean; closed: boolean; mine: number[]; note: string; results: { option: number; label: string; votes: number; voters?: string[] }[] } | null;
   can_edit?: boolean;
+  /** FamilyAI's reply (kind "ai"): who called it, its cards. */
+  ai?: import("./AiMessage").AiInfo;
 };
 
 /** The reactions the API stores, each with a name so the control is not a bare emoji. */
@@ -252,8 +254,10 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
 
 type Doc = { id: string; title: string };
 
-export function Composer({ convId, isAdmin, canPost, members = [], canMentionEveryone = false, replyTo, clearReply, onSent, onError }: {
+export function Composer({ convId, isAdmin, canPost, members = [], canMentionEveryone = false, aiAvailable = false, replyTo, clearReply, onSent, onError }: {
   convId: string; isAdmin: boolean; canPost: boolean; members?: { username: string; name: string }[]; canMentionEveryone?: boolean;
+  /** The conversation says FamilyAI can be asked here with @ai. */
+  aiAvailable?: boolean;
   replyTo: Msg | null; clearReply: () => void; onSent: () => void; onError: (e: string) => void;
 }) {
   const [draft, setDraft] = useState("");
@@ -263,7 +267,11 @@ export function Composer({ convId, isAdmin, canPost, members = [], canMentionEve
   const me = getUsername();
   const at = mentionAt(draft, cursor);
   const suggestions = at
-    ? suggest([...(canMentionEveryone ? [{ username: "everyone", name: "Everyone in this group" }] : []), ...members.filter((m) => m.username !== me)], at.query)
+    ? suggest([
+        ...(canMentionEveryone ? [{ username: "everyone", name: "Everyone in this group" }] : []),
+        ...(aiAvailable ? [{ username: "ai", name: "FamilyAI" }] : []),
+        ...members.filter((m) => m.username !== me),
+      ], at.query)
     : [];
   function pick(username: string) {
     if (!at) return;
@@ -379,7 +387,7 @@ export function Composer({ convId, isAdmin, canPost, members = [], canMentionEve
         aria-label={mode === "poll" ? "Poll question" : "Message"}
         areaRef={area}
         value={draft}
-        usernames={members.map((m) => m.username)}
+        usernames={[...members.map((m) => m.username), ...(aiAvailable ? ["ai"] : [])]}
         everyone={canMentionEveryone}
         onChange={(e) => { setDraft(e.target.value); setCursor(e.target.selectionStart ?? e.target.value.length); if (e.target.value.trim()) typing(); }}
         onSelect={(e) => setCursor(e.currentTarget.selectionStart ?? 0)}

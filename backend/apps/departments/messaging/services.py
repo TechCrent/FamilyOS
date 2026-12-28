@@ -195,7 +195,7 @@ def _visible_messages(conv, member):
 
 def unread_count(conv, member) -> int:
     # System notices ("Ada added Kofi") are not counted as unread messages.
-    qs = _visible_messages(conv, member).filter(kind=Message.Kind.TEXT).exclude(author=member.account)
+    qs = _visible_messages(conv, member).filter(kind__in=[Message.Kind.TEXT, Message.Kind.AI]).exclude(author=member.account)
     if member.last_read_at:
         qs = qs.filter(created_at__gt=member.last_read_at)
     return qs.count()

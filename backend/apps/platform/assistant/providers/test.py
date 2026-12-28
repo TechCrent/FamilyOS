@@ -42,7 +42,7 @@ class TestProvider(Provider):
             for name, inputs in (script or [("search_records", {"words": question})]):
                 outputs.append((name, offered[name](SimpleNamespace(deps=deps), **inputs)))
             # Texts from the phone (stage 7a) come as given sources, not tool results: kept, cited first.
-            sources = [s for s in sources if s.type in {"PhoneText", "PhoneCall", "PhoneNotification"}] + list(deps.refs)
+            sources = [s for s in sources if s.type in {"PhoneText", "PhoneCall", "PhoneNotification", "ChatMessage"}] + list(deps.refs)
         if TestProvider.during is not None:
             TestProvider.during()
         TestProvider.sent.append({"question": question, "sources": list(sources), "history": list(history),
