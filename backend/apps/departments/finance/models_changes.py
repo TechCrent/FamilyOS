@@ -1,7 +1,7 @@
-"""A request to delete something from the books, and what became of it (changes.py).
+"""A request to delete or correct something in the books, and what became of it (changes.py).
 
 The vote itself is an approval request (platform/approvals); this row holds what the vote is about: what is asked,
-what it would do and the 30 days in which it can be restored.
+what it would do, the figures before and after, and, for a delete, the 30 days in which it can be restored.
 Nothing here is ever the books themselves: posted entries are only reversed and re-posted."""
 
 from django.conf import settings
@@ -13,6 +13,7 @@ from apps.platform.common.models import TimeStampedModel, UUIDPrimaryKeyModel
 class FinanceChange(UUIDPrimaryKeyModel, TimeStampedModel):
     class Kind(models.TextChoices):
         DELETE = "delete", "Delete"
+        CORRECT = "correct", "Correct"
 
     class Status(models.TextChoices):
         WAITING = "waiting", "Waiting for approval"
@@ -42,8 +43,12 @@ class FinanceChange(UUIDPrimaryKeyModel, TimeStampedModel):
     # What the target looked like when it was asked: if it differs when approved, the request lapses.
     fingerprint = models.CharField(max_length=64, blank=True)
     impact = models.JSONField(default=dict, blank=True)
+    before = models.JSONField(default=dict, blank=True)
+    after = models.JSONField(default=dict, blank=True)
     # What was hidden together with the target (ids by kind), so a restore brings back exactly that.
     cascaded = models.JSONField(default=dict, blank=True)
+    # For a correction: the new records posted.
+    result = models.JSONField(default=dict, blank=True)
     note = models.TextField(blank=True)
     applied_at = models.DateTimeField(null=True, blank=True)
     restorable_until = models.DateTimeField(null=True, blank=True, db_index=True)

@@ -1,6 +1,7 @@
-"""Deleted records in the overview totals and the money history."""
+"""Deleted and corrected records in the overview totals and the money history."""
 
 import datetime
+from decimal import Decimal
 
 import pytest
 from django.utils import timezone
@@ -84,3 +85,26 @@ def test_a_deleted_book_leaves_the_totals_and_history_and_its_records_are_kept(f
     changes.restore(actor=p["esi"], family_group=family_group, change_id=c.id)
     assert "Private spend" in _history("esi", family_group)
     assert _get("esi", family_group, "/api/v1/finance/totals/")["funds"]["books"] == books
+
+
+@pytest.mark.django_db
+def test_a_corrected_investment_shows_its_right_figures_once(fund, console, family_group):
+    p, e, bank, cash = fund
+    _confirmed(bank, cash)
+    fin.grant_access(account=p["admin"], entity=e, grantee=p["kofi"], level="manage")
+    inv = _bill(p, e, bank, name="Typo bill")
+    c = changes.ask(actor=p["kofi"], family_group=family_group, kind="correct", target_type="investment", target_id=inv.id, reason="Wrong amount",
+                    approver_id=p["yaw"].id, changes={"amount": "1200"})
+    _say(c, p["yaw"])
+    c.refresh_from_db()
+    assert c.status == "done", c.note
+    data = _get("kofi", family_group, "/api/v1/finance/totals/")
+    assert _principal(data) == "1200.00" and data["invested"]["count"] == 1  # once, at the right figure
+    assert _held(data)["held"] == "4100.00"  # 5300 - 1200
+    text = _history("kofi", family_group)
+    assert text.count("Typo bill") >= 1
+    rows = _client("kofi", family_group).get("/api/v1/finance/history/", {"investments": "1"}).json()
+    items = rows.get("results", rows) if isinstance(rows, dict) else rows
+    live = [x for x in items if "Typo bill" in str(x.get("description", "")) + str(x.get("kind_label", "")) and x.get("status") != "reversed"
+            and x.get("direction") == "out"]
+    assert len(live) == 1 and Decimal(live[0]["amount"]) == Decimal("1200")

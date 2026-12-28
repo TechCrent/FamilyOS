@@ -1,4 +1,4 @@
-"""Deleting from the books, each time with another adult's approval.
+"""Deleting and correcting books, each with another adult's approval.
 
 Why the approvals engine: a request here is an ordinary approval request (platform/approvals), so it shows in the
 approvals pages of the phone and the console, keeps the decision history and its tamper-proof chain, and every
@@ -10,6 +10,7 @@ conditional answer doesn't), and again when it is carried out every approver mus
 Who approves
   - Delete: the console AND one other adult. When the console's own person asks, the console is the asker and one
     other adult approves, so one person never finishes it alone.
+  - Correct: one other adult (the console may be that adult if it can see the book).
   - A family book: someone who already approves its money, else another adult with access. A private book: an adult
     the owner picks, who sees only its name and the reason. Never under 18, never from outside the family.
 
@@ -91,7 +92,7 @@ def _asked_by_console(actor) -> bool:
 
 def candidates(actor, entity, kind: str) -> dict:
     """Who can be asked. `adults` are the people the requester may pick; `console` says whether the console must
-    also approve."""
+    (delete) or may (correct) also approve."""
     family = entity.family_group
     pool = []
     if entity.is_personal:
@@ -114,9 +115,10 @@ def candidates(actor, entity, kind: str) -> dict:
             continue  # the person who holds the console can't give both approvals
         seen.add(a.id)
         adults.append(a)
+    sees = console is not None and fin.access_of(console, entity).view and not entity.is_personal
     return {"adults": adults,
             "console_must": kind == "delete" and console is not None and not own,
-            "console_may": False,
+            "console_may": kind == "correct" and sees and not own,
             "console": console}
 
 
@@ -159,7 +161,9 @@ def may_ask(actor, entity, target_type: str, obj) -> None:
     if entity.is_personal:
         if not (a.owner or a.guardian):
             raise PermissionDeniedError("Only the owner, or whoever looks after their money, can ask for this.")
-    elif not a.manage:
+    elif not a.manage and not (target_type in ("transaction", "opening_balance") and obj.account_id and obj.account.keeper_id
+                               and keepers.may_move(actor, obj.account)):
+        # Whoever keeps an account asks to correct its records, managing the book or not: nobody else may. An adult still approves.
         raise PermissionDeniedError("You need manage access to ask for this.")
     if target_type == "account" and obj.keeper_id and not keepers.may_move(actor, obj):
         # They can see the account, so they are told who can ask (a refusal would only read "no access").
@@ -170,9 +174,13 @@ def _label(target_type: str) -> str:
     return chk.LABELS.get(target_type, "record")
 
 
-def ask(*, actor, family_group, kind: str, target_type: str, target_id, reason: str, approver_id=None) -> FinanceChange:
+def ask(*, actor, family_group, kind: str, target_type: str, target_id, reason: str, approver_id=None, changes=None) -> FinanceChange:
+    from . import changes_correct as cor
+
     fin._member(actor, family_group)
-    if kind != "delete" or target_type not in chk.DELETABLE:
+    if kind not in ("delete", "correct"):
+        raise ValidationPlatformError("Ask to delete or to correct.")
+    if kind == "delete" and target_type not in chk.DELETABLE or kind == "correct" and target_type not in cor.CORRECTABLE:
         raise ValidationPlatformError("That can't be asked for here.")
     found = chk.find(family_group, target_type, target_id)
     if found is None:
@@ -184,26 +192,33 @@ def ask(*, actor, family_group, kind: str, target_type: str, target_id, reason: 
         raise ValidationPlatformError("Say why, in a few words.")
     if FinanceChange.objects.filter(family_group=family_group, target_type=target_type, target_id=obj.id, status=S.WAITING).exists():
         raise ValidationPlatformError("There is already a request about this, waiting for an answer.")
-    blocks = chk.blockers(target_type, obj)
-    if blocks:
-        raise ValidationPlatformError("It can't go yet. " + " ".join(blocks))
-    impact = chk.impact(target_type, obj)
+    before = after = {}
+    impact = {}
+    if kind == "delete":
+        blocks = chk.blockers(target_type, obj)
+        if blocks:
+            raise ValidationPlatformError("It can't go yet. " + " ".join(blocks))
+        impact = chk.impact(target_type, obj)
+    else:
+        before, after = cor.plan(actor, target_type, obj, entity, changes or {})
     approvers = _pick(actor, entity, kind, approver_id)
     name = chk.name_of(target_type, obj)
     with transaction.atomic():
         change = FinanceChange.objects.create(
             family_group=family_group, kind=kind, target_type=target_type, target_id=obj.id, target_name=name, entity_ref=entity.id,
             requester=actor, reason=reason, private_book=entity.is_personal, fingerprint=chk.fingerprint(target_type, obj),
-            impact=impact)
+            impact=impact, before=before, after=after)
         change.approval = _open_approval(change, actor, approvers, name)
         change.save(update_fields=["approval", "updated_at"])
-        fin._event(entity, actor, f"{kind}_asked", f"Asked to {kind} the {_label(target_type)} {name}", obj)
+        fin._event(entity, actor, f"{kind}_asked", f"Asked to {kind} the {_label(target_type)} {name}", obj if kind == "delete" else None)
     return change
 
 
 def _title(change, name=None) -> str:
     name = name or change.target_name
-    return f"Delete {name}"[:200]
+    if change.kind == "delete":
+        return f"Delete {name}"[:200]
+    return f"Correct {name}"[:200]
 
 
 def _open_approval(change, actor, approvers, name) -> ApprovalRequest:
@@ -212,9 +227,10 @@ def _open_approval(change, actor, approvers, name) -> ApprovalRequest:
 
     policy, _ = ApprovalPolicy.objects.get_or_create(
         family_group=change.family_group, department="D07", code="finance_change", version=1,
-        defaults={"name": "Delete from the books", "decision_model": "unanimous"})
+        defaults={"name": "Delete or correct books", "decision_model": "unanimous"})
     title = _title(change, name)
-    short = f"{_who(actor)} asks to delete the {_label(change.target_type)} '{name}'.\nReason: {change.reason}"
+    what = "delete" if change.kind == "delete" else "correct a figure of"
+    short = f"{_who(actor)} asks to {what} the {_label(change.target_type)} '{name}'.\nReason: {change.reason}"
     summary = short + _details(change)
     req = ApprovalRequest.objects.create(
         family_group=change.family_group, department="D07", policy=policy, policy_version=1, title=title, summary=summary,
@@ -233,8 +249,14 @@ def _open_approval(change, actor, approvers, name) -> ApprovalRequest:
 
 def _details(change) -> str:
     """What the request would do, in plain words, for the approval's own text (older phones show only that). A deletion of a
-    private book names nothing but the book and the reason."""
-    return "" if change.private_book or not change.impact else "\nWhat goes: " + chk.describe(change.target_type, change.impact)
+    private book names nothing but the book and the reason. A correction shows that one record's old and new figures to its
+    approver, and nothing else of the book."""
+    from . import changes_correct as cor
+
+    if change.kind == "delete":
+        return "" if change.private_book or not change.impact else "\nWhat goes: " + chk.describe(change.target_type, change.impact)
+    lines = [f"{r['label']}: {r['before']} -> {r['after']}" for r in cor.rows(change)]
+    return ("\n" + "\n".join(lines)) if lines else ""
 
 
 def _tell(accounts, change, title, body="", preview="Finance update") -> None:
@@ -354,6 +376,8 @@ def _finish(change, status, note) -> None:
 
 
 def _carry_out(change, assignees) -> None:
+    from . import changes_correct as cor
+
     requester = change.requester
     found = chk.find(change.family_group, change.target_type, change.target_id)
     if found is None:
@@ -363,14 +387,20 @@ def _carry_out(change, assignees) -> None:
     may_ask(requester, entity, change.target_type, obj)
     if chk.fingerprint(change.target_type, obj) != change.fingerprint:
         raise ValidationPlatformError("It changed after it was asked. Ask again if you still want it.")
-    blocks = chk.blockers(change.target_type, obj)
-    if blocks:
-        raise ValidationPlatformError("It can't go yet. " + " ".join(blocks))
-    _hide(change, obj, entity, requester)
-    change.status = S.DONE
-    change.restorable_until = timezone.now() + datetime.timedelta(days=RESTORE_DAYS)
-    words = f"Deleted: {change.target_name}"
-    extra = f"You, or the console, can restore it for {RESTORE_DAYS} days."
+    human = next((a for a in assignees if not getattr(a, "is_console_holder", False)), assignees[0] if assignees else None)
+    if change.kind == "delete":
+        blocks = chk.blockers(change.target_type, obj)
+        if blocks:
+            raise ValidationPlatformError("It can't go yet. " + " ".join(blocks))
+        _hide(change, obj, entity, requester)
+        change.status = S.DONE
+        change.restorable_until = timezone.now() + datetime.timedelta(days=RESTORE_DAYS)
+        words = f"Deleted: {change.target_name}"
+        extra = f"You, or the console, can restore it for {RESTORE_DAYS} days."
+    else:
+        change.result = cor.apply(change, requester, obj, entity, human)
+        change.status = S.DONE
+        words, extra = f"Corrected: {change.target_name}", ""
     change.applied_at = change.closed_at = timezone.now()
     change.save()
     fin._event(entity, requester, f"{change.kind}_done", f"{change.kind.title()}: {_label(change.target_type)} {change.target_name}", None)
@@ -536,6 +566,8 @@ def waiting_for(change) -> list[str]:
 def can_see_figures(change, viewer, entity) -> bool:
     if change.requester_id == viewer.id:
         return True
+    if change.kind == "correct":
+        return viewer.id in {a.id for a in _assignees(change)}
     if change.private_book or entity is None:
         return False
     a = fin.access_of(viewer, entity)
@@ -547,10 +579,12 @@ def visible_to(change, viewer) -> bool:
 
 
 def change_dict(change: FinanceChange, viewer) -> dict:
+    from . import changes_correct as cor
+
     entity = FinancialEntity.all_objects.filter(id=change.entity_ref).first() if change.entity_ref else None
     figures = can_see_figures(change, viewer, entity)
     waiting = waiting_for(change) if change.status == S.WAITING else []
-    label = {S.WAITING: "Waiting for " + " and ".join(waiting) if waiting else "Waiting", S.DONE: "Deleted",
+    label = {S.WAITING: "Waiting for " + " and ".join(waiting) if waiting else "Waiting", S.DONE: "Deleted" if change.kind == "delete" else "Corrected",
              S.RESTORED: "Restored", S.ERASED: "Erased", S.KEPT: "Deleted", S.REJECTED: "Not approved", S.WITHDRAWN: "Withdrawn",
              S.LAPSED: "Can't go ahead", S.FAILED: "Could not be carried out"}[change.status]
     days = None
@@ -558,7 +592,7 @@ def change_dict(change: FinanceChange, viewer) -> dict:
         days = max((change.restorable_until - timezone.now()).days + 1, 0)
     approvers = {a.id for a in _assignees(change)}
     return {
-        "id": str(change.id), "kind": change.kind, "kind_label": change.get_kind_display(),
+        "id": str(change.id), "kind": change.kind, "kind_label": "Delete" if change.kind == "delete" else "Correct",
         "target_type": change.target_type, "target_label": _label(change.target_type), "target_id": str(change.target_id),
         "name": change.target_name, "book_id": str(change.entity_ref) if change.entity_ref else None, "private_book": change.private_book,
         "reason": change.reason, "status": change.status, "status_label": label, "waiting_for": waiting, "note": change.note,
@@ -566,6 +600,7 @@ def change_dict(change: FinanceChange, viewer) -> dict:
         "approval_request_id": str(change.approval_id) if change.approval_id else None,
         "restorable_until": change.restorable_until, "days_left": days,
         "impact": chk.describe(change.target_type, change.impact) if figures and change.kind == "delete" else None,
+        "rows": cor.rows(change) if figures and change.kind == "correct" else [],
         "you": {"asked": change.requester_id == viewer.id, "approve": change.status == S.WAITING and viewer.id in approvers,
                 "withdraw": change.status == S.WAITING and change.requester_id == viewer.id,
                 "restore": change.status == S.DONE and change.kind == "delete" and may_restore(viewer, change)
@@ -608,6 +643,8 @@ def find_change(viewer, family_group, change_id) -> FinanceChange:
 
 def preview(actor, family_group, kind, target_type, target_id) -> dict:
     """Before asking: what would go, what must be settled first, and who can be asked. For the requester only."""
+    from . import changes_correct as cor
+
     fin._member(actor, family_group)
     found = chk.find(family_group, target_type, target_id)
     if found is None:
@@ -615,13 +652,15 @@ def preview(actor, family_group, kind, target_type, target_id) -> dict:
     obj, entity = found
     may_ask(actor, entity, target_type, obj)
     c = candidates(actor, entity, kind)
-    if kind != "delete" or target_type not in chk.DELETABLE:
-        raise ValidationPlatformError("That can't be asked for here.")
-    out = {"notice": "They will see only the name and your reason." if entity.is_personal else None,
+    out = {"notice": ("They will see this record's old and new figures, nothing else in the book." if kind == "correct" and entity.is_personal
+                      else "They will see only the name and your reason." if entity.is_personal else None),
            "name": chk.name_of(target_type, obj), "label": _label(target_type), "private_book": entity.is_personal,
            "approvers": [{"id": str(a.id), "name": _who(a)} for a in c["adults"]],
            "console_approves": bool(c["console_must"]), "console_can_approve": bool(c["console_may"]),
            "console": {"id": str(c["console"].id), "name": _who(c["console"])} if c["console"] is not None and (c["console_must"] or c["console_may"]) else None}
-    out["blockers"] = chk.blockers(target_type, obj)
-    out["impact"] = chk.describe(target_type, chk.impact(target_type, obj))
+    if kind == "delete":
+        out["blockers"] = chk.blockers(target_type, obj)
+        out["impact"] = chk.describe(target_type, chk.impact(target_type, obj))
+    else:
+        out["fields"] = cor.fields_of(target_type, obj)
     return out

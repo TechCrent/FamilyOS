@@ -124,7 +124,7 @@ class ApprovalRequestDetailView(APIView):
 
 
 def _finance_change(req, user):
-    """A request to delete something from the books: what it would do, with the figures for those who may
+    """A request to delete or correct something in the books: what it would do, with the figures for those who may
     see them, so the approver can decide on the approvals page itself."""
     if req.source_object_type != "FinanceChange":
         return None

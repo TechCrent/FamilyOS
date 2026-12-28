@@ -558,7 +558,7 @@ export default function BookScreen() {
           toast("Saved");
           void load();
         }} />
-      <ChangeAsk open={removing !== null} targetType={removing?.type || "book"} targetId={removing?.id || ""} name={removing?.name || ""}
+      <ChangeAsk open={removing !== null} kind="delete" targetType={removing?.type || "book"} targetId={removing?.id || ""} name={removing?.name || ""}
         onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void load(); }} />
       <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
       <ExpectedActions tx={expectedTx} base={base} accounts={b.accounts} onClose={() => setExpectedTx(null)} onDone={() => { setExpectedTx(null); void load(); }} />
