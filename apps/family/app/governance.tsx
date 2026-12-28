@@ -1,16 +1,20 @@
 import { useState } from "react";
 import { useLocalSearchParams } from "expo-router";
 import { Text, View } from "react-native";
-import { BookMarked, Calendar, Crown, Vote } from "lucide-react-native";
+import { BookMarked, Calendar, Crown, Plus, Vote } from "lucide-react-native";
 import { Appear, Tap } from "@/design/Motion";
 import { DateTile } from "@/design/DateTile";
 import { useOpenDetail, withSplit } from "@/design/Split";
 import MeetingDetail from "@/app/meeting/[id]";
 import { useTheme } from "@/design/theme";
 import { FONT } from "@/design/fonts";
-import { Empty, ErrorNote, greenText, Row, Rows, Screen, SectionHead, Segmented, Skeleton, Title, Meta } from "@/design/ui";
+import { Chips, Empty, ErrorNote, greenText, PrimaryButton, Row, Rows, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, Title, Meta, useToast } from "@/design/ui";
+import { DateField } from "@/design/DateField";
+import { TimeField } from "@/design/TimeField";
+import { errorText } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { formatDate, formatDateTime, labelFor, statusTone } from "@/lib/format";
-import { answerWords, holdersLine, sortElections, splitMeetings, stageWords, versionLine, readable, winnersOf, type Election, type Instrument, type Meeting, type Office } from "@/lib/governance";
+import { answerWords, holdersLine, meetingTargets, sortElections, splitMeetings, stageWords, versionLine, readable, whenIso, winnersOf, type Election, type Instrument, type Meeting, type MeetingRights, type Office } from "@/lib/governance";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
 
@@ -22,13 +26,15 @@ function GovernanceScreen() {
   const { part: asked } = useLocalSearchParams<{ part?: string }>(); // a notice about an office opens the offices
   const [part, setPart] = useState<Part>(PARTS.find((p) => p.id === asked)?.id || "meetings");
   const meetings = useApi<Meeting[]>("/governance/meetings/");
+  const rights = useApi<MeetingRights>("/governance/meetings/rights/");
+  const [calling, setCalling] = useState(false);
   const elections = useApi<Election[]>(part === "elections" ? "/governance/elections/" : null);
   const offices = useApi<Office[]>(part === "offices" ? "/governance/offices/" : null);
   const rules = useApi<Instrument[]>(part === "rules" ? "/governance/instruments/" : null);
   const current = { meetings, elections, offices, rules }[part];
   useRefocus(() => void current.reload());
   return (
-    <Screen back title="Meetings and votes" lead="How the family decides things." onRefresh={current.refresh} refreshing={current.refreshing}>
+    <Screen back title="Meetings and votes" lead="How the family decides things." action={part === "meetings" && rights.data?.can_call_meeting ? { label: "Call a meeting", icon: Plus, onPress: () => setCalling(true) } : undefined} onRefresh={current.refresh} refreshing={current.refreshing}>
       <Segmented label="Show" value={part} onChange={setPart} options={PARTS} />
       <View style={{ marginTop: 14 }}>
         {current.loading && !current.data ? <Skeleton rows={4} /> : current.error ? <ErrorNote message={current.error} onRetry={current.refresh} /> : (
@@ -40,7 +46,62 @@ function GovernanceScreen() {
           </>
         )}
       </View>
+      {rights.data ? <CallMeeting open={calling} rights={rights.data} onClose={() => setCalling(false)} onDone={() => { setCalling(false); void meetings.reload(); }} /> : null}
     </Screen>
+  );
+}
+
+/** Call a meeting of a body you run, or of the whole family. The server decides who may. */
+function CallMeeting({ open, rights, onClose, onDone }: { open: boolean; rights: MeetingRights; onClose: () => void; onDone: () => void }) {
+  const { call } = useSession();
+  const toast = useToast();
+  const targets = meetingTargets(rights);
+  const [of, setOf] = useState("");
+  const [title, setTitle] = useState("");
+  const [day, setDay] = useState("");
+  const [time, setTime] = useState("");
+  const [place, setPlace] = useState("");
+  const [agenda, setAgenda] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const chosen = of || targets[0]?.id || "";
+  const startsAt = whenIso(day, time);
+
+  async function send() {
+    setError(null);
+    if (!title.trim()) return setError("Give the meeting a title.");
+    if (!startsAt) return setError("Choose the date and the time.");
+    setBusy(true);
+    try {
+      await call("/governance/meetings/", { method: "POST", body: JSON.stringify({
+        body_id: chosen, title: title.trim(), starts_at: startsAt, location: place.trim(),
+        agenda: agenda.split("\n").map((a) => a.trim()).filter(Boolean),
+      }) });
+      toast("Meeting called");
+      setTitle(""); setDay(""); setTime(""); setPlace(""); setAgenda("");
+      onDone();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} title="Call a meeting" onClose={onClose}>
+      <Meta style={{ marginBottom: 2 }}>Of</Meta>
+      <Chips label="Of" value={chosen} onChange={setOf} options={targets} />
+      <View style={{ height: 12 }} />
+      <TextField label="Title" value={title} onChangeText={setTitle} error={error} />
+      <DateField label="Date" value={day} onChange={setDay} min={new Date().toISOString().slice(0, 10)} />
+      <View style={{ height: 12 }} />
+      <TimeField label="Time" value={time} onChange={setTime} />
+      <View style={{ height: 12 }} />
+      <TextField label="Place (optional)" value={place} onChangeText={setPlace} />
+      <TextField label="Agenda (optional, one item per line)" value={agenda} onChangeText={setAgenda} multiline />
+      <View style={{ height: 8 }} />
+      <PrimaryButton label="Call the meeting" onPress={() => void send()} busy={busy} disabled={!chosen} />
+    </Sheet>
   );
 }
 

@@ -292,7 +292,9 @@ class Meeting(UUIDPrimaryKeyModel, TimeStampedModel):
         DRAFT = "draft", "Draft minutes"
         APPROVED = "approved", "Approved minutes"
 
-    body = models.ForeignKey(GovernanceBody, on_delete=models.PROTECT, related_name="meetings")
+    # No body means the whole family: every active member is invited (see proceedings.call_family_meeting).
+    body = models.ForeignKey(GovernanceBody, null=True, blank=True, on_delete=models.PROTECT, related_name="meetings")
+    family_group = models.ForeignKey("families.FamilyGroup", on_delete=models.CASCADE, related_name="governance_meetings")
     title = models.CharField(max_length=255)
     kind = models.CharField(max_length=16, choices=Kind.choices, default=Kind.ORDINARY)
     starts_at = models.DateTimeField()
@@ -309,6 +311,11 @@ class Meeting(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         ordering = ["-starts_at"]
+
+    def save(self, *args, **kwargs):
+        if self.family_group_id is None and self.body_id:
+            self.family_group_id = self.body.family_group_id
+        super().save(*args, **kwargs)
 
 
 class MinutesVersion(UUIDPrimaryKeyModel, TimeStampedModel):

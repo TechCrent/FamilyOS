@@ -58,7 +58,8 @@ def _governance(check: Callable) -> Callable:
         from apps.departments.governance import proceedings, services
 
         body = getattr(o, "body", None) or getattr(o, "office", None)
-        return check(proceedings, services, services.Ctx(account, body.family_group), o)
+        group = body.family_group if body is not None else o.family_group  # a whole-family meeting has no body
+        return check(proceedings, services, services.Ctx(account, group), o)
     return may
 
 

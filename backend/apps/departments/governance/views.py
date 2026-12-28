@@ -646,8 +646,14 @@ class ResolutionView(APIView):
         return Response(_proposal(r.proposal, ctx))
 
 
+WHOLE_FAMILY = "Whole family"
+
+
 def _meeting(m, ctx) -> dict:
-    return {"id": str(m.id), "body": {"id": str(m.body_id), "name": m.body.name}, "title": m.title, "kind": m.kind,
+    whole = m.body_id is None
+    # The phone apps of 3.0.0 read body.name, so a whole-family meeting still sends a body object.
+    body = {"id": "", "name": WHOLE_FAMILY} if whole else {"id": str(m.body_id), "name": m.body.name}
+    return {"id": str(m.id), "body": body, "whole_family": whole, "title": m.title, "kind": m.kind,
             "starts_at": m.starts_at, "location": m.location, "virtual_link": m.virtual_link, "agenda": m.agenda,
             "status": m.status, "confidential": m.confidential, "quorum_percent": m.quorum_percent,
             "minutes": m.minutes, "minutes_status": m.minutes_status,
@@ -655,8 +661,10 @@ def _meeting(m, ctx) -> dict:
             "minutes_history": [{"at": v.created_at, "by": v.author.username if v.author_id else None, "note": v.note}
                                 for v in m.minutes_versions.select_related("author").order_by("-created_at")],
             "attendance": [{"person_id": str(a.person_id), "person": str(a.person), "status": a.status} for a in m.attendance.select_related("person")],
-            "members": [{"person_id": str(x.person_id), "person": str(x.person), "role": x.role} for x in services.current_members(m.body)],
-            "quorum": pr.quorum_status(m), "can_run": pr.can_run(ctx, m.body),
+            "members": ([{"person_id": str(p.id), "person": str(p), "role": "invited"} for p in pr.family_people(m.family_group)] if whole
+                        else [{"person_id": str(x.person_id), "person": str(x.person), "role": x.role} for x in services.current_members(m.body)]),
+            "quorum": pr.quorum_status(m), "can_run": pr.can_run_meeting(ctx, m),
+            "can_edit": pr.can_run_meeting(ctx, m) and m.status == "scheduled" and m.starts_at > timezone.now(),
             "can_rsvp": pr.can_rsvp(ctx.account, m),
             "my_status": next((a.status for a in m.attendance.all() if a.person_id == ctx.account.person_id), None),
             "proposals": [{"id": str(p.id), "reference": p.reference, "title": p.title, "status": p.status} for p in m.proposals.all()]}
@@ -665,7 +673,7 @@ def _meeting(m, ctx) -> dict:
 class MeetingListView(APIView):
     def get(self, request):
         family, ctx = _ctx(request)
-        qs = Meeting.objects.filter(body__family_group=family).select_related("body")
+        qs = Meeting.objects.filter(family_group=family).select_related("body", "family_group")
         params = request.query_params
         people = person_ids(params)  # who attends
         if people is not None:
@@ -676,22 +684,49 @@ class MeetingListView(APIView):
 
     def post(self, request):
         family, ctx = _ctx(request)
-        body = GovernanceBody.objects.filter(id=request.data.get("body_id"), family_group=family).first()
-        if body is None:
-            raise ValidationPlatformError("Choose a body.")
         d = request.data
-        m = pr.schedule_meeting(account=request.user, body=body, title=d.get("title") or "", starts_at=_when(d.get("starts_at"), "starts_at"),
+        said = str(d.get("body_id") or "").strip()
+        if d.get("whole_family") is True or said.lower() in pr.WHOLE_FAMILY_WORDS:
+            body = None
+        else:
+            body = GovernanceBody.objects.filter(id=said, family_group=family).first() if _is_uuid(said) else None
+            if body is None:
+                raise ValidationPlatformError("Choose a body, or the whole family.")
+        m = pr.schedule_meeting(account=request.user, body=body, family_group=family, title=d.get("title") or "", starts_at=_when(d.get("starts_at"), "starts_at"),
                                 kind=d.get("kind") or "ordinary", location=d.get("location") or "", virtual_link=d.get("virtual_link") or "",
                                 agenda=d.get("agenda") or [], quorum_percent=d.get("quorum_percent") or 50, confidential=bool(d.get("confidential")))
         return Response(_meeting(m, ctx), status=status.HTTP_201_CREATED)
 
 
+def _is_uuid(value) -> bool:
+    import uuid
+
+    try:
+        uuid.UUID(str(value))
+        return True
+    except ValueError:
+        return False
+
+
+class MeetingRightsView(APIView):
+    """Who may call which meeting, for the "Call a meeting" form: the bodies this person runs and whether they may call
+    one for the whole family. The same checks run again when the meeting is called."""
+
+    def get(self, request):
+        family, ctx = _ctx(request)
+        whole = pr.can_call_family_meeting(ctx)
+        bodies = [b for b in GovernanceBody.objects.filter(family_group=family, status=GovernanceBody.Status.ACTIVE).order_by("name")
+                  if pr.can_run(ctx, b)]
+        return Response({"can_call_meeting": whole or bool(bodies), "can_call_family_meeting": whole,
+                         "bodies": [{"id": str(b.id), "name": b.name} for b in bodies]})
+
+
 class MeetingActionView(APIView):
-    """{action: attendance | rsvp | minutes | approve_minutes | cancel}"""
+    """{action: attendance | rsvp | minutes | approve_minutes | cancel | agenda | update}"""
 
     def post(self, request, meeting_id):
         family, ctx = _ctx(request)
-        m = Meeting.objects.select_related("body").filter(id=meeting_id, body__family_group=family).first()
+        m = Meeting.objects.select_related("body", "family_group").filter(id=meeting_id, family_group=family).first()
         if m is None or not pr.can_see_meeting(ctx, m):
             raise _Denied("Not found.")
         d = request.data
@@ -706,6 +741,11 @@ class MeetingActionView(APIView):
             pr.approve_minutes(account=request.user, meeting=m)
         elif action == "cancel":
             pr.cancel_meeting(account=request.user, meeting=m, reason=d.get("reason") or "")
+        elif action in ("agenda", "update"):  # agenda: send the whole list (add, reorder, remove); update: time and place too
+            pr.update_meeting(account=request.user, meeting=m, agenda=d.get("agenda") if "agenda" in d else None,
+                              starts_at=_when(d.get("starts_at"), "starts_at") if action == "update" and d.get("starts_at") else None,
+                              location=d.get("location") if action == "update" else None,
+                              virtual_link=d.get("virtual_link") if action == "update" else None)
         else:
             raise ValidationPlatformError("Unknown action.")
         m.refresh_from_db()

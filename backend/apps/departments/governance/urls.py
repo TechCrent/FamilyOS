@@ -15,6 +15,7 @@ urlpatterns = [
     path("incapacity-notes/", views.IncapacityNoteListView.as_view(), name="gov-incapacity-notes"),
     path("resolutions/<uuid:resolution_id>/", views.ResolutionView.as_view(), name="gov-resolution"),
     path("meetings/", views.MeetingListView.as_view(), name="gov-meetings"),
+    path("meetings/rights/", views.MeetingRightsView.as_view(), name="gov-meeting-rights"),
     path("meetings/<uuid:meeting_id>/", views.MeetingActionView.as_view(), name="gov-meeting"),
     path("elections/", views.ElectionListView.as_view(), name="gov-elections"),
     path("elections/<uuid:election_id>/", views.ElectionActionView.as_view(), name="gov-election"),

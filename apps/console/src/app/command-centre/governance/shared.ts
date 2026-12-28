@@ -72,6 +72,7 @@ export type Meeting = {
   minutes: string; minutes_status: string; minutes_approved_by: string | null; minutes_history: { at: string; by: string | null; note: string }[];
   attendance: { person_id: string; person: string; status: string }[]; members: { person_id: string; person: string; role: string }[];
   quorum: { voting_members: number; voting_present: number; needed: number; quorate: boolean }; can_run: boolean;
+  whole_family?: boolean; can_edit?: boolean;
 };
 export type Election = {
   id: string; office: { id: string; title: string; seats: number }; electorate_body: string; status: string; method: string; secret_ballot: boolean; closes_at: string | null;
@@ -130,6 +131,13 @@ export function govPost<T = unknown>(path: string, body: unknown) {
 /** A datetime-local value N days from now, to the minute, in local time. */
 export function localStamp(offsetDays = 0, offsetMs = 0) {
   const date = new Date(Date.now() + offsetDays * 86_400_000 + offsetMs);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** An ISO moment → the datetime-local value to show in a form. */
+export function toLocalStamp(iso: string) {
+  const date = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

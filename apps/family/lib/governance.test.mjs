@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { answerWords, ballotCandidates, holdersLine, myNomination, readable, sortElections, splitMeetings, stageWords, winnersOf } from "./governance.ts";
+import { answerWords, ballotCandidates, holdersLine, meetingTargets, moveItem, myNomination, whenIso, readable, sortElections, splitMeetings, stageWords, winnersOf } from "./governance.ts";
 
 const now = Date.parse("2026-12-26T12:00:00Z");
 const m = (id, at, status = "scheduled") => ({ id, starts_at: at, status });
@@ -29,3 +29,11 @@ assert.equal(holdersLine({ holders: [{ name: "Kofi", current: true }, { name: "Y
 assert.equal(holdersLine({ holders: [] }), "Nobody holds it now");
 assert.equal(readable([{ current_version: { text: " " } }, { current_version: null }, { current_version: { text: "Be kind." } }]).length, 1);
 console.log("governance ok");
+
+assert.deepEqual(meetingTargets({ can_call_meeting: true, can_call_family_meeting: true, bodies: [{ id: "b1", name: "Council" }] }).map((x) => x.id), ["family", "b1"]);
+assert.deepEqual(meetingTargets({ can_call_meeting: true, can_call_family_meeting: false, bodies: [{ id: "b1", name: "Council" }] }).map((x) => x.id), ["b1"]);
+assert.deepEqual(moveItem(["a", "b", "c"], 2, 0), ["c", "a", "b"]);
+assert.deepEqual(moveItem(["a", "b"], 0, 5), ["a", "b"]);
+assert.equal(whenIso("2027-01-05", "10:30"), new Date("2027-01-05T10:30:00").toISOString());
+assert.equal(whenIso("", "10:30"), "");
+assert.equal(whenIso("2027-01-05", "1:3"), "");

@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-28
+
+### Added
+
+- Call a meeting of the whole family from Meetings and votes, on the phone or in the console. Every active member is invited and can
+  say whether they'll come.
+- Change the time, place, link or agenda of a meeting that hasn't happened. People are told when the time or place changes, and not
+  for a small change to the agenda.
+- FamilyAI can call a meeting of the whole family.
+
+### Changed
+
+- The console, governance administrators and adults who hold an office can call a whole-family meeting. A council or committee keeps
+  its own rules.
+
 ## [0.23.0] - 2026-12-28
 
 ### Added
