@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-28
+
+### Added
+
+- "Turn on notifications?" once, on Home, for each person on a phone, and only where the server sends them. The offer of a tour
+  waits its turn.
+- Me lists what the phone doesn't allow yet (notifications, reminders over other apps, installing updates), each with one tap to
+  the right page of the phone's settings.
+
+### Fixed
+
+- Allowing notifications on a server that sends none no longer ends in an error: reminders still ring.
+
 ## [0.18.0] - 2026-12-28
 
 ### Added
