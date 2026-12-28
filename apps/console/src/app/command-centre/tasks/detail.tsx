@@ -135,7 +135,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       submitLabel: "Save",
       fields: [
         { name: "title", label: "Title", type: "text", required: true, defaultValue: d!.title },
-        { name: "description", label: "Details", type: "textarea", defaultValue: d!.description || "" },
+        { name: "description", label: "Description", type: "textarea", defaultValue: d!.description || "" },
         { name: "priority", label: "Priority", type: "select", defaultValue: d!.priority || "normal",
           options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ value: x, label: labelFor(x) })) },
         { name: "due_date", label: "Due", type: "date", defaultValue: d!.due_date || "" },
@@ -288,6 +288,11 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 
       <Split label="Task">
         <Part label="Details">
+          {d.description ? (
+            <DetailSection title="Description" isEmpty={false} empty="">
+              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{d.description}</p>
+            </DetailSection>
+          ) : null}
           <Facts
             items={[
               ["Accountable", d.accountable.map(nameOf).join(", ") || "Nobody named"],

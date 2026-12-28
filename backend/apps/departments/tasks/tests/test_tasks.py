@@ -290,3 +290,13 @@ def test_an_assign_with_nobody_named_is_refused(family_group, ada, kofi):
     r = a.post(f"/api/v1/tasks/{tid}/assign/", {"assignee": "kofi"}, format="json")
     assert r.status_code == 200, r.content
     assert a.post(f"/api/v1/tasks/{tid}/assign/", {"assignee": ""}, format="json").status_code == 200  # unassign
+
+
+@pytest.mark.django_db
+def test_a_description_is_kept_when_creating_and_can_be_changed(family_group, ada):
+    a = _client("ada", family_group)
+    made = a.post("/api/v1/tasks/", {"title": "Collect the chairs", "description": "Forty of them.\nAsk for Mr Mensah."}, format="json").json()
+    path = f"/api/v1/tasks/{made['id']}/"
+    assert a.get(path).json()["description"] == "Forty of them.\nAsk for Mr Mensah."
+    assert a.patch(path, {"description": "Fifty."}, format="json").status_code == 200
+    assert a.get(path).json()["description"] == "Fifty."
