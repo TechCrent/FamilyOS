@@ -59,7 +59,7 @@ urlpatterns = [
     path("approvers/", views.FamilyApproversView.as_view()),
     path("permissions/", views.PermissionsView.as_view()),
     path("approvers/<uuid:row_id>/", views.FamilyApproverDetailView.as_view()),
-    # Deleting with approval (finance/changes.py)
+    # Deleting and correcting with approval (finance/changes.py)
     path("changes/", vc.ChangeListView.as_view()),
     path("changes/edit/", vc.ChangeEditView.as_view()),
     path("changes/preview/", vc.ChangePreviewView.as_view()),

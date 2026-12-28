@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-28
+
+### Added
+
+- A wrong figure can be corrected: the amount, date, account or category of a record, an opening balance, or the amount, date,
+  currency and account of an investment. Another adult approves, and sees the old and new figures side by side.
+- Nothing is rewritten. The original entry is reversed on its own date and the right one is recorded, so the books read right on
+  every day.
+- Whoever keeps an account can ask to correct its records, even without managing the whole book.
+
+### Changed
+
+- A closed month, or later records that depend on the figure, stop a correction. The app says what to undo or reopen first.
+
 ## [0.47.0] - 2026-12-28
 
 ### Added

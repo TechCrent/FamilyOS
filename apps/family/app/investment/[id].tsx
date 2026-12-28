@@ -83,7 +83,7 @@ export default function InvestmentScreen() {
   const [disputing, setDisputing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<"delete" | "correct" | null>(null);
 
   // The length it ran for: a bill's term, or (a bond, or a deposit) the days from its start to its maturity.
   const term = d ? d.term_days || d.figures?.term_days
@@ -420,12 +420,13 @@ export default function InvestmentScreen() {
           <SectionHead title="Fix or remove" />
           <View style={{ gap: 10 }}>
             <SecondaryButton label="Edit" onPress={() => setEditing(true)} />
-            <SecondaryButton label="Delete" danger onPress={() => setAsking(true)} />
+            {d.amount_invested !== null ? <SecondaryButton label="Correct the figures" onPress={() => setAsking("correct")} /> : null}
+            <SecondaryButton label="Delete" danger onPress={() => setAsking("delete")} />
           </View>
         </>
       ) : null}
       <ChangeList book={d.book_id} only={d.id} onChanged={() => void inv.reload()} />
-      <ChoiceSheet open={editing} title="Edit" intro="Names and notes only. Nothing about the money changes."
+      <ChoiceSheet open={editing} title="Edit" intro="Names and notes only. Amounts and dates are corrected with a request."
         fields={[{ name: "name", label: "Name", initial: d.name, required: true }, { name: "platform", label: "Where the money went", initial: d.platform, required: true },
           { name: "notes", label: "Notes (optional)", initial: d.notes || "" }]}
         submitLabel="Save" onClose={() => setEditing(false)}
@@ -434,8 +435,8 @@ export default function InvestmentScreen() {
           toast("Saved");
           void inv.reload();
         }} />
-      <ChangeAsk open={asking} targetType="investment" targetId={d.id} name={d.name}
-        onClose={() => setAsking(false)} onDone={() => { setAsking(false); void inv.reload(); }} />
+      <ChangeAsk open={asking !== null} kind={asking || "delete"} targetType="investment" targetId={d.id} name={d.name}
+        onClose={() => setAsking(null)} onDone={() => { setAsking(null); void inv.reload(); }} />
       {/* Certificates, statements, proof of payment. */}
       <RecordDocuments recordType="Investment" recordId={d.id} />
       <ReasonSheet

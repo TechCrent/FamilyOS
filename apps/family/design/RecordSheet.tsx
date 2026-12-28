@@ -2,15 +2,19 @@
  * One money record and its history: who did what,
  * when and why, from the fund's finance log. Under-18s see the steps without the details.
  */
+import { ChangeAsk } from "./FinanceChanges";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
-import { Body, ErrorNote, Facts, Meta, PrimaryButton, Sheet, Skeleton, moneyColor } from "./ui";
+import { Body, ErrorNote, Facts, Meta, PrimaryButton, SecondaryButton, Sheet, Skeleton, moneyColor } from "./ui";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDateTime, labelFor } from "@/lib/format";
 import { signedMoney, txTone, type Tx } from "@/lib/finance";
 import { useSession } from "@/lib/session";
+
+/** What can be corrected from here; loans and investments are corrected from their own pages. */
+const CORRECTABLE = ["income", "expense", "transfer", "contribution", "opening_balance"];
 
 export type HistoryStep = { at: string; by: string | null; action: string; label: string; summary: string | null };
 
@@ -47,6 +51,7 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
   const { colors } = useTheme();
   const [steps, setSteps] = useState<HistoryStep[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [correcting, setCorrecting] = useState(false);
   useEffect(() => {
     if (!tx) return;
     setSteps(null);
@@ -83,6 +88,13 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
       {canAct ? (
         <View style={{ marginTop: 14 }}>
           <PrimaryButton label={waiting ? "Confirm or cancel it" : "Update this expected money"} onPress={() => onAct?.(tx)} />
+        </View>
+      ) : null}
+      {tx.status === "settled" && tx.amount !== null && CORRECTABLE.includes(tx.kind) ? (
+        <View style={{ marginTop: 10 }}>
+          <SecondaryButton label="Correct the figures" onPress={() => setCorrecting(true)} />
+          <ChangeAsk open={correcting} kind="correct" targetType={tx.kind === "opening_balance" ? "opening_balance" : "transaction"} targetId={tx.id} name={tx.description || tx.kind_label}
+            onClose={() => setCorrecting(false)} onDone={() => { setCorrecting(false); onClose(); }} />
         </View>
       ) : null}
       <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: FONT.bold, fontSize: 16, marginTop: 20, marginBottom: 10 }}>History</Text>

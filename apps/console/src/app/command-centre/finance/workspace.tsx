@@ -24,7 +24,7 @@ import { RegularPayments } from "./regular";
 import { RecordDocuments } from "@/components/RecordDocuments";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { WhoCanSee } from "@/components/WhoCanSee";
-import { askDelete, askEdit, ChangesPanel } from "./changes";
+import { askChange, askEdit, ChangesPanel } from "./changes";
 import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
@@ -175,7 +175,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
       ) : null}
       {tab === "settings" && a.manage && !a.via_emergency ? (
         <p className="cluster">
-          <Button type="button" size="small" variant="secondary" onClick={() => void askDelete("book", detail.id, detail.name, act)}>Delete this book</Button>
+          <Button type="button" size="small" variant="secondary" onClick={() => void askChange("delete", "book", detail.id, detail.name, act)}>Delete this book</Button>
         </p>
       ) : null}
     </section>
@@ -484,6 +484,8 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
                       onSelect: () => void safeAct(() => send(`${base}/transactions/${t.id}/`, "POST", { action: "cancel" }), `${t.reference} cancelled. It was never counted.`).then(reload) },
                     { label: "Cancel", destructive: true, hidden: !t.actions?.cancel, onSelect: () => txAction(t, "cancel") },
                     { label: "Reverse", destructive: true, hidden: !t.actions?.reverse, onSelect: () => txAction(t, "reverse") },
+                    { label: "Correct figures", hidden: !d.access.manage || !["settled", "disputed"].includes(t.status) || !["income", "expense", "transfer", "contribution", "opening_balance"].includes(t.kind),
+                      onSelect: () => void askChange("correct", t.kind === "opening_balance" ? "opening_balance" : "transaction", t.id, t.description || t.reference, safeAct) },
                   ]} />
                 ) : null}
               </td>
@@ -574,7 +576,7 @@ function Budgets({ d, act, base }: { d: Detail; act: Act; base: string }) {
               { label: "Revise", hidden: !(b.status === "active" && d.access.manage), onSelect: () => change(b, "revise") },
               { label: "Archive", destructive: true, hidden: !(b.status !== "archived" && d.access.manage), onSelect: () => change(b, "archive") },
               { label: "Edit", hidden: !d.access.manage, onSelect: () => void askEdit("budget", b.id, { name: b.name }, act) },
-              { label: "Delete", destructive: true, hidden: !d.access.manage, onSelect: () => void askDelete("budget", b.id, b.name, act) },
+              { label: "Delete", destructive: true, hidden: !d.access.manage, onSelect: () => void askChange("delete", "budget", b.id, b.name, act) },
             ];
             return (
               <li key={b.id} className={open === b.id ? "is-open" : undefined}>
@@ -761,7 +763,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
                   </button>
                   {d.access.manage ? <ActionMenu label={`Actions for ${p.name}`} actions={[
                     { label: "Edit", onSelect: () => void askEdit("plan", p.id, { name: p.name }, act) },
-                    { label: "Delete", destructive: true, onSelect: () => void askDelete("plan", p.id, p.name, act) },
+                    { label: "Delete", destructive: true, onSelect: () => void askChange("delete", "plan", p.id, p.name, act) },
                   ]} /> : null}
                 </li>
               ))}

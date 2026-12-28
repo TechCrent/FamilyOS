@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Deleting money records: the request (what goes, who must approve), the list of requests
+ * Deleting and correcting money records: the request (what goes, who must approve), the list of requests
  * with their state, and "Recently deleted" with Restore. The server does the checks; this only asks and shows.
  */
 import React from "react";
@@ -10,43 +10,54 @@ import { Button } from "@/components/ui/Button";
 import { text, type FieldSpec } from "@/components/ui/FormDialog";
 import { type Act, send } from "./lib";
 
-export type TargetType = "account" | "book" | "investment" | "budget" | "plan";
+export type TargetType = "account" | "book" | "investment" | "budget" | "plan" | "transaction" | "opening_balance";
 
 type Change = {
   id: string; kind: string; kind_label: string; target_label: string; name: string; reason: string; status: string; status_label: string;
-  days_left: number | null; impact: string | null;
+  days_left: number | null; impact: string | null; rows: { label: string; before: string; after: string }[];
   you: { asked: boolean; approve: boolean; withdraw: boolean; restore: boolean };
 };
 type Preview = {
   notice?: string | null; approvers: { id: string; name: string }[]; console_approves: boolean; private_book: boolean; blockers?: string[]; impact?: string;
+  fields?: { key: string; label: string; kind: string; value: string | null; options?: { id: string; name: string }[] }[];
 };
 
-/** Ask to delete. Shows what would go, or what must be settled first. */
-export async function askDelete(targetType: TargetType, targetId: string, name: string, done: Act): Promise<void> {
+/** Ask to delete or correct. Shows what would go, or what must be settled first. */
+export async function askChange(kind: "delete" | "correct", targetType: TargetType, targetId: string, name: string, done: Act): Promise<void> {
   let p: Preview;
   try {
-    p = await send<Preview>(`/changes/preview/?kind=delete&target_type=${targetType}&target_id=${targetId}`, "GET");
+    p = await send<Preview>(`/changes/preview/?kind=${kind}&target_type=${targetType}&target_id=${targetId}`, "GET");
   } catch (err) {
     await askConfirm(err instanceof Error ? err.message : "That can't be asked for.", { title: name, confirmLabel: "OK" });
     return;
   }
-  if (p.blockers?.length) {
+  if (kind === "delete" && p.blockers?.length) {
     await askConfirm(`Settle these first:\n${p.blockers.join("\n")}`, { title: `Not yet: ${name}`, confirmLabel: "OK" });
     return;
   }
   const fields: FieldSpec[] = [];
+  for (const f of p.fields || []) {
+    if (f.kind === "money") fields.push({ name: f.key, label: f.label, type: "money", defaultValue: f.value ?? "" });
+    else if (f.kind === "date") fields.push({ name: f.key, label: f.label, type: "date", defaultValue: f.value ?? "" });
+    else if (f.options) fields.push({ name: f.key, label: f.label, type: "select", defaultValue: f.value ?? "", options: f.options.map((o) => ({ value: o.id, label: o.name })) });
+  }
   if (p.approvers.length > 1) {
     fields.push({ name: "approver", label: "Who else approves?", type: "select", required: true, options: p.approvers.map((a) => ({ value: a.id, label: a.name })) });
   }
   fields.push({ name: "reason", label: "Why?", type: "textarea", required: true });
   const who = [p.console_approves ? "the console" : null, p.approvers.length === 1 ? p.approvers[0].name : null].filter(Boolean).join(" and ");
   await askForm({
-    title: `Delete ${name}?`,
-    intro: [p.impact, who ? `Needs ${who}.` : null, p.notice].filter(Boolean).join(" "),
-    submitLabel: "Ask to delete", destructive: true, fields,
+    title: kind === "delete" ? `Delete ${name}?` : `Correct figures: ${name}`,
+    intro: [kind === "delete" ? p.impact : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null, p.notice].filter(Boolean).join(" "),
+    submitLabel: kind === "delete" ? "Ask to delete" : "Ask for the change", destructive: kind === "delete", fields,
     onSubmit: async (v) => {
-      await send("/changes/", "POST", { kind: "delete", target_type: targetType, target_id: targetId, reason: text(v, "reason"),
-        approver_id: text(v, "approver") || p.approvers[0]?.id });
+      const changes: Record<string, string> = {};
+      for (const f of p.fields || []) {
+        const now = text(v, f.key);
+        if (now && now !== (f.value ?? "")) changes[f.key] = now;
+      }
+      await send("/changes/", "POST", { kind, target_type: targetType, target_id: targetId, reason: text(v, "reason"),
+        approver_id: text(v, "approver") || p.approvers[0]?.id, changes: kind === "correct" ? changes : undefined });
       await done(async () => undefined, "Asked. You'll be told when it's answered.");
     },
   });
@@ -71,7 +82,7 @@ export function ChangesPanel({ deleted, book, onChanged }: { deleted?: boolean; 
   const [error, setError] = React.useState<string | null>(null);
   const load = React.useCallback(() => send<Change[]>(`/changes/?scope=${deleted ? "deleted" : "open"}${book ? `&book=${book}` : ""}`, "GET")
     .then((found) => { setRows(found); setError(null); })
-    .catch(() => setError(deleted ? "What was deleted couldn't be loaded. Try again." : "Requests to delete couldn't be loaded. Try again.")), [deleted, book]);
+    .catch(() => setError(deleted ? "What was deleted couldn't be loaded. Try again." : "Requests to delete or correct couldn't be loaded. Try again.")), [deleted, book]);
   React.useEffect(() => { void load(); }, [load]);
   if (!rows.length) return error ? <p className="muted" role="alert">{error}</p> : null;
 
@@ -97,14 +108,15 @@ export function ChangesPanel({ deleted, book, onChanged }: { deleted?: boolean; 
   }
 
   return (
-    <section aria-label={deleted ? "Recently deleted" : "Requests to delete"} style={{ marginTop: 16 }}>
-      <h3>{deleted ? "Recently deleted" : "Requests to delete"}</h3>
+    <section aria-label={deleted ? "Recently deleted" : "Requests to delete or correct"} style={{ marginTop: 16 }}>
+      <h3>{deleted ? "Recently deleted" : "Requests to delete or correct"}</h3>
       {error ? <p role="alert" className="notice notice-error">{error}</p> : null}
       {rows.map((c) => (
         <div key={c.id} className="row" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
           <div><strong>{`${c.kind_label} ${c.target_label.toLowerCase()}: ${c.name}`}</strong></div>
           <div className="muted small">{deleted && c.days_left != null ? `${c.status_label}, ${c.days_left} days to restore` : c.status_label}</div>
           {c.impact ? <div className="muted small">{c.impact}</div> : null}
+          {c.rows.map((x) => <div key={x.label} className="muted small">{`${x.label}: ${x.before} to ${x.after}`}</div>)}
           {c.reason ? <div className="muted small">{`Why: ${c.reason}`}</div> : null}
           <div className="cluster">
             {c.you.approve ? <Button type="button" size="small" onClick={() => void act(c, "approve")}>Approve</Button> : null}

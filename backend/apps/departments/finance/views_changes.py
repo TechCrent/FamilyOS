@@ -1,4 +1,4 @@
-"""Deleting from the books with approval (changes.py). The services decide who may do what; these views read
+"""Deleting and correcting books with approval (changes.py). The services decide who may do what; these views read
 the request and shape the answer."""
 
 from rest_framework import status
@@ -17,7 +17,7 @@ def _data(request) -> dict:
 
 class ChangeListView(APIView):
     """GET ?scope=open|deleted&book=<id>: requests you asked or must answer, or what can still be restored.
-    POST: ask to delete."""
+    POST: ask to delete or correct."""
 
     def get(self, request):
         family = resolve_family_group(request)
@@ -31,7 +31,8 @@ class ChangeListView(APIView):
         family = resolve_family_group(request)
         d = _data(request)
         change = changes.ask(actor=request.user, family_group=family, kind=str(d.get("kind") or ""), target_type=str(d.get("target_type") or ""),
-                             target_id=d.get("target_id"), reason=d.get("reason") or "", approver_id=d.get("approver_id") or None)
+                             target_id=d.get("target_id"), reason=d.get("reason") or "", approver_id=d.get("approver_id") or None,
+                             changes=request.data.get("changes") if isinstance(request.data.get("changes"), dict) else None)
         return Response(changes.change_dict(change, request.user), status=status.HTTP_201_CREATED)
 
 
