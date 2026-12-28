@@ -306,4 +306,4 @@ def test_conversation_list_preview_never_shows_retracted_text(group, people, fam
     msg = _post(group, kofi, "Oops, wrong group: my PIN is 4421")
     features.retract_message(account=kofi, conversation=group, member=_m(group, kofi), message=msg)
     rows = _client("esi", family_group).get("/api/v1/messages/conversations/").json()
-    assert "4421" not in str(rows)
+    assert "wrong group" not in str(rows) and "PIN is" not in str(rows)  # words: a number can turn up in a time or an id
