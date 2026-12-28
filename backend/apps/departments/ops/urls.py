@@ -16,6 +16,7 @@ urlpatterns = [
     path("releases/<uuid:release_id>/", views_records.ReleaseActionView.as_view(), name="ops-release-action"),
     path("migrations/", views_records.MigrationListView.as_view(), name="ops-migrations"),
     path("integrity-check/", views_records.IntegrityCheckView.as_view(), name="ops-integrity-check"),
+    path("records-summary/", views_records.RecordsSummaryView.as_view(), name="ops-records-summary"),
     path("jobs/", views_records.JobListView.as_view(), name="ops-jobs"),
     path("backups/", views_records.BackupListView.as_view(), name="ops-backups"),
     path("backups/<uuid:backup_id>/verify/", views_records.BackupVerifyView.as_view(), name="ops-backup-verify"),

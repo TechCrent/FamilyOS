@@ -122,6 +122,10 @@ class JobRun(UUIDPrimaryKeyModel, TimeStampedModel):
         SUCCEEDED = "succeeded", "Succeeded"
         FAILED = "failed", "Failed"
 
+    # Nothing reads this one (the list sorts and trims on started_at), and an index on a table that is written
+    # every few seconds only costs space, so it has none. celery_id keeps its index: record_job_finish finds the
+    # run to close by it, on every task that ends.
+    created_at = models.DateTimeField(auto_now_add=True)
     task_name = models.CharField(max_length=255)
     celery_id = models.CharField(max_length=64, blank=True, db_index=True)
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.STARTED, db_index=True)
@@ -132,6 +136,7 @@ class JobRun(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         ordering = ["-started_at"]
+        indexes = [models.Index(fields=["task_name", "-started_at"], name="ops_job_name_started")]
 
 
 class BackupRun(UUIDPrimaryKeyModel, TimeStampedModel):

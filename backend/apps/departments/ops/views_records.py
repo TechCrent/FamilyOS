@@ -6,6 +6,8 @@ from rest_framework.views import APIView
 
 from apps.platform.common.exceptions import ValidationPlatformError
 
+from . import jobs
+from .deployment import deployment_info
 from .models import BackupRun, ChangeRecord, JobRun, PrivilegedAccessRequest, Release, TechnicalIncident
 from .records import (
     act_on_change,
@@ -84,11 +86,28 @@ class IntegrityCheckView(APIView):
         return Response(integrity_payload(row), status=status.HTTP_201_CREATED)
 
 
+class RecordsSummaryView(APIView):
+    """What the Records tab opens on: every job in one line each, the database's state and the version running."""
+
+    permission_classes = [IsTechnicalOperator]
+
+    def get(self, request):
+        report = migration_report()
+        return Response({
+            "jobs": jobs.summary(),
+            "database": {"applied": report["applied_count"], "waiting": report["unapplied"]},
+            "deployment": deployment_info(),
+        })
+
+
 class JobListView(APIView):
     permission_classes = [IsTechnicalOperator]
 
     def get(self, request):
-        return Response([job_payload(row) for row in JobRun.objects.all()[:100]])
+        rows = JobRun.objects.all()
+        if request.query_params.get("task"):
+            rows = rows.filter(task_name=request.query_params["task"])
+        return Response([job_payload(row) for row in rows[:100]])
 
     def post(self, request):
         return Response(

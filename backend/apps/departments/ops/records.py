@@ -16,7 +16,7 @@ from django.utils.dateparse import parse_datetime
 
 from apps.platform.common.exceptions import ValidationPlatformError
 
-from . import checks, services
+from . import checks, jobs, services
 from .environment import ENVIRONMENTS
 from .logging import redact
 from .models import (
@@ -269,7 +269,7 @@ def job_payload(run: JobRun) -> dict:
         "id": str(run.id),
         "task_name": run.task_name,
         "celery_id": run.celery_id,
-        "status": run.status,
+        "status": jobs.shown_status(run),
         "started_at": run.started_at.isoformat() if run.started_at else None,
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "error": run.error,

@@ -53,6 +53,12 @@ answers. Connection URLs are reported without credentials.
 - **`LOG_FORMAT=json`** writes one JSON object per line, for log collection.
 - **Secrets are scrubbed from every log line** as a safety net (D20 rule 9): passwords, passphrases, tokens, API keys, `Authorization` headers, cookies and long encoded blobs. Code should still never log such values.
 
+## Background jobs
+
+The Records tab lists every job the worker does by itself: how often it runs, when it last ran, and whether it is late. A run
+that never finished shows as cut off, for example by a restart. Records of runs that worked are kept 2 days and failed ones 14,
+but the newest success of each job always stays.
+
 ## Technical operators
 
 A technical operator is an account with `is_staff`, which is a technical flag only. It opens the Operations page (web, `/command-centre/operations`) and the `/api/v1/ops/` endpoints. **It grants no access to family, business or personal records** (D20 rules 2, 4, 17; tested). Every operator action is audited under D20.
@@ -61,7 +67,6 @@ A technical operator is an account with `is_staff`, which is a technical flag on
 
 - controlled deployments and CI/CD;
 - database and migration operations;
-- job management;
 - automated, verified backups and restore tests;
 - incidents;
 - just-in-time privileged access;

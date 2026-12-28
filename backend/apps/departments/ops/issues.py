@@ -7,7 +7,8 @@ import datetime
 
 from django.utils import timezone
 
-from .models import BackupRun, JobRun, Status, TechnicalIncident
+from . import jobs
+from .models import BackupRun, Status, TechnicalIncident
 
 DAY = datetime.timedelta(hours=24)
 BACKUP_WINDOW = datetime.timedelta(days=7)
@@ -94,15 +95,25 @@ def _outages(cards: list[dict], history: dict[str, list]) -> list[dict]:
     return found
 
 
+def _names(rows: list[dict]) -> str:
+    shown = ", ".join(row["name"] for row in rows[:3])
+    return f"{shown} and {len(rows) - 3} more" if len(rows) > 3 else shown
+
+
 def _jobs() -> list[dict]:
-    failed = JobRun.objects.filter(status=JobRun.Status.FAILED, started_at__gte=timezone.now() - DAY)
-    count = failed.count()
-    if not count:
-        return []
-    names = sorted({name.rsplit(".", 1)[-1] for name in failed.values_list("task_name", flat=True)[:20]})
-    latest = failed.order_by("-started_at").values_list("started_at", flat=True).first()
-    return [_issue("jobs", "attention", f"{_plural(count, 'background job', 'background jobs')} failed in the last 24 h",
-                   ", ".join(names[:3]), latest)]
+    """Jobs whose newest run failed, and jobs that are late. One that has since worked is not an issue any more."""
+    rows = jobs.summary()
+    failed = [row for row in rows if row["state"] == "failed"]
+    late = [row for row in rows if row["state"] in ("late", "never")]
+    found = []
+    if failed:
+        found.append(_issue("jobs", "attention", f"{_plural(len(failed), 'background job', 'background jobs')} failed last time",
+                            _names(failed), max(row["last_run_at"] for row in failed)))
+    if late:
+        verb = "isn't running on time" if len(late) == 1 else "aren't running on time"
+        found.append(_issue("jobs:late", "attention", f"{_plural(len(late), 'background job', 'background jobs')} {verb}",
+                            _names(late)))
+    return found
 
 
 def _costs(plan_rows: dict) -> list[dict]:

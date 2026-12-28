@@ -7,7 +7,7 @@ import json
 import pytest
 from django.utils import timezone
 
-from apps.departments.ops import checks, costs, overview
+from apps.departments.ops import checks, costs, jobs, overview
 from apps.departments.ops.models import (
     BackupRun,
     HealthSnapshot,
@@ -205,9 +205,10 @@ def test_failed_background_jobs(providers):
     _verified_backup()
     now = timezone.now()
     JobRun.objects.create(task_name="apps.x.tasks.send", status="failed", started_at=now - datetime.timedelta(hours=2))
-    JobRun.objects.create(task_name="apps.x.tasks.old", status="failed", started_at=now - datetime.timedelta(days=3))
     issue = next(i for i in overview.build()["issues"] if i["key"] == "jobs")
-    assert issue["title"] == "1 background job failed in the last 24 h"
+    assert issue["title"] == "1 background job failed last time"
+    JobRun.objects.create(task_name="apps.x.tasks.send", status="succeeded", started_at=now)
+    assert "jobs" not in _issue_keys(overview.build())  # it has worked since
 
 
 @pytest.mark.django_db
@@ -270,3 +271,44 @@ def test_only_the_old_results_are_checked_again(providers, monkeypatch):
     monkeypatch.setattr(checks, "run", lambda keys: asked.extend(keys) or [])
     overview.build()
     assert asked == ["application"]
+
+
+@pytest.mark.django_db
+def test_jobs_in_plain_words_with_what_is_late_or_never_ran(family_group):
+    now = timezone.now()
+    ago = datetime.timedelta
+    health, emails = "apps.departments.ops.tasks.record_health_snapshot_task", "apps.platform.notifications.tasks.send_external_delivery"
+    JobRun.objects.create(task_name=health, status="succeeded", started_at=now - ago(days=3))
+    JobRun.objects.create(task_name=health, status="succeeded", started_at=now - ago(hours=1))
+    JobRun.objects.create(task_name=emails, status="failed", error="TimeoutError", started_at=now - ago(minutes=2))
+    JobRun.objects.create(task_name=emails, status="started", started_at=now - ago(hours=5), celery_id="cut")
+    _account("tech", family_group, staff=True)
+    tech = _client("tech", family_group)
+    body = tech.get("/api/v1/ops/records-summary/").json()
+    rows = {r["task"]: r for r in body["jobs"]}
+    assert body["jobs"][0]["task"] == emails and rows[emails]["state"] == "failed" and rows[emails]["error"] == "TimeoutError"
+    assert rows[health]["name"] == "Service checks" and rows[health]["state"] == "late"
+    assert rows["apps.platform.notifications.tasks.archive_old_notifications"]["state"] == "never"
+    assert body["database"]["waiting"] == [] and body["deployment"]["label"]
+    runs = tech.get("/api/v1/ops/jobs/", {"task": emails}).json()
+    assert {r["status"] for r in runs} == {"failed", "cut_off"}
+
+
+@pytest.mark.django_db
+def test_every_background_job_has_a_plain_name():
+    from config.celery import app
+
+    app.loader.import_default_modules()
+    ours = {name.rsplit(".", 1)[-1] for name in app.tasks if name.startswith("apps.") and ".tests." not in name}
+    assert ours - set(jobs.NAMES) == set()
+
+
+def test_jobs_that_run_less_than_hourly_have_set_times(settings):
+    """A plain wait starts again whenever the worker restarts, so daily jobs never ran between updates."""
+    waits = {name for name, entry in settings.CELERY_BEAT_SCHEDULE.items()
+             if isinstance(entry["schedule"], (int, float)) and entry["schedule"] > 60 * 60}
+    assert waits == set()
+    every = jobs._schedule()
+    assert every["apps.platform.notifications.tasks.archive_old_notifications"] == datetime.timedelta(days=1)
+    assert every["apps.departments.properties.tasks.property_daily_task"] == datetime.timedelta(hours=6)
+    assert every["apps.departments.households.tasks.households_daily_task"] == datetime.timedelta(hours=3)
