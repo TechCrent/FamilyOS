@@ -69,13 +69,20 @@ your family's records.
   </tr>
 </table>
 
-<p align="center"><sub>The console, with the made-up sample family. The pictures follow your light or dark setting.</sub></p>
+<p align="center"><b>The family app</b>, on a phone or in a browser</p>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/phones-light.png">
+  <img src="docs/assets/phones-dark.png" alt="Four phone screens: Home with what to do next, the calendar for a month, family stories, and my tasks" width="100%">
+</picture>
+
+<p align="center"><sub>All with the made-up sample family. The pictures follow your light or dark setting.</sub></p>
 
 ## What's in it
 
 | | Part | What it is |
 |:-:|---|---|
-| <img src="docs/assets/icon-family.png" width="48" alt=""> | **Family app**<br>[`apps/family`](apps/family) | Android app for family members: everything from day to day |
+| <img src="docs/assets/icon-family.png" width="48" alt=""> | **Family app**<br>[`apps/family`](apps/family) | Android app for family members: everything from day to day. It can also [open in a browser](docs/setup/web-app.md), for iPhones and computers |
 | <img src="docs/assets/icon-outsider.png" width="48" alt=""> | **Family Circle**<br>[`apps/outsider`](apps/outsider) | Android app for people outside the family, who see only what is shared with them |
 | <img src="docs/assets/icon-familyai.png" width="48" alt=""> | **FamilyAI**<br>[`apps/familyai`](apps/familyai) | Optional Android assistant that answers from the records you may see |
 | <img src="docs/assets/icon-console.svg" width="48" alt=""> | **Console**<br>[`apps/console`](apps/console) | Next.js website for the one person who manages the system |
@@ -88,6 +95,7 @@ The family app and Family Circle can't be used on the same phone.
 ```mermaid
 flowchart LR
     F["Family app"] --> S
+    B["Family app in a browser"] -.->|"if you open it"| S
     C["Family Circle"] --> S
     A["FamilyAI"] --> S
     W["Console"] --> S
@@ -97,6 +105,7 @@ flowchart LR
         R --> K["Background jobs"]
         K --> P
     end
+    K -.->|"encrypted, every night"| Z["Backup storage"]
     S -.->|"only if you choose"| O["Email, phone alerts, AI, Google Calendar"]
     style S fill:#52B788,color:#0b0f0d,stroke:#2d6a4f
 ```
@@ -112,6 +121,8 @@ flowchart LR
   show the way there ([phone permissions](docs/phone-permissions.md)).
 - **Calendar:** events, due tasks, your reminders and meetings together, birthdays by day and month only, and private links that put the family calendar into any calendar app.
 - **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
+- **In a browser, if you want it:** the family app on iPhones and computers, for the people you choose. They sign in with a
+  passkey, and money, votes and approvals need it each time ([how](docs/setup/web-app.md)).
 - **Money:** family funds with a keeper for each account, requests and approvals, loans, and books that add up to the cent. Bills, bonds
   and deposits work out their own interest, and each person sees their part. Mistakes are deleted or corrected only when someone
   else agrees. It is a ledger: it never moves real money ([how it works](docs/finance.md)).
@@ -119,7 +130,9 @@ flowchart LR
 - **FamilyAI, if you want it:** ask in your own words, by voice or in a family chat with `@ai`. It finds people by nickname, counts
   for you, and prepares tasks, events and plans. It sees only what you may see, and does nothing until you confirm, unless you
   switch on Easy mode. It can run on your own model ([how](docs/local-ai.md)).
-- **Vault:** passwords and secrets, encrypted on the phone. The server can't read them.
+- **Vault:** passwords and secrets, encrypted on the phone. The server can't read them. It never opens in a browser.
+- **Looking after it:** Operations shows what is working, what it costs and when the last backup was made. Backups are encrypted
+  and leave the server every night ([how](docs/backup-recovery.md)).
 - **Private by default:** the person managing the system can't open someone's private records without their permission or
   a family vote, and both are recorded.
 
@@ -129,6 +142,8 @@ flowchart LR
 |---|---|
 | Where it runs | One Linux server ([guide](docs/hosting.md)), or any platform that runs containers ([guide](docs/hosting-platforms.md)) |
 | Email | Any SMTP server, or one of eight providers ([guide](docs/setup/email.md)) |
+| In a browser | Off, or on for the people you choose, on your own server or any web host ([guide](docs/setup/web-app.md)) |
+| Backups | Kept on your server, or sent encrypted to any S3-compatible storage ([guide](docs/backup-recovery.md)) |
 | Phone alerts | Off, or on with your own Firebase and Expo projects ([guide](docs/setup/push-notifications.md)) |
 | Google Calendar | Off, or a two-way link with your own Google project ([guide](docs/setup/google-calendar.md)) |
 | Country and currency | Set for the server ([guide](docs/setup/region.md)) |
@@ -170,7 +185,8 @@ The sample accounts and their passwords, running without Docker, and building th
   notice until you decide that is enough for you ([SECURITY.md](SECURITY.md)).
 - **You are the administrator.** Backups, updates and the encryption keys are yours to keep. If someone loses every way
   into their vault, nobody can recover it.
-- **Phones:** Android only. The apps aren't in an app store: you build them, and people install them from you.
+- **Phones:** the apps are for Android. They aren't in an app store: you build them, and people install them from you. iPhones
+  use the family app in a browser, which hasn't been tried on a real iPhone yet.
 - **Language:** the screens are in English only.
 - **FamilyAI's wake word:** starting it by saying "FamilyAI" worked in about 8 of 10 tries with computer voices, and
   hasn't been tried with real people on a phone yet. Its button doesn't need it.
