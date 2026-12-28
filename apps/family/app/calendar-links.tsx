@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Linking, View } from "react-native";
 import * as Clipboard from "expo-clipboard";
 import { CalendarCheck, CalendarSync, Link2 } from "lucide-react-native";
+import { GoogleCalendarPart } from "@/design/GoogleCalendarPart";
 import { StepUpSheet } from "@/design/StepUpSheet";
 import { Appear, Pop } from "@/design/Motion";
 import { useTheme } from "@/design/theme";
@@ -114,6 +115,8 @@ export default function CalendarLinksScreen() {
           </View>
         </Appear>
       )}
+
+      <GoogleCalendarPart />
 
       <Sheet open={adding} title="New link" onClose={() => setAdding(false)}>
         <TextField label="Name" value={choice.name} onChangeText={(name) => setChoice({ ...choice, name })} maxLength={60} />

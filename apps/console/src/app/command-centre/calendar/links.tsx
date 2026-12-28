@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { NewButton } from "@/components/ui/NewButton";
 import { Notice } from "@/components/ui/Notice";
 import { formatRelative } from "@/lib/format";
+import { GoogleCalendarPart } from "./google";
 
 type Feed = {
   id: string; name: string; details: "full" | "busy"; include_tasks: boolean; include_reminders: boolean;
@@ -159,6 +160,7 @@ export function CalendarLinks() {
           <NewButton onClick={() => { setChoice(FRESH); setView("new"); }}>Add a link</NewButton>
         </div>
       )}
+      <GoogleCalendarPart />
     </div>
   );
 }
