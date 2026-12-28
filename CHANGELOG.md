@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-28
+
+### Added
+
+- Meetings and votes in the family app: coming and past meetings with their agenda and minutes, elections, who holds each office, and
+  the family's rules.
+- Say whether you'll come to a meeting of a body you are in. Whoever runs it still records who was there.
+- Put someone forward and vote in an election on the phone.
+- Tutorials for answering a meeting and for elections.
+
+### Changed
+
+- A notice about a meeting, an election or an office opens it.
+
 ## [0.22.0] - 2026-12-28
 
 ### Added

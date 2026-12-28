@@ -657,6 +657,8 @@ def _meeting(m, ctx) -> dict:
             "attendance": [{"person_id": str(a.person_id), "person": str(a.person), "status": a.status} for a in m.attendance.select_related("person")],
             "members": [{"person_id": str(x.person_id), "person": str(x.person), "role": x.role} for x in services.current_members(m.body)],
             "quorum": pr.quorum_status(m), "can_run": pr.can_run(ctx, m.body),
+            "can_rsvp": pr.can_rsvp(ctx.account, m),
+            "my_status": next((a.status for a in m.attendance.all() if a.person_id == ctx.account.person_id), None),
             "proposals": [{"id": str(p.id), "reference": p.reference, "title": p.title, "status": p.status} for p in m.proposals.all()]}
 
 
@@ -685,7 +687,7 @@ class MeetingListView(APIView):
 
 
 class MeetingActionView(APIView):
-    """{action: attendance | minutes | approve_minutes | cancel}"""
+    """{action: attendance | rsvp | minutes | approve_minutes | cancel}"""
 
     def post(self, request, meeting_id):
         family, ctx = _ctx(request)
@@ -696,6 +698,8 @@ class MeetingActionView(APIView):
         action = d.get("action")
         if action == "attendance":
             pr.record_attendance(account=request.user, meeting=m, entries=d.get("entries") or [])
+        elif action == "rsvp":
+            pr.rsvp_meeting(account=request.user, meeting=m, coming=d.get("coming") is True)
         elif action == "minutes":
             pr.save_minutes(account=request.user, meeting=m, text=d.get("text") or "", note=d.get("note") or "")
         elif action == "approve_minutes":
@@ -717,6 +721,7 @@ def _election(e, ctx) -> dict:
             "candidates": [{"id": str(c.id), "person": str(c.person), "accepted": c.accepted, "statement": c.statement,
                             "is_me": c.person_id == me.id} for c in e.candidates.select_related("person")],
             "can_vote": e.status == "voting" and str(me.id) in e.electorate and not voted, "i_voted": voted,
+            "can_nominate": e.status == "nominations" and (ctx.admin or me.id in {p.id for p in pr.voters_of(e.electorate_body)}),
             "eligible": len(e.electorate), "votes_cast": e.vote_records.count(), "result": e.result, "is_admin": ctx.admin,
             "outcome_disputed": e.outcome_disputed,
             # Certify is offered only when a seat is free.

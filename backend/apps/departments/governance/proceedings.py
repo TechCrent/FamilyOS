@@ -673,10 +673,28 @@ def record_attendance(*, account, meeting, entries: list[dict]) -> dict:
         pid, status = str(e.get("person_id")), e.get("status")
         if pid not in members:
             raise ValidationPlatformError("Attendance is recorded for the body's current members.")
-        if status not in MeetingAttendance.Status.values:
+        if status not in MeetingAttendance.Status.values or status == MeetingAttendance.Status.COMING:
             raise ValidationPlatformError("Present, remote, apologies or absent.")
         MeetingAttendance.objects.update_or_create(meeting=meeting, person=members[pid], defaults={"status": status})
     return quorum_status(meeting)
+
+
+def rsvp_meeting(*, account, meeting, coming: bool) -> MeetingAttendance:
+    """A member of the body says whether they will come. Their own answer only, before the meeting starts; the chair
+    still records who was there."""
+    if not can_rsvp(account, meeting):
+        if meeting.status != Meeting.Status.SCHEDULED or meeting.starts_at <= timezone.now():
+            raise ValidationPlatformError("This meeting is no longer open for answers.")
+        raise PermissionDeniedError("Only members of this body can answer.")
+    status = MeetingAttendance.Status.COMING if coming else MeetingAttendance.Status.APOLOGIES
+    row, _ = MeetingAttendance.objects.update_or_create(meeting=meeting, person=account.person, defaults={"status": status})
+    return row
+
+
+def can_rsvp(account, meeting) -> bool:
+    if account.person_id is None or meeting.status != Meeting.Status.SCHEDULED or meeting.starts_at <= timezone.now():
+        return False
+    return any(x.person_id == account.person_id for x in current_members(meeting.body))
 
 
 def quorum_status(meeting) -> dict:

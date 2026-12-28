@@ -322,6 +322,8 @@ class MinutesVersion(UUIDPrimaryKeyModel, TimeStampedModel):
 
 class MeetingAttendance(UUIDPrimaryKeyModel, TimeStampedModel):
     class Status(models.TextChoices):
+        # Their own answer beforehand. It is not attendance and never counts towards the quorum.
+        COMING = "coming", "Said they're coming"
         PRESENT = "present", "Present"
         REMOTE = "remote", "Present remotely"
         APOLOGIES = "apologies", "Sent apologies"
