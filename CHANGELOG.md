@@ -5,6 +5,30 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.45.0] - 2026-12-28
+
+### Added
+
+- Treasury bills, bonds and fixed deposits work themselves out. Give the amount, the yearly rate and the term, and the maturity
+  date, the interest and the amount you get back are filled in as you type. All of them can be changed to what the bank's paper says.
+- A bond pays its interest every half-year unless you say otherwise, and shows each payment, the total and the gain or loss.
+- A progress bar shows the day, the days left, what has been earned so far and the next interest payment.
+- Roll-overs can be planned: the principal alone or with its interest, a number of times, until a date or until told otherwise. The
+  money page reminds you at maturity; the books never change by themselves. Earlier and later investments are linked.
+- Amount boxes on the finance forms show commas as you type.
+- FamilyAI can record a bill, a bond or a deposit with its rate and term.
+
+### Changed
+
+- "Treasury bill or bond" is now two kinds.
+- Interest is worked on the actual days over 365, in whole cents, and follows money added or taken out part-way.
+- Gains are shown in green and losses in red.
+
+### Fixed
+
+- Investments in different currencies are no longer added together in the analysis.
+- In the console's dark setting, the names in the investments list can be read. They were black on black.
+
 ## [0.44.0] - 2026-12-28
 
 ### Added

@@ -21,6 +21,8 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { ctx, fmt, send, today, type Act } from "./lib";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { Chart } from "@/components/charts/Chart";
+import { BILL_TERMS, addDays, addMonths, daysBetween, billFigures, bondFigures, workingLine } from "./investmentFigures";
 
 type Due = { date: string; what: "maturity" | "payout" | "lock_in"; amount: string | null };
 export type InvRow = {
@@ -28,7 +30,15 @@ export type InvRow = {
   shared_book: boolean; currency: string; amount_invested: string | null; capital: string | null; worth: string | null;
   return_kind: string; return_value: string | null; return_label: string; invested_on: string; status: string; status_label: string;
   next: Due | null; late: number | null; confirmation: "confirmed" | "unconfirmed" | "disputed"; risk: string;
+  return_heading?: string; progress?: Progress | null; rollover_text?: string;
 };
+type Progress = {
+  state: "not_started" | "running" | "today" | "matured" | "closed"; day: number; total: number; days_left: number; days_over: number;
+  percent: number; words: string; left: string; maturity_on: string; earned_so_far: string | null; maturity_amount: string | null;
+  next_interest: { date: string; amount: string | null } | null;
+};
+type Rollover = { kind: string; for: string; times: number | null; until: string | null; text: string;
+  estimate: { ends_on: string; final_amount: string; interest_taken: string; note: string } | null };
 type Activity = {
   id: string; kind: string; label: string; date: string; amount: string | null; account: string | null; gain: string | null; asset: string;
   quantity: string | null; price: string | null; tx_hash: string; note: string; reversed: boolean; rolled_into: string | null; by: string | null;
@@ -39,11 +49,16 @@ type InvDetail = InvRow & {
   expected_total: string | null; document_ids: string[]; notes: string | null; network: string; address: string; address_full: string | null;
   keys_kept: string | null; value: string | null; value_on: string | null; value_source: string; status_reason: string; recorded_by: string | null;
   recorded_by_console: boolean; confirmation_label: string; dispute_reason: string;
-  investors: { person_id: string; name: string; amount: string | null; share: string | null }[];
+  investors: { person_id: string; name: string; amount: string | null; share: string | null; percent?: string | null; part?: string | null; profit_part?: string | null; back_part?: string | null }[];
+  parts_by?: "amount" | "share" | "equal";
   standing: { received: string; money_back: string; realised: string; expected_so_far: string | null; unrealised: string | null; late: Due[] } | null;
   holdings: { asset: string; quantity: string; cost: string }[];
   activity: Activity[];
   can: { manage: boolean; approve: boolean; confirm: boolean; record: boolean };
+  start_on?: string | null; term_days?: number | null; face_value?: string | null;
+  figures?: { interest_start: string; term_days: number | null; coupon?: string | null; last_payment?: string | null; payments?: number; total_interest: string | null; maturity_amount: string | null; total_back?: string; gain?: string } | null;
+  rollover?: Rollover; chain?: { id: string; name: string; invested_on: string; maturity_on: string | null; status_label: string; current: boolean; amount: string | null }[];
+  rate_check?: { question: string; rate: string; maturity_amount: string; interest: string; now: string | null; fix: Record<string, string> } | null;
 };
 type HistoryRow = { at: string; by: string | null; label: string; summary: string | null };
 type Book = { id: string; name: string; primary_currency: string; accounts?: { id: string; name: string; currency: string }[] };
@@ -52,19 +67,25 @@ type Analysis = {
   performance: { money_in: string; money_back: string; realised: string; unrealised: string; worth: string; gained: string; return_per_year: string | null };
   spread: Record<"kind" | "platform" | "investor" | "book", { label: string; value: string }[]>;
   by_month: { month: string; expected: string; actual: string }[];
+  by_currency?: Record<string, { performance: Analysis["performance"]; spread: Analysis["spread"]; by_month: Analysis["by_month"] }>;
   upcoming: (Due & { investment_id: string; name: string; book: string; currency: string })[];
   late: (Due & { investment_id: string; name: string; book: string; currency: string })[];
 };
 
 export const KINDS = [
-  ["tbill", "Treasury bill or bond"], ["fixed_deposit", "Fixed deposit"], ["digital_asset", "Digital asset"], ["business_stake", "Business stake"],
+  ["tbill", "Treasury bill"], ["bond", "Bond"], ["fixed_deposit", "Fixed deposit"], ["digital_asset", "Digital asset"], ["business_stake", "Business stake"],
   ["shares", "Shares and funds"], ["real_estate", "Real estate"], ["other", "Other"],
 ] as const;
 const RETURNS = [["not_agreed", "Not agreed"], ["percent_year", "Percentage a year"], ["percent_total", "Percentage over the term"],
   ["amount", "Expected amount of profit"], ["profit_share", "Share of profits"]] as const;
 const ACCESS = [["not_agreed", "Not agreed"], ["maturity", "On a maturity date"], ["payouts", "On payout dates"], ["lock_in", "Any time after a lock-in date"],
   ["on_request", "On request"]] as const;
-const FREQUENCIES = [["", "Choose"], ["once", "Once"], ["monthly", "Monthly"], ["quarterly", "Quarterly"], ["yearly", "Yearly"]] as const;
+const FREQUENCIES = [["", "Choose"], ["once", "Once"], ["monthly", "Monthly"], ["quarterly", "Quarterly"], ["half_yearly", "Half-yearly"], ["yearly", "Yearly"]] as const;
+const BOND_FREQUENCIES = FREQUENCIES.filter(([v]) => v && v !== "once");
+const TERMS = [...BILL_TERMS.map((t) => [String(t), `${t} days`] as const), ["other", "Another number of days"]] as const;
+const TERM_YEARS = [["", "Or choose a term in years"], ...[2, 3, 5, 7, 10, 15, 20].map((y) => [String(y), `${y} years`] as const)] as const;
+const ROLLS = [["none", "Not rolled over"], ["principal", "Roll over the principal only"], ["principal_interest", "Roll over principal and interest"]] as const;
+const ROLL_FOR = [["times", "A number of times"], ["until", "Until a date"], ["open", "Until told otherwise"]] as const;
 const RISKS = [["", "Not set"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]] as const;
 const opts = (rows: readonly (readonly [string, string])[]) => rows.map(([value, label]) => ({ value, label }));
 const DUE_WORDS: Record<Due["what"], string> = { maturity: "Matures", payout: "Payout due", lock_in: "Lock-in ends" };
@@ -91,42 +112,189 @@ function confirmationStatus(r: InvRow) {
   return null;
 }
 
-/** The fields that describe an investment, for adding one or completing what's missing. */
-function detailFields(cur: string, platforms: string[], d?: InvDetail): FieldSpec[] {
+/** The fields that describe an investment, for adding one (with `book`, which adds the money-in fields) or completing what's missing. */
+const TIMED_KINDS = ["tbill", "bond", "fixed_deposit"];
+const kindOf = (v: FormValues) => String(v.kind || "");
+const timedNow = (v: FormValues) => TIMED_KINDS.includes(kindOf(v));
+const bondNow = (v: FormValues) => kindOf(v) === "bond";
+const depositNow = (v: FormValues) => kindOf(v) === "fixed_deposit";
+/** How often a deposit pays its interest: empty means all of it at maturity. */
+const depositFreq = (v: FormValues) => String(v.payout_frequency_deposit || "");
+/** Interest paid as it goes (a bond, or a deposit that says so), worked out like a bond's. */
+const paysNow = (v: FormValues) => bondNow(v) || (depositNow(v) && depositFreq(v) !== "");
+/** A bill, or a deposit whose interest comes all together at maturity. */
+const billNow = (v: FormValues) => kindOf(v) === "tbill" || (depositNow(v) && !depositFreq(v));
+/** Bills and deposits are told by a term in days; a bond by years or its maturity date. */
+const termNow = (v: FormValues) => timedNow(v) && !bondNow(v);
+const DEPOSIT_PAYS: readonly (readonly [string, string])[] = [["", "At maturity"], ...BOND_FREQUENCIES];
+const numOf = (x: unknown) => Number(String(x ?? "").replace(/,/g, ""));
+const termChoice = (days?: number | null) => (days ? (BILL_TERMS.some((t) => t === days) ? String(days) : "other") : "182");
+/** The length a saved bill or deposit really has: its term, or the days from its start to its maturity (older records have no term saved). */
+const termOf = (d?: InvDetail): number | null =>
+  d ? d.term_days || d.figures?.term_days || (d.maturity_on && d.maturity_on > (d.start_on || d.invested_on) ? daysBetween(d.start_on || d.invested_on, d.maturity_on) : null) : null;
+
+/** What the form says so far for a bill, bond or deposit, worked out the same way as the server does it. */
+export function timedWorking(v: FormValues, cur: string, bought: string | undefined) {
+  const begins = String(v.start_on || "") || String(v.invested_on || bought || "");
+  if (!begins) return null;
+  const termDays = v.term === "other" ? numOf(v.term_other) : numOf(v.term);
+  const years = numOf(v.term_years);
+  const maturity = String(v.maturity_on || "") || (bondNow(v) ? (years ? addMonths(begins, years * 12) : "") : termDays > 0 ? addDays(begins, termDays) : "");
+  const show = (n: number | string) => fmt(n, cur);
+  const rate = numOf(v.return_value);
+  if (!maturity || !String(v.return_value || "")) return { maturity, lines: [] as string[] };
+  if (paysNow(v)) {
+    const face = bondNow(v) ? numOf(v.face_value) || numOf(v.price_paid) : numOf(v.amount);
+    const f = bondFigures(face, bondNow(v) && String(v.price_paid || "") ? numOf(v.price_paid) : null, rate, String(v.payout_frequency ?? "half_yearly"), begins,
+      String(v.first_payout_on || "") || null, maturity);
+    if (!f) return { maturity, lines: [] };
+    return { maturity, lines: [
+      f.coupon !== null ? `Each interest payment ${show(f.coupon)}, ${f.payments} payments${f.lastPayment !== null && f.lastPayment !== f.coupon ? `, the last ${show(f.lastPayment)}` : ""}` : "Interest is paid at maturity",
+      `Interest in total ${show(f.totalInterest)}`, `Back at maturity ${show(f.maturityAmount)}`, `Total back ${show(f.totalBack)}`,
+      `${f.gain >= 0 ? "Gain" : "Loss"} over the ${bondNow(v) ? "price paid" : "amount put in"} ${show(Math.abs(f.gain))}`,
+    ] };
+  }
+  const f = billFigures(numOf(v.amount), rate, begins, maturity);
+  if (!f) return { maturity, lines: [] };
+  const total = String(v.expected_total || "") ? numOf(v.expected_total) : f.maturityAmount;
+  return { maturity, lines: [`Maturity amount ${show(total)}, of which interest ${show(total - numOf(v.amount))}`, workingLine(rate, f.days, f.interest, show)] };
+}
+
+function detailFields(cur: string, platforms: string[], d?: InvDetail, book?: Book): FieldSpec[] {
+  const adding = Boolean(book);
+  const bought = d?.invested_on;
   return [
     { name: "name", label: "Name", type: "text", required: true, defaultValue: d?.name, placeholder: "For example, 182-day T-bill Dec 2026" },
     { name: "kind", label: "Kind", type: "select", required: true, defaultValue: d?.kind || "tbill", options: opts(KINDS) },
-    { name: "kind_other", label: "What it is (for Other)", type: "text", defaultValue: d?.kind_other },
+    { name: "kind_other", label: "What it is (for Other)", type: "text", defaultValue: d?.kind_other, when: (v) => kindOf(v) === "other" },
     { name: "platform", label: "Where the money went", type: "text", required: true, defaultValue: d?.platform,
       help: "The bank, platform, business or person.", suggestions: platforms.map((p) => ({ value: p, label: p })) },
     { name: "external_reference", label: "Reference", type: "text", defaultValue: d?.external_reference, help: "Certificate, account, order or agreement number." },
     { name: "investors", label: "Who invested", type: "people", valueKey: "person_id", defaultValue: d?.investors.map((i) => i.person_id) },
-    { name: "return_kind", label: "Expected return", type: "select", defaultValue: d?.return_kind || "not_agreed", options: opts(RETURNS) },
-    { name: "return_value", label: "Rate, percentage or amount", type: "number", min: 0, step: 0.0001, defaultValue: d?.return_value ?? undefined,
+    ...(adding ? [
+      { name: "face_value", label: "Face value", type: "money", currency: cur, min: 0, step: 0.01, required: true, when: bondNow, help: "What the bond pays back at maturity." },
+      { name: "price_paid", label: "Price paid, if not the face value", type: "money", currency: cur, min: 0, step: 0.01, when: bondNow },
+      { name: "amount", label: "Principal amount", type: "money", currency: cur, required: true, min: 0, step: 0.01, when: termNow },
+      { name: "amount_other", label: "Amount invested", type: "money", currency: cur, required: true, min: 0, step: 0.01, when: (v) => !timedNow(v) },
+      { name: "invested_on", label: "Purchase date (when the money left)", type: "date", required: true, defaultValue: today(), max: today() },
+      { name: "paid_from_id", label: "Paid from", type: "select", placeholder: "Outside the books", options: (book!.accounts || []).map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })) },
+      { name: "asset", label: "Coin or unit bought (digital assets, shares)", type: "text", placeholder: "BTC", when: (v) => !timedNow(v) },
+      { name: "quantity", label: "Quantity bought", type: "number", min: 0, step: 0.00000001, when: (v) => !timedNow(v) },
+    ] as FieldSpec[] : []),
+    // Treasury bills, bonds and deposits.
+    { name: "start_on", label: "Start date (optional)", type: "date", defaultValue: d?.start_on ?? undefined, when: timedNow,
+      help: "Interest runs from here. Leave empty when it starts on the purchase date." },
+    { name: "term", label: "Term", type: "select", defaultValue: termChoice(termOf(d)), options: opts(TERMS), when: termNow },
+    { name: "term_other", label: "Number of days", type: "number", min: 1, step: 1, defaultValue: termOf(d) && termChoice(termOf(d)) === "other" ? termOf(d) ?? undefined : undefined,
+      when: (v) => termNow(v) && v.term === "other" },
+    { name: "return_value", label: "Interest rate (% a year)", type: "number", min: 0, step: 0.0001, defaultValue: d?.return_value ?? undefined, when: timedNow,
+      help: d && d.return_kind !== "percent_year" && d.return_kind !== "not_agreed" ? "This was saved as a different kind of return: open the question above the figures to read it as a yearly rate." : undefined },
+    { name: "payout_frequency_deposit", label: "Interest is paid", type: "select", options: opts(DEPOSIT_PAYS), when: depositNow,
+      defaultValue: d && d.kind === "fixed_deposit" && d.payout_frequency && d.payout_frequency !== "once" ? d.payout_frequency : "" },
+    { name: "payout_frequency_bond", label: "Interest is paid", type: "select", defaultValue: d ? d.payout_frequency === "once" ? "" : d.payout_frequency : "half_yearly",
+      options: opts([["", "At maturity"], ...BOND_FREQUENCIES]), when: bondNow },
+    { name: "term_years", label: "Term in years", type: "select", defaultValue: "", options: opts(TERM_YEARS), when: adding ? bondNow : () => false },
+    { name: "maturity_on", label: "Maturity date", type: "date", defaultValue: d?.maturity_on ?? undefined, when: timedNow,
+      help: "Worked out from the start date and term when left empty. Change it if the paper says otherwise." },
+    { name: "first_payout_on_bond", label: "First interest date", type: "date", defaultValue: d?.first_payout_on ?? undefined, when: paysNow, help: "Worked out when left empty." },
+    { name: "expected_total_bill", label: "Maturity amount", type: "money", currency: cur, min: 0, step: 0.01, defaultValue: d?.expected_total ?? undefined, when: billNow,
+      help: "Worked out from the rate. Change it only to match what the bank's paper says." },
+    { name: "working", label: "Worked out", type: "custom", when: timedNow, render: (_value, _set, v) => {
+      const w = timedWorking({ ...v, amount: v.amount || d?.amount_invested || "", face_value: v.face_value || d?.face_value || d?.amount_invested || "", price_paid: v.price_paid ?? (d && d.kind === "bond" ? d.amount_invested : ""), expected_total: v.expected_total_bill, first_payout_on: v.first_payout_on_bond, payout_frequency: bondNow(v) ? v.payout_frequency_bond : depositFreq(v) }, cur, bought);
+      if (!w) return null;
+      return (
+        <div className="notice" role="status" aria-live="polite">
+          {w.maturity ? <p><strong>Matures {formatDate(w.maturity)}</strong></p> : <p className="muted">Choose the term or give the maturity date.</p>}
+          {w.lines.map((l) => <p key={l} className="small">{l}</p>)}
+        </div>
+      );
+    } },
+    { name: "rollover_kind", label: "At maturity", type: "select", defaultValue: d?.rollover?.kind || "none", options: opts(ROLLS), when: timedNow },
+    { name: "rollover_for", label: "Roll over for", type: "select", defaultValue: d?.rollover?.for || "times", options: opts(ROLL_FOR),
+      when: (v) => timedNow(v) && v.rollover_kind !== "none" },
+    { name: "rollover_times", label: "How many times", type: "number", min: 1, max: 60, step: 1, defaultValue: d?.rollover?.times ?? 1,
+      when: (v) => timedNow(v) && v.rollover_kind !== "none" && v.rollover_for === "times" },
+    { name: "rollover_until", label: "Until", type: "date", defaultValue: d?.rollover?.until ?? undefined,
+      when: (v) => timedNow(v) && v.rollover_kind !== "none" && v.rollover_for === "until",
+      help: "The books don't change by themselves at maturity: you're reminded, and it takes one step to record." },
+    // Everything else keeps its form.
+    { name: "return_kind", label: "Expected return", type: "select", defaultValue: d?.return_kind || "not_agreed", options: opts(RETURNS), when: (v) => !timedNow(v) },
+    { name: "return_value_other", label: "Rate, percentage or amount", type: "number", min: 0, step: 0.0001, defaultValue: d?.return_value ?? undefined, when: (v) => !timedNow(v),
       help: "A percentage for the rates and shares; an amount for expected profit." },
-    { name: "access", label: "When the money can be taken", type: "select", defaultValue: d?.access || "not_agreed", options: opts(ACCESS) },
-    { name: "maturity_on", label: "Maturity date", type: "date", defaultValue: d?.maturity_on ?? undefined },
-    { name: "first_payout_on", label: "First payout date", type: "date", defaultValue: d?.first_payout_on ?? undefined },
-    { name: "payout_frequency", label: "Payouts", type: "select", defaultValue: d?.payout_frequency || "", options: opts(FREQUENCIES) },
-    { name: "payout_amount", label: "Each payout, about", type: "money", currency: cur, min: 0, step: 0.01, defaultValue: d?.payout_amount ?? undefined },
-    { name: "lock_in_until", label: "Locked in until", type: "date", defaultValue: d?.lock_in_until ?? undefined },
-    { name: "expected_total", label: "Expected back at the end", type: "money", currency: cur, min: 0, step: 0.01, defaultValue: d?.expected_total ?? undefined,
+    { name: "access", label: "When the money can be taken", type: "select", defaultValue: d?.access || "not_agreed", options: opts(ACCESS), when: (v) => !timedNow(v) },
+    { name: "maturity_on_other", label: "Maturity date", type: "date", defaultValue: d?.maturity_on ?? undefined, when: (v) => !timedNow(v) },
+    { name: "first_payout_on", label: "First payout date", type: "date", defaultValue: d?.first_payout_on ?? undefined, when: (v) => !timedNow(v) },
+    { name: "payout_frequency", label: "Payouts", type: "select", defaultValue: d?.payout_frequency || "", options: opts(FREQUENCIES), when: (v) => !timedNow(v) },
+    { name: "payout_amount", label: "Each payout, about", type: "money", currency: cur, min: 0, step: 0.01, defaultValue: d?.payout_amount ?? undefined, when: (v) => !timedNow(v) },
+    { name: "lock_in_until", label: "Locked in until", type: "date", defaultValue: d?.lock_in_until ?? undefined, when: (v) => !timedNow(v) },
+    { name: "expected_total", label: "Expected back at the end", type: "money", currency: cur, min: 0, step: 0.01, defaultValue: d?.expected_total ?? undefined, when: (v) => !timedNow(v),
       help: "Worked out from the rate and dates when left empty." },
     { name: "risk", label: "Risk", type: "select", defaultValue: d?.risk || "", options: opts(RISKS) },
-    { name: "network", label: "Network (digital assets)", type: "text", defaultValue: d?.network, placeholder: "For example, Bitcoin or Tron" },
-    { name: "address", label: "Public address (digital assets)", type: "text", defaultValue: d?.address_full ?? undefined },
-    { name: "keys_kept", label: "Where the keys are", type: "text", defaultValue: d?.keys_kept ?? undefined,
+    { name: "network", label: "Network (digital assets)", type: "text", defaultValue: d?.network, placeholder: "For example, Bitcoin or Tron", when: (v) => !timedNow(v) },
+    { name: "address", label: "Public address (digital assets)", type: "text", defaultValue: d?.address_full ?? undefined, when: (v) => !timedNow(v) },
+    { name: "keys_kept", label: "Where the keys are", type: "text", defaultValue: d?.keys_kept ?? undefined, when: (v) => !timedNow(v),
       help: "Only where they're kept, e.g. \"Recovery phrase in Ada's vault\". Never the keys themselves." },
     { name: "notes", label: "Notes", type: "textarea", defaultValue: d?.notes ?? undefined },
   ];
 }
 
+/** Saving sends and changes only what the person changed: each field is compared with what the form was opened with. */
+export function onlyWhatChanged(body: Record<string, unknown>, before: InvDetail): Record<string, unknown> {
+  const was: Record<string, unknown> = { ...before, rollover_kind: before.rollover?.kind ?? "none", rollover_for: before.rollover?.for ?? "",
+    rollover_times: before.rollover?.times ?? "", rollover_until: before.rollover?.until ?? "", term_days: termOf(before), address: before.address_full ?? before.address };
+  const blank = (x: unknown) => x === null || x === undefined || String(x).trim() === "";
+  const same = (a: unknown, b: unknown) => (blank(a) && blank(b)) || String(a) === String(b)
+    || (!blank(a) && !blank(b) && /^-?[\d.,]+$/.test(String(a)) && /^-?[\d.,]+$/.test(String(b)) && numOf(a) === numOf(b));
+  const out: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(body)) {
+    if (k === "investors") { out[k] = val; continue; }
+    if (!same(val, was[k])) out[k] = val;
+  }
+  return out;
+}
+
 /** The form's fields for the server. The expected total goes only when typed or changed, so a new rate can recompute it. */
 function detailBody(v: FormValues, before?: InvDetail) {
   const out: Record<string, unknown> = {};
-  for (const k of ["name", "kind", "kind_other", "platform", "external_reference", "return_kind", "return_value", "access", "maturity_on", "first_payout_on",
-    "payout_frequency", "payout_amount", "lock_in_until", "expected_total", "risk", "network", "address", "keys_kept", "notes"]) out[k] = text(v, k);
-  out.investors = list(v, "investors").map((person_id) => ({ person_id }));
+  for (const k of ["name", "kind", "kind_other", "platform", "external_reference", "risk", "notes"]) out[k] = text(v, k);
+  const ids = list(v, "investors");
+  out.investors = ids.map((person_id) => ({ person_id }));
+  const kind = text(v, "kind");
+  if (TIMED_KINDS.includes(kind)) {
+    const begins = text(v, "start_on") || before?.invested_on || text(v, "invested_on");
+    Object.assign(out, { return_value: text(v, "return_value"), start_on: text(v, "start_on"), maturity_on: text(v, "maturity_on") });
+    if (!before) out.return_kind = "percent_year";
+    const planKind = text(v, "rollover_kind") || "none";
+    const plan = planKind === "none" ? { rollover_kind: "none" } : { rollover_kind: planKind, rollover_for: text(v, "rollover_for"),
+      rollover_times: text(v, "rollover_times"), rollover_until: text(v, "rollover_until") };
+    if (kind === "bond") {
+      const years = numOf(v.term_years);
+      if (!out.maturity_on && years && begins) out.maturity_on = addMonths(begins, years * 12);
+      Object.assign(out, { payout_frequency: text(v, "payout_frequency_bond"), first_payout_on: text(v, "first_payout_on_bond"), ...plan });
+      if (!before) out.face_value = text(v, "face_value");
+      else out.face_value = before.face_value ?? "";
+    } else if (paysNow(v)) {
+      // A deposit that pays its interest as it goes: the same as a bond's, over a term in days.
+      const days = v.term === "other" ? text(v, "term_other") : text(v, "term");
+      out.term_days = days;
+      Object.assign(out, { payout_frequency: depositFreq(v), first_payout_on: text(v, "first_payout_on_bond"), ...plan });
+      if (before && out.maturity_on === (before.maturity_on || "") && (Number(days) !== (termOf(before) ?? 0) || out.start_on !== (before.start_on || ""))) out.maturity_on = "";
+    } else {
+      const days = v.term === "other" ? text(v, "term_other") : text(v, "term");
+      out.term_days = days;
+      if (!before || before.kind !== kind) out.access = "maturity";
+      if (kind === "fixed_deposit") Object.assign(out, { payout_frequency: "", first_payout_on: "" });
+      const total = text(v, "expected_total_bill");
+      if (total && !(before && before.expected_total !== null && Number(total) === Number(before.expected_total))) out.expected_total = total;
+      // A new term or start date moves the maturity, unless the maturity date itself was changed.
+      if (before && out.maturity_on === (before.maturity_on || "") && (Number(days) !== (termOf(before) ?? 0) || out.start_on !== (before.start_on || ""))) out.maturity_on = "";
+      Object.assign(out, plan);
+    }
+    return out;
+  }
+  for (const k of ["return_kind", "access", "first_payout_on", "payout_frequency", "payout_amount", "lock_in_until", "expected_total", "network", "address", "keys_kept"]) out[k] = text(v, k);
+  out.return_value = text(v, "return_value_other");
+  out.maturity_on = text(v, "maturity_on_other");
   const total = text(v, "expected_total");
   if (!total || (before && before.expected_total !== null && Number(total) === Number(before.expected_total))) delete out.expected_total;
   return out;
@@ -138,6 +306,43 @@ function usePlatforms() {
     void send<string[]>("/investments/platforms/", "GET").then(setPlatforms).catch(() => setPlatforms([]));
   }, []);
   return platforms;
+}
+
+/** A bar from start to maturity with the words that say what it means. Solid colours, and a text version for screen readers. */
+function ProgressBar({ p, slim }: { p: Progress; slim?: boolean }) {
+  const fill = p.state === "matured" ? "var(--warning, #B26A00)" : p.state === "closed" ? "var(--text-secondary)" : "var(--series-1)";
+  return (
+    <div role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.percent} aria-label={`${p.words}. ${p.left}`}
+      style={{ height: slim ? 6 : 10, borderRadius: 5, background: "var(--line)", overflow: "hidden" }}>
+      <div style={{ width: `${p.state === "not_started" ? 0 : Math.max(2, p.percent)}%`, height: "100%", background: fill }} />
+    </div>
+  );
+}
+
+/** "half-yearly", never the stored word. */
+function frequencyWords(f: string | null | undefined): string {
+  return (FREQUENCIES.find(([k]) => k === (f || "once"))?.[1] || "Once").toLowerCase();
+}
+
+/** Green for money made, red for money lost, plain for none. */
+function toneOf(v: string | number | null | undefined): string {
+  const n = Number(v || 0);
+  return n > 0 ? "money-in" : n < 0 ? "money-out" : "";
+}
+
+function ProgressSummary({ p, currency, paysAsItGoes }: { p: Progress; currency: string; paysAsItGoes: boolean }) {
+  return (
+    <div style={{ margin: "8px 0 12px" }}>
+      <p style={{ margin: "0 0 6px" }}><strong>{p.words}</strong> <span className="muted">· {p.percent}%</span></p>
+      <ProgressBar p={p} />
+      <p className="small muted" style={{ margin: "6px 0 0" }}>
+        {p.left}
+        {p.earned_so_far !== null ? <> · earned so far <span className="money-in">+{fmt(p.earned_so_far, currency)}</span></> : null}
+        {p.maturity_amount !== null ? <> · pays <span className="money-in">{fmt(p.maturity_amount, currency)}</span> at maturity{paysAsItGoes ? " (interest is paid as it goes)" : " (principal and interest)"}</> : null}
+        {p.next_interest ? ` · next interest ${formatDate(p.next_interest.date)}${p.next_interest.amount ? `, ${fmt(p.next_interest.amount, currency)}` : ""}` : ""}
+      </p>
+    </div>
+  );
 }
 
 /** A list of investments with page numbers; opens one in the panel below. */
@@ -152,7 +357,7 @@ function Register({ rows, onOpen, showBook }: { rows: InvRow[]; onOpen: (id: str
             {showBook ? <th scope="col">Book</th> : null}
             <th scope="col" className="num">Still in</th>
             <th scope="col" className="num">Worth</th>
-            <th scope="col">Expected return</th>
+            <th scope="col">Interest or return</th>
             <th scope="col">Next date</th>
             <th scope="col">Status</th>
           </tr>
@@ -163,11 +368,14 @@ function Register({ rows, onOpen, showBook }: { rows: InvRow[]; onOpen: (id: str
               <td>
                 <button type="button" className="link-button" onClick={() => onOpen(r.id)}>{r.name}</button>
                 <span className="muted small block">{r.kind_label} · {r.platform} · since {formatDate(r.invested_on)} · {r.reference}</span>
+                {r.progress && r.status === "active" ? (
+                  <span className="block" style={{ marginTop: 4, maxWidth: 260 }}><ProgressBar p={r.progress} slim /><span className="muted small block">{r.progress.words} · {r.progress.left}</span></span>
+                ) : null}
               </td>
               {showBook ? <td>{r.book}</td> : null}
               <td className="num">{fmt(r.capital, r.currency)}</td>
               <td className="num">{fmt(r.worth, r.currency)}</td>
-              <td>{r.return_label}</td>
+              <td>{r.return_label}{r.rollover_text ? <span className="muted small block">{r.rollover_text}</span> : null}</td>
               <td>{r.status === "active" ? dueText(r.next, r.currency) : "-"}{r.late ? <span className="block"><Status tone="danger">{r.late} late</Status></span> : null}</td>
               <td>{r.status !== "active" ? <Status tone="neutral">{r.status_label}</Status> : null} {confirmationStatus(r)}</td>
             </tr>
@@ -185,6 +393,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [openChain, setOpenChain] = useState<string | null>(null);
   const platforms = usePlatforms();
 
   const load = useCallback(async () => {
@@ -240,18 +449,36 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
       { name: "amount", label: "Worth", type: "money", currency: cur, required: true, min: 0, step: 0.01 }, dateField,
       { name: "note", label: "Source", type: "text", help: "Where the price or value came from." },
     ], (v) => ({ kind: "valuation", amount: text(v, "amount"), date: text(v, "date"), note: text(v, "note") }), "Value recorded") },
-    { label: "Matured", hidden: !(d.kind === "tbill" || d.kind === "fixed_deposit" || d.maturity_on), onSelect: () => write("Matured", "Record", [
+    { label: "Matured", hidden: !(d.kind === "tbill" || d.kind === "bond" || d.kind === "fixed_deposit" || d.maturity_on), onSelect: () => write("Matured", "Record", [
       { name: "amount", label: "Amount received", type: "money", currency: cur, required: true, min: 0, step: 0.01, defaultValue: d.expected_total ?? undefined },
       accountField(true), dateField, noteField,
     ], (v) => ({ kind: "matured", amount: text(v, "amount"), account_id: text(v, "account_id"), date: text(v, "date"), note: text(v, "note") }), "Recorded as matured") },
-    { label: "Matured and rolled over", hidden: !(d.kind === "tbill" || d.kind === "fixed_deposit" || d.maturity_on), onSelect: () => write("Roll over", "Roll over", [
-      { name: "amount", label: "Amount at maturity", type: "money", currency: cur, required: true, min: 0, step: 0.01, defaultValue: d.expected_total ?? undefined },
-      { name: "taken_out", label: "Part taken out", type: "money", currency: cur, min: 0, step: 0.01 }, accountField(false, "Needed only when part is taken out."),
-      dateField, { name: "new_name", label: "Name of the new one", type: "text", defaultValue: d.name },
-      { name: "new_maturity", label: "New maturity date", type: "date" }, noteField,
-    ], (v) => ({ kind: "rolled_over", amount: text(v, "amount"), taken_out: text(v, "taken_out"), account_id: text(v, "account_id"), date: text(v, "date"),
-      note: text(v, "note"), new: { name: text(v, "new_name"), maturity_on: text(v, "new_maturity"), access: text(v, "new_maturity") ? "maturity" : "on_request" } }),
-    "Rolled over") },
+    { label: "Matured and rolled over", hidden: !(d.kind === "tbill" || d.kind === "bond" || d.kind === "fixed_deposit" || d.maturity_on), onSelect: () => {
+      // One step, filled in: the same length from today, the last rate, and for principal only the interest as the part taken out.
+      // A bond (or deposit) that paid its interest as it went gives back its face value; the last payment is added only with interest.
+      const pays = Boolean(d.payout_frequency && d.payout_frequency !== "once" && d.kind !== "tbill");
+      const term = d.term_days || d.figures?.term_days
+        || (d.maturity_on && d.maturity_on > (d.start_on || d.invested_on) ? daysBetween(d.start_on || d.invested_on, d.maturity_on) : null);
+      const lastPayment = pays && d.rollover?.kind === "principal_interest" ? Number(d.figures?.last_payment || d.figures?.coupon || 0) : 0;
+      const back = lastPayment && d.expected_total ? (Number(d.expected_total) + lastPayment).toFixed(2) : d.expected_total ?? undefined;
+      const interest = !pays && d.rollover?.kind === "principal" && d.expected_total ? Math.max(Number(d.expected_total) - Number(d.capital), 0).toFixed(2) : undefined;
+      write("Roll over", "Roll over", [
+        { name: "amount", label: "Amount at maturity", type: "money", currency: cur, required: true, min: 0, step: 0.01, defaultValue: back },
+        { name: "taken_out", label: "Part taken out", type: "money", currency: cur, min: 0, step: 0.01, defaultValue: interest,
+          help: d.rollover?.kind === "principal" ? "Rolling the principal only: the interest is taken out, so choose its account below." : "The rest goes straight into the new one." },
+        accountField(false, "Needed only when part is taken out."),
+        dateField, { name: "new_name", label: "Name of the new one", type: "text", defaultValue: d.name },
+        { name: "new_start", label: "New start date (optional)", type: "date", help: "Empty: it starts on the date above." },
+        { name: "new_maturity", label: "New maturity date", type: "date", defaultValue: term ? addDays(today(), term) : undefined, help: term ? `The same ${term}-day length from today. Change it if the paper says otherwise.` : undefined },
+        { name: "new_rate", label: "Interest rate, % a year", type: "number", min: 0, step: 0.0001, defaultValue: d.return_kind === "percent_year" ? d.return_value ?? undefined : undefined,
+          help: "The last rate. Change it if the rate has changed." },
+        noteField,
+      ], (v) => ({ kind: "rolled_over", amount: text(v, "amount"), taken_out: text(v, "taken_out"), account_id: text(v, "account_id"), date: text(v, "date"),
+        note: text(v, "note"), new: { name: text(v, "new_name"), start_on: text(v, "new_start"), maturity_on: text(v, "new_maturity"),
+          ...(text(v, "new_rate") ? { return_kind: "percent_year", return_value: text(v, "new_rate") } : {}),
+          ...(pays ? {} : { access: text(v, "new_maturity") ? "maturity" : "on_request" }) } }),
+      "Rolled over and the next one recorded");
+    } },
     { label: "Bought", hidden: !coin, onSelect: () => write("Bought", "Record", [
       { name: "asset", label: "Coin or unit", type: "text", required: true, placeholder: "BTC" },
       { name: "quantity", label: "Quantity", type: "number", required: true, min: 0, step: 0.00000001 },
@@ -280,11 +507,11 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
 
   function edit() {
     void askForm({
-      title: `Complete ${d!.name}`, submitLabel: "Save",
+      title: `Edit ${d!.name}`, submitLabel: "Save",
       intro: d!.shared_book ? "Changes you make here are labelled as yours, and the people who invested are asked to confirm them." : undefined,
       fields: detailFields(cur, platforms, d!),
       onSubmit: async (v) => {
-        await send(`/investments/${d!.id}/`, "PATCH", detailBody(v, d!));
+        await send(`/investments/${d!.id}/`, "PATCH", onlyWhatChanged(detailBody(v, d!), d!));
         await done("Saved");
       },
     });
@@ -307,7 +534,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
       <div className="section-head">
         <h3>{d.name} <span className="muted small">{d.reference}</span></h3>
         <div className="cluster">
-          {d.can.manage ? <Button type="button" size="small" variant="secondary" onClick={edit}>Complete details</Button> : null}
+          {d.can.manage ? <Button type="button" size="small" variant="secondary" onClick={edit}>Edit</Button> : null}
           {d.can.record ? <ActionMenu label="Record" actions={records} align="end" /> : null}
           <Button type="button" size="small" variant="quiet" onClick={onClose}>Close</Button>
         </div>
@@ -321,10 +548,18 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
         <div className="figure"><p className="figure-label">Put in</p><p className="figure-value num">{fmt(d.amount_invested, cur)}</p><p className="figure-note">since {formatDate(d.invested_on)}</p></div>
         <div className="figure"><p className="figure-label">Still in</p><p className="figure-value num">{fmt(d.capital, cur)}</p><p className="figure-note">{d.status_label}</p></div>
         <div className="figure"><p className="figure-label">Back so far</p><p className="figure-value num">{fmt(st ? Number(st.received) + Number(st.money_back) : null, cur)}</p>
-          <p className="figure-note">{st?.expected_so_far ? `${fmt(st.expected_so_far, cur)} return expected by now` : "No expected figure"}</p></div>
+          <p className="figure-note">{st?.expected_so_far ? <><span className="money-in">+{fmt(st.expected_so_far, cur)}</span> return expected by now</> : "No expected figure"}</p></div>
         <div className="figure"><p className="figure-label">Worth</p><p className="figure-value num">{fmt(d.worth, cur)}</p>
-          <p className="figure-note">{d.value_on ? `valued ${formatDate(d.value_on)}${d.value_source ? `, ${d.value_source}` : ""}` : "at cost"}</p></div>
+          <p className="figure-note">{d.value_on ? `valued ${formatDate(d.value_on)}${d.value_source ? `, ${d.value_source}` : ""}` : "at cost"}{Number(st?.unrealised || 0) ? <> · <span className={toneOf(st!.unrealised)}>{Number(st!.unrealised) > 0 ? "+" : "−"}{fmt(Math.abs(Number(st!.unrealised)), cur)}</span></> : null}</p></div>
       </div>
+      {d.progress ? <ProgressSummary p={d.progress} currency={cur} paysAsItGoes={d.kind !== "tbill" && Boolean(d.payout_frequency) && d.payout_frequency !== "once"} /> : null}
+      {d.rate_check ? (
+        <div className="notice" role="status">
+          <p><strong>{d.rate_check.question}</strong></p>
+          <p className="small">As a yearly rate it would pay {fmt(d.rate_check.maturity_amount, cur)} at maturity, {fmt(d.rate_check.interest, cur)} of it interest. It shows {fmt(d.rate_check.now, cur)} now.</p>
+          <Button type="button" size="small" onClick={() => void send(`/investments/${d.id}/`, "PATCH", d.rate_check!.fix).then(() => done("Interest rate corrected")).catch((e) => setError(e instanceof Error ? e.message : "Could not correct it"))}>Yes, it&apos;s a yearly rate</Button>
+        </div>
+      ) : null}
       {st?.late.length ? (
         <p className="notice notice-error" role="status">
           {st.late.map((x) => `${DUE_WORDS[x.what]} ${formatDate(x.date)}${x.amount ? ` (about ${fmt(x.amount, cur)})` : ""}: nothing recorded yet`).join(". ")}.
@@ -336,9 +571,23 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
         <dt>Book</dt><dd>{d.book}</dd>
         <dt>Paid from</dt><dd>{d.paid_from_outside ? "Outside the books" : d.paid_from}</dd>
         <dt>Who invested</dt><dd>{d.investors.map((i) => `${i.name}${i.amount ? ` ${fmt(i.amount, cur)}` : ""}${i.share ? ` (${i.share}%)` : ""}`).join(", ") || "Nobody tagged"}</dd>
-        <dt>Expected return</dt><dd>{d.return_label}{d.expected_total ? ` · ${fmt(d.expected_total, cur)} expected back at the end` : ""}</dd>
+        <dt>{d.return_heading || "Expected return"}</dt><dd>{d.return_label}{d.expected_total ? <> · <span className="money-in">{fmt(d.expected_total, cur)}</span> {d.kind === "bond" || d.payout_frequency && d.payout_frequency !== "once" && d.kind === "fixed_deposit" ? "back at maturity" : "expected back at the end (principal and interest)"}</> : null}</dd>
+        {d.figures ? (
+          <>
+            <dt>Purchase and start</dt><dd>Bought {formatDate(d.invested_on)} · interest from {formatDate(d.figures.interest_start)}{d.start_on ? "" : " (the purchase date)"}{d.figures.term_days ? ` · ${d.figures.term_days} days` : ""}</dd>
+            {d.face_value ? <><dt>Face value</dt><dd>{fmt(d.face_value, cur)}</dd></> : null}
+            {d.figures.total_interest ? <><dt>Interest in total</dt><dd><span className="money-in">+{fmt(d.figures.total_interest, cur)}</span>{d.figures.coupon ? <> · <span className="money-in">+{fmt(d.figures.coupon, cur)}</span> each time, {d.figures.payments} payments{d.figures.last_payment && d.figures.last_payment !== d.figures.coupon ? <>, the last <span className="money-in">+{fmt(d.figures.last_payment, cur)}</span></> : null}</> : null}</dd></> : null}
+            {d.figures.total_back ? <><dt>Total back</dt><dd><span className="money-in">{fmt(d.figures.total_back, cur)}</span> · <span className={Number(d.figures.gain) >= 0 ? "money-in" : "money-out"}>{Number(d.figures.gain) >= 0 ? "gain +" : "loss −"}{fmt(Math.abs(Number(d.figures.gain)), cur)}</span></dd></> : null}
+          </>
+        ) : null}
+        {d.rollover && d.rollover.kind !== "none" ? (
+          <>
+            <dt>Roll-over</dt><dd>{d.rollover.text}</dd>
+            {d.rollover.estimate ? <><dt>If the rate stays the same</dt><dd>About <span className="money-in">{fmt(d.rollover.estimate.final_amount, cur)}</span> by {formatDate(d.rollover.estimate.ends_on)}{Number(d.rollover.estimate.interest_taken) > 0 ? `, with ${fmt(d.rollover.estimate.interest_taken, cur)} interest taken out on the way` : ""}. <span className="muted">{d.rollover.estimate.note}</span></dd></> : null}
+          </>
+        ) : null}
         <dt>When the money can be taken</dt>
-        <dd>{d.access_label}{d.maturity_on ? ` · matures ${formatDate(d.maturity_on)}` : ""}{d.first_payout_on ? ` · payouts ${d.payout_frequency || "once"} from ${formatDate(d.first_payout_on)}${d.payout_amount ? `, about ${fmt(d.payout_amount, cur)}` : ""}` : ""}{d.lock_in_until ? ` · locked in until ${formatDate(d.lock_in_until)}` : ""}</dd>
+        <dd>{d.access_label}{d.maturity_on ? ` · matures ${formatDate(d.maturity_on)}` : ""}{d.first_payout_on ? ` · interest or payouts ${frequencyWords(d.payout_frequency)} from ${formatDate(d.first_payout_on)}${d.payout_amount ? `, about ${fmt(d.payout_amount, cur)}` : ""}` : ""}{d.lock_in_until ? ` · locked in until ${formatDate(d.lock_in_until)}` : ""}</dd>
         <dt>Next</dt><dd>{d.status === "active" ? dueText(d.next, cur) : d.status_reason || d.status_label}</dd>
         {d.risk ? <><dt>Risk</dt><dd>{d.risk}</dd></> : null}
         {d.network || d.address ? <><dt>Network</dt><dd>{d.network}{d.address ? ` · ${d.address}` : ""}</dd></> : null}
@@ -350,6 +599,23 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
         <>
           <h4>Held now</h4>
           <table style={table}><tbody>{d.holdings.map((h) => <tr key={h.asset}><td>{h.asset}</td><td style={num}>{h.quantity}</td><td style={num}>cost {fmt(h.cost, cur)}</td></tr>)}</tbody></table>
+        </>
+      ) : null}
+      {d.chain && d.chain.length > 1 ? (
+        <>
+          <h4>Rolled over from and into</h4>
+          <ul className="ledger">
+            {d.chain.map((c) => (
+              <li key={c.id}>
+                <span className="ledger-main">
+                  <span className="ledger-title">{c.current ? `${c.name} (this one)` : <button type="button" className="link-button" onClick={() => setOpenChain(c.id)}>{c.name}</button>}</span>
+                  <span className="ledger-meta">{formatDate(c.invested_on)}{c.maturity_on ? ` · matures ${formatDate(c.maturity_on)}` : ""} · {c.status_label}</span>
+                </span>
+                <span className="ledger-amount num">{c.amount ? fmt(c.amount, cur) : ""}</span>
+              </li>
+            ))}
+          </ul>
+          {openChain ? <InvestmentPanel key={openChain} id={openChain} accounts={accounts} onChanged={onChanged} onClose={() => setOpenChain(null)} /> : null}
         </>
       ) : null}
       <h4>Records</h4>
@@ -404,19 +670,14 @@ function addInvestment(book: Book, platforms: string[], after: (id: string) => v
   void askForm({
     title: `Add an investment to ${book.name}`, submitLabel: "Add investment",
     intro: "Recorded here for the family: the people you tag as having invested are told and asked to confirm it.",
-    fields: [
-      ...detailFields(cur, platforms).slice(0, 6),
-      { name: "amount", label: "Amount invested", type: "money", currency: cur, required: true, min: 0, step: 0.01 },
-      { name: "invested_on", label: "Date invested", type: "date", required: true, defaultValue: today(), max: today() },
-      { name: "paid_from_id", label: "Paid from", type: "select", placeholder: "Outside the books", options: (book.accounts || []).map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })) },
-      { name: "asset", label: "Coin or unit bought (digital assets, shares)", type: "text", placeholder: "BTC" },
-      { name: "quantity", label: "Quantity bought", type: "number", min: 0, step: 0.00000001 },
-      ...detailFields(cur, platforms).slice(6),
-    ],
+    fields: detailFields(cur, platforms, undefined, book),
     onSubmit: async (v) => {
+      const bond = text(v, "kind") === "bond";
+      const timed = TIMED_KINDS.includes(text(v, "kind"));
       const made = await send<{ id: string }>(`/entities/${book.id}/investments/`, "POST", {
-        ...detailBody(v), amount: text(v, "amount"), invested_on: text(v, "invested_on"), paid_from_id: text(v, "paid_from_id"),
-        asset: text(v, "asset"), quantity: text(v, "quantity"),
+        ...detailBody(v), amount: bond ? text(v, "price_paid") || text(v, "face_value") : timed ? text(v, "amount") : text(v, "amount_other"),
+        invested_on: text(v, "invested_on"), paid_from_id: text(v, "paid_from_id"),
+        asset: timed ? "" : text(v, "asset"), quantity: timed ? "" : text(v, "quantity"),
       });
       after(made.id);
     },
@@ -459,7 +720,7 @@ export function BookInvestments({ book, canManage, act, base }: { book: Book; ca
 }
 
 async function downloadTax(bookId: string, year: number) {
-  const { token, familyGroupId } = ctx();
+  const { familyGroupId } = ctx();
   const res = await authFetch(`${API_BASE}/finance/entities/${bookId}/investments/tax/?as=csv&year=${year}`, {
     headers: { ...(familyGroupId ? { "X-Family-Group-ID": familyGroupId } : {}) },
   });
@@ -472,21 +733,49 @@ async function downloadTax(bookId: string, year: number) {
   URL.revokeObjectURL(url);
 }
 
-function Bars({ rows, currency }: { rows: { label: string; value: string }[]; currency: string }) {
-  const max = Math.max(1, ...rows.map((r) => Number(r.value)));
-  if (!rows.length) return <p className="muted small">Nothing yet.</p>;
+const SPREADS = [["kind", "Kind", "What kind of investment holds our money"], ["platform", "Where", "Which bank, platform or person holds it"],
+  ["investor", "Who", "Whose money it is, by their share"], ["book", "Book", "Which fund or book it belongs to"]] as const;
+
+/** Where is our money: one donut with a switch between kind, place, person and book. Each currency on its own, never added together. */
+function WhereIsOurMoney({ analysis }: { analysis: Analysis }) {
+  const codes = analysis.currencies.length ? analysis.currencies : [HOME_CURRENCY];
+  const [by, setBy] = useState<(typeof SPREADS)[number][0]>("kind");
+  const [code, setCode] = useState(codes[0]);
+  const shown = codes.includes(code) ? code : codes[0];
+  const rows = (analysis.by_currency?.[shown]?.spread ?? analysis.spread)[by];
+  const total = rows.reduce((s, r) => s + Number(r.value), 0);
+  const meaning = SPREADS.find((s) => s[0] === by)!;
   return (
-    <ul className="spread-bars" style={{ listStyle: "none", padding: 0, margin: 0 }}>
-      {rows.slice(0, 8).map((r) => (
-        <li key={r.label} style={{ display: "grid", gridTemplateColumns: "minmax(90px, 1fr) 2fr auto", gap: 8, alignItems: "center", padding: "4px 0" }}>
-          <span>{r.label}</span>
-          <span aria-hidden style={{ height: 8, borderRadius: 4, background: "var(--line)" }}>
-            <span style={{ display: "block", height: 8, borderRadius: 4, width: `${(Number(r.value) / max) * 100}%`, background: "var(--accent, #52B788)" }} />
-          </span>
-          <span className="num small">{fmt(r.value, currency)}</span>
-        </li>
-      ))}
-    </ul>
+    <section aria-label="Where our money is" style={{ gridColumn: "1 / -1" }}>
+      <div className="section-head">
+        <h3>Where is our money?</h3>
+        <div className="cluster">
+          {codes.length > 1 ? (
+            <SearchSelect className="ui-input" aria-label="Currency" value={shown} onChange={(e) => setCode(e.target.value)}>{codes.map((c) => <option key={c} value={c}>{c}</option>)}</SearchSelect>
+          ) : null}
+          <div role="group" aria-label="Split by" className="cluster">
+            {SPREADS.map(([k, label]) => (
+              <Button key={k} type="button" size="small" variant={by === k ? "secondary" : "quiet"} aria-pressed={by === k} onClick={() => setBy(k)}>{label}</Button>
+            ))}
+          </div>
+        </div>
+      </div>
+      <p className="muted small">{meaning[2]}, in {shown}. What each is worth now, with its share of the {fmt(total, shown)} in total.{codes.length > 1 ? " Each currency is shown on its own." : ""}</p>
+      {rows.length && total > 0 ? <Chart chart="donut" unit="amount" title={`${meaning[1]}: where our ${shown} is`} rows={rows.map((r) => ({ label: r.label, value: Number(r.value) }))} /> : <p className="muted small">Nothing invested here yet.</p>}
+    </section>
+  );
+}
+
+/** Expected against what came in, month by month, with its figures. */
+function ExpectedChart({ rows, cur }: { rows: Analysis["by_month"]; cur: string }) {
+  const within = rows.filter((m) => m.month >= monthsFromNow(-6) && m.month <= monthsFromNow(6));
+  const label = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
+  return (
+    <>
+      <p className="muted small">Payouts we expected each month against what was actually recorded, in {cur}.</p>
+      <Chart chart="grouped" unit="amount" title={`Expected and received each month, in ${cur}`}
+        rows={within.flatMap((m) => [{ label: `${label(m.month)} · Expected`, value: Number(m.expected) }, { label: `${label(m.month)} · Came in`, value: Number(m.actual) }])} />
+    </>
   );
 }
 
@@ -522,12 +811,12 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
   }, [openRow, needBook]);
 
   const cur = analysis?.currencies[0] || books[0]?.primary_currency || HOME_CURRENCY;
-  const p = analysis?.performance;
+  const p = (analysis?.by_currency?.[cur])?.performance ?? analysis?.performance;
   const set = (k: keyof typeof filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const exportUrl = useMemo(() => `/investments/export.csv?${query}`, [query]);
 
   async function exportCsv() {
-    const { token, familyGroupId } = ctx();
+    const { familyGroupId } = ctx();
     const res = await authFetch(`${API_BASE}/finance${exportUrl}`, {
       headers: { ...(familyGroupId ? { "X-Family-Group-ID": familyGroupId } : {}) },
     });
@@ -561,12 +850,12 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
       {p ? (
         <section className="figures four" aria-label="Performance">
           <div className="figure"><p className="figure-label">Money put in</p><p className="figure-value num">{fmt(p.money_in, cur)}</p></div>
-          <div className="figure"><p className="figure-label">Money back</p><p className="figure-value num">{fmt(p.money_back, cur)}</p><p className="figure-note">payouts and money taken out</p></div>
-          <div className="figure"><p className="figure-label">Gains</p><p className="figure-value num">{fmt(p.realised, cur)}</p><p className="figure-note">realised · {fmt(p.unrealised, cur)} not yet taken</p></div>
-          <div className="figure"><p className="figure-label">Return a year</p><p className="figure-value num">{p.return_per_year ? `${p.return_per_year}%` : "-"}</p><p className="figure-note">worth now {fmt(p.worth, cur)}</p></div>
+          <div className="figure"><p className="figure-label">Money back</p><p className={`figure-value num ${toneOf(p.money_back)}`}>{fmt(p.money_back, cur)}</p><p className="figure-note">payouts and money taken out</p></div>
+          <div className="figure"><p className="figure-label">Gains</p><p className={`figure-value num ${toneOf(p.realised)}`}>{fmt(p.realised, cur)}</p><p className="figure-note">realised · {fmt(p.unrealised, cur)} not yet taken</p></div>
+          <div className="figure"><p className="figure-label">Return a year so far</p><p className="figure-value num">{p.return_per_year ? `${p.return_per_year}%` : "-"}</p><p className="figure-note">worth now {fmt(p.worth, cur)}</p></div>
         </section>
       ) : null}
-      {analysis?.mixed_currencies ? <p className="muted small">Totals add up amounts in {analysis.currencies.join(", ")} without converting them; filter by book for exact figures.</p> : null}
+      {analysis?.mixed_currencies ? <p className="muted small">The figures above are in {cur} only. {analysis.currencies.filter((c) => c !== cur).join(", ")} {analysis.currencies.length > 2 ? "are" : "is"} never added to them: switch the currency in the charts below.</p> : null}
 
       <div className="cluster" style={{ margin: "12px 0" }} role="search" aria-label="Filter investments">
         <input className="ui-input" type="search" placeholder="Search" aria-label="Search" value={filters.q} onChange={set("q")} />
@@ -613,27 +902,9 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
           </section>
           <section aria-label="Expected against actual">
             <div className="section-head"><h3>Expected against actual</h3></div>
-            {analysis.by_month.length ? (
-              <table style={table}>
-                <thead><tr><th>Month</th><th style={num}>Expected</th><th style={num}>Came in</th></tr></thead>
-                <tbody>
-                  {analysis.by_month.filter((m) => m.month >= monthsFromNow(-6) && m.month <= monthsFromNow(6)).map((m) => (
-                    <tr key={m.month} style={{ borderTop: "1px solid var(--line)" }}>
-                      <td>{new Date(`${m.month}-01T00:00:00`).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</td>
-                      <td style={num}>{fmt(m.expected, cur)}</td>
-                      <td style={num} className={Number(m.actual) < Number(m.expected) && m.month < today().slice(0, 7) ? "money-out" : undefined}>{fmt(m.actual, cur)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : <p className="empty-line">Nothing expected or received yet.</p>}
+            {analysis.by_month.length ? <ExpectedChart rows={analysis.by_currency?.[cur]?.by_month ?? analysis.by_month} cur={cur} /> : <p className="empty-line">Nothing expected or received yet.</p>}
           </section>
-          {(["kind", "platform", "investor", "book"] as const).map((k) => (
-            <section key={k} aria-label={`Spread by ${k}`}>
-              <div className="section-head"><h3>By {k === "platform" ? "where the money went" : k}</h3></div>
-              <Bars rows={analysis.spread[k]} currency={cur} />
-            </section>
-          ))}
+          <WhereIsOurMoney analysis={analysis} />
         </div>
       ) : null}
 

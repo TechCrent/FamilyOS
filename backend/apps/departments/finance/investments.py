@@ -27,6 +27,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from apps.platform.common.text import money_text
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from . import investment_math as im
@@ -63,6 +64,9 @@ T = Transaction
 BACK_KINDS = {A.WITHDRAWAL, A.MATURED, A.SELL, A.ROLLED_OVER}
 # Money goes in with these.
 IN_KINDS = {A.INVESTED, A.TOP_UP, A.BUY}
+INTEREST_KINDS = {INV.Kind.TBILL, INV.Kind.BOND, INV.Kind.FIXED_DEPOSIT}
+# Changing any of these on a bill, bond or deposit works its figures out again.
+FIGURE_FIELDS = {"return_kind", "return_value", "maturity_on", "start_on", "term_days", "face_value", "payout_frequency", "first_payout_on"}
 MONEY_FIELDS = ("amount_invested", "capital", "return_value", "payout_amount", "expected_total", "value")
 # Anything that looks like a secret is refused in free-text fields (§6: pointers only, never keys).
 SECRET_RE = re.compile(r"\b(?:[a-z]{3,8}\s+){11,23}[a-z]{3,8}\b|\b(?:xprv|xpriv|tprv)[1-9A-HJ-NP-Za-km-z]{20,}|\b[5KL][1-9A-HJ-NP-Za-km-z]{50,51}\b|\b(?:0x)?[0-9a-fA-F]{64}\b")
@@ -70,6 +74,7 @@ EDITABLE = {
     "name", "kind", "kind_other", "platform", "contact_id", "business_id", "property_id", "external_reference",
     "return_kind", "return_value", "access", "maturity_on", "first_payout_on", "payout_frequency", "payout_amount",
     "lock_in_until", "expected_total", "document_ids", "notes", "risk", "network", "address", "keys_kept",
+    "start_on", "term_days", "face_value", "rollover_kind", "rollover_for", "rollover_times", "rollover_until",
 }
 LABELS = {
     "name": "name", "kind": "kind", "kind_other": "description", "platform": "where the money went", "contact_id": "contact",
@@ -78,6 +83,8 @@ LABELS = {
     "first_payout_on": "payout dates", "payout_frequency": "payout dates", "payout_amount": "payout amount",
     "lock_in_until": "lock-in date", "expected_total": "expected total", "document_ids": "documents", "notes": "notes",
     "risk": "risk", "network": "network", "address": "address", "keys_kept": "where the keys are", "investors": "who invested",
+    "start_on": "start date", "term_days": "term", "face_value": "face value", "rollover_kind": "roll-over plan",
+    "rollover_for": "roll-over plan", "rollover_times": "roll-over plan", "rollover_until": "roll-over plan",
 }
 
 
@@ -232,13 +239,31 @@ def _clean_details(data: dict, current: Investment | None = None) -> dict:
         out["external_reference"] = _text(data.get("external_reference"), 128)
     if has("return_kind"):
         out["return_kind"] = _choice(data.get("return_kind"), INV.ReturnKind.values, "the kind of expected return", INV.ReturnKind.NOT_AGREED)
+    if current is None and not has("return_kind") and kind in INTEREST_KINDS and data.get("return_value") not in (None, ""):
+        out["return_kind"] = INV.ReturnKind.PERCENT_YEAR  # a bill, bond or deposit has an interest rate
     if has("return_value"):
         rk = out.get("return_kind") or (current.return_kind if current else INV.ReturnKind.NOT_AGREED)
         high = Decimal("1000") if rk in (INV.ReturnKind.PERCENT_YEAR, INV.ReturnKind.PERCENT_TOTAL, INV.ReturnKind.PROFIT_SHARE) else Decimal("1e14")
         out["return_value"] = _decimal(data.get("return_value"), "the expected return", low=Decimal("0"), high=high)
     if has("access"):
         out["access"] = _choice(data.get("access"), INV.Access.values, "when the money can be taken", INV.Access.NOT_AGREED)
-    for k, what in (("maturity_on", "maturity date"), ("first_payout_on", "first payout date"), ("lock_in_until", "lock-in date")):
+    if has("term_days"):
+        days = _decimal(data.get("term_days"), "the term in days", low=Decimal("1"), high=Decimal(im.MAX_TERM_DAYS))
+        if days is not None and days != days.to_integral_value():
+            raise ValidationPlatformError("Enter the term as a whole number of days.")
+        out["term_days"] = int(days) if days is not None else None
+    if has("face_value"):
+        out["face_value"] = _decimal(data.get("face_value"), "the face value", low=Decimal("0.01"), high=Decimal("1e14"))
+    if has("rollover_kind"):
+        out["rollover_kind"] = _choice(data.get("rollover_kind"), (im.ROLL_NONE, im.ROLL_PRINCIPAL, im.ROLL_ALL), "how it rolls over", im.ROLL_NONE)
+    if has("rollover_for"):
+        out["rollover_for"] = _choice(data.get("rollover_for"), (im.ROLL_TIMES, im.ROLL_UNTIL, im.ROLL_OPEN), "how long it rolls over")
+    if has("rollover_times"):
+        times = _decimal(data.get("rollover_times"), "the number of roll-overs", low=Decimal("1"), high=Decimal(im.MAX_ROLL_TIMES))
+        if times is not None and times != times.to_integral_value():
+            raise ValidationPlatformError("Enter the number of roll-overs as a whole number.")
+        out["rollover_times"] = int(times) if times is not None else None
+    for k, what in (("start_on", "start date"), ("maturity_on", "maturity date"), ("first_payout_on", "first payout date"), ("lock_in_until", "lock-in date"), ("rollover_until", "roll-over end date")):
         if has(k):
             out[k] = _opt_date(data.get(k), what)
     if has("payout_frequency"):
@@ -269,16 +294,234 @@ def _clean_details(data: dict, current: Investment | None = None) -> dict:
 
 
 def _check_dates(inv: Investment):
+    start = im.interest_start(inv)
     if inv.maturity_on and inv.maturity_on < inv.invested_on:
         raise ValidationPlatformError("The maturity date is before the date invested.")
+    if inv.maturity_on and inv.maturity_on < start:
+        raise ValidationPlatformError("The maturity date is before the start date.")
     if inv.first_payout_on and inv.first_payout_on < inv.invested_on:
         raise ValidationPlatformError("The first payout is before the date invested.")
+    if inv.first_payout_on and inv.first_payout_on < start:
+        raise ValidationPlatformError("The first payout is before the start date.")
+    _check_plan(inv)
     if inv.access == INV.Access.MATURITY and not inv.maturity_on:
         raise ValidationPlatformError("Give the maturity date.")
     if inv.access == INV.Access.PAYOUTS and not inv.first_payout_on:
         raise ValidationPlatformError("Give the first payout date.")
     if inv.access == INV.Access.LOCK_IN and not inv.lock_in_until:
         raise ValidationPlatformError("Give the date the lock-in ends.")
+
+
+# --- bills, bonds and deposits: what is worked out for them -----------------------------------------
+
+
+def _term_days(inv) -> int | None:
+    """The term of a bill or deposit: as given, or from its start and maturity dates."""
+    if inv.term_days:
+        return inv.term_days
+    start = im.interest_start(inv)
+    return (inv.maturity_on - start).days if inv.maturity_on and inv.maturity_on > start else None
+
+
+def _derive(inv: Investment, told: set, *, base: Decimal, fresh: bool, changed: set) -> None:
+    """Fill in what follows from what was given: maturity date from the term, the maturity amount, a bond's
+    interest payments. Anything the person gave themselves (`told`) is left as it is."""
+    if inv.kind not in INTEREST_KINDS:
+        inv.face_value = None
+        if (fresh and inv.expected_total is None) or (not fresh and {"return_kind", "return_value", "maturity_on", "start_on"} & changed
+                                                      and "expected_total" not in told):
+            inv.expected_total = im.expected_total(amount=base, return_kind=inv.return_kind, return_value=inv.return_value,
+                                                   start=im.interest_start(inv), end=inv.maturity_on)
+        return
+    start, new_kind = im.interest_start(inv), fresh or "kind" in changed
+    bond = inv.kind == INV.Kind.BOND
+    if not bond:
+        inv.face_value = None
+        if inv.maturity_on is None and inv.term_days:
+            inv.maturity_on, inv.maturity_from_term = im.maturity_from_term(start, inv.term_days), True
+        elif ("term_days" in told or "start_on" in told) and "maturity_on" not in told and inv.term_days:
+            inv.maturity_on, inv.maturity_from_term = im.maturity_from_term(start, inv.term_days), True
+        elif "maturity_on" in told and "term_days" not in told and inv.maturity_on:
+            inv.term_days = (inv.maturity_on - start).days if inv.maturity_on > start else None
+            inv.maturity_from_term = False  # the person gave the date: it stays when the start moves
+        elif "maturity_on" in told and "term_days" in told and inv.term_days:
+            inv.maturity_from_term = inv.maturity_on == im.maturity_from_term(start, inv.term_days)
+        if inv.kind == INV.Kind.TBILL and new_kind and "access" not in told and inv.maturity_on:
+            inv.access = INV.Access.MATURITY  # a bill pays at maturity: not asked
+    else:
+        inv.term_days = None
+        if inv.face_value is None and fresh:
+            inv.face_value = base
+        if not inv.payout_frequency and new_kind and "payout_frequency" not in told:
+            inv.payout_frequency = INV.Frequency.HALF_YEARLY
+    moved = new_kind or bool(FIGURE_FIELDS & changed)
+    coupons = inv.payout_frequency in im.MONTHS  # a bond, or a deposit that pays interest as it goes
+    if coupons and "first_payout_on" not in told and (new_kind or {"payout_frequency", "start_on", "maturity_on", "first_payout_on"} & changed):
+        inv.first_payout_on = im.first_coupon_date(start, inv.payout_frequency, inv.maturity_on)
+    if coupons:
+        if new_kind and "access" not in told and inv.first_payout_on:
+            inv.access = INV.Access.PAYOUTS
+    elif (bond or inv.kind == INV.Kind.FIXED_DEPOSIT) and new_kind and "access" not in told and inv.maturity_on:
+        inv.access = INV.Access.MATURITY
+    if moved or "payout_amount" in told or "expected_total" in told:
+        _settle(inv, base, told=told, reset=moved)
+
+
+# --- the principal timeline and the one schedule -------------------------------------------------------------------
+
+
+def _timeline(inv: Investment, base: Decimal | None = None) -> tuple[Decimal, list]:
+    """The principal at the start, and the top-ups and withdrawals after it as (date, change, when recorded). Reversed records
+    are left out, so undoing one puts everything back exactly."""
+    if inv._state.adding:
+        return (inv.face_value if inv.face_value is not None else (base if base is not None else inv.amount_invested)), []
+    moves = [a for a in _live(inv) if a.kind in (A.TOP_UP, A.BUY, A.WITHDRAWAL)]
+    events = [(a.date, (a.amount or ZERO) if a.kind != A.WITHDRAWAL else -(a.capital or ZERO), a.created_at) for a in moves]
+    if inv.kind == INV.Kind.BOND and inv.face_value is not None:
+        p0 = inv.face_value - sum((x for _, x, _ in events), ZERO)
+    else:
+        p0 = inv.amount_invested - sum(((a.amount or ZERO) for a in moves if a.kind != A.WITHDRAWAL), ZERO)
+    return p0, events
+
+
+def _held(inv: Investment) -> Decimal:
+    """The money put in, net of what was withdrawn. A fee is not money taken back, so it never counts as interest."""
+    out = inv.amount_invested - sum(((a.capital or ZERO) for a in _live(inv) if a.kind == A.WITHDRAWAL), ZERO)
+    return out if out > 0 else inv.amount_invested
+
+
+def _pairs(events: list) -> list:
+    return [(d, x) for d, x, _ in events]
+
+
+def payments_of(inv: Investment) -> list | None:
+    """The interest payments of something that pays regularly: THE schedule every reader uses. None when there is nothing to work
+    them out from (no yearly rate, no maturity): its dates then run on without an end, with the typed amount or none."""
+    if (inv.kind not in INTEREST_KINDS or inv.payout_frequency not in im.MONTHS or inv.return_kind != INV.ReturnKind.PERCENT_YEAR
+            or inv.return_value is None or not inv.maturity_on):
+        return None
+    p0, ev = _timeline(inv)
+    typed = inv.payout_amount if inv.typed_payout_base else None
+    return im.schedule(p0=p0, events=_pairs(ev), rate=inv.return_value, frequency=inv.payout_frequency, start=im.interest_start(inv),
+                       first=inv.first_payout_on, maturity=inv.maturity_on, typed=typed, typed_base=inv.typed_payout_base)
+
+
+def _next_payment(inv: Investment, today=None) -> Decimal | None:
+    """The amount shown as the payment: the next one from the schedule (the typed one stays in Edit), else what is stored."""
+    sched = payments_of(inv)
+    if not sched:
+        return inv.payout_amount
+    today = today or timezone.localdate()
+    return next((p.amount for p in sched if p.date >= today), sched[-1].amount)
+
+
+def _due(inv: Investment, *, until: datetime.date) -> list:
+    """Every date money can be taken, from the one schedule."""
+    return im.due_dates(inv, until=until, payments=payments_of(inv))
+
+
+def _adj(inv: Investment, delta: Decimal, day: datetime.date) -> Decimal:
+    """Money added (or taken out) on `day` moves a typed total by itself and its own interest from then to maturity. For "% in total"
+    the added money earns the same percent in proportion to the days left of the term."""
+    if inv.return_value is None or not inv.maturity_on:
+        return delta
+    start = im.interest_start(inv)
+    left = Decimal(max((inv.maturity_on - max(day, start)).days, 0))
+    if inv.return_kind == INV.ReturnKind.PERCENT_YEAR:
+        return delta * (1 + inv.return_value / 100 * left / im.DAY_COUNT)
+    if inv.return_kind == INV.ReturnKind.PERCENT_TOTAL and inv.maturity_on > start:
+        return delta * (1 + inv.return_value / 100 * left / Decimal((inv.maturity_on - start).days))
+    return delta
+
+
+def _expected_now(inv: Investment, p0: Decimal, events: list) -> Decimal | None:
+    """What a bill or deposit that pays everything at maturity is expected to pay, with the money held over its term. Something
+    that pays as it goes is expected to give back its principal only."""
+    paying = inv.payout_frequency in im.MONTHS
+    if inv.typed_total is not None:
+        total = inv.typed_total
+        for day, delta, made in events:
+            if inv.typed_total_at and made > inv.typed_total_at:
+                total += delta if paying else _adj(inv, delta, day)
+        return im.cents(max(total, ZERO))
+    if paying:
+        return im.cents(max(p0 + sum((x for _, x, _ in events), ZERO), ZERO))
+    return im.maturity_total(p0=p0, events=_pairs(events), return_kind=inv.return_kind, rate=inv.return_value, start=im.interest_start(inv),
+                             maturity=inv.maturity_on)
+
+
+def _settle(inv: Investment, base: Decimal | None, *, told=frozenset(), reset: bool = False) -> None:
+    """Work out the payment and the expected total from the schedule and the principal held. A figure the person typed is kept and moved
+    with the money (`typed_*` remember what was typed); a figure field that changed (`reset`) drops typed figures not given again."""
+    if inv.kind not in INTEREST_KINDS:
+        return
+    p0, ev = _timeline(inv, base)
+    now = p0 + sum((x for _, x, _ in ev), ZERO)
+    if "payout_amount" in told and inv.payout_amount is not None:
+        inv.typed_payout_base = now
+    elif reset:
+        inv.typed_payout_base = None
+    if "expected_total" in told:
+        inv.typed_total, inv.typed_total_at = inv.expected_total, timezone.now()
+    elif reset:
+        inv.typed_total, inv.typed_total_at = None, None
+    start, coupons = im.interest_start(inv), inv.payout_frequency in im.MONTHS
+    bond = inv.kind == INV.Kind.BOND
+    percent = inv.return_kind == INV.ReturnKind.PERCENT_YEAR
+    if (bond or coupons) and percent and inv.maturity_on and inv.return_value is not None:
+        fig = im.bond_figures(face=p0, price=p0, rate=inv.return_value, frequency=inv.payout_frequency, start=start, first=inv.first_payout_on,
+                              maturity=inv.maturity_on, events=_pairs(ev), typed=inv.payout_amount if inv.typed_payout_base else None,
+                              typed_base=inv.typed_payout_base)
+        if fig:
+            if coupons and not inv.typed_payout_base:
+                inv.payout_amount = fig["coupon"]
+            if "expected_total" not in told:
+                inv.expected_total = _expected_now(inv, p0, ev) if inv.typed_total is not None else fig["maturity_amount"]
+            return
+    if "expected_total" not in told:
+        inv.expected_total = _expected_now(inv, p0, ev)
+
+
+def _settle_money(inv: Investment) -> None:
+    """After money went in or out (or its record was undone): everything that depends on the principal is worked out again."""
+    if inv.kind not in INTEREST_KINDS:
+        return
+    if inv.capital <= 0:
+        inv.expected_total = ZERO  # all taken out: nothing more is expected
+        return
+    _settle(inv, inv.capital)
+
+
+def _pin_typed(inv: Investment) -> None:
+    """A figure typed before totals were remembered: if it is not what the rate gives, keep it as typed so it moves with the money."""
+    if inv.kind not in INTEREST_KINDS or inv.typed_total is not None or inv.expected_total is None:
+        return
+    p0, ev = _timeline(inv)
+    if _expected_now(inv, p0, ev) != inv.expected_total:
+        inv.typed_total, inv.typed_total_at = inv.expected_total, timezone.now()
+
+
+def _check_plan(inv: Investment) -> None:
+    """The roll-over plan: bills, bonds and deposits roll over; say for how long."""
+    if inv.rollover_kind in ("", im.ROLL_NONE):
+        inv.rollover_kind, inv.rollover_for, inv.rollover_times, inv.rollover_until = im.ROLL_NONE, "", None, None
+        return
+    if inv.kind not in INTEREST_KINDS:
+        raise ValidationPlatformError("Only treasury bills, bonds and fixed deposits roll over.")
+    if not inv.maturity_on:
+        raise ValidationPlatformError("Give the maturity date to plan a roll-over.")
+    if inv.rollover_for == im.ROLL_TIMES:
+        if not inv.rollover_times:
+            raise ValidationPlatformError("Say how many times it rolls over.")
+        inv.rollover_until = None
+    elif inv.rollover_for == im.ROLL_UNTIL:
+        if not inv.rollover_until or inv.rollover_until <= inv.maturity_on:
+            raise ValidationPlatformError("The roll-over end date must be after the maturity date.")
+        inv.rollover_times = None
+    elif inv.rollover_for == im.ROLL_OPEN:
+        inv.rollover_times = inv.rollover_until = None
+    else:
+        raise ValidationPlatformError("Say how long it rolls over: a number of times, until a date, or until told otherwise.")
 
 
 def _investors(entity, rows) -> list[dict]:
@@ -306,6 +549,28 @@ def _investors(entity, rows) -> list[dict]:
     if sum(shares, ZERO) > 100:
         raise ValidationPlatformError("The shares add up to more than 100%.")
     return out
+
+
+def weights(inv) -> dict:
+    """Each investor's fraction of the investment, as a number from 0 to 1. Their percentage when one is set; whoever has
+    none splits what is left equally (and everyone equally when nobody has one). Top-ups, payouts, roll-overs and the
+    analysis all use this, so they agree."""
+    rows = list(inv.investors.all())
+    if not rows:
+        return {}
+    known: dict = {}
+    # An older record with an amount and no percentage: each amount over what was put in. After a top-up the amounts no
+    # longer add up to it, so they are taken over their own total (the same proportions).
+    amounts = sum((r.amount for r in rows if r.share is None and r.amount is not None), ZERO)
+    whole = amounts if all(r.share is None and r.amount is not None for r in rows) and amounts > 0 else inv.amount_invested
+    for r in rows:
+        if r.share is not None:
+            known[r.person_id] = r.share / 100
+        elif r.amount is not None and whole > 0:
+            known[r.person_id] = r.amount / whole
+    blank = [r for r in rows if r.person_id not in known]
+    each = max(Decimal(1) - sum(known.values(), ZERO), ZERO) / len(blank) if blank else ZERO
+    return {r.person_id: known.get(r.person_id, each) for r in rows}
 
 
 def _set_investors(inv, rows):
@@ -464,7 +729,10 @@ def create_investment(*, actor, entity, data: dict) -> Investment:
     if console and not is_shared_book(entity):
         raise PermissionDeniedError("The console records family investments only.")
     details = _clean_details(data)
-    amount = positive(data.get("amount"), "amount invested")
+    given_amount = data.get("amount")
+    if given_amount in (None, "") and details.get("kind") == INV.Kind.BOND and data.get("face_value") not in (None, ""):
+        given_amount = data["face_value"]  # a bond bought at its face value
+    amount = positive(given_amount, "amount invested")
     invested_on = _parse_date(data.get("invested_on"), "date invested")
     if invested_on > timezone.localdate():
         raise ValidationPlatformError("The date invested can't be in the future.")
@@ -484,9 +752,7 @@ def create_investment(*, actor, entity, data: dict) -> Investment:
         raise ValidationPlatformError("Tag who invested.")
     inv = Investment(entity=entity, currency=currency, invested_on=invested_on, amount_invested=amount, capital=amount, paid_from=fa,
                      recorded_by=actor, confirmation=INV.Confirmation.UNCONFIRMED if console else INV.Confirmation.CONFIRMED, **details)
-    if inv.expected_total is None:
-        inv.expected_total = im.expected_total(amount=amount, return_kind=inv.return_kind, return_value=inv.return_value,
-                                               start=invested_on, end=inv.maturity_on)
+    _derive(inv, {k for k, v in details.items() if v not in (None, "")}, base=amount, fresh=True, changed=set())
     _check_dates(inv)
     inv.save()
     _set_investors(inv, rows)
@@ -496,11 +762,11 @@ def create_investment(*, actor, entity, data: dict) -> Investment:
     InvestmentActivity.objects.create(investment=inv, kind=A.INVESTED, date=invested_on, amount=amount, account=fa, asset=asset, capital_base=base,
                                       quantity=quantity if asset else None, price=(amount / quantity) if asset and quantity else None,
                                       transaction=tx, journal=journal, recorded_by=actor, note="" if fa else "Paid from outside the books")
-    _event(entity, actor, "investment_recorded", f"Investment {inv.reference} recorded: {inv.name}, {inv.currency} {amount} with {inv.platform}", inv)
+    _event(entity, actor, "investment_recorded", f"Investment {inv.reference} recorded: {inv.name}, {money_text(inv.currency, amount)} with {inv.platform}", inv)
     if console:
         _tell_investors(inv, actor, f"The console recorded {inv.name} for you", "Check the details and confirm them, or say what's wrong.")
     else:
-        _tell_investors(inv, actor, f"You're tagged on {inv.name}", f"{inv.platform}, {inv.currency} {amount}.", child_body=inv.platform)
+        _tell_investors(inv, actor, f"You're tagged on {inv.name}", f"{inv.platform}, {money_text(inv.currency, amount)}.", child_body=inv.platform)
     return inv
 
 
@@ -516,11 +782,20 @@ def update_investment(*, actor, inv: Investment, data: dict) -> Investment:
         raise ValidationPlatformError("Amounts and dates already recorded are changed by recording, or reversing, an entry.")
     console = _console(actor)
     changes = _clean_details(data, inv)
+    if changes.get("rollover_kind", inv.rollover_kind) in ("", im.ROLL_NONE):  # no plan: its sub-fields mean nothing
+        for k in ("rollover_for", "rollover_times", "rollover_until"):
+            if k in changes:
+                changes[k] = None if k != "rollover_for" else ""
+    if inv.kind in INTEREST_KINDS and changes.get("payout_amount") is not None and changes["payout_amount"] == _next_payment(inv):
+        changes.pop("payout_amount")  # an older app sends back the payment it was shown (the next one due): nobody typed it
     changed = [k for k, v in changes.items() if getattr(inv, k) != v]
     for k in changed:
         setattr(inv, k, changes[k])
     if "investors" in data:
         given = data.get("investors") or []
+        # A row without "amount" or "share" (an older app sending only names) keeps what was recorded for that person.
+        sent = {str(_uuid_or_none(g.get("person_id") if isinstance(g, dict) else g)): g for g in given if g}
+        sets_parts = any(isinstance(g, dict) and ("amount" in g or "share" in g) for g in given)
         rows = _investors(inv.entity, given)
         # A row without "amount" or "share" keeps what was recorded for that person.
         sent = {str(_uuid_or_none(g.get("person_id") if isinstance(g, dict) else g)): g for g in given if g}
@@ -540,11 +815,10 @@ def update_investment(*, actor, inv: Investment, data: dict) -> Investment:
             changed.append("investors")
     if not changed:
         return inv
-    if {"return_kind", "return_value", "maturity_on"} & set(changed) and "expected_total" not in data:
-        inv.expected_total = im.expected_total(amount=inv.capital, return_kind=inv.return_kind, return_value=inv.return_value,
-                                               start=inv.invested_on, end=inv.maturity_on)
+    told = {k for k in changed if changes.get(k) not in (None, "")}  # only what really changed; a blank means "work it out"
+    _derive(inv, told, base=inv.capital, fresh=False, changed=set(changed))
     _check_dates(inv)
-    what = sorted({LABELS[k] for k in changed})
+    what = sorted({"interest rate" if k in ("return_kind", "return_value") and inv.kind in INTEREST_KINDS else LABELS[k] for k in changed})
     if console:
         inv.confirmation = INV.Confirmation.UNCONFIRMED
     inv.save()
@@ -623,6 +897,7 @@ def record(*, actor, inv: Investment, kind: str, data: dict) -> InvestmentActivi
             act.amount, act.account = amount, fa
             act.transaction, act.journal, act.capital_base = _money_in(actor, inv, amount=amount, date=date, fa=fa,
                                                                        what="Top-up" if kind == A.TOP_UP else "Bought")
+            _pin_typed(inv)
             inv.amount_invested += amount
             inv.capital += amount
             inv.capital_base += act.capital_base
@@ -658,6 +933,8 @@ def record(*, actor, inv: Investment, kind: str, data: dict) -> InvestmentActivi
             act.transaction = _money_back(actor, inv, amount=amount, cap_base=act.capital_base, date=date, fa=fa,
                                           what={A.WITHDRAWAL: "Taken out", A.MATURED: "Matured", A.SELL: "Sold"}[kind])
             act.journal = act.transaction.journal
+            if kind == A.WITHDRAWAL:
+                _pin_typed(inv)
             inv.capital -= capital
             inv.capital_base -= act.capital_base
             if kind == A.MATURED or (inv.capital == 0 and kind == A.WITHDRAWAL):
@@ -704,19 +981,24 @@ def record(*, actor, inv: Investment, kind: str, data: dict) -> InvestmentActivi
             inv.capital = inv.capital_base = ZERO
             inv.status, inv.status_reason = INV.Status.WRITTEN_OFF, note
         act.save()
+        if kind in (A.TOP_UP, A.BUY, A.WITHDRAWAL):
+            _settle_money(inv)
         inv.save()
         label = act.get_kind_display()
         _event(entity, actor, f"investment_{kind}",
-               f"Investment {inv.reference}: {label.lower()}" + (f" {inv.currency} {act.amount}" if act.amount is not None else "") + (f" ({note})" if note else ""), inv)
+               f"Investment {inv.reference}: {label.lower()}" + (f" {money_text(inv.currency, act.amount)}" if act.amount is not None else "") + (f" ({note})" if note else ""), inv)
     if kind in (A.PAYOUT, A.MATURED, A.ROLLED_OVER, A.WITHDRAWAL, A.WRITTEN_OFF):
-        _tell_investors(inv, actor, f"{inv.name}: {label.lower()}", f"{inv.currency} {act.amount}" if act.amount is not None else "", child_body="")
+        _tell_investors(inv, actor, f"{inv.name}: {label.lower()}", f"{money_text(inv.currency, act.amount)}" if act.amount is not None else "", child_body="")
     return act
 
 
 def _roll_over(actor, inv, act, data, fa):
     """Matured, and put straight into a new investment in one step (§3)."""
     amount = positive(data.get("amount"), "amount at maturity")
-    taken = _decimal(data.get("taken_out"), "the part taken out", low=Decimal("0"), high=amount) or ZERO
+    if data.get("taken_out") in (None, "") and inv.rollover_kind == im.ROLL_PRINCIPAL and inv.payout_frequency not in im.MONTHS:
+        taken = min(max(amount - inv.capital, ZERO), amount)  # principal only: the interest is what is taken out
+    else:
+        taken = _decimal(data.get("taken_out"), "the part taken out", low=Decimal("0"), high=amount) or ZERO
     if taken and fa is None:
         raise ValidationPlatformError("Choose the account for the part taken out.")
     again = amount - taken
@@ -727,16 +1009,31 @@ def _roll_over(actor, inv, act, data, fa):
     if not isinstance(changes, dict):
         raise ValidationPlatformError("Give the new investment's details as a set of fields.")
     carried = {k: getattr(inv, k) for k in ("name", "kind", "kind_other", "platform", "external_reference", "return_kind", "return_value", "access",
-                                            "payout_frequency", "risk", "contact_id", "business_id", "property_id", "network", "address", "keys_kept")}
-    details = _clean_details({**carried, "maturity_on": None, "first_payout_on": None, "lock_in_until": None,
-                              **{k: v for k, v in changes.items() if k in EDITABLE}})
+                                            "payout_frequency", "risk", "contact_id", "business_id", "property_id", "network", "address", "keys_kept", "term_days")}
+    asked = {k: v for k, v in changes.items() if k in EDITABLE}
+    if asked.get("maturity_on") and "term_days" not in asked:
+        carried["term_days"] = None  # the new maturity sets the length, not the old term
+    # The same length again: from the new start to a maturity as far on as the old one was from its own start.
+    new_start = asked.get("start_on") or date
+    if isinstance(new_start, str):
+        new_start = _parse_date(new_start, "new start date")
+    span = (inv.maturity_on - im.interest_start(inv)).days if inv.maturity_on else 0
+    again_on = None if asked.get("maturity_on") or carried.get("term_days") or span <= 0 else new_start + datetime.timedelta(days=span)
+    details = _clean_details({**carried, "maturity_on": again_on, "first_payout_on": None, "lock_in_until": None, "start_on": None, **asked})
+    plan_asked = any(k.startswith("rollover_") for k in asked)
     new = Investment(entity=entity, currency=inv.currency, invested_on=date, amount_invested=again, capital=again, paid_from=None,
-                     recorded_by=actor, confirmation=inv.confirmation, **details)
-    new.expected_total = im.expected_total(amount=again, return_kind=new.return_kind, return_value=new.return_value, start=date, end=new.maturity_on)
+                     recorded_by=actor, confirmation=inv.confirmation, rolled_from=inv, **details)
+    if not plan_asked:  # the plan carries on with one time fewer
+        for k, v in im.next_plan(plan_kind=inv.rollover_kind, plan_for=inv.rollover_for, times=inv.rollover_times, until=inv.rollover_until,
+                                 new_maturity=new.maturity_on or (im.maturity_from_term(new.start_on or date, new.term_days) if new.term_days else None)).items():
+            setattr(new, k, v)
+    _derive(new, {k for k, v in details.items() if v not in (None, "")}, base=again, fresh=True, changed=set())
     _check_dates(new)
     new.save()
+    fractions = weights(inv)  # each keeps their percentage; an amount is scaled to what is rolled over
     for row in inv.investors.all():
-        InvestmentInvestor.objects.create(investment=new, person=row.person, amount=row.amount, share=row.share)
+        InvestmentInvestor.objects.create(investment=new, person=row.person, share=row.share,
+                                          amount=im.cents(fractions.get(row.person_id, ZERO) * again) if row.amount is not None else None)
     gain = amount - inv.capital
     base, rate = _base(entity, amount, inv.currency, date)
     cap_base, again_base, taken_base = inv.capital_base, ledger.to_base(again, rate), ledger.to_base(taken, rate)
@@ -814,6 +1111,8 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
         inv.value, inv.value_on, inv.value_source = (last.amount, last.date, last.note[:120]) if last else (None, None, "")
     act = InvestmentActivity.objects.create(investment=inv, kind=A.REVERSAL, date=timezone.localdate(), amount=target.amount, note=reason,
                                             reverses=target, recorded_by=actor)
+    if target.kind in (A.TOP_UP, A.BUY, A.WITHDRAWAL):
+        _settle_money(inv)
     inv.save()
     _event(inv.entity, actor, "investment_reversal", f"Investment {inv.reference}: {target.get_kind_display().lower()} of {target.date} reversed ({reason})", inv)
     return act
@@ -835,15 +1134,17 @@ def standing(inv, today=None) -> dict:
     received = sum((a.amount or ZERO for a in live if a.kind == A.PAYOUT), ZERO)
     back = sum((a.amount or ZERO for a in live if a.kind in BACK_KINDS), ZERO)
     gains = sum((a.gain or ZERO for a in live if a.kind in BACK_KINDS | {A.PAYOUT, A.FEE, A.WRITTEN_OFF}), ZERO)
-    due = im.due_dates(inv, until=today)
+    due = _due(inv, until=today)
     late = []
     if inv.status == INV.Status.ACTIVE:
         late = im.late_payouts(due, [a.date for a in live if a.kind == A.PAYOUT], today)
         if inv.maturity_on and inv.maturity_on < today:
             late = [*late, im.Due(inv.maturity_on, "maturity", inv.expected_total)]
-    nxt = im.next_due(inv, today) if inv.status == INV.Status.ACTIVE else None
-    expected = im.expected_by(amount=inv.amount_invested, return_kind=inv.return_kind, return_value=inv.return_value,
-                              start=inv.invested_on, end=inv.maturity_on, today=today, payouts_due=due)
+    sched = payments_of(inv)
+    nxt = im.next_due(inv, today, sched) if inv.status == INV.Status.ACTIVE else None
+    p0, ev = _timeline(inv) if inv.kind in INTEREST_KINDS else (None, [])
+    expected = im.expected_by(amount=inv.face_value or inv.capital or inv.amount_invested, return_kind=inv.return_kind, return_value=inv.return_value,
+                              start=im.interest_start(inv), end=inv.maturity_on, today=today, payouts_due=due, p0=p0, events=_pairs(ev))
     # A closed investment is worth nothing more: what came back is counted in money back.
     worth = (inv.value if inv.value is not None else inv.capital) if inv.status == INV.Status.ACTIVE else ZERO
     return {"received": received, "money_back": back, "realised": gains, "expected_so_far": expected,
@@ -851,7 +1152,33 @@ def standing(inv, today=None) -> dict:
             "worth": worth, "next": nxt, "late": late}
 
 
-def _due(d):
+def progress(inv, st: dict, hide: bool, today) -> dict | None:
+    """The bar and the words for something with a start and a maturity (bills, bonds, deposits and the like)."""
+    if not inv.maturity_on or inv.status != INV.Status.ACTIVE:
+        return None  # closed: there is nothing left to count down to
+    p = im.progress_days(im.interest_start(inv), inv.maturity_on, today)
+    if p is None:
+        return None
+    on = _day(inv.maturity_on)
+    if p["state"] == "not_started":
+        words, left = f"Starts in {p['days_to_start']} {_plural(p['days_to_start'], 'day', 'days')}", f"Matures {on}"
+    elif p["state"] == "today":
+        words, left = f"Day {p['day']} of {p['total']}", "Matures today"
+    elif p["state"] == "matured":
+        n = p["days_over"]
+        words, left = "Matured, waiting to be recorded", f"Matured {on}, {n} {_plural(n, 'day', 'days')} ago"
+    else:
+        n = p["days_left"]
+        words, left = f"Day {p['day']} of {p['total']}", f"{n} {_plural(n, 'day', 'days')} left, matures {on}"
+    nxt = st["next"]
+    nxt_interest = nxt if nxt is not None and nxt.what == "payout" else None
+    return {**p, "words": words, "left": left, "maturity_on": inv.maturity_on,
+            "earned_so_far": None if hide or st["expected_so_far"] is None else str(st["expected_so_far"]),
+            "maturity_amount": None if hide or inv.expected_total is None else str(inv.expected_total),
+            "next_interest": None if hide or nxt_interest is None else {"date": nxt_interest.date, "amount": str(nxt_interest.amount) if nxt_interest.amount is not None else None}}
+
+
+def _due_row(d):
     return {"date": d.date, "what": d.what, "amount": str(d.amount) if d.amount is not None else None} if d else None
 
 
@@ -864,9 +1191,127 @@ def summary(inv, r: dict, today=None) -> dict:
             "platform": inv.platform, "book": inv.entity.name, "book_id": str(inv.entity_id), "shared_book": is_shared_book(inv.entity),
             "currency": inv.currency, "amount_invested": m(inv.amount_invested), "capital": m(inv.capital), "worth": m(st["worth"]),
             "return_kind": inv.return_kind, "return_value": m(inv.return_value), "return_label": return_label(inv, hide),
+            "return_heading": "Interest rate" if inv.kind in INTEREST_KINDS else "Expected return",
             "invested_on": inv.invested_on, "status": inv.status, "status_label": inv.get_status_display(),
-            "next": None if hide else _due(st["next"]), "late": len(st["late"]) if not hide else None,
+            "next": None if hide else _due_row(st["next"]), "late": len(st["late"]) if not hide else None,
+            "progress": progress(inv, st, hide, today or timezone.localdate()),
+            "rollover_text": rollover_info(inv, True)["text"] if inv.rollover_kind not in ("", im.ROLL_NONE) else "",
             "confirmation": inv.confirmation, "risk": inv.risk}
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return one if n == 1 else many
+
+
+def _day(d: datetime.date) -> str:
+    return f"{d.day} {d:%b %Y}"
+
+
+def rollover_info(inv, hide=False) -> dict:
+    """The roll-over plan in words, and (when amounts are shown) what it would grow to if the rate stays the same."""
+    if inv.rollover_kind in ("", im.ROLL_NONE):
+        return {"kind": im.ROLL_NONE, "for": "", "times": None, "until": None, "text": "Not rolled over", "estimate": None}
+    n = im.rolls_left(plan_for=inv.rollover_for, times=inv.rollover_times, until=inv.rollover_until, maturity=inv.maturity_on,
+                      term_days=_term_days(inv))
+    rate = inv.return_value if inv.return_kind == INV.ReturnKind.PERCENT_YEAR else None
+    if inv.kind == INV.Kind.BOND or inv.payout_frequency in im.MONTHS:  # pays interest as it goes: the estimate is the interest it keeps paying
+        est = im.coupon_rollover_estimate(plan_kind=inv.rollover_kind, plan_for=inv.rollover_for, times=inv.rollover_times, until=inv.rollover_until,
+                                          face=inv.face_value or inv.capital or inv.amount_invested, rate=rate, frequency=inv.payout_frequency,
+                                          start=im.interest_start(inv), first=inv.first_payout_on, maturity=inv.maturity_on, span_days=_term_days(inv))
+    else:
+        est = im.rollover_estimate(plan_kind=inv.rollover_kind, plan_for=inv.rollover_for, times=inv.rollover_times, until=inv.rollover_until,
+                                   principal=inv.capital or inv.amount_invested, rate=rate, first_total=inv.expected_total,
+                                   maturity=inv.maturity_on, term_days=_term_days(inv))
+    what = "principal only" if inv.rollover_kind == im.ROLL_PRINCIPAL else "principal and interest"
+    if n is None:
+        text = f"Rolls over until told otherwise ({what})"
+    elif n == 0:
+        text = "Not rolled over"
+    else:
+        ends = est["ends_on"] if est else (inv.maturity_on + datetime.timedelta(days=(_term_days(inv) or 0) * n) if inv.maturity_on else None)
+        text = f"Rolls over {n} more {_plural(n, 'time', 'times')}" + (f", until about {_day(ends)}" if ends else "") + f" ({what})"
+    out = {"kind": inv.rollover_kind, "for": inv.rollover_for, "times": inv.rollover_times, "until": inv.rollover_until, "text": text,
+           "estimate": None}
+    if est and not hide:
+        out["estimate"] = {"ends_on": est["ends_on"], "final_amount": str(est["final_amount"]), "interest_taken": str(est["interest_taken"]),
+                           "note": "An estimate, if the rate stays the same."}
+    return out
+
+
+def chain(inv, hide=False, viewer=None) -> list[dict]:
+    """The earlier and later investments this one was rolled over from or into, oldest first."""
+    seen, before, after = {inv.id}, [], []
+    cur = inv.rolled_from
+    while cur is not None and cur.id not in seen and len(before) < 40:
+        seen.add(cur.id)
+        before.append(cur)
+        cur = cur.rolled_from
+    todo = list(Investment.objects.filter(rolled_from=inv))
+    while todo and len(after) < 40:
+        nxt = todo.pop(0)
+        if nxt.id in seen:
+            continue
+        seen.add(nxt.id)
+        after.append(nxt)
+        todo += list(Investment.objects.filter(rolled_from=nxt))
+    def row(i):
+        r = rights(viewer, i) if viewer is not None and i.id != inv.id else None
+        return {"id": str(i.id), "reference": i.reference, "name": i.name, "invested_on": i.invested_on, "maturity_on": i.maturity_on,
+                "status": i.status, "status_label": i.get_status_display(), "current": i.id == inv.id,
+                "amount": None if hide or (r is not None and not r["amounts"]) else str(i.amount_invested), "currency": i.currency}
+    # Someone who may not open an earlier or later one in the chain does not see it listed.
+    ok = lambda i: i.id == inv.id or viewer is None or rights(viewer, i)["see"]  # noqa: E731
+    return [row(i) for i in [*reversed(before), inv, *after] if ok(i)] if before or after else []
+
+
+def figures(inv, hide=False) -> dict | None:
+    """What a bill, bond or deposit is expected to pay, worked out the same way as when it was recorded. Paying regularly: the maturity
+    amount is the principal only, and the total back is the principal plus every payment of the schedule."""
+    if inv.kind not in INTEREST_KINDS or hide:
+        return None
+    start = im.interest_start(inv)
+    out = {"interest_start": start, "term_days": _term_days(inv) if inv.kind != INV.Kind.BOND else None}
+    p0, ev = _timeline(inv)
+    if inv.capital <= 0 and inv.status != INV.Status.ACTIVE:
+        # Taken out: nothing more is expected; show what was really earned, never a negative figure.
+        earned = max(standing(inv)["realised"], ZERO)
+        return {**out, "maturity_amount": None, "total_interest": str(earned)}
+    if (inv.kind == INV.Kind.BOND or inv.payout_frequency in im.MONTHS) and inv.return_kind == INV.ReturnKind.PERCENT_YEAR and inv.return_value is not None:
+        fig = im.bond_figures(face=p0, price=inv.amount_invested if inv.kind == INV.Kind.BOND else None, rate=inv.return_value,
+                              frequency=inv.payout_frequency, start=start, first=inv.first_payout_on, maturity=inv.maturity_on, events=_pairs(ev),
+                              typed=inv.payout_amount if inv.typed_payout_base else None, typed_base=inv.typed_payout_base)
+        if fig:
+            return {**out, "coupon": str(fig["coupon"]) if fig["coupon"] is not None else None, "payments": fig["payments"],
+                    "last_payment": str(fig["last_payment"]) if fig["last_payment"] is not None else None,
+                    "schedule": [{"date": p.date, "amount": str(p.amount), "days": p.days, "full": p.full} for p in fig["schedule"]],
+                    "total_interest": str(fig["total_interest"]), "maturity_amount": str(fig["maturity_amount"]),
+                    "total_back": str(fig["total_back"]), "gain": str(fig["gain"])}
+    total, held = inv.expected_total, _held(inv)
+    return {**out, "maturity_amount": str(total) if total is not None else None,
+            "total_interest": str(max(total - held, ZERO)) if total is not None else None}
+
+
+def rate_check(inv, r: dict) -> dict | None:
+    """A bill, bond or deposit saved as "% in total" (or a fixed amount): offer, to those who manage it, to read the
+    number as a yearly rate instead, with the figure that would give. Nothing changes until they say so."""
+    if inv.kind not in INTEREST_KINDS or not r["manage"] or inv.return_kind not in (INV.ReturnKind.PERCENT_TOTAL, INV.ReturnKind.AMOUNT):
+        return None
+    if inv.return_value is None or not inv.maturity_on or inv.status != INV.Status.ACTIVE:
+        return None
+    if inv.return_kind == INV.ReturnKind.AMOUNT:
+        return None
+    n = f"{inv.return_value.normalize():f}"
+    principal = inv.face_value or inv.capital or inv.amount_invested
+    if inv.payout_frequency in im.MONTHS:
+        fig = im.bond_figures(face=principal, price=principal, rate=inv.return_value, frequency=inv.payout_frequency, start=im.interest_start(inv),
+                              first=inv.first_payout_on, maturity=inv.maturity_on, events=_pairs(_timeline(inv)[1]))
+        fig = {"maturity_amount": fig["total_back"], "interest": fig["total_interest"]} if fig else None
+    else:
+        fig = im.bill_figures(principal=principal, rate=inv.return_value, start=im.interest_start(inv), maturity=inv.maturity_on)
+    if fig is None:
+        return None
+    return {"question": f"Is {n}% the yearly rate?", "rate": n, "maturity_amount": str(fig["maturity_amount"]), "interest": str(fig["interest"]),
+            "now": str(inv.expected_total) if inv.expected_total is not None else None, "fix": {"return_kind": "percent_year"}}
 
 
 def return_label(inv, hide=False) -> str:
@@ -876,7 +1321,7 @@ def return_label(inv, hide=False) -> str:
     if hide:
         return INV.ReturnKind(inv.return_kind).label
     n = f"{v.normalize():f}"
-    return {"percent_year": f"{n}% a year", "percent_total": f"{n}% over the term", "amount": f"{inv.currency} {n} profit",
+    return {"percent_year": f"{n}% a year", "percent_total": f"{n}% over the term", "amount": f"{money_text(inv.currency, inv.return_value)} profit",
             "profit_share": f"{n}% of profits"}.get(inv.return_kind, "")
 
 
@@ -893,8 +1338,12 @@ def detail(inv, r: dict, account, today=None) -> dict:
         "kind_other": inv.kind_other, "external_reference": inv.external_reference, "contact_id": inv.contact_id, "business_id": inv.business_id,
         "property_id": inv.property_id, "paid_from": inv.paid_from.name if inv.paid_from and r["book_view"] else None,
         "paid_from_outside": inv.paid_from_id is None, "access": inv.access, "access_label": inv.get_access_display(),
+        "start_on": inv.start_on, "term_days": inv.term_days, "face_value": m(inv.face_value), "figures": figures(inv, hide),
+        "rollover": rollover_info(inv, hide), "chain": chain(inv, hide, account), "rate_check": None if hide else rate_check(inv, r),
+        "rolled_from_id": str(inv.rolled_from_id) if inv.rolled_from_id else None,
         "maturity_on": inv.maturity_on, "first_payout_on": inv.first_payout_on, "payout_frequency": inv.payout_frequency,
-        "payout_amount": m(inv.payout_amount), "lock_in_until": inv.lock_in_until, "expected_total": m(inv.expected_total),
+        "payout_amount": m(_next_payment(inv, today)), "typed_payout_amount": m(inv.payout_amount if inv.typed_payout_base else None),
+        "lock_in_until": inv.lock_in_until, "expected_total": m(inv.expected_total),
         "document_ids": inv.document_ids, "notes": None if hide else inv.notes, "network": inv.network,
         "address": im.short_address(inv.address), "address_full": None if hide else inv.address, "keys_kept": None if hide else inv.keys_kept,
         "value": m(inv.value), "value_on": inv.value_on, "value_source": inv.value_source, "status_reason": inv.status_reason,
@@ -904,7 +1353,7 @@ def detail(inv, r: dict, account, today=None) -> dict:
                       for i in inv.investors.select_related("person")],
         "standing": None if hide else {"received": str(st["received"]), "money_back": str(st["money_back"]), "realised": str(st["realised"]),
                                        "expected_so_far": m(st["expected_so_far"]), "unrealised": m(st["unrealised"]),
-                                       "late": [_due(d) for d in st["late"]]},
+                                       "late": [_due_row(d) for d in st["late"]]},
         "holdings": [{"asset": k, "quantity": f"{v['quantity'].normalize():f}", "cost": str(v["cost"])} for k, v in lots.items()],
         "activity": [{"id": str(a.id), "kind": a.kind, "label": a.get_kind_display(), "date": a.date, "amount": m(a.amount),
                       "account": a.account.name if a.account and r["book_view"] else None, "gain": m(a.gain), "asset": a.asset,
@@ -939,10 +1388,10 @@ def dates_between(account, family_group, start: datetime.date, end: datetime.dat
         r = rights(account, inv)
         if not (r["investor"] or r["manage"]) or not r["amounts"]:
             continue
-        for d in im.due_dates(inv, until=end):
+        for d in _due(inv, until=end):
             if d.date >= start:
                 out.append({"date": d.date, "what": d.what, "investment_id": str(inv.id), "name": inv.name,
-                            "title": {"maturity": f"{inv.name} matures", "payout": f"{inv.name}: payout due",
+                            "title": {"maturity": f"{inv.name} is due to roll over" if inv.rollover_kind not in ("", im.ROLL_NONE) else f"{inv.name} matures", "payout": f"{inv.name}: payout due",
                                       "lock_in": f"{inv.name}: lock-in ends"}[d.what],
                             "amount": str(d.amount) if d.amount is not None else None, "currency": inv.currency})
     return sorted(out, key=lambda x: (x["date"], x["name"]))
@@ -959,9 +1408,10 @@ def send_alerts(today=None) -> int:
     for inv in Investment.objects.filter(status=INV.Status.ACTIVE, entity__is_archived=False).select_related("entity"):
         st = standing(inv, today)
         wanted = []
-        for d in im.due_dates(inv, until=today + datetime.timedelta(days=im.SOON_DAYS)):
-            amount = f" of about {inv.currency} {d.amount}" if d.amount is not None else ""
-            words = {"maturity": ("matures{}", ""), "payout": ("payout{} due", ""), "lock_in": ("lock-in ends; the money can be taken", "")}[d.what][0]
+        for d in _due(inv, until=today + datetime.timedelta(days=im.SOON_DAYS)):
+            amount = f" of about {money_text(inv.currency, d.amount)}" if d.amount is not None else ""
+            rolls = inv.rollover_kind not in ("", im.ROLL_NONE)
+            words = {"maturity": ("is due to roll over{}" if rolls else "matures{}", ""), "payout": ("payout{} due", ""), "lock_in": ("lock-in ends; the money can be taken", "")}[d.what][0]
             what, plain = words.format(amount), words.format("")  # under-18s get the words without the amount
             if (d.date - today).days == im.SOON_DAYS:
                 wanted.append((f"{d.date}:{d.what}:soon", f"{inv.name}: {what} on {d.date:%d %B}", f"{inv.name}: {plain} on {d.date:%d %B}"))
@@ -1021,7 +1471,18 @@ def tax_summary(account, entity, year: int) -> dict:
 
 
 def analysis(account, family_group, investments, today=None) -> dict:
-    """Performance, spread, the calendar of dates and expected against actual, across what you may see (§8)."""
+    """Performance, spread, the calendar of dates and expected against actual, across what you may see (§8).
+    Amounts in different currencies are never added together: `by_currency` has the figures for each one."""
+    investments = list(investments)
+    out = _analysis_core(account, family_group, investments, today)
+    out["by_currency"] = {}
+    for code in out["currencies"]:
+        mine = _analysis_core(account, family_group, [i for i in investments if i.currency == code], today)
+        out["by_currency"][code] = {k: mine[k] for k in ("performance", "spread", "by_month")}
+    return out
+
+
+def _analysis_core(account, family_group, investments, today=None) -> dict:
     today = today or timezone.localdate()
     perf = {"money_in": ZERO, "money_back": ZERO, "realised": ZERO, "unrealised": ZERO, "worth": ZERO}
     spread: dict[str, dict[str, Decimal]] = {"kind": {}, "platform": {}, "investor": {}, "book": {}}
@@ -1044,8 +1505,9 @@ def analysis(account, family_group, investments, today=None) -> dict:
         if inv.status == INV.Status.ACTIVE:
             for key, label in (("kind", inv.kind_other or inv.get_kind_display()), ("platform", inv.platform), ("book", inv.entity.name)):
                 spread[key][label] = spread[key].get(label, ZERO) + st["worth"]
+            fractions = weights(inv)
             for i in inv.investors.select_related("person"):
-                share = (i.share / 100) if i.share is not None else (Decimal(1) / max(1, inv.investors.count()))
+                share = fractions.get(i.person_id, ZERO)
                 name = name_of_person(i.person) or "Someone"
                 spread["investor"][name] = spread["investor"].get(name, ZERO) + (st["worth"] * share)
         for a in _live(inv):
@@ -1053,7 +1515,7 @@ def analysis(account, family_group, investments, today=None) -> dict:
             row = months.setdefault(key, {"expected": ZERO, "actual": ZERO})
             if a.kind == A.PAYOUT or (a.kind in BACK_KINDS and a.gain):
                 row["actual"] += a.amount if a.kind == A.PAYOUT else (a.gain or ZERO)
-        for d in im.due_dates(inv, until=today + datetime.timedelta(days=366)):
+        for d in _due(inv, until=today + datetime.timedelta(days=366)):
             if d.amount is not None and d.what == "payout":
                 row = months.setdefault(d.date.strftime("%Y-%m"), {"expected": ZERO, "actual": ZERO})
                 row["expected"] += d.amount

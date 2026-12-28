@@ -6,6 +6,7 @@ import { API_BASE, apiFetch, authFetch } from "@/lib/api";
 import { askConfirm, askForm } from "@/components/ui/ask";
 import { ActionMenu, type MenuAction } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/MoneyInput";
 import { list, text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { useMembers } from "@/components/ui/PersonPicker";
 import { Status } from "@/components/ui/Status";
@@ -411,9 +412,9 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
               {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </SearchSelect>
           )}
-          <input aria-label="Amount" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder={`Amount ${from?.currency ?? ""}`} required style={{ width: 130 }} />
+          <MoneyInput aria-label="Amount" value={f.amount} onChange={(amount) => setF({ ...f, amount })} placeholder={`Amount ${from?.currency ?? ""}`} required style={{ width: 130 }} />
           {to && from && to.currency !== from.currency ? (
-            <input aria-label="Amount received" inputMode="decimal" value={f.to_amount} onChange={(e) => setF({ ...f, to_amount: e.target.value })} placeholder={`Received ${to.currency}`} required style={{ width: 140 }} />
+            <MoneyInput aria-label="Amount received" value={f.to_amount} onChange={(to_amount) => setF({ ...f, to_amount })} placeholder={`Received ${to.currency}`} required style={{ width: 140 }} />
           ) : null}
           {from && from.currency !== d.primary_currency ? (
             <input aria-label="Exchange rate" inputMode="decimal" value={f.exchange_rate} onChange={(e) => setF({ ...f, exchange_rate: e.target.value })} placeholder={`1 ${from.currency} = ? ${d.primary_currency}`} style={{ width: 150 }} />
@@ -492,7 +493,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
             {own.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </SearchSelect>
           <input aria-label="Statement date" type="date" min={DATE_MIN} max={dateMax()} value={rec.statement_date} onChange={(e) => setRec({ ...rec, statement_date: e.target.value })} />
-          <input aria-label="Statement balance" inputMode="decimal" value={rec.statement_balance} onChange={(e) => setRec({ ...rec, statement_balance: e.target.value })} placeholder="Balance on statement" required />
+          <MoneyInput aria-label="Statement balance" value={rec.statement_balance} onChange={(statement_balance) => setRec({ ...rec, statement_balance })} placeholder="Balance on statement" required />
           <Button type="submit" variant="secondary" size="small">Check</Button>
         </form>
       ) : null}

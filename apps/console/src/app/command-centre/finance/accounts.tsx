@@ -7,6 +7,7 @@ import React from "react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { askForm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/Button";
+import { MoneyInput } from "@/components/ui/MoneyInput";
 import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { formatDate } from "@/lib/format";
@@ -49,8 +50,8 @@ function PlacesField({ value, onChange }: { value: string; onChange: (value: str
           </select>
           <input aria-label={`Place ${i + 1}: name`} value={r.name} placeholder={r.type === "other" ? "Name, e.g. a fintech app" : "Name (optional)"}
             onChange={(e) => set(i, { name: e.target.value })} />
-          <input aria-label={`Place ${i + 1}: opening balance`} value={r.opening} inputMode="decimal" placeholder="Opening balance" style={{ width: 130 }}
-            onChange={(e) => set(i, { opening: e.target.value })} />
+          <MoneyInput aria-label={`Place ${i + 1}: opening balance`} value={r.opening} placeholder="Opening balance" style={{ width: 130 }}
+            onChange={(opening) => set(i, { opening })} />
           {rows.length > 1 ? <Button type="button" variant="quiet" size="small" onClick={() => save(rows.filter((_, n) => n !== i))}>Remove</Button> : null}
         </div>
       ))}

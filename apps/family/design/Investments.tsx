@@ -2,14 +2,16 @@
  * Investments in a list: name, where the money went,
  * amount, expected return and the next date, with a late flag. Amounts follow the eye.
  */
+import { View } from "react-native";
 import { router } from "expo-router";
 import { Bitcoin, Briefcase, Building2, CandlestickChart, Landmark, PiggyBank, Sprout } from "lucide-react-native";
 import { Row, Rows, type Icon } from "./ui";
+import { ProgressLine } from "./InvestmentProgress";
 import { money } from "@/lib/finance";
 import { dueWords, type InvestmentRow } from "@/lib/investments";
 
 const ICONS: Record<string, Icon> = {
-  tbill: Landmark, fixed_deposit: PiggyBank, digital_asset: Bitcoin, business_stake: Briefcase, shares: CandlestickChart, real_estate: Building2, other: Sprout,
+  tbill: Landmark, bond: Landmark, fixed_deposit: PiggyBank, digital_asset: Bitcoin, business_stake: Briefcase, shares: CandlestickChart, real_estate: Building2, other: Sprout,
 };
 
 export function InvestmentRows({ rows, mask }: { rows: InvestmentRow[]; mask: (text: string) => string }) {
@@ -27,15 +29,17 @@ export function InvestmentRows({ rows, mask }: { rows: InvestmentRow[]; mask: (t
                 ? { label: r.status_label, tone: "neutral" as const }
                 : null;
         return (
+          <View key={r.id}>
           <Row
-            key={r.id}
             icon={ICONS[r.kind] || Sprout}
             tour="investment.first" title={r.name}
-            meta={[r.platform, r.return_label !== "Not agreed" ? r.return_label : null, r.status === "active" && r.next !== null ? dueWords(r.next) : null].filter(Boolean).join(" · ")}
+            meta={[r.platform, r.return_label !== "Not agreed" ? r.return_label : null, r.status === "active" && r.next !== null && !r.progress ? dueWords(r.next) : null].filter(Boolean).join(" · ")}
             aside={amount}
             status={status}
             onPress={() => router.push({ pathname: "/investment/[id]", params: { id: r.id } })}
           />
+          {r.progress && r.status === "active" && r.amount_invested !== null ? <ProgressLine progress={r.progress} /> : null}
+          </View>
         );
       })}
     </Rows>
