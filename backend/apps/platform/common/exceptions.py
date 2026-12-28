@@ -66,6 +66,13 @@ class FamilyAICheckNeededError(PlatformError):
     status_code = status.HTTP_403_FORBIDDEN
 
 
+class WebTimeUpError(PlatformError):
+    """Today's time on the web is used up, for someone who also has the Android app (ADR 0007)."""
+
+    code = "web_time_up"
+    status_code = status.HTTP_403_FORBIDDEN
+
+
 class ValidationPlatformError(PlatformError):
     code = "validation_error"
     status_code = status.HTTP_400_BAD_REQUEST

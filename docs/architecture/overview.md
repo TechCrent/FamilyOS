@@ -41,7 +41,9 @@ The system has three surfaces (ADR 0003, `docs/architecture/surfaces.md`):
 - **Family app** (Android): every everyday feature for family members, including leaders' approvals.
 - **Outsider app**: people outside the family, limited to what is shared with them.
 
-Family members have no web access. The backend is one Django project serving all three; each session is tied to the surface it was opened for.
+The console can let chosen family members open the family app in a browser, with a passkey (`docs/adr/0007-family-app-on-the-web.md`). It is off to begin with.
+
+The backend is one Django project serving them all; each session is tied to the surface it was opened for.
 
 ## Client interface
 

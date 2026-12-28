@@ -29,11 +29,19 @@ class FamilySurfaceOnly(BasePermission):
         session = getattr(request, "auth_session", None)
         return bool(
             session is not None
-            and session.surface == "family"
+            and session.surface in ("family", "family_web")  # the same app, on a phone or in a browser (ADR 0007)
             and getattr(request.user, "realm", "family") == "family"
             and not getattr(request.user, "is_console_holder", False)
             and request.user.is_active
         )
+
+
+class FamilyWebSurfaceOnly(BasePermission):
+    message = "The web version only."
+
+    def has_permission(self, request, view):
+        session = getattr(request, "auth_session", None)
+        return bool(request.user and request.user.is_authenticated and session is not None and session.surface == "family_web")
 
 
 class FamilyAISurfaceOnly(BasePermission):

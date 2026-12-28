@@ -13,7 +13,7 @@ At first the web app was the whole product: any family member could sign in to i
 |---|---|
 | S1 | The system has **three surfaces**: the **admin console** (the web app), the **family app** (Android) and the **outsider app**. Every architecture document, specification and plan names which surface a feature belongs to. |
 | S2 | The **console is used by one person**: the console holder (the admin). In future, the successor, once succession has been handed over. No other family member can open it on any device: laptop, tablet or phone. |
-| S3 | **Family members have no web access.** Their only way in is the Android family app. The phone-width web layout is part of the console and is for the admin only. |
+| S3 | **Family members use the Android family app.** The console can also let chosen people use it in a browser ([ADR 0007](0007-family-app-on-the-web.md)); nobody can until then. The phone-width web layout is part of the console and is for the admin only. |
 | S4 | The **family app carries every everyday feature** the web app has today, across all departments, including family leaders' approvals. Operations, the console office and Analytics stay in the console. |
 | S5 | The **outsider app** is for anyone outside the family who needs access, and only to what has been shared with them. |
 | S6 | The admin has **two separate accounts that are linked**: a console account and an ordinary family account for their own life in the family app. The family account can never sign in to the console. |

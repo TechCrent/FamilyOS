@@ -10,6 +10,8 @@ python-dotenv>=1.0,<2
 Pillow>=10.4,<12
 gunicorn>=23.0,<24
 cryptography>=43,<47
+# Passkeys for the family app on the web (ADR 0007). 2.8 is the newest that works with the cryptography version above.
+webauthn>=2.8,<2.9
 # Nightly backups, to any storage that speaks Amazon's S3 language (docs/backup-recovery.md).
 boto3>=1.40,<2
 # The assistant's first provider adapter (Claude). Imported only when ASSISTANT_PROVIDER=anthropic.

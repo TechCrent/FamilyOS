@@ -12,6 +12,10 @@ from .models import AuthSession, RegisteredDevice, hash_token
 
 SESSION_COOKIE = "fos_session"
 CSRF_COOKIE = "fos_csrf"
+# The web version has cookies of its own, and says which it is, so it and the console never use each other's.
+WEB_SESSION_COOKIE = "__Host-fos_web"
+WEB_CSRF_COOKIE = "__Host-fos_web_csrf"
+WEB_APP_HEADER = "X-FOS-App"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 # "Last used" on a phone is right to within this, without a write on every request.
@@ -52,6 +56,14 @@ class SessionTokenAuthentication(authentication.BaseAuthentication):
             raise exceptions.AuthenticationFailed("Device is not authorised.")
         device_names.refresh(session.device, request)
 
+        on_web = session.surface == AuthSession.Surface.FAMILY_WEB
+        if ticket_session is None and on_web != (via_cookie and self._from_web(request)):
+            raise exceptions.AuthenticationFailed("Invalid or expired session.")
+        if on_web:
+            from apps.platform.family_web import gate
+
+            gate.check(session, request.path)
+
         if session.surface == AuthSession.Surface.FAMILYAI:
             # ADR 0005: only while its family session is active (C3), and only the assistant (C9).
             from apps.platform.common.exceptions import PermissionDeniedError
@@ -70,7 +82,7 @@ class SessionTokenAuthentication(authentication.BaseAuthentication):
                 raise exceptions.PermissionDenied("FamilyAI can't open this.")
 
         if via_cookie and request.method not in SAFE_METHODS:
-            sent, expected = request.headers.get(CSRF_HEADER, ""), request.COOKIES.get(CSRF_COOKIE, "")
+            sent, expected = request.headers.get(CSRF_HEADER, ""), request.COOKIES.get(WEB_CSRF_COOKIE if on_web else CSRF_COOKIE, "")
             if not sent or not expected or not hmac.compare_digest(sent, expected):
                 raise exceptions.PermissionDenied("This change wasn't sent from the console page. Reload and try again.")
 
@@ -93,12 +105,18 @@ class SessionTokenAuthentication(authentication.BaseAuthentication):
         # A screen refreshing by itself is not someone using the app, so it doesn't keep the session open
         # (the family app stopped auto-locking). It still locks an idle session, above.
         quiet = request.headers.get("X-Quiet-Refresh") == "1"
+        if on_web and not session.is_locked:
+            gate.check_time(session, request.path, in_use=not quiet)
         if not session.is_locked and not quiet:
             now = timezone.now()
             session.last_activity_at = now
             session.save(update_fields=["last_activity_at", "updated_at"])
             _note_device_used(session.device, now)
         return (session.account, session)
+
+    @staticmethod
+    def _from_web(request) -> bool:
+        return request.headers.get(WEB_APP_HEADER) == "family_web"
 
     def _credential(self, request):
         """(raw token, came from the cookie, session id from a file ticket)."""
@@ -114,7 +132,7 @@ class SessionTokenAuthentication(authentication.BaseAuthentication):
             if session_id is None:
                 raise exceptions.AuthenticationFailed("This link has expired.")
             return None, False, session_id
-        cookie = request.COOKIES.get(SESSION_COOKIE)
+        cookie = request.COOKIES.get(WEB_SESSION_COOKIE if self._from_web(request) else SESSION_COOKIE)
         if cookie:
             return cookie, True, None
         return None, False, None
