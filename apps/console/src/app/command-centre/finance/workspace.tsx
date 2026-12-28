@@ -24,6 +24,7 @@ import { RegularPayments } from "./regular";
 import { RecordDocuments } from "@/components/RecordDocuments";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { WhoCanSee } from "@/components/WhoCanSee";
+import { askDelete, askEdit, ChangesPanel } from "./changes";
 import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
@@ -166,6 +167,17 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
         {tab === "documents" ? <RecordDocuments recordType="FinancialEntity" recordId={detail.id} heading="Fund documents" /> : null}
         {tab === "settings" ? <Settings d={detail} act={safeAct} base={base} /> : null}
       </div>
+      {tab === "overview" || tab === "settings" ? (
+        <>
+          <ChangesPanel book={detail.id} onChanged={() => void act(async () => undefined)} />
+          <ChangesPanel book={detail.id} deleted onChanged={() => void act(async () => undefined)} />
+        </>
+      ) : null}
+      {tab === "settings" && a.manage && !a.via_emergency ? (
+        <p className="cluster">
+          <Button type="button" size="small" variant="secondary" onClick={() => void askDelete("book", detail.id, detail.name, act)}>Delete this book</Button>
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -561,6 +573,8 @@ function Budgets({ d, act, base }: { d: Detail; act: Act; base: string }) {
               { label: "Approve", hidden: !(b.status === "draft" && d.access.approve), onSelect: () => change(b, "activate") },
               { label: "Revise", hidden: !(b.status === "active" && d.access.manage), onSelect: () => change(b, "revise") },
               { label: "Archive", destructive: true, hidden: !(b.status !== "archived" && d.access.manage), onSelect: () => change(b, "archive") },
+              { label: "Edit", hidden: !d.access.manage, onSelect: () => void askEdit("budget", b.id, { name: b.name }, act) },
+              { label: "Delete", destructive: true, hidden: !d.access.manage, onSelect: () => void askDelete("budget", b.id, b.name, act) },
             ];
             return (
               <li key={b.id} className={open === b.id ? "is-open" : undefined}>
@@ -745,6 +759,10 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
                     <strong>{p.name}</strong> <span className="muted small">{fmt(p.amount, p.currency)} {label(p.frequency).toLowerCase()}</span>
                     <span className="muted small block">From {formatDate(p.starts_on)} · {p.contributors.length} {p.contributors.length === 1 ? "contributor" : "contributors"} · Approved by {p.authority}</span>
                   </button>
+                  {d.access.manage ? <ActionMenu label={`Actions for ${p.name}`} actions={[
+                    { label: "Edit", onSelect: () => void askEdit("plan", p.id, { name: p.name }, act) },
+                    { label: "Delete", destructive: true, onSelect: () => void askDelete("plan", p.id, p.name, act) },
+                  ]} /> : null}
                 </li>
               ))}
             </ul>

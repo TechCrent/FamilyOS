@@ -12,6 +12,7 @@ import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialo
 import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { formatDate } from "@/lib/format";
 import { PLACE_KINDS, placeBody, placesProblem, type FundAccount, type PlaceDraft } from "@/lib/fundAccounts";
+import { askDelete, askEdit } from "./changes";
 import { type Act, type Entity, type Who, fmt, label, send } from "./lib";
 
 type Book = Entity & { accounts: FundAccount[]; holders?: Holder[] };
@@ -147,6 +148,8 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
           { label: "Add a place", hidden: a.account_type !== "multi" || !a.may_move || a.status !== "active", onSelect: () => addPlace(a) },
           { label: "Keep it in more than one place", hidden: !a.may_move || a.status !== "active" || !PLACE_KINDS.some((k) => k.value === a.account_type), onSelect: () => makeMulti(a) },
           { label: "Who has kept it", hidden: d.personal, onSelect: () => history(a) },
+          { label: "Edit", hidden: !mayAssign && !a.may_move, onSelect: () => void askEdit("account", a.id, { name: a.name }, act) },
+          { label: "Delete", destructive: true, hidden: !d.access.manage || a.status === "closed", onSelect: () => void askDelete("account", a.id, a.name, act) },
         ]} />
       )}</td>
     </tr>

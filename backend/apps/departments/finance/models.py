@@ -20,6 +20,7 @@ from django.db.models import Q
 from apps.platform.common.home import home_currency
 from apps.platform.common.models import SoftArchiveModel, TimeStampedModel, UUIDPrimaryKeyModel
 
+from .managers import NotArchivedManager, NotDeletedManager
 
 MONEY = {"max_digits": 18, "decimal_places": 2}
 RATE = {"max_digits": 20, "decimal_places": 8}
@@ -92,6 +93,10 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     # Payment authorisation policy (§18.3): every payment needs one approver other than
     # its preparer. One approval is always enough, however
     # many approvers there are (the two-approval threshold was removed).
+
+    # A book deleted with approval is archived, and its default manager hides it (changes.py).
+    objects = NotArchivedManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name_plural = "financial entities"
@@ -196,6 +201,10 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     closed_on = models.DateField(null=True, blank=True)
     credit_limit = models.DecimalField(**MONEY, null=True, blank=True)
     interest_rate = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
+
+    # An account deleted with approval is archived, and its default manager hides it (changes.py).
+    objects = NotArchivedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["name"]
@@ -542,6 +551,11 @@ class Budget(UUIDPrimaryKeyModel, TimeStampedModel):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     approved_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
+    # Set when it is deleted with approval; the default manager then hides it (changes.py).
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = NotDeletedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["-starts_on", "-version"]
@@ -580,6 +594,11 @@ class ContributionPlan(UUIDPrimaryKeyModel, TimeStampedModel):
     contributors = models.ManyToManyField("identity.Person", related_name="contribution_plans")
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    # Set when it is deleted with approval; the default manager then hides it (changes.py).
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = NotDeletedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["name"]
@@ -1040,6 +1059,11 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     maturity_from_term = models.BooleanField(default=False, help_text="The maturity date was worked out from the term (so a new start moves it).")
     typed_payout_base = models.DecimalField(**MONEY, null=True, blank=True, help_text="The principal the typed payment amount was typed for.")
     rolled_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="rolled_onward")
+    # Set when it is deleted with approval; the default manager then hides it (changes.py).
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = NotDeletedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["-invested_on", "-created_at"]
@@ -1114,3 +1138,5 @@ class LargePaymentAlert(UUIDPrimaryKeyModel, TimeStampedModel):
     entity = models.OneToOneField(FinancialEntity, on_delete=models.CASCADE, related_name="large_payment_alert")
     threshold = models.DecimalField(**MONEY)
     set_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+
+from .models_changes import FinanceChange  # noqa: E402,F401  (kept in its own file)

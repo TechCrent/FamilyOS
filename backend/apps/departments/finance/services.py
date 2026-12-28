@@ -2858,7 +2858,7 @@ def _loan_tx(actor, loan, fa, date, kind, amount, lines):
 def my_finance(*, account, family_group) -> dict:
     _member_or_circle(account, family_group)
     person = account.person
-    dues = list(ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group).exclude(
+    dues = list(ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group, plan__entity__is_archived=False, plan__deleted_at__isnull=True).exclude(
         status=ContributionDue.Status.PAID).select_related("plan__entity").prefetch_related("notices__account__keeper__person").order_by("due_on")[:100])
 
     def notice_of(d):
@@ -2879,8 +2879,8 @@ def my_finance(*, account, family_group) -> dict:
             paid_into[key] = [{"id": str(a.id), "name": a.name, "keeper": name_of_keeper(a.keeper) if a.keeper_id else None,
                                "default": a.id == d.plan.entity.default_account_id} for a in open_]
         return paid_into[key]
-    claims = ExpenseClaim.objects.filter(claimant=account, entity__family_group=family_group).select_related("entity", "category")[:100]
-    loans = Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, direction=Loan.Direction.LENT).exclude(
+    claims = ExpenseClaim.objects.filter(claimant=account, entity__family_group=family_group, entity__is_archived=False).select_related("entity", "category")[:100]
+    loans = Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False, direction=Loan.Direction.LENT).exclude(
         status=Loan.Status.REJECTED).select_related("entity")
     today = timezone.localdate()
     return {
@@ -2900,7 +2900,7 @@ def my_finance(*, account, family_group) -> dict:
         "handovers": [handover_dict(h, account) for h in handovers_for(account, family_group)],
         # Money requests (phase 2): yours, the ones waiting for you, and funds you can ask.
         "requests": [request_dict(r, account) for r in PaymentRequest.objects.filter(
-            requester=account, kind=PaymentRequest.Kind.MEMBER_REQUEST, entity__family_group=family_group).select_related(
+            requester=account, kind=PaymentRequest.Kind.MEMBER_REQUEST, entity__family_group=family_group, entity__is_archived=False).select_related(
             "entity", "requester__person", "from_account__parent", "transaction")[:100]],
         "requests_to_act": [request_dict(r, account) for r in requests_to_act(account=account, family_group=family_group)],
         "requestable": [{"id": str(e.id), "name": e.name, "currency": e.primary_currency}
@@ -3064,10 +3064,10 @@ def direction_q(direction: str, entity=None) -> Q:
 def person_q(account, family_group) -> Q:
     """Transactions that concern this person: recorded by them, paid to them, or paid by them."""
     person = account.person
-    pays = [str(i) for i in PaymentRequest.objects.filter(entity__family_group=family_group).filter(
+    pays = [str(i) for i in PaymentRequest.objects.filter(entity__family_group=family_group, entity__is_archived=False).filter(
         Q(payee_person=person) | Q(requester=account)).values_list("id", flat=True)]
-    dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group).values_list("id", flat=True)]
-    loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group).values_list("id", flat=True)]
+    dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group, plan__entity__is_archived=False, plan__deleted_at__isnull=True).values_list("id", flat=True)]
+    loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False).values_list("id", flat=True)]
     return (Q(created_by=account) | Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
             | Q(source_type="loan", source_id__in=loans))
 
@@ -3082,11 +3082,11 @@ def my_history_query(*, account, family_group):
     """The rows of your money history (a stable order), and how to show one: for paging."""
     _member(account, family_group)
     person = account.person
-    pays = [str(i) for i in PaymentRequest.objects.filter(entity__family_group=family_group).filter(
+    pays = [str(i) for i in PaymentRequest.objects.filter(entity__family_group=family_group, entity__is_archived=False).filter(
         Q(payee_person=person) | Q(requester=account, kind=PaymentRequest.Kind.MEMBER_REQUEST)).values_list("id", flat=True)]
-    dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group).values_list("id", flat=True)]
-    loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group).values_list("id", flat=True)]
-    qs = Transaction.objects.filter(entity__family_group=family_group).filter(
+    dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group, plan__entity__is_archived=False, plan__deleted_at__isnull=True).values_list("id", flat=True)]
+    loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False).values_list("id", flat=True)]
+    qs = Transaction.objects.filter(entity__family_group=family_group, entity__is_archived=False).filter(
         Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
         | Q(source_type="loan", source_id__in=loans)).exclude(status=T.Status.EXPECTED).select_related("entity").order_by("-date", "-created_at")
     child = is_child(account)

@@ -14,6 +14,7 @@ import { useSession } from "@/lib/session";
 import { useUnread } from "@/lib/unread";
 import { owner, SETTLED } from "@/lib/approvals";
 import { useRecordNav } from "@/lib/navigation";
+import { ChangeSummary, type FinanceChange } from "@/design/FinanceChanges";
 
 type Condition = { id: string; text: string; met: boolean; met_at?: string | null; met_by?: string | null; proof_note?: string };
 type Detail = {
@@ -34,6 +35,7 @@ type Detail = {
   revisions: { at: string; changed: string[]; before: Record<string, string>; after: Record<string, string>; approvals_cancelled: number }[];
   decisions: { id?: string; decision: string; actor: string; for?: string | null; reason: string; created_at?: string }[];
   conditions: Condition[];
+  finance_change?: FinanceChange | null;
   watchers: { username: string; name: string }[];
   discussions: { visibility: string; body: string; author: string }[];
   you: { asked: boolean; decide: boolean; deciding_for: { username: string; name: string }[]; watching: boolean; can_change: boolean; can_review: boolean };
@@ -125,6 +127,7 @@ export default function ApprovalScreen() {
           {d.version > 1 ? <Meta style={{ marginTop: 4 }}>{`Changed ${d.version - 1} time${d.version > 2 ? "s" : ""} since it was asked.`}</Meta> : null}
         </View>
       </Card>
+      {d.finance_change ? <ChangeSummary change={d.finance_change} /> : null}
       {d.review ? (
         <Meta style={{ marginTop: 10 }}>
           {d.review.done

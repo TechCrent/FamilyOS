@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import totals, views, views_investments as vi, views_recurring as vr
+from . import totals, views, views_changes as vc, views_investments as vi, views_recurring as vr
 
 E = "entities/<uuid:entity_id>/"
 
@@ -59,11 +59,18 @@ urlpatterns = [
     path("approvers/", views.FamilyApproversView.as_view()),
     path("permissions/", views.PermissionsView.as_view()),
     path("approvers/<uuid:row_id>/", views.FamilyApproverDetailView.as_view()),
+    # Deleting with approval (finance/changes.py)
+    path("changes/", vc.ChangeListView.as_view()),
+    path("changes/edit/", vc.ChangeEditView.as_view()),
+    path("changes/preview/", vc.ChangePreviewView.as_view()),
+    path("changes/<uuid:change_id>/", vc.ChangeView.as_view()),
+    path("changes/<uuid:change_id>/<slug:action>/", vc.ChangeActionView.as_view()),
     path("me/", views.MyFinanceView.as_view()),
     path("me/history/", views.MyHistoryView.as_view()),
     # Money over any period, any accounts, any books.
     path("history/", views.AllHistoryView.as_view()),
     path("summary/", views.AllSummaryView.as_view()),
+    path("totals/", totals.TotalsView.as_view()),
     path(E + "summary/", views.EntitySummaryView.as_view()),
     # Investments
     path(E + "investments/", vi.BookInvestmentsView.as_view()),
@@ -78,5 +85,4 @@ urlpatterns = [
     path("investments/<uuid:investment_id>/records/", vi.InvestmentRecordView.as_view()),
     path("investments/<uuid:investment_id>/confirm/", vi.InvestmentConfirmView.as_view()),
     path("investments/<uuid:investment_id>/history/", vi.InvestmentHistoryView.as_view()),
-    path("totals/", totals.TotalsView.as_view()),
 ]

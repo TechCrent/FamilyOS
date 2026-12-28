@@ -12,3 +12,5 @@ class FinanceConfig(AppConfig):
         from . import visibility  # noqa: F401
         # The documents finance records take.
         from . import documents_links  # noqa: F401
+        # Deleting with approval: answers on those requests come back here.
+        from . import changes  # noqa: F401

@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.47.0] - 2026-12-28
+
+### Added
+
+- An account, a book, an investment, a budget or a contribution plan recorded by mistake can be deleted. It needs a reason, another
+  adult's approval, and the console's.
+- What still matters stops a deletion first: money in the account, dues still owed, an investment still running. The app says what
+  to settle.
+- "Recently deleted" keeps it for 30 days. Whoever asked, or the console, can restore it exactly as it was. After that a record
+  that was never used is erased; one with real entries stays hidden and its entries are kept.
+- The names of accounts, budgets, contribution plans and investments can be changed without an approval.
+
+### Security
+
+- Nothing can be recorded in a book or an account while it is being deleted.
+- Nobody approves their own request, and no stand-in can answer for a named approver.
+
 ## [0.46.0] - 2026-12-28
 
 ### Added

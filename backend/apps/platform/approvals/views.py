@@ -123,6 +123,16 @@ class ApprovalRequestDetailView(APIView):
         return Response(present_detail(req, request.user))
 
 
+def _finance_change(req, user):
+    """A request to delete something from the books: what it would do, with the figures for those who may
+    see them, so the approver can decide on the approvals page itself."""
+    if req.source_object_type != "FinanceChange":
+        return None
+    from apps.departments.finance import changes
+
+    return changes.detail_for_approval(req, user)
+
+
 def present_detail(req, user) -> dict:
     from .models import ApprovalAssignment
 
@@ -180,6 +190,7 @@ def present_detail(req, user) -> dict:
             for d in decisions
         ],
         "conditions": depth.conditions_of(req),
+        "finance_change": _finance_change(req, user),
         "watchers": depth.watchers_of(req),
         "discussions": [serialize_discussion(m) for m in discussions],
         "you": {

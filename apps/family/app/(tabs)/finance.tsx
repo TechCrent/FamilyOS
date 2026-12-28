@@ -1,3 +1,4 @@
+import { ChangeList } from "@/design/FinanceChanges";
 import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
 import { Pressable, Text, View } from "react-native";
@@ -547,6 +548,8 @@ function FinanceScreen() {
           void mine.reload();
         }}
       />
+      <ChangeList />
+      <ChangeList deleted onChanged={() => void mine.reload()} />
     </Screen>
   );
 }
