@@ -16,6 +16,9 @@ const nextConfig: NextConfig = {
     return [
       // The download link people send each other, when it is made with this address.
       { source: "/get/:token", destination: `${API_TARGET}/get/:token` },
+      // FamilyAI alone, from the family app. The page's own address ends in "/", like the API's.
+      { source: "/get/:token/familyai/page", destination: `${API_TARGET}/get/:token/familyai/page/` },
+      { source: "/get/:token/familyai/page/", destination: `${API_TARGET}/get/:token/familyai/page/` },
       // Two rules, so a path ending in "/" keeps it (Django expects it).
       { source: "/api/v1/:path*/", destination: `${API_TARGET}/api/v1/:path*/` },
       { source: "/api/v1/:path*", destination: `${API_TARGET}/api/v1/:path*` },

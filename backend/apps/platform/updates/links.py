@@ -18,6 +18,8 @@ from .models import AppBuild
 LASTS = datetime.timedelta(days=30)
 APPS = (AppBuild.App.FAMILY.value, AppBuild.App.FAMILYAI.value)  # Family Circle has its own page, with an invite
 _SALT = "updates.get-apps"
+_SALT_AI = "updates.get-familyai"  # its own key: a FamilyAI link never opens the page with both apps, nor the family app's file
+AI = AppBuild.App.FAMILYAI.value
 SEAL = 20
 _SHORT = re.compile(rf"([0-9a-f]{{4,8}})-([0-9a-f]{{{SEAL}}})")
 
@@ -29,26 +31,41 @@ small{color:#999}main{animation:rise .2s ease-out}a{transition:transform .12s ea
 @keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}ol{color:#bbb;text-align:left;line-height:1.6;margin:32px 0 0;padding-left:22px}"""
 
 
-def _seal(hours: str) -> str:
-    return salted_hmac(_SALT, hours, algorithm="sha256").hexdigest()[:SEAL]
+def _seal(hours: str, salt: str = _SALT) -> str:
+    return salted_hmac(salt, hours, algorithm="sha256").hexdigest()[:SEAL]
 
 
-def make() -> str:
+def make(salt: str = _SALT) -> str:
     """Short enough to read in a message: the hour it was made, then 80 bits that only this server can work out."""
     hours = f"{int(time.time() // 3600):x}"
-    return f"{hours}-{_seal(hours)}"
+    return f"{hours}-{_seal(hours, salt)}"
 
 
-def _fresh(token: str) -> bool:
+def make_ai() -> str:
+    """For a signed-in family member who wants FamilyAI alone. Lasts as long as the others."""
+    return make(_SALT_AI)
+
+
+def _fresh(token: str, salt: str) -> bool:
     match = _SHORT.fullmatch(token)
     if not match:
         return False
     age = time.time() - int(match[1], 16) * 3600
-    return constant_time_compare(match[2], _seal(match[1])) and 0 <= age <= LASTS.total_seconds()
+    return constant_time_compare(match[2], _seal(match[1], salt)) and 0 <= age <= LASTS.total_seconds()
 
 
 def works(token: str) -> bool:
-    return _fresh(token) or _works_long(token)
+    return _fresh(token, _SALT) or _works_long(token)
+
+
+def works_ai(token: str) -> bool:
+    """Only the FamilyAI page and its file."""
+    return _fresh(token, _SALT_AI)
+
+
+def allows(token: str, app: str) -> bool:
+    """Whether this link may give that app's file."""
+    return (works(token) and app in APPS) or (works_ai(token) and app == AI)
 
 
 def _works_long(token: str) -> bool:
@@ -94,11 +111,19 @@ def page(token: str, head: str = "") -> str:
     return _html(f"<h1>Get the apps</h1><p>For Android phones.</p>{''.join(rows)}{_STEPS}", head)
 
 
+def ai_page(token: str, head: str = "") -> str:
+    """FamilyAI alone. No way to the page with both apps."""
+    rows = _rows(token, (AI,))
+    if not rows:
+        return _html("<h1>Nothing here yet</h1><p>Try again later.</p>", head, "Get FamilyAI", "ai")
+    return _html(f"<h1>Get FamilyAI</h1><p>For Android phones.</p>{''.join(rows)}{_STEPS}", head, "Get FamilyAI", "ai")
+
+
 def ended(head: str = "") -> str:
     return _html("<h1>This link has ended</h1><p>Ask for a new one.</p>", head)
 
 
-def _html(body: str, head: str = "") -> str:
+def _html(body: str, head: str = "", title: str = "Get the apps", logo: str = "family") -> str:
     head = head or '<meta name="robots" content="noindex">'
     return ('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'{head}<title>Get the apps</title><style>{STYLE}</style></head><body><main><img src="/api/v1/notifications/brand/mail-family.png" width="72" height="72" alt="" style="border-radius:18px;margin-bottom:16px">{body}</main></body></html>')
+            f'{head}<title>{title}</title><style>{STYLE}</style></head><body><main><img src="/api/v1/notifications/brand/mail-{logo}.png" width="72" height="72" alt="" style="border-radius:18px;margin-bottom:16px">{body}</main></body></html>')

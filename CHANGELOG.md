@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.58.0] - 2026-12-28
+
+### Added
+- The family app can open FamilyAI, or download it if it isn't on the phone: **FamilyAI → The app**.
+- The download page it opens is for FamilyAI alone. Its link gives no other app, and works for 30 days.
+
 ## [0.57.0] - 2026-12-28
 
 ### Added

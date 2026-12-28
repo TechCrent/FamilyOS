@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { BellRing, Bot, Brain, CircleCheck, History, MessageCircleQuestion, Settings2, Sunrise } from "lucide-react-native";
 import { AssistantToggle } from "@/design/AssistantToggle";
+import { GetFamilyAI } from "@/design/GetFamilyAI";
 import { LinkedApps } from "@/design/LinkedApps";
 import { FONT } from "@/design/fonts";
 import { Tap } from "@/design/Motion";
@@ -95,6 +96,7 @@ export default function AssistantPage() {
 
           <SectionHead title="What it may do" />
           <AssistantToggle onChanged={reload} />
+          <GetFamilyAI />
           <LinkedApps />
         </>
       )}
