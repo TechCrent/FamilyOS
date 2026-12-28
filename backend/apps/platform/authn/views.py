@@ -393,6 +393,7 @@ class DeviceAuthoriseView(APIView):
             account=request.user,
             device_id=device_id,
             password=request.data.get("password") or "",
+            replace_old=request.data.get("replace_old") is True,
         )
         return Response(_serialize_device(device))
 
@@ -651,7 +652,16 @@ def _waiting_device(device) -> dict:
         "username": device.account.username,
         "name": person.preferred_name or person.legal_name,
         "realm": device.account.realm,
+        # A hint for the approver: the same person's earlier entry for this same phone (see one_app.earlier_install).
+        "same_phone": _same_phone(device),
     }
+
+
+def _same_phone(device):
+    from .one_app import earlier_install
+
+    old = earlier_install(device)
+    return {"label": "Same phone, reinstalled", "old_device_id": str(old.id), "old_label": old.device_label} if old else None
 
 
 class DeviceSyncView(APIView):

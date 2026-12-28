@@ -542,10 +542,13 @@ def _tell_console_new_device(account, device):
     from apps.platform.identity.models import UserAccount
     from apps.platform.notifications.services import create_notification
 
+    from .one_app import earlier_install
+
     who = _person_name(account)
+    same = " Same phone, reinstalled." if earlier_install(device) is not None else ""
     for holder in UserAccount.objects.filter(is_console_holder=True, is_active=True).exclude(id=account.id):
         create_notification(recipient=holder, department="D13", title=f"{who}'s new phone is waiting for approval",
-                            body=f"{device.device_label or 'A new device'}. Approve it under Security, Devices.",
+                            body=f"{device.device_label or 'A new device'}.{same} Approve it under Security, Devices.",
                             locked_preview="A phone is waiting for approval", source_object_type="RegisteredDevice",
                             source_object_id=str(device.id), tag="security",
                             app="circle" if getattr(account, "realm", "family") == "outside" else "family")
@@ -627,7 +630,7 @@ def _require_authorised_session(request):
     return current
 
 
-def authorise_device(*, request, account, device_id, password: str) -> RegisteredDevice:
+def authorise_device(*, request, account, device_id, password: str, replace_old: bool = False) -> RegisteredDevice:
     """The console holder approves a phone or computer, with their own password,
     from their own authorised device.
 
@@ -650,7 +653,16 @@ def authorise_device(*, request, account, device_id, password: str) -> Registere
             raise PermissionDeniedError("Approve a new console device from another console that's already signed in.")
     if device.status == RegisteredDevice.Status.AUTHORISED:
         return device
+    old = None
+    if replace_old:
+        from .one_app import earlier_install
+
+        old = earlier_install(device)
+        if old is not None and getattr(current, "device_id", None) == old.id:
+            old = None  # never retire the phone this approval is being made from
     device.mark_authorised(method="approved_by_own_console" if own else "approved_by_console")
+    if old is not None:
+        _retire_replaced(old, device, account)
     AuthenticationEvent.objects.create(
         account=device.account,
         event_type="device_authorised",
@@ -668,6 +680,23 @@ def authorise_device(*, request, account, device_id, password: str) -> Registere
     if not own:
         _tell_owner_decision(device, True, account)
     return device
+
+
+def _retire_replaced(old, new, by) -> None:
+    """The phone was reinstalled: the old entry goes, its sessions and phone lock end. Nothing else is tied to an
+    install: the vault keys, push address and phone lock belong to the app on the phone and are made again by the new
+    install, which is why nothing is copied across."""
+    from . import phone_lock
+
+    old.revoke(reason="Replaced by the same phone, reinstalled.")
+    phone_lock.end_for_device(old, "phone reinstalled")
+    for session in AuthSession.objects.filter(account=old.account, device=old, is_active=True):
+        session.revoke()
+    AuthenticationEvent.objects.create(
+        account=old.account, event_type="device_revoked", success=True, device=old,
+        details={"reason": old.revoke_reason, "by": by.username, "replaced_by": str(new.id)},
+    )
+    _audit_device(old.account, old, "revoked", f"replaced by the same phone reinstalled, approved by {by.username}")
 
 
 # ---- Multi-factor authentication (D13 §4.3) -------------------------------------
