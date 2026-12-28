@@ -17,7 +17,7 @@ from apps.platform.common.exceptions import PermissionDeniedError, ValidationPla
 from apps.platform.common.paging import paged, wants_page
 from apps.platform.identity.models import Person, UserAccount
 
-from . import keepers, ledger, services
+from . import history_investments, keepers, ledger, services
 from .models import (
     AccountHandover,
     AccountingPeriod,
@@ -1325,10 +1325,15 @@ def _summary_payload(params, entities_access, account_ids=None):
         expected = expected.filter(date__gte=start)
     if end:
         expected = expected.filter(date__lte=end)
+    totals = periods.summarize(qs.select_related("journal", "account", "to_account").prefetch_related("journal__lines"),
+                               account_ids=account_ids, expected=list(expected))
     return {
-        "period": {"from": str(start) if start else None, "to": str(end) if end else None, "label": label},
-        "totals": periods.summarize(qs.select_related("journal", "account", "to_account").prefetch_related("journal__lines"),
-                                    account_ids=account_ids, expected=list(expected)),
+        # "current": the period runs to today (or has no end), so the closing figure is "Now" and not "Ended with".
+        "period": {"from": str(start) if start else None, "to": str(end) if end else None, "label": label,
+                   "current": end is None or end >= timezone.localdate()},
+        "totals": totals,
+        # Started with + in - out + other = ended with, per currency (opening balances are not "in").
+        "balances": periods.balances_over(totals, entity_ids, start, end, account_ids),
     }
 
 
@@ -1397,6 +1402,13 @@ class AllHistoryView(APIView):
             qs = qs.filter(periods.to_or_from_q(request.user, family))
         if p.get("q"):
             qs = qs.filter(Q(description__icontains=p["q"]) | Q(counterparty__icontains=p["q"]) | Q(reference__iexact=p["q"]))
+        if p.get("kind"):
+            qs = qs.filter(kind=p["kind"])
+        # Investments: ?investments=1 also lists the events that have no transaction (paid from outside the books, roll-overs,
+        # fees, write-offs); ?investments=only shows just the investment ones. Without it the answer is what it always was.
+        want = p.get("investments")
+        if want == "only":
+            qs = qs.filter(source_type="investment")
         minors = {e.id for e, a in books if a.minor}
         qs = qs.select_related("entity", "account__parent", "to_account__parent", "category", "journal").prefetch_related("journal__lines").order_by(
             "-date", "-created_at", "-reference", "-id")
@@ -1406,11 +1418,15 @@ class AllHistoryView(APIView):
                  "currency": t.currency, "fund": t.entity.name, "fund_id": str(t.entity_id), "account": keepers.place_label(t.account),
                  "account_id": str(t.account_id), "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
                  "kind_label": t.get_kind_display(), "status": t.status, "description": t.description,
-                 "category": t.category.name if t.category_id else None}
+                 "category": t.category.name if t.category_id else None, **history_investments.investment_fields(t)}
             if t.entity_id in minors:
                 r["amount"] = None
             return r
 
+        if want in ("1", "only"):
+            events, event_row = history_investments.activities(request.user, family, books, p, start, end)
+            if events is not None:
+                return paged(request, history_investments.Merged(qs, events), lambda x: row(x) if isinstance(x, Transaction) else event_row(x))
         return paged(request, qs, row)
 
 

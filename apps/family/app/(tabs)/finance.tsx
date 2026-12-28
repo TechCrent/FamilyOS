@@ -33,6 +33,18 @@ import BookDetail from "@/app/book/[id]";
 const PAGES = ["overview", "requests", "investments", "history"] as const;
 type Page = (typeof PAGES)[number];
 
+/** The two totals on the overview (the server counts only what you may see). Money in investments is not in the funds' figure. */
+type Totals = {
+  funds: { books: number; currencies: { currency: string; held: string; owed: string; net: string }[] };
+  invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
+};
+
+/** "GHS 4,300.00 · USD 20.00": the main currency first, the others listed, never added together. */
+function perCurrency(rows: { currency: string; amount: string }[]): string {
+  const shown = rows.filter((r) => Number(r.amount) !== 0);
+  return shown.length ? shown.map((r) => money(r.amount, r.currency)).join(" · ") : "None";
+}
+
 /** One figure on the position card. */
 function Figure({ label, value, note, shown, onPress, hint }: { label: string; value: string; note: string; shown: boolean; onPress?: () => void; hint?: string }) {
   const empty = value === "Nothing" || value === "None";
@@ -60,12 +72,15 @@ function FinanceScreen() {
   // Regular payments to mark or acknowledge, across your books.
   const toPay = useApi<PaymentDue[]>("/finance/payments-due/");
   const books = useApi<Entity[]>("/finance/entities/");
+  const totalsApi = useApi<Totals>("/finance/totals/");
   // History: every movement in the books you may read, filtered.
   const [hPeriod, setHPeriod] = useState<PeriodValue>({ period: "all", from: "", to: "" });
   const [hBooks, setHBooks] = useState<string[]>([]);
   const [hAccounts, setHAccounts] = useState<string[]>([]);
   const [hDirection, setHDirection] = useState<"" | "in" | "out" | "move">("");
   const [hMine, setHMine] = useState<"all" | "mine">("all");
+  // Investments are money too: they're in the history, and can be shown on their own.
+  const [hWhat, setHWhat] = useState<"all" | "investments">("all");
   const oneBook = hBooks.length === 1 ? hBooks[0] : null;
   const oneBookDetail = useApi<{ accounts: { id: string; name: string }[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
   const historyQuery = [
@@ -74,6 +89,7 @@ function FinanceScreen() {
     oneBook && hAccounts.length ? `accounts=${hAccounts.join(",")}` : "",
     hDirection ? `direction=${hDirection}` : "",
     hMine === "mine" ? "mine=1" : "",
+    hWhat === "investments" ? "investments=only" : "investments=1",
   ].filter(Boolean).join("&");
   const history = usePaged<BookMoney>(page === "history" ? `/finance/history/?${historyQuery}` : null);
   const investments = usePaged<InvestmentRow>(page === "investments" ? "/finance/investments/mine/" : null);
@@ -82,6 +98,7 @@ function FinanceScreen() {
     void mine.reload();
     void toPay.reload();
     void books.reload();
+    void totalsApi.reload();
     void history.reload();
     void investments.reload();
   });
@@ -219,6 +236,7 @@ function FinanceScreen() {
   const refreshAll = () => {
     void mine.refresh();
     void books.reload();
+    void totalsApi.reload();
     void history.reload();
     void investments.reload();
   };
@@ -254,6 +272,8 @@ function FinanceScreen() {
           <View style={{ gap: 10, marginBottom: 12 }}>
             <Segmented label="Whose money" value={hMine} onChange={setHMine} options={[{ id: "all", label: "Everything" }, { id: "mine", label: "To or from me" }]} />
             <PeriodFilter value={hPeriod} onChange={setHPeriod} />
+            <Chips label="What" value={hWhat} onChange={setHWhat}
+              options={[{ id: "all", label: "Everything" }, { id: "investments", label: "Investments" }]} />
             <Chips label="In or out" value={hDirection} onChange={setHDirection}
               options={[{ id: "", label: "All" }, { id: "in", label: "In" }, { id: "out", label: "Out" }, { id: "move", label: "Moves" }]} />
             {(books.data || []).length > 1 ? (
@@ -323,6 +343,26 @@ function FinanceScreen() {
                 <SectionHead title="Your loans from family funds" aside={m.loans.length} />
                 <LocalPages keepScroll rows={m.loans}>{(rows) => <MyLoans loans={rows} onChanged={() => void mine.reload()} mask={hidden.mask} />}</LocalPages>
               </>
+            ) : null}
+
+            {totalsApi.data && (totalsApi.data.funds.books > 0 || totalsApi.data.invested.count > 0) ? (
+              <View style={{ marginTop: 16, backgroundColor: INK, borderRadius: 24, borderWidth: 1, borderColor: "#2A2A2A", overflow: "hidden" }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 8, paddingVertical: 6 }}>
+                  <Text style={{ color: "#F5F5F5", fontFamily: FONT.bold, fontSize: 14 }}>Funds and investments</Text>
+                  <EyeButton shown={hidden.shown} onToggle={hidden.toggle} color="#C8C8C8" />
+                </View>
+                <Figure shown={hidden.shown} label="Total in funds"
+                  value={perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.held })))}
+                  note={[`Held now in ${totalsApi.data.funds.books} ${totalsApi.data.funds.books === 1 ? "book" : "books"}, listed below`,
+                    totalsApi.data.funds.currencies.some((c) => Number(c.owed) !== 0)
+                      ? `owed on cards and loans: ${perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))}` : null,
+                  ].filter(Boolean).join(" · ")} />
+                <Figure shown={hidden.shown} label="Total invested"
+                  value={perCurrency(totalsApi.data.invested.currencies.map((c) => ({ currency: c.currency, amount: c.principal })))}
+                  note={totalsApi.data.invested.count ? `Money still in ${totalsApi.data.invested.count} ${totalsApi.data.invested.count === 1 ? "investment" : "investments"}, not counted in the funds`
+                    : "Nothing invested right now"}
+                  onPress={() => setPage("investments")} hint="Opens Investments" />
+              </View>
             ) : null}
 
             <SectionHead title="Books you can open" aside={allBooks.length || undefined} />

@@ -11,7 +11,7 @@ import { useMembers } from "@/components/ui/PersonPicker";
 import { Status } from "@/components/ui/Status";
 import { ConsoleOnlyNote } from "./consoleOnly";
 import { type Act, type ConsoleOnly, type Entity, type Who, ctx, fmt, label, send, today } from "./lib";
-import { formatDateTime, formatDate, statusTone } from "@/lib/format";
+import { formatDateTime, formatDate, formatMoney, statusTone } from "@/lib/format";
 import { DATE_MIN, dateMax } from "@/lib/dates";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { Pager, useLocalPages } from "@/components/ui/Pager";
@@ -238,6 +238,7 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
         <Stat label="Expected in (not counted yet)" value={hide(fmt(m.expected_income, d.primary_currency))} tone={shown ? "expected" : undefined} />
         {Number(m.expected_out) ? <Stat label="Still to pay this month" value={hide(fmt(m.expected_out, d.primary_currency))} tone={shown ? "expected" : undefined} /> : null}
       </div>
+      <StartedNow base={base} hide={hide} shown={shown} />
       {d.counts ? (() => {
         const waiting = [
           [d.counts.payments_awaiting_approval, "payment awaiting approval", "payments awaiting approval"],
@@ -259,6 +260,35 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
 }
 
 type MoneyTone = "in" | "out" | "expected";
+
+type Balance = { currency: string; started_with: string; in: string; out: string; other: string; ended_with: string };
+
+const PERIODS = [["this_month", "This month"], ["last_month", "Last month"], ["last_3_months", "The last 3 months"], ["this_year", "This year"],
+  ["last_year", "Last year"], ["all", "All time"]] as const;
+
+/** Started with + money in - money out + other changes = now, so opening balances show without counting as income. */
+function StartedNow({ base, hide, shown }: { base: string; hide: (v: string) => string; shown: boolean }) {
+  const [period, setPeriod] = useState("this_month");
+  const [s] = useData<{ period: { current: boolean }; balances: Balance[] } | null>(`${base}/summary/?period=${period}`, null);
+  if (!s) return null;
+  return (
+    <>
+      <SearchSelect className="ui-input" aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} style={{ maxWidth: 220, marginBottom: 8 }}>
+        {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </SearchSelect>
+      {!s.balances?.length ? <p className="muted">No money in this period.</p> : null}
+      {(s.balances || []).map((b) => (
+        <div className="figures four" key={b.currency}>
+          <Stat label="Started with" value={hide(fmt(b.started_with, b.currency))} />
+          <Stat label="Money in" value={hide(`+${fmt(b.in, b.currency)}`)} tone={shown ? "in" : undefined} />
+          <Stat label="Money out" value={hide(`−${fmt(b.out, b.currency)}`)} tone={shown ? "out" : undefined} />
+          {Number(b.other) ? <Stat label="Other changes" value={hide(fmt(b.other, b.currency))} /> : null}
+          <Stat label={s.period.current ? "Now" : "Ended with"} value={hide(fmt(b.ended_with, b.currency))} />
+        </div>
+      ))}
+    </>
+  );
+}
 
 function Stat({ label: l, value, tone }: { label: string; value: string; tone?: MoneyTone }) {
   return (
@@ -472,7 +502,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
 
 /** Downloads with the session token (a plain link would carry no credentials). The export is audited. */
 async function exportCsv(base: string, name: string) {
-  const { token, familyGroupId } = ctx();
+  const { familyGroupId } = ctx();
   const res = await authFetch(`${API_BASE}/finance${base}/export/transactions.csv`, {
     headers: { "X-Family-Group-Id": familyGroupId ?? "" },
   });
@@ -634,14 +664,14 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
       const older = dues.filter((x) => x.contributor === due.contributor && x.id !== due.id && x.due_on < due.due_on && x.outstanding !== "0.00" && !["waived", "disputed"].includes(x.status))
         .sort((a, b) => (a.due_on < b.due_on ? -1 : 1))[0];
       writeDialog(act, `Record a payment from ${due.contributor} for the due of ${formatDate(due.due_on)}`, "Record payment", [
-        { name: "amount", label: `Amount received (outstanding ${due.outstanding})`, type: "money", currency: d.primary_currency, required: true, min: 0, step: 0.01 },
+        { name: "amount", label: `Amount received (outstanding ${formatMoney(due.outstanding, d.primary_currency)})`, type: "money", currency: d.primary_currency, required: true, min: 0, step: 0.01 },
         { name: "account", label: "Into which account", type: "select", required: true, defaultValue: d.default_account_id || d.accounts[0]?.id, options: d.accounts.map(accountOption) },
       ], async (v) => {
         await send(`/dues/${due.id}/`, "POST", { action, amount: text(v, "amount"), account_id: text(v, "account") });
         const keeper = waitsFor(d.accounts.find((x) => x.id === text(v, "account")));
         return keeper ? `Waiting for ${keeper} to confirm. It isn't counted until then.` : undefined;
       }, `Payment recorded against the due of ${formatDate(due.due_on)}.`,
-      { after, intro: older ? `Their due of ${formatDate(older.due_on)} is still unpaid (${older.outstanding}). To pay the oldest first, record it there instead.` : undefined });
+      { after, intro: older ? `Their due of ${formatDate(older.due_on)} is still unpaid (${formatMoney(older.outstanding, d.primary_currency)}). To pay the oldest first, record it there instead.` : undefined });
     } else {
       writeDialog(act, action === "waive" ? "Waive this due" : "Reinstate this due", action === "waive" ? "Waive" : "Reinstate", [
         { name: "reason", label: action === "waive" ? "Why is this being waived?" : "Reason", type: "textarea", required: true },
@@ -850,7 +880,7 @@ function Claims({ d, act, base }: { d: Detail; act: Act; base: string }) {
       void act(() => send(`/claims/${c.id}/`, "POST", { action, pay_from_account_id: payFrom }), done).then(reload);
     } else if (action === "partial") {
       writeDialog(act, "Approve part of the claim", "Approve part", [
-        { name: "approved_amount", label: `How much of ${c.amount} is approved?`, type: "money", currency: c.currency, required: true, min: 0, step: 0.01 },
+        { name: "approved_amount", label: `How much of ${formatMoney(c.amount, c.currency)} is approved?`, type: "money", currency: c.currency, required: true, min: 0, step: 0.01 },
         { name: "reason", label: "Why only part?", type: "textarea", required: true },
       ], (v) => send(`/claims/${c.id}/`, "POST", { action, pay_from_account_id: payFrom, approved_amount: text(v, "approved_amount"), reason: text(v, "reason") }), done, { after: reload });
     } else {

@@ -145,3 +145,84 @@ def summarize(transactions, *, account_ids=None, expected=None) -> list[dict]:
         add(t.currency, "expected_in", t.amount)
     return [{"currency": c, "in": str(v["in"]), "out": str(v["out"]), "net": str(v["in"] - v["out"]),
              "expected_in": str(v["expected_in"]), "count": v["count"]} for c, v in sorted(totals.items())]
+
+
+# ---- started with, money in, money out, now ----------------------
+# Opening balances are not income, so they are not "money in". Instead each currency gets a line that always
+# adds up: Started with + Money in - Money out + Other changes = Ended with (Now, when the period runs to today).
+# Started with = what the chosen accounts held the day before the period, plus opening balances recorded
+# inside it. Ended with is read from the real balances; what money in and out don't explain (an exchange gain,
+# a correction, a move to an account outside the choice that is held in another currency, money still
+# waiting to be confirmed) is shown as Other changes, never hidden.
+
+
+def _leaf_accounts(entity_ids, account_ids):
+    from .models import FinancialAccount
+
+    qs = FinancialAccount.objects.filter(ledger_account__isnull=False)
+    if account_ids:
+        return list(qs.filter(id__in=with_places(account_ids), entity_id__in=entity_ids))
+    return list(qs.filter(entity_id__in=entity_ids))
+
+
+def _held(accounts, as_of) -> dict[str, Decimal]:
+    """What the accounts hold per currency on a day (a debt counts as minus), from the posted journals.
+    as_of None means everything posted."""
+    from django.db.models import Case, DecimalField, F, Sum, When
+
+    from .ledger import money
+    from .models import JournalLine
+
+    if not accounts:
+        return {}
+    cur = {a.ledger_account_id: a.currency for a in accounts}
+    signed = Case(When(debit__gt=0, then=F("original_amount")), default=-F("original_amount"),
+                  output_field=DecimalField(max_digits=18, decimal_places=2))
+    q = JournalLine.objects.filter(ledger_account_id__in=list(cur))
+    if as_of:
+        q = q.filter(entry__date__lte=as_of)
+    out: dict[str, Decimal] = {}
+    for row in q.values("ledger_account_id").annotate(t=Sum(signed)):
+        c = cur[row["ledger_account_id"]]
+        out[c] = out.get(c, Decimal("0")) + money(row["t"] or 0)
+    return out
+
+
+def _opened(accounts, start, end) -> dict[str, Decimal]:
+    """Opening balances recorded inside the period, per currency (a debt counts as minus). Reversed ones stay out."""
+    from .views import tx_direction
+
+    if not accounts:
+        return {}
+    qs = Transaction.objects.filter(account_id__in=[a.id for a in accounts], kind=T.Kind.OPENING_BALANCE).exclude(
+        status__in=[T.Status.REVERSED, T.Status.CANCELLED, T.Status.EXPECTED])
+    if start:
+        qs = qs.filter(date__gte=start)
+    if end:
+        qs = qs.filter(date__lte=end)
+    out: dict[str, Decimal] = {}
+    for t in qs.select_related("account", "journal").prefetch_related("journal__lines"):
+        out[t.currency] = out.get(t.currency, Decimal("0")) + (t.amount if tx_direction(t) == "in" else -t.amount)
+    return out
+
+
+def balances_over(totals, entity_ids, start, end, account_ids=None) -> list[dict]:
+    """One line per currency: started_with + money_in - money_out + other = ended_with. `totals` is summarize()."""
+    accounts = _leaf_accounts(entity_ids, account_ids)
+    before = _held(accounts, start - datetime.timedelta(days=1)) if start else {}
+    opened = _opened(accounts, start, end)
+    after = _held(accounts, end)
+    flows = {r["currency"]: r for r in totals}
+    zero = Decimal("0")
+    rows = []
+    for currency in sorted(set(before) | set(opened) | set(after) | set(flows)):
+        started = before.get(currency, zero) + opened.get(currency, zero)
+        ended = after.get(currency, zero)
+        money_in = Decimal(flows[currency]["in"]) if currency in flows else zero
+        money_out = Decimal(flows[currency]["out"]) if currency in flows else zero
+        other = ended - started - (money_in - money_out)
+        if not (started or ended or money_in or money_out or other):
+            continue
+        rows.append({"currency": currency, "started_with": str(started), "in": str(money_in), "out": str(money_out),
+                     "other": str(other), "ended_with": str(ended), "opening_recorded": str(opened.get(currency, zero))})
+    return rows

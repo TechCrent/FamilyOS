@@ -119,7 +119,7 @@ export default function BookScreen() {
   const investments = useApi<InvestmentRow[]>(`/finance/entities/${id}/investments/?status=active`);
   const [oPeriod, setOPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const [oAccounts, setOAccounts] = useState<string[]>([]);
-  const summary = useApi<{ period: { label: string }; totals: { currency: string; in: string; out: string; net: string; expected_in: string; count: number }[] }>(
+  const summary = useApi<{ period: { label: string; current?: boolean }; balances?: { currency: string; started_with: string; other: string; ended_with: string }[]; totals: { currency: string; in: string; out: string; net: string; expected_in: string; count: number }[] }>(
     `/finance/entities/${id}/summary/?${periodQuery(oPeriod)}${oAccounts.length ? `&accounts=${oAccounts.join(",")}` : ""}`,
   );
   const [busy, setBusy] = useState(false);
@@ -142,6 +142,11 @@ export default function BookScreen() {
   if (!book) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={4} />}</Screen>;
 
   const b = book;
+  // One card per currency, for money that moved and money that was there from the start.
+  const totals = summary.data?.totals || [];
+  const nothing = (currency: string) => ({ currency, in: "0", out: "0", net: "0", expected_in: "0", count: 0 });
+  const still = (summary.data?.balances || []).filter((x) => !totals.some((t) => t.currency === x.currency)).map((x) => nothing(x.currency));
+  const periodRows = totals.length || still.length ? [...totals, ...still] : [nothing(b?.primary_currency || "")];
   const spots = places(b.accounts);
   // Managers record anywhere (it waits for that account's keeper); a keeper only in their own.
   const recordIn = b.access.manage ? spots : movable(b.accounts);
@@ -335,8 +340,28 @@ export default function BookScreen() {
                     options={b.accounts.map((a) => ({ id: a.id, label: a.name }))} />
                 ) : null}
               </View>
-              {(summary.data?.totals.length ? summary.data.totals : [{ currency: b.primary_currency, in: "0", out: "0", net: "0", expected_in: "0", count: 0 }]).map((t) => (
+              {periodRows.map((t) => (
                 <Card key={t.currency} style={{ marginBottom: 8 }}>
+                  {(() => {
+                    // Started with + money in - money out + other changes = now: opening balances show here, not as income.
+                    const line = summary.data?.balances?.find((x) => x.currency === t.currency);
+                    return line ? (
+                      <>
+                        <View style={{ flexDirection: "row" }}>
+                          {figure("Started with", money(line.started_with, t.currency))}
+                          <View style={{ width: 1, backgroundColor: colors.border }} />
+                          {figure(summary.data?.period.current === false ? "Ended with" : "Now", money(line.ended_with, t.currency))}
+                        </View>
+                        {Number(line.other) ? (
+                          <>
+                            <View style={{ height: 1, backgroundColor: colors.border }} />
+                            <View style={{ flexDirection: "row" }}>{figure("Other changes", money(line.other, t.currency))}</View>
+                          </>
+                        ) : null}
+                        <View style={{ height: 1, backgroundColor: colors.border }} />
+                      </>
+                    ) : null;
+                  })()}
                   <View style={{ flexDirection: "row" }}>
                     {figure("Money in", `+${money(t.in, t.currency)}`, "in")}
                     <View style={{ width: 1, backgroundColor: colors.border }} />

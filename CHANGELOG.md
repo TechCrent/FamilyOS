@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.44.0] - 2026-12-28
+
+### Added
+
+- The finance page shows two totals: the money in funds, and the money invested. They never overlap, and different currencies are
+  listed, never added together.
+- A book's figures add up: started with, plus money in, minus money out, is what is there now. Opening balances show as what you
+  started with, not as income. Anything else is shown as "Other changes".
+- Investments are in the money history, and can be listed on their own. Tapping one opens it.
+
 ## [0.43.0] - 2026-12-28
 
 ### Added
