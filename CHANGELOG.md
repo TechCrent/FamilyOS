@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- An eye on every password box, to show what was typed: in the three phone apps, and on the console's reset and unlock pages.
+  It covers the vault's passphrase too.
+
 ## [0.1.13] - 2026-12-28
 
 ### Fixed

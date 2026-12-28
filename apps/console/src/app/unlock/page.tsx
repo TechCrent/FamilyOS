@@ -71,6 +71,7 @@ export default function UnlockPage() {
             label="Password"
             name="password"
             type="password"
+            reveal
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             autoComplete="current-password"
