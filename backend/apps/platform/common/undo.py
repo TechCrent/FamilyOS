@@ -50,12 +50,16 @@ def undo(*, account, token: str) -> str:
         raise ValidationPlatformError("People were already invited. Cancel the event from its page instead.")
     from apps.platform.notifications.models import Notification
 
+    gone = [obj.pk]
+    if data["k"] == "task":  # the subtasks written with it go too
+        gone += list(obj.subtasks.values_list("pk", flat=True))
     # Anyone already told about it (an assignee) has the notice withdrawn, so no link leads nowhere.
-    Notification.objects.filter(source_object_id=str(obj.pk)).delete()
-    # It never happened (Batch 15, G5): its activity leaves every feed.
+    Notification.objects.filter(source_object_id__in=[str(pk) for pk in gone]).delete()
+    # It never happened: its activity leaves every feed.
     from apps.platform.activity.services import hide_events_for
 
-    hide_events_for(source_object_type=model, source_object_id=obj.pk)
+    for pk in gone:
+        hide_events_for(source_object_type=model, source_object_id=pk)
     if data["k"] == "contact":
         # Contacts keep their history: archived, as the contacts area does, not deleted.
         obj.is_archived, obj.archived_at, obj.archive_reason = True, timezone.now(), "Undone just after adding"

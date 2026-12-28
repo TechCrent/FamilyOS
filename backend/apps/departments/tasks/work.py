@@ -179,6 +179,29 @@ def create_subtask(*, account, parent: Task, title: str, assignee=None, due_date
     return sub
 
 
+MAX_NEW_SUBTASKS = 20
+
+
+def create_with_subtasks(*, account, subtasks: list[dict], **task) -> Task:
+    """A task and its first subtasks together: all of them, or none if one is wrong."""
+    if len(subtasks) > MAX_NEW_SUBTASKS:
+        raise ValidationPlatformError(f"Add up to {MAX_NEW_SUBTASKS} subtasks at once.")
+    if any(not s["title"] for s in subtasks):
+        raise ValidationPlatformError("Each subtask needs a title.")
+    with transaction.atomic():
+        parent = create_task(account=account, **task)
+        for s in subtasks:
+            create_subtask(account=account, parent=parent, **s)
+    return parent
+
+
+def subtask_counts(tasks) -> dict:
+    """{task id: (finished, all)} for the tasks that have subtasks, in one query. Cancelled ones don't count."""
+    rows = (Task.objects.filter(parent_id__in=[t.id for t in tasks]).exclude(status__in=[S.CANCELLED, S.ARCHIVED])
+            .order_by().values("parent_id").annotate(total=Count("id"), finished=Count("id", filter=Q(status__in=DONE))))
+    return {r["parent_id"]: (r["finished"], r["total"]) for r in rows}
+
+
 def checklist_add(*, account, task, text: str) -> ChecklistItem:
     if not (_is_manager(_ctx(account, task), task) or is_doer(task, account)):
         raise PermissionDeniedError("Only the owner, a manager or the assignee can change the checklist.")

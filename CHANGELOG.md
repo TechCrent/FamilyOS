@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.62.0] - 2026-12-28
+
+### Added
+- **Subtasks while creating a task**, each with its own person and date. They are made together with the task, or not at all if one is wrong.
+- A task always shows its subtasks and how many are done, and a subtask says which task it belongs to. Lists say "2 of 3 subtasks done".
+
+### Fixed
+- Undoing a new task takes its subtasks and their notices away too.
+
 ## [0.61.0] - 2026-12-28
 
 ### Added

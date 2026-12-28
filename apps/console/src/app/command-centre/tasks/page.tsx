@@ -15,6 +15,7 @@ import { useMembers } from "@/components/ui/PersonPicker";
 import { SectionNav } from "@/components/ui/SectionNav";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
 import { formatDue, labelFor } from "@/lib/format";
+import { subtaskBodies, SubtasksField } from "./subtasks";
 import { ProjectsSection, TaskDetail, type ActionSubject, type Runner } from "./detail";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 
@@ -38,6 +39,8 @@ export type Task = {
   is_mine: boolean;
   overdue: boolean;
   parent_id: string | null;
+  subtasks_done?: number;
+  subtasks_total?: number;
   project: { id: string; name: string } | null;
   series_id: string | null;
 };
@@ -244,6 +247,7 @@ export default function TasksPage() {
         { name: "due_time", label: "Due time (optional)", type: "time", help: "Overdue from this time on the day." },
         { name: "category_id", label: "Category", type: "select", placeholder: "None", options: categories.map((c) => ({ value: c.id, label: c.name })) },
         { name: "requires_verification", label: "Completion must be reviewed by someone else", type: "checkbox" },
+        { name: "subtasks", label: "Subtasks (optional)", type: "custom", render: (value, onChange) => <SubtasksField value={value} onChange={onChange} /> },
       ],
       onSubmit: (v: FormValues) =>
         run(
@@ -258,6 +262,7 @@ export default function TasksPage() {
               due_time: (optional(v, "due_date") && optional(v, "due_time")) || undefined,
               category_id: optional(v, "category_id") || undefined,
               requires_verification: Boolean(v.requires_verification),
+              subtasks: subtaskBodies(text(v, "subtasks")),
             }),
           "Task created.",
         ),
@@ -393,6 +398,7 @@ export default function TasksPage() {
                       t.project?.name,
                       t.series_id ? "Repeats" : null,
                       t.parent_id ? "Subtask" : null,
+                      t.subtasks_total ? `${t.subtasks_done} of ${t.subtasks_total} subtasks done` : null,
                     ],
                     status: t.status,
                     statusLabel: STATUS_LABELS[t.status],
