@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
+### Changed
+
+- The notes about a new version of an app can be 3,000 characters long instead of 500. On the phone they scroll, with Update and
+  Later always in view. The notification shows the start.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added
