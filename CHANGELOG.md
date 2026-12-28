@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.60.0] - 2026-12-28
+
+### Added
+- The vault opens with **the phone's own lock**: fingerprint, PIN, pattern or password, and face where the phone allows it for apps. Turn it on inside the vault. Your passphrase always works too.
+
+### Fixed
+- When the phone's lock doesn't open the vault, the app says why in plain words and what to do. A saved key that stopped working is forgotten instead of offered again.
+
+### Security
+- The key is made in the phone's secure hardware, can't be taken out, and works only after the lock is passed, each time. A phone that can't do that isn't offered it.
+
 ## [0.59.0] - 2026-12-28
 
 ### Added

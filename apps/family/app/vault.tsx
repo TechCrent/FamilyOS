@@ -13,10 +13,12 @@ import { FONT } from "@/design/fonts";
 import { useSession } from "@/lib/session";
 import * as Clipboard from "expo-clipboard";
 import * as ScreenCapture from "expo-screen-capture";
-import * as SecureStore from "expo-secure-store";
 import { apiFetch } from "@/lib/api";
 import { useTheme } from "@/design/theme";
 import * as vc from "@/lib/vault/sodium";
+import { forgetDeviceKey, lockKind, readDeviceKey, saveDeviceKey, savedKind, type LockKind } from "@/lib/vault/lock";
+import { lockProblem } from "@/lib/vault/lockWords";
+import { plainError } from "@/lib/plainError";
 import { checkCooldown, unlockFailed, unlockSucceeded } from "@/lib/vault/cooldown";
 import { InheritanceOffers, OwnerReleaseBanner, SuccessionPanel, sealForSuccessors, type VaultCall } from "@/design/VaultSuccession";
 import { RotateVaultKey } from "@/design/VaultRotate";
@@ -26,6 +28,9 @@ import { FileViewer, ItemFiles, type Described } from "@/design/VaultFiles";
 import { clearVaultTemp, formatBytes, shareCopy, type Usage } from "@/lib/vault/files";
 import { openOrShare, saveToPhone } from "@/lib/fileSave";
 import { buildItem, listHint, matches, readValues, tagsInUse, typeOf, type ItemType } from "@/lib/vault/items";
+
+/** Android gives apps a face unlock only when the phone's own face check is strong enough; the PIN always works. */
+const LOCK_WAYS = "Fingerprint, PIN, pattern or password. Face too, if your phone allows it for apps.";
 
 type ServerKeyset = vc.Keyset & {
   exists: true;
@@ -79,7 +84,6 @@ export default function VaultScreen() {
   const token = session?.token;
   const familyGroupId = session?.familyGroupId;
   const username = session?.username;
-  const deviceKeyName = `fos_vault_device_key_${(username || "user").replace(/[^A-Za-z0-9._-]/g, "_")}`;
   const { colors } = useTheme();
 
   const call = useCallback(
@@ -102,6 +106,8 @@ export default function VaultScreen() {
   const [stage, setStage] = useState<Stage>({ name: "loading" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // How this phone opens the vault, when that is on: its whole lock, or the older way that takes a fingerprint only.
+  const [savedLock, setSavedLock] = useState<LockKind | null>(null);
   const [testOnly, setTestOnly] = useState(true);
   const [rows, setRows] = useState<Row[]>([]);
   const [revealed, setRevealed] = useState<Record<string, vc.SecretPayload>>({});
@@ -148,10 +154,11 @@ export default function VaultScreen() {
     setTestOnly(ks.test_data_only);
     if (ks.exists && !ks.device_wrap) {
       // The server no longer has this device's wrap (e.g. it was revoked): drop the local key.
-      await SecureStore.deleteItemAsync(deviceKeyName).catch(() => undefined);
+      await forgetDeviceKey(username || "");
     }
+    setSavedLock(ks.exists && ks.device_wrap ? await savedKind(username || "") : null);
     setStage(ks.exists ? { name: "locked", keyset: ks } : { name: "setup" });
-  }, [call, deviceKeyName]);
+  }, [call, username]);
 
   const lock = useCallback(async () => {
     try {
@@ -185,7 +192,7 @@ export default function VaultScreen() {
     setRows([]);
     setRevealed({});
     setStepUp(null);
-    await loadKeyset().catch((err: Error) => setError(err.message));
+    await loadKeyset().catch((err) => setError(plainError(err)));
   }, [loadKeyset, report]);
 
   useEffect(() => {
@@ -198,7 +205,7 @@ export default function VaultScreen() {
       .catch((err: Error) =>
         err instanceof vc.VaultUnavailableError
           ? setStage({ name: "unavailable", message: err.message })
-          : setError(err.message),
+          : setError(plainError(err)),
       );
   }, [loadKeyset, token]);
 
@@ -238,10 +245,20 @@ export default function VaultScreen() {
     try {
       await fn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+      setError(plainError(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  /** The phone's lock didn't work: say so plainly, and stop offering a saved key that is no good any more. */
+  async function lockFailed(err: unknown) {
+    const { message, forget } = lockProblem(err);
+    if (forget) {
+      await forgetDeviceKey(username || "");
+      setSavedLock(null);
+    }
+    if (message) throw new Error(message);
   }
 
   /**
@@ -531,28 +548,30 @@ export default function VaultScreen() {
     }
     return shell(
       <>
-        {keyset.device_wrap ? (
+        {keyset.device_wrap && savedLock ? (
           <View style={{ marginTop: 20 }}>
           <PrimaryButton
-            label="Unlock with fingerprint or face"
+            label={savedLock === "phone" ? "Unlock with your phone's lock" : "Unlock with fingerprint"}
             disabled={busy}
             onPress={() =>
               guarded(async () => {
                 const s = await vc.loadSodium();
-                const stored = await SecureStore.getItemAsync(deviceKeyName, {
-                  requireAuthentication: true,
-                  authenticationPrompt: "Unlock your vault",
-                });
-                if (!stored) throw new Error("This phone has no vault unlock key. Use your passphrase.");
-                const deviceKey = vc.unb64(s, stored);
+                let keys: vc.KeyPair;
                 try {
-                  await openVault(vc.unlockWithDeviceKey(s, keyset, keyset.device_wrap!, deviceKey));
-                } finally {
-                  vc.wipe(s, deviceKey);
+                  const deviceKey = vc.unb64(s, await readDeviceKey(username || ""));
+                  try {
+                    keys = vc.unlockWithDeviceKey(s, keyset, keyset.device_wrap!, deviceKey);
+                  } finally {
+                    vc.wipe(s, deviceKey);
+                  }
+                } catch (err) {
+                  return lockFailed(err);
                 }
+                await openVault(keys);
               })
             }
           />
+          {savedLock === "phone" ? <Meta style={{ marginTop: 8 }}>{LOCK_WAYS}</Meta> : null}
           </View>
         ) : null}
         <SingleField
@@ -607,7 +626,9 @@ export default function VaultScreen() {
     );
   }
   const o = openedRef.current;
-  const canBiometric = SecureStore.canUseBiometricAuthentication();
+  const kind = lockKind();
+  // Offered when it is off here, and to phones still on the older way, which takes a fingerprint only.
+  const offerLock = kind !== null && stage.name === "open" && (!stage.keyset.device_wrap || savedLock === null || (savedLock === "fingerprint" && kind === "phone"));
   const readOnly = o.vault.role !== "owner";
 
   async function reveal(row: Row) {
@@ -893,29 +914,40 @@ export default function VaultScreen() {
           }}
         />
       )}
-      {canBiometric && stage.name === "open" && !stage.keyset.device_wrap ? (
+      {offerLock ? (
         <View style={{ marginBottom: 12 }}>
         <PrimaryButton
-          label="Use fingerprint or face to unlock on this phone"
+          label={kind === "phone" ? "Unlock with this phone's lock" : "Unlock with fingerprint or face"}
           disabled={busy}
           onPress={() =>
             guarded(async () => {
               const s = await vc.loadSodium();
               const keys = keysRef.current!;
               const deviceKey = vc.newDeviceKey(s);
+              holdLockRef.current = true; // the phone's PIN screen covers the app: don't lock the vault for that
               try {
-                await SecureStore.setItemAsync(deviceKeyName, vc.b64(s, deviceKey), {
-                  requireAuthentication: true,
-                  authenticationPrompt: "Allow fingerprint or face unlock for your vault",
-                });
-                await call("/keyset/device/", "PUT", vc.newDeviceWrap(s, keys, deviceKey));
+                try {
+                  await saveDeviceKey(username || "", vc.b64(s, deviceKey));
+                } catch (err) {
+                  return await lockFailed(err);
+                }
+                try {
+                  await call("/keyset/device/", "PUT", vc.newDeviceWrap(s, keys, deviceKey));
+                } catch (err) {
+                  await forgetDeviceKey(username || ""); // the server hasn't got its half, so this one opens nothing
+                  setSavedLock(null);
+                  throw err;
+                }
               } finally {
+                holdLockRef.current = false;
                 vc.wipe(s, deviceKey);
               }
+              setSavedLock(kind);
               setStage({ name: "open", keyset: await call<ServerKeyset>("/keyset/") });
             })
           }
         />
+        {kind === "phone" ? <Meta style={{ marginTop: 8 }}>{LOCK_WAYS}</Meta> : null}
         </View>
       ) : null}
       {readOnly ? null : editor && !editor.row ? (
@@ -1223,7 +1255,7 @@ function StepUp({
             await onDone();
             onClose();
           } catch (error) {
-            setErr(error instanceof Error ? error.message : "Could not confirm it’s you");
+            setErr(plainError(error, "Could not confirm it’s you"));
           } finally {
             setWorking(false);
           }
