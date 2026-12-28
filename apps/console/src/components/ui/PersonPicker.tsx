@@ -3,6 +3,7 @@
 import { PersonPhoto } from "@/components/PersonPhoto";
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { RECORDS_CHANGED } from "@/lib/recordsChanged";
 import { api, errorMessage } from "@/lib/useApi";
 
 export type FamilyMember = {
@@ -73,6 +74,13 @@ export function MembersProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("online", again);
     };
   }, [error, load]);
+
+  // Someone FamilyAI just added can be chosen at once.
+  useEffect(() => {
+    const again = () => { if (started.current) load(); };
+    window.addEventListener(RECORDS_CHANGED, again);
+    return () => window.removeEventListener(RECORDS_CHANGED, again);
+  }, [load]);
 
   const value = useMemo(() => ({ members, error, loading, ensure, reload: load }), [members, error, loading, ensure, load]);
   return <MembersContext.Provider value={value}>{children}</MembersContext.Provider>;

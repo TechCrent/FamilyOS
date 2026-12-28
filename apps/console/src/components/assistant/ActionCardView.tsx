@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { TextField } from "@/components/ui/TextField";
 import { keepDraft } from "@/lib/draft";
 import { pageFor } from "@/lib/navigation";
+import { recordsChanged } from "@/lib/recordsChanged";
 import type { ActionCard } from "./types";
 import { assistantApi, said } from "./useAsk";
 
@@ -59,7 +60,7 @@ export function ActionCardView({ card, onChange, onOpen }: {
       if (what === "confirm" && next.status === "done" && o) {
         keepDraft(o.id, o.draft);
         onOpen(`${PAGES.Conversation}?id=${encodeURIComponent(o.id)}`);
-      }
+      } else if (what === "confirm" && (next.status === "done" || next.status === "sent_for_approval")) recordsChanged();
     } catch (err) {
       setError(said(err, "That didn't work. Try again."));
     } finally {
