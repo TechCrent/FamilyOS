@@ -10,6 +10,8 @@ import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { anyOf, doers, newSubtaskBody, PRIORITIES, statusLabel, type NewSubtask, type Task } from "@/lib/tasks";
 import { usePaged } from "@/lib/usePaged";
+import { taskStatus } from "@/design/HomeExtras";
+import { useTheme } from "@/design/theme";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { PagedList } from "@/design/PagedList";
 import { useRefocus } from "@/lib/useRefocus";
@@ -65,6 +67,7 @@ const WHEN: { id: When; label: string }[] = [{ id: "", label: "Any date" }, { id
  */
 function TasksScreen() {
   const openTask = useOpenDetail("/task/[id]");
+  const { colors } = useTheme();
   const { call } = useSession();
   const toast = useToast();
   const { nameOf, members } = useMemberNames();
@@ -194,7 +197,7 @@ function TasksScreen() {
                   title={t.title}
                   meta={[t.parent_id ? "Subtask" : null, page === "done" ? null : t.due_date ? formatDueAt(t.due_date, t.due_time, t.overdue) : "No due date", page !== "mine" || doers(t).length > 1 ? anyOf(doers(t).map(nameOf)) : null, t.subtasks_total ? `${t.subtasks_done} of ${t.subtasks_total} subtasks done` : null].filter(Boolean).join(" · ")}
                   metaDanger={t.overdue}
-                  status={{ label: statusLabel(t.status), tone: statusTone(t.status) }}
+                  status={taskStatus(t, colors)}
                   onPress={() => openTask({ id: t.id })}
                 />
               ))}

@@ -7,6 +7,7 @@ export function DetailHeader({
   title,
   subtitle,
   status,
+  tone,
   statusLabel,
   primary,
   menu,
@@ -14,6 +15,8 @@ export function DetailHeader({
   title: ReactNode;
   subtitle?: ReactNode;
   status?: string | null;
+  /** When the colour depends on more than the status, such as a late task. */
+  tone?: "danger" | "neutral" | "warning" | "success";
   statusLabel?: string | null;
   primary?: ReactNode;
   menu?: ReactNode;
@@ -23,7 +26,7 @@ export function DetailHeader({
       <div className="detail-heading">
         <h2>{title}</h2>
         {subtitle ? <p className="muted">{subtitle}</p> : null}
-        {status ? <Status tone={statusTone(status)}>{statusLabel || labelFor(status)}</Status> : null}
+        {status ? <Status tone={tone ?? statusTone(status)} asOnHome={Boolean(tone)}>{statusLabel || labelFor(status)}</Status> : null}
       </div>
       {primary || menu ? (
         <div className="detail-actions">

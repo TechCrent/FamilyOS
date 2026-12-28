@@ -11,6 +11,7 @@ import { NewButton } from "@/components/ui/NewButton";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { RecordList } from "@/components/ui/RecordList";
+import { taskTone } from "@/lib/taskTone";
 import { useMembers } from "@/components/ui/PersonPicker";
 import { SectionNav } from "@/components/ui/SectionNav";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
@@ -402,6 +403,7 @@ export default function TasksPage() {
                     ],
                     status: t.status,
                     statusLabel: STATUS_LABELS[t.status],
+                    statusTone: taskTone(t),
                     flag: t.overdue && !["completed", "verified", "cancelled"].includes(t.status) ? { label: "Overdue", tone: "danger" } : null,
                   }))}
                 />

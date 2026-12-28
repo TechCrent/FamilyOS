@@ -16,6 +16,7 @@ import { Notice } from "@/components/ui/Notice";
 import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
+import { taskTone } from "@/lib/taskTone";
 import { formatDate, formatDateTime, formatDue, labelFor, statusTone } from "@/lib/format";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Part, Split } from "@/components/ui/Split";
@@ -289,6 +290,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
         title={d.title}
         subtitle={d.due_date ? `${formatDue(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : "No due date"}
         status={d.status}
+        tone={taskTone(d)}
         primary={primary ? <Button type="button" onClick={() => onAct(subject, primary)}>{primary.label}</Button> : null}
         menu={<ActionMenu actions={menu} />}
       />
@@ -402,7 +404,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
                     <button type="button" className="link" onClick={() => onOpen(s.id)}>{s.title}</button>
                     <span className="cluster">
                       <span className="muted small">{s.assignee ? nameOf(s.assignee) : "Unassigned"}{s.due_date ? ` · ${formatDue(s.due_date)}` : ""}</span>
-                      <Status tone={statusTone(s.status)}>{labelFor(s.status)}</Status>
+                      <Status tone={taskTone(s)} asOnHome>{labelFor(s.status)}</Status>
                     </span>
                   </li>
                 ))}
@@ -422,7 +424,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
                 <li key={x.id}>
                   <span>{x.title}</span>
                   <span className="cluster">
-                    <Status tone={x.done ? "success" : statusTone(x.status)}>{x.done ? "Done" : labelFor(x.status)}</Status>
+                    <Status tone={x.done ? "success" : taskTone(x)} asOnHome>{x.done ? "Done" : labelFor(x.status)}</Status>
                     {structure ? (
                       <Button type="button" size="small" variant="quiet" onClick={() => void removeDependency(x.id, x.title)}>Remove</Button>
                     ) : null}

@@ -138,7 +138,9 @@
 :is(.record-list, .plain-list, .list, .inbox-list, .search-list, .timeline, .suggestions, .ledger) > li:nth-child(5) { animation-delay: 120ms; }
 :is(.record-list, .plain-list, .list, .inbox-list, .search-list, .timeline, .suggestions, .ledger) > li:nth-child(n + 6) { animation-delay: 150ms; }
 .suggestion + .suggestion { border-top: 0; }
-.suggestion.tone-danger .suggestion-title::before, .suggestion.tone-warning .suggestion-title::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--accent); }
+.suggestion .suggestion-title::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 8px 2px 0; border-radius: 50%; background: var(--text-muted); }
+.suggestion.tone-warning .suggestion-title::before { background: #C9A227; }
+.suggestion.tone-success .suggestion-title::before { background: var(--success); }
 .suggestion.tone-danger .suggestion-title::before { background: var(--danger); }
 .suggestion-dismiss, .notice-close { border-radius: 50%; }
 .empty-line { padding: 14px 0; }
@@ -223,6 +225,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .ui-status, .ui-status.tone-warning { padding: 3px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text) 5%, var(--row)); color: var(--text); }
 .ui-status.tone-danger { padding: 3px 10px; border-radius: 8px; background: color-mix(in srgb, var(--text) 5%, var(--row)); }
 .ui-status.tone-success .status-dot, .ui-status.tone-warning .status-dot, .ui-status.tone-info .status-dot { background: var(--accent); }
+/* Task colours, the same as "For you" on Home. */
+.ui-status.as-on-home.tone-warning .status-dot { background: #C9A227; }
+.ui-status.as-on-home.tone-success .status-dot { background: var(--success); }
+.ui-status.as-on-home.tone-neutral .status-dot { background: var(--text-muted); }
 
 /* ---------- Blocks that used to be boxes with a line ---------- */
 /* A soft card with a small round mark: a tick for done, an "i" for a note, "!" for a problem. No coloured edge. */

@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.62.1] - 2026-12-28
+
+### Fixed
+- Task colours mean the same everywhere, on the phone and in the console: **gray** until accepted, **yellow** until finished, **red** when late, **green** when done.
+- "For you" on Home says where a task stands ("Accepted, due tomorrow"), and one you finish stays there in green until the end of the day.
+
 ## [0.62.0] - 2026-12-28
 
 ### Added

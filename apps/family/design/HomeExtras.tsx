@@ -5,6 +5,7 @@ import { BarChart3, Lightbulb, X } from "lucide-react-native";
 import { errorText } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { statusLabel, taskTone } from "@/lib/tasks";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
 import { FONT } from "./fonts";
@@ -12,13 +13,24 @@ import { useTheme } from "./theme";
 import { ActionSheet, Card, Meta, Row, Rows, SectionHead, useToast } from "./ui";
 
 type Target = { kind: string; id: string; at?: string };
-type Suggestion = { key: string; kind: string; tone: "danger" | "warning" | "neutral"; title: string; why: string; open: Target };
+type Suggestion = { key: string; kind: string; tone: "danger" | "warning" | "success" | "neutral"; title: string; why: string; open: Target };
 type Figure = { title: string; status: string; total: number | string | null; unit: string; kind: string };
 type WidgetData = {
   label: string; status: string; value?: number | null; open?: Target; ran_at?: string | null; figures?: Figure[];
   target?: string; direction?: string; unit?: string; kind?: string;
 };
 export type HomeWidget = { id: string; kind: "report" | "kpi"; item_id: string; data: WidgetData };
+
+/** Home's dot colours, for "For you" and "Your tasks" alike. */
+export function homeDots(colors: ReturnType<typeof useTheme>["colors"]) {
+  return { danger: colors.danger, warning: "#C9A227", success: colors.success, neutral: colors["text-muted"] };
+}
+
+/** A task's status with its colour, the same on Home, in the lists and on the task itself. */
+export function taskStatus(task: { status: string; overdue?: boolean }, colors: ReturnType<typeof useTheme>["colors"]) {
+  const tone = taskTone(task);
+  return { label: statusLabel(task.status), tone, dot: homeDots(colors)[tone] };
+}
 
 /** Where a Home suggestion or widget leads. */
 function open(t?: Target) {
@@ -59,7 +71,7 @@ export function SuggestionsOnHome({ refreshKey = 0 }: { refreshKey?: number }) {
     }
   }
 
-  const dot = { danger: colors.danger, warning: "#C9A227", neutral: colors["text-muted"] };
+  const dot = homeDots(colors);
   return (
     <>
       <SectionHead title="For you" aside={rows.length} />
