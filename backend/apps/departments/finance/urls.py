@@ -11,6 +11,8 @@ urlpatterns = [
     path(E + "accounts/<uuid:account_id>/", views.FinancialAccountDetailView.as_view()),
     path("accounts/<uuid:account_id>/keeper/", views.AccountKeeperView.as_view()),
     path("accounts/<uuid:account_id>/hand-over/", views.AccountHandOverView.as_view()),
+    path("accounts/<uuid:account_id>/places/", views.PlaceView.as_view()),
+    path("accounts/<uuid:account_id>/make-multi/", views.MakeMultiView.as_view()),
     path("handovers/<uuid:handover_id>/", views.HandoverActionView.as_view()),
     path(E + "categories/", views.CategoryView.as_view()),
     path(E + "transactions/", views.TransactionListView.as_view()),

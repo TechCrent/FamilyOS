@@ -165,7 +165,7 @@ def data_quality(*, account, family_group) -> list[dict]:
                                        date__lt=timezone.localdate()).count(), "finance")
         funds = [e for e in managed if e.entity_type in ("family_fund", "purpose_fund")]
         add("Money", "Fund accounts with no keeper", FinancialAccount.objects.filter(
-            entity__in=funds, is_archived=False, keeper__isnull=True).exclude(status="closed").count(), "finance")
+            entity__in=funds, is_archived=False, parent__isnull=True, keeper__isnull=True).exclude(status="closed").count(), "finance")
         # Decision 19.6: books not checked against a statement since the start of last month.
         from apps.departments.finance.models import Reconciliation
 

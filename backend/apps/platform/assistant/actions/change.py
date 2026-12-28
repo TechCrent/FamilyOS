@@ -112,13 +112,16 @@ def _part(deps, kind: str, record_id: str, said: str) -> tuple[str, str]:
 
 
 def _fund_rows(deps, fund_id: str, key: str) -> list[dict]:
-    """A fund's accounts or categories. An account someone else keeps says who: what's recorded there waits for them."""
+    """A fund's accounts or categories. Money goes to a multi-account's places, so those are listed instead of it, and
+    an account someone else keeps says who: what's recorded there waits for them."""
     from ..tools import pages
 
     rows = (pages.read(deps, f"finance/entities/{fund_id}/") or {}).get(key) or []
     if key != "accounts":
         return rows
-    return [{**a, "name": f"{a['name']} (kept by {a['keeper']['name']})"} if a.get("keeper") and not a.get("may_move") else a for a in rows]
+    out = [{**p, "name": f"{a['name']}, {p['name']}"} for a in rows for p in (a.get("places") or [a]) if p is not a]
+    out += [a for a in rows if not a.get("places")]
+    return [{**a, "name": f"{a['name']} (kept by {a['keeper']['name']})"} if a.get("keeper") and not a.get("may_move") else a for a in out]
 
 
 def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:

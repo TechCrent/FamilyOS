@@ -34,6 +34,10 @@ export type Entity = {
 export type Account = { id: string; name: string; account_type: string; currency: string; status: string; balance: string | null; masked_reference: string | null; institution_name: string;
   /** Who holds this money; none in a personal book. */
   keeper?: Who | null;
+  /** Inside a multi-account: which one. */
+  parent_id?: string | null;
+  /** A multi-account's: where the money really is. */
+  places?: Account[];
   /** Money recorded here by this person counts at once. */
   may_move?: boolean;
   is_mine?: boolean;

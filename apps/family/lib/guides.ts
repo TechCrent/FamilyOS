@@ -163,7 +163,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         tap("Add", "Tap Add, beside Accounts.", { none: "Only a book's managers can add accounts." }),
         field("Name", "Name it, such as your bank."),
         field("Who keeps this money", "Choose the person who holds it. Your own books don't ask."),
-        field("Kind", "Bank, mobile money, cash or another place."),
+        field("Kind", "Bank, mobile money, cash or another place. Choose Multi-account if it's kept in more than one."),
       ] },
       { id: "invest", title: "Add an investment", words: "t-bill crypto shares mine own", steps: [
         tab("finance", "Finance"),

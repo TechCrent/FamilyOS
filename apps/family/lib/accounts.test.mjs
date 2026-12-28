@@ -1,26 +1,34 @@
 import assert from "node:assert/strict";
-import { countCheck, draftBody, draftProblem, movable, openOnes, waitsFor } from "./accounts.ts";
+import { countCheck, draftBody, draftProblem, movable, places, waitsFor } from "./accounts.ts";
 
 const isAmount = (v) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const kofi = { id: "k", name: "Kofi" };
 const bank = { id: "1", name: "Bank", account_type: "bank", status: "active", may_move: true, keeper: kofi };
 const cash = { id: "3", name: "Cash", account_type: "cash", status: "active", may_move: false, keeper: { id: "a", name: "Ama" } };
+const multi = { id: "2", name: "Ama's account", account_type: "multi", status: "active", may_move: false, keeper: { id: "a", name: "Ama" },
+  places: [cash, { ...cash, id: "4", name: "MoMo", status: "closed" }] };
 
-assert.deepEqual(openOnes([bank, { ...cash, status: "closed" }]).map((a) => a.name), ["Bank"]);
-assert.deepEqual(openOnes([{ ...bank, status: "frozen" }]), []);
-assert.deepEqual(movable([bank, cash]).map((a) => a.id), ["1"]);
+assert.deepEqual(places([bank, multi]).map((a) => a.name), ["Bank", "Ama's account, Cash"], "a multi-account's open places stand in for it");
+assert.deepEqual(places([{ ...bank, status: "frozen" }]), []);
+assert.deepEqual(movable([bank, multi]).map((a) => a.id), ["1"]);
 assert.equal(waitsFor(bank), null);
 assert.equal(waitsFor(cash), "Ama");
 assert.equal(waitsFor({ ...cash, keeper: null }), null, "nobody keeps it, so nobody is waited for");
 
-const draft = { name: "Fees", type: "bank", currency: "GHS", institution: "", opening: "", keeper: "k" };
+const draft = { name: "Fees", type: "bank", currency: "GHS", institution: "", opening: "", keeper: "k", places: [] };
 assert.equal(draftProblem(draft, false, isAmount), null);
 assert.match(draftProblem({ ...draft, keeper: "" }, false, isAmount), /who keeps/);
 assert.equal(draftProblem({ ...draft, keeper: "" }, true, isAmount), null, "a personal book has no keepers");
 assert.match(draftProblem({ ...draft, type: "other" }, false, isAmount), /where the money is kept/);
-const sent = draftBody({ ...draft, opening: " 50 " }, "GHS");
-assert.equal(sent.opening_balance, "50");
-assert.equal(sent.keeper_id, "k");
+assert.match(draftProblem({ ...draft, type: "multi" }, false, isAmount), /at least one place/);
+const place = { type: "cash", name: "", opening: "" };
+assert.match(draftProblem({ ...draft, type: "multi", places: [place, place] }, false, isAmount), /different name/);
+assert.match(draftProblem({ ...draft, type: "multi", places: [{ ...place, type: "other" }] }, false, isAmount), /marked Other/);
+assert.equal(draftProblem({ ...draft, type: "multi", places: [place, { ...place, type: "bank", opening: "20" }] }, false, isAmount), null);
+
+const sent = draftBody({ ...draft, type: "multi", opening: "50", places: [{ type: "other", name: " Pocket App ", opening: "5" }] }, "GHS");
+assert.deepEqual(sent.places, [{ account_type: "other", name: "Pocket App", institution_name: "Pocket App", opening_balance: "5" }]);
+assert.ok(!("opening_balance" in sent), "a multi-account holds nothing itself");
 
 const rows = [{ account_id: "1", recorded: "100.00" }];
 assert.deepEqual(countCheck(rows, {}), { differs: false, problem: null });

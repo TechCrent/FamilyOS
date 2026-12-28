@@ -152,6 +152,7 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
         CREDIT = "credit", "Credit card / credit line"
         LIABILITY = "liability", "Loan or other liability"
         OTHER = "other", "Other"
+        MULTI = "multi", "Multi-account"
 
     class Status(models.TextChoices):
         PROPOSED = "proposed", "Proposed"
@@ -162,12 +163,17 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
         CLOSED = "closed", "Closed"
 
     LIABILITY_TYPES = {AccountType.CREDIT, AccountType.LIABILITY}
+    # What a multi-account's places may be. An "other" place is named in institution_name.
+    PLACE_TYPES = {AccountType.CASH, AccountType.BANK, AccountType.SAVINGS, AccountType.MOBILE_MONEY, AccountType.OTHER}
 
     entity = models.ForeignKey(
         FinancialEntity, on_delete=models.CASCADE, related_name="accounts"
     )
     # Who physically holds this money. Null: nobody yet, or a personal book.
+    # A place always has its multi-account's keeper; keepers.py changes them together.
     keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_accounts")
+    # The multi-account this is a place of. One level only: a multi-account has no parent and no ledger account.
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="places")
     name = models.CharField(max_length=255)
     account_type = models.CharField(
         max_length=32, choices=AccountType.choices, default=AccountType.BANK
@@ -193,6 +199,10 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     class Meta:
         ordering = ["name"]
 
+    @property
+    def is_multi(self) -> bool:
+        return self.account_type == self.AccountType.MULTI
+
 
 class AccountHandover(UUIDPrimaryKeyModel, TimeStampedModel):
     """An account given to a keeper, and the balance they say they got. Handed over by the old keeper, it takes effect
@@ -210,7 +220,7 @@ class AccountHandover(UUIDPrimaryKeyModel, TimeStampedModel):
     started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     reason = models.TextField(blank=True)
     immediate = models.BooleanField(default=False, help_text="They were made the keeper at once; only the balance waits.")
-    # [{"account_id", "name", "currency", "recorded", "counted"}].
+    # [{"account_id", "name", "currency", "recorded", "counted"}], one for each place.
     balances = models.JSONField(default=list, blank=True)
     differs = models.BooleanField(default=False)
     note = models.TextField(blank=True)

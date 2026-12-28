@@ -1,5 +1,5 @@
 """Each account has its own keeper: the table in §3, money waiting for a
-keeper's yes, handovers, and that nothing reaches an account without the keeper rule."""
+keeper's yes, handovers, multi-accounts, and that nothing reaches an account without the keeper rule."""
 
 import ast
 import datetime
@@ -316,11 +316,100 @@ def test_someone_outside_cannot_reach_an_account_by_its_id(kept, family_group):
     p, _, bank, _ = kept
     _member("stranger", family_group)
     c = _client("stranger", family_group)
-    for path, body in (("keeper/", {"to_id": str(p["nana"].id), "reason": "x"}), ("hand-over/", {"to_id": str(p["nana"].id), "reason": "x"})):
+    for path, body in (("keeper/", {"to_id": str(p["nana"].id), "reason": "x"}), ("hand-over/", {"to_id": str(p["nana"].id), "reason": "x"}),
+                       ("places/", {"account_type": "cash"}), ("make-multi/", {})):
         assert c.post(f"/api/v1/finance/accounts/{bank.id}/{path}", body, format="json").status_code in (403, 404), path
     assert c.get(f"/api/v1/finance/accounts/{bank.id}/hand-over/").status_code in (403, 404)
     row = bank.handovers.get()
     assert c.post(f"/api/v1/finance/handovers/{row.id}/", {"action": "confirm"}, format="json").status_code in (403, 404)
+
+
+# --- multi-accounts ---------------------------------------------------------------------------------
+
+
+@pytest.fixture
+def multi(kept):
+    p, e, bank, _ = kept
+    fa = fin.add_account(actor=p["mary"], entity=e, name="Esi's account", account_type="multi", currency="GHS", keeper=p["esi"], places=[
+        {"account_type": "cash", "opening_balance": "100"}, {"account_type": "bank", "name": "GCB", "opening_balance": "200"},
+        {"account_type": "other", "institution_name": "Pocket App"}])
+    return p, e, bank, fa
+
+
+@pytest.mark.django_db
+def test_a_multi_account_is_one_line_and_its_places_total(multi, family_group):
+    p, e, bank, fa = multi
+    assert _bal(fa) == 300 and fa.ledger_account_id is None and {x.name for x in keepers.places_of(fa)} == {"Cash", "GCB", "Pocket App"}
+    book = _client("mary", family_group).get(f"/api/v1/finance/entities/{e.id}/").json()
+    line = next(a for a in book["accounts"] if a["id"] == str(fa.id))
+    assert len(book["accounts"]) == 3 and line["balance"] == "300.00" and len(line["places"]) == 3
+    held = {h["name"]: h["totals"] for h in book["holders"]}
+    assert sorted(t[0]["amount"] for t in held.values()) == ["5000.00", "600.00"]  # esi: 300 in cash and 300 here
+    _assert_books_balance(e)
+
+
+@pytest.mark.django_db
+def test_money_goes_to_a_place_never_the_multi_account(multi):
+    p, e, _, fa = multi
+    with pytest.raises(ValidationPlatformError, match="Choose where"):
+        _record(p, "esi", e, fa)
+    cash, gcb = (next(x for x in keepers.places_of(fa) if x.name == n) for n in ("Cash", "GCB"))
+    assert _record(p, "esi", e, gcb, "transfer", amount="50", to_account_id=cash.id).status == S.SETTLED  # between your own places
+    assert (_bal(cash), _bal(gcb), _bal(fa)) == (150, 150, 300)
+    req = fin.request_money(actor=p["nana"], entity=e, amount="30", description="Fees")
+    fin.change_request_account(actor=p["mary"], req=req, account_id=fa.id, reason="Esi pays")
+    fin.decide_request(actor=p["yaw"], req=req, decision="approve")
+    with pytest.raises(ValidationPlatformError):
+        fin.release_request(actor=p["esi"], req=req)
+    fin.release_request(actor=p["esi"], req=req, account_id=cash.id)
+    assert _bal(cash) == 120
+    _assert_books_balance(e)
+
+
+@pytest.mark.django_db
+def test_places_are_the_keepers_and_move_with_the_account(multi):
+    p, e, _, fa = multi
+    _refused(keepers.add_place, actor=p["mary"], fa=fa, data={"account_type": "mobile_money"})
+    with pytest.raises(ValidationPlatformError):
+        keepers.add_place(actor=p["esi"], fa=fa, data={"account_type": "other"})  # other needs a name
+    with pytest.raises(ValidationPlatformError):
+        keepers.add_place(actor=p["esi"], fa=fa, data={"account_type": "multi"})  # one level only
+    place = keepers.add_place(actor=p["esi"], fa=fa, data={"account_type": "mobile_money"})
+    _refused(fin.update_account, actor=p["mary"], fin_account=place, changes={"name": "x"})
+    fin.update_account(actor=p["esi"], fin_account=place, changes={"status": "closed"})
+    with pytest.raises(ValidationPlatformError):
+        fin.update_account(actor=p["esi"], fin_account=next(x for x in keepers.places_of(fa) if x.name == "Cash"), changes={"status": "closed"})
+    with pytest.raises(ValidationPlatformError):
+        keepers.change_keeper(actor=p["admin"], fa=place, to=p["kofi"], reason="x")  # the whole account moves, not a place
+    keepers.change_keeper(actor=p["admin"], fa=fa, to=p["kofi"], reason="Esi is away")
+    assert set(FinancialAccount.objects.filter(parent=fa).values_list("keeper", flat=True)) == {p["kofi"].id}
+
+
+@pytest.mark.django_db
+def test_an_ordinary_account_becomes_the_first_place(kept):
+    p, e, bank, _ = kept
+    keepers.confirm_handover(actor=p["kofi"], row=bank.handovers.get())
+    _record(p, "kofi", e, bank)
+    _refused(keepers.make_multi, actor=p["mary"], fa=bank)
+    parent = keepers.make_multi(actor=p["kofi"], fa=bank, place_name="GCB")
+    bank.refresh_from_db()
+    e.refresh_from_db()
+    assert bank.parent == parent and (parent.name, bank.name) == ("Bank", "GCB") and e.default_account == parent
+    assert _bal(parent) == _bal(bank) == 5100 and bank.transactions.count() == Transaction.objects.filter(account=bank).count()
+    assert [h.to_keeper for h in parent.handovers.all()] == [p["kofi"]] and not bank.handovers.exists()  # who has kept it stays with the account
+    _assert_books_balance(e)
+
+
+@pytest.mark.django_db
+def test_a_personal_book_can_use_a_multi_account(kept, family_group):
+    p, *_ = kept
+    mine = fin.create_financial_entity(account=p["nana"], family_group=family_group, name="Nana's money", entity_type="person")
+    fa = fin.add_account(actor=p["nana"], entity=mine, name="All of it", account_type="multi", currency="GHS",
+                         places=[{"account_type": "cash", "opening_balance": "20"}, {"account_type": "mobile_money"}])
+    assert _bal(fa) == Decimal(20) and fa.keeper is None
+    assert _record(p, "nana", mine, keepers.places_of(fa)[0]).status == S.SETTLED
+    with pytest.raises(ValidationPlatformError):
+        fin.add_account(actor=p["nana"], entity=mine, name="x", currency="GHS", keeper=p["kofi"])
 
 
 @pytest.mark.django_db
@@ -378,7 +467,7 @@ def test_existing_funds_move_over_without_changing_a_balance(kept):
 GUARDS = {"require_move", "may_move", "holds", "_executor_check", "_due_notice_account", "_check_reversal"}
 POSTS = {"ledger_for", "_post_tx", "_settle_payment_tx", "_cash_tx", "_record_due_payment"}
 # Not money moving between people: what an account starts with, and a new account's first link to the books.
-ALLOWED = {"add_account", "set_opening_balance", "update_account",
+ALLOWED = {"add_account", "make_place", "set_opening_balance", "update_account",
            "convert_pending"}  # migration 0007 only
 
 

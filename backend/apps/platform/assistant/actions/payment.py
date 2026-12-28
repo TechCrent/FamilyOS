@@ -36,13 +36,14 @@ def _unpaid(entities) -> list:
 
 
 def _accounts(due, account) -> list:
-    """Where this person may record it: a manager in any account, a keeper in their own."""
+    """Where this person may record it: a manager in any account, a keeper in their own. Never a multi-account itself."""
     from apps.departments.finance.keepers import may_move
     from apps.departments.finance.models import FinancialAccount
     from apps.departments.finance.services import access_of
 
     found = FinancialAccount.objects.filter(entity=due.plan.entity, is_archived=False, currency=due.plan.currency).exclude(
-        status__in=(FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)).select_related("entity", "keeper__person")
+        status__in=(FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)).exclude(
+        account_type=FinancialAccount.AccountType.MULTI).select_related("entity", "parent", "keeper__person")
     return list(found) if access_of(account, due.plan.entity).manage else [a for a in found if may_move(account, a)]
 
 
@@ -54,7 +55,7 @@ class RecordDuePayment(Action):
 
     def prepare(self, *, account, family_group, contributor="", fund="", amount="", into_account="", paid_on="",
                 due_date="", reference="", due="", **kw) -> Prepared:
-        from apps.departments.finance.keepers import may_move
+        from apps.departments.finance.keepers import may_move, place_label
         from apps.departments.finance.keepers import name as keeper_name
 
         entities = _manageable_entities(account, family_group)
@@ -90,11 +91,11 @@ class RecordDuePayment(Action):
         accounts = _accounts(due, account)
         named = _words(into_account)
         if named:
-            accounts = [a for a in accounts if str(a.id) == into_account] or [a for a in accounts if all(w in a.name.lower() for w in named)]
+            accounts = [a for a in accounts if str(a.id) == into_account] or [a for a in accounts if all(w in place_label(a).lower() for w in named)]
         if len(accounts) != 1:
             if not accounts:
                 raise ActionError(f"{due.plan.entity.name} has no open {due.plan.currency} account by that name.")
-            raise ActionError("Say which account it went into: " + ", ".join(a.name for a in accounts[:8]) + ".")
+            raise ActionError("Say which account it went into: " + ", ".join(place_label(a) for a in accounts[:8]) + ".")
         into = accounts[0]
         day = date(paid_on, what="date received", allow_past=True) if paid_on else timezone.localdate()
         if day > timezone.localdate():
@@ -102,7 +103,7 @@ class RecordDuePayment(Action):
         ref = text(reference, what="reference", limit=128, required=False)
         rows = [("Fund", due.plan.entity.name), ("Contribution", due.plan.name), ("From", str(due.contributor)),
                 ("Due", f"{due.due_on:%a %d %b %Y}, {due.outstanding} {due.plan.currency} owed"),
-                ("Amount received", f"{value} {due.plan.currency}"), ("Into", into.name),
+                ("Amount received", f"{value} {due.plan.currency}"), ("Into", place_label(into)),
                 ("Date received", f"{day:%a %d %b %Y}")] + ([("Reference", ref)] if ref else []) + [
                 ("Note", "This records money already received. Nothing is paid or sent." if may_move(account, into) else
                  f"{keeper_name(into.keeper)} keeps this account, so it counts once they confirm.")]
@@ -111,6 +112,8 @@ class RecordDuePayment(Action):
             "reference": ref})
 
     def fields(self, *, account, family_group, inputs, values, chosen=None) -> list[Field]:
+        from apps.departments.finance.keepers import place_label
+
         dues = _unpaid(_manageable_entities(account, family_group))
         chosen = str((chosen or {}).get("due") or values["due_id"])
         same = chosen == values["due_id"]
@@ -121,7 +124,7 @@ class RecordDuePayment(Action):
             Field("due", "Contribution", chosen if due else "", "choice", required=True, reload=True, options=tuple(
                 (str(d.id), f"{d.contributor}: {d.plan.entity.name}, {d.plan.name}, due {d.due_on:%d %b %Y}") for d in dues)),
             Field("amount", "Amount received", values["amount"] if same or not due else str(due.outstanding), "number", required=True, depends=True),
-            Field("into_account", "Into", into, "choice", tuple((str(a.id), a.name) for a in accounts), required=True, depends=True),
+            Field("into_account", "Into", into, "choice", tuple((str(a.id), place_label(a)) for a in accounts), required=True, depends=True),
             Field("paid_on", "Date received", values["date"], "date", required=True),
             Field("reference", "Reference", values["reference"], extra=not values["reference"])]
 

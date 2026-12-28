@@ -15,7 +15,7 @@ import { DATE_MIN, dateMax } from "@/lib/dates";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { Eye, EyeOff } from "lucide-react";
-import { accountOption, inUse, waitsFor, type FundAccount } from "@/lib/fundAccounts";
+import { accountOption, inPlaces, waitsFor, type FundAccount } from "@/lib/fundAccounts";
 import { FundAccounts } from "./accounts";
 import { BookInvestments } from "./investments";
 import { RegularPayments } from "./regular";
@@ -122,7 +122,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
 
   if (!detail) return error ? <p className="ui-error" role="alert">{error}</p> : <p className="muted" role="status">Loading the workspace</p>;
   const a = detail.access;
-  const money = inUse(detail);  // where money can be recorded
+  const money = inPlaces(detail);  // where money can be recorded: never a multi-account itself
   const tabs = TABS.filter(([key,, level]) => a[level as "summary" | "view"] && !(detail.personal && (key === "contributions" || key === "claims" || key === "requests")));
   const cur = detail.primary_currency;
   const waiting: Record<string, number> = { payments: detail.counts?.payments_awaiting_approval ?? 0, claims: detail.counts?.claims_to_review ?? 0 };
