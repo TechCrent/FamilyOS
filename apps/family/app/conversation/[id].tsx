@@ -7,6 +7,8 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { ArrowDown, ArrowLeft, Bookmark, CalendarPlus, BookmarkX, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
 import { noteTouch } from "@/lib/touchActivity";
+import { ON_WEB } from "@/lib/onWeb";
+import { appendFile } from "@/lib/formFile";
 import { handOver, takeForward, takeSent, type Picked } from "@/lib/outbox";
 import { ActionSheet, Empty, ErrorNote, greenText, GUTTER, IconButton, Meta, Row, Rows, Sheet, TextField, Title, useToast, type SheetAction } from "@/design/ui";
 import { Linked } from "@/design/Linked";
@@ -412,7 +414,7 @@ export default function ConversationScreen() {
     setSending(true);
     try {
       const form = new FormData();
-      form.append("file", { uri: picked.uri, name: picked.name, type: picked.type } as unknown as Blob);
+      await appendFile(form, "file", picked);
       form.append("title", picked.name.replace(/\.[^.]+$/, ""));
       form.append("kind", kind);
       form.append("allow_duplicate", "true");
@@ -901,7 +903,7 @@ export default function ConversationScreen() {
         title={fileMenu?.title || "File"}
         onClose={() => setFileMenu(null)}
         actions={fileMenu ? [
-          { label: "Save to phone", icon: Download, onPress: () => void getFile(fileMenu, "save") },
+          { label: ON_WEB ? "Save" : "Save to phone", icon: Download, onPress: () => void getFile(fileMenu, "save") },
           { label: "Open or share", icon: Share2, onPress: () => void getFile(fileMenu, "open") },
         ] : []}
       />

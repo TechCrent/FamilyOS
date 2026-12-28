@@ -48,7 +48,7 @@ ALLOWED_EXTENSIONS = {
     ".xls", ".xlsx", ".ods", ".csv",
     ".ppt", ".pptx", ".odp",
     ".jpg", ".jpeg", ".png", ".gif", ".webp", ".heic", ".tif", ".tiff",
-    # .webm and .ogg: voice notes recorded in a browser (the console, finance plan Part D2).
+    # .webm and .ogg: voice notes recorded in a browser.
     ".mp3", ".m4a", ".wav", ".mp4", ".mov", ".webm", ".ogg",
     ".zip",
 }

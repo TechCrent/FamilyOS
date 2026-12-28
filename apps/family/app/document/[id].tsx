@@ -1,3 +1,4 @@
+import { ON_WEB } from "@/lib/onWeb";
 import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
@@ -101,7 +102,7 @@ export default function DocumentScreen() {
         <View style={{ marginTop: 18 }}>
           <View style={{ gap: 8 }}>
             <PrimaryButton
-              label={opening === "save" ? "Saving…" : "Save to phone"}
+              label={opening === "save" ? "Saving…" : ON_WEB ? "Save" : "Save to phone"}
               onPress={() => void get("save")}
               busy={opening === "save"}
               disabled={!canOpen(d.scan_status) || opening !== null}

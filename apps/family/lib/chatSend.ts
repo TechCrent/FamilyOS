@@ -1,4 +1,5 @@
 import { apiUpload } from "./api";
+import { appendFile } from "./formFile";
 
 /** `key` names the item for its whole life in the preview, so a retry reuses its send id. */
 export type Outbound = { uri: string; name: string; type: string; caption: string; key?: string };
@@ -26,7 +27,7 @@ export async function sendToChat({ call, session, conversationId, items, kind, r
     onProgress?.(i, items.length);
     const it = items[i];
     const form = new FormData();
-    form.append("file", { uri: it.uri, name: it.name, type: it.type } as unknown as Blob);
+    await appendFile(form, "file", { uri: it.uri, name: it.name, type: it.type });
     form.append("title", it.name.replace(/\.[^.]+$/, ""));
     form.append("kind", kind);
     form.append("allow_duplicate", "true");

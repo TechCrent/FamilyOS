@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Easing, PanResponder, Pressable, Text, View } from "react-native";
 import { Audio } from "expo-av";
 import { ChevronUp, Lock, Mic, Pause, Play, SendHorizontal, Square, Trash2 } from "lucide-react-native";
+import { ON_WEB } from "@/lib/onWeb";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
 import { useReducedMotion } from "./motionSetting";
@@ -12,6 +13,13 @@ function clock(ms: number) {
 }
 
 const BARS = 28;
+
+/** In a browser: the format phones play too, where the browser can record it (Safari records nothing else). */
+function webRecording() {
+  if (!ON_WEB) return {};
+  const mp4 = MediaRecorder.isTypeSupported("audio/mp4");
+  return { web: { mimeType: mp4 ? "audio/mp4" : "audio/webm", bitsPerSecond: 64000 } };
+}
 
 /**
  * Recording a voice note: hold to record, let go to send, or swipe up
@@ -45,10 +53,10 @@ export function useRecorder({ onRecorded, onError }: { onRecorded: (uri: string,
     lockWanted.current = false;
     try {
       const allowed = await Audio.requestPermissionsAsync();
-      if (!allowed.granted) return onError("The microphone isn't allowed. Allow it in the phone's settings.");
+      if (!allowed.granted) return onError(`The microphone isn't allowed. Allow it in the ${ON_WEB ? "browser" : "phone"}'s settings.`);
       await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
       const { recording: rec } = await Audio.Recording.createAsync(
-        { ...Audio.RecordingOptionsPresets.HIGH_QUALITY, isMeteringEnabled: true },
+        { ...Audio.RecordingOptionsPresets.HIGH_QUALITY, isMeteringEnabled: true, ...webRecording() },
         (status) => {
           if (!status.isRecording || status.metering === undefined) return;
           // Metering is in decibels (about -60 quiet to 0 loud); shown as a bar from 8% to 100%.
