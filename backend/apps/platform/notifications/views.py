@@ -10,7 +10,7 @@ from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.paging import page_numbers, wants_page
 
-from .about import look, opens
+from .about import look, opened_by
 from .models import Notification
 from .services import (
     acknowledge_notification,
@@ -196,8 +196,7 @@ class NotificationDetailView(APIView):
                 "metadata": shown["metadata"],
                 "look": look(n),
                 # Something with no page of its own opens what it belongs to: a repair's property, a contribution's fund.
-                "opens": opens(shown["source_object_type"], shown["source_object_id"], account=request.user, family_group=n.family_group)
-                if shown["source_object_id"] else None,
+                "opens": opened_by(n, shown, account=request.user),
             }
         )
 
@@ -302,9 +301,9 @@ class NotificationMuteListView(APIView):
 
     def get(self, request):
         from .models import NotificationMute
-        from apps.platform.common.departments import DEPARTMENT_CHOICES
+        from apps.platform.common.departments import DEPARTMENTS
 
-        names = dict(DEPARTMENT_CHOICES)
+        names = {code: d.name for code, d in DEPARTMENTS.items()}
         return Response([
             {"id": str(m.id), "scope": m.scope, "department": m.department, "area": names.get(m.department, m.department),
              "label": m.label or names.get(m.department, m.department), "created_at": m.created_at}
@@ -355,6 +354,7 @@ class NotificationPreferencesView(APIView):
                 "digest_enabled": prefs.digest_enabled,
                 "digest_hour_utc": prefs.digest_hour_utc,
                 "lock_screen_details": prefs.lock_screen_details,
+                "show_sender": prefs.show_sender,
             }
         )
 
@@ -367,11 +367,11 @@ class NotificationPreferencesView(APIView):
         if "channels_enabled" in request.data:
             # Validated (round 1 review): only in_app/email/push booleans, in_app always on.
             prefs.channels_enabled = clean_channels(request.data["channels_enabled"])
-        if "lock_screen_details" in request.data:
-            value = request.data["lock_screen_details"]
-            if not isinstance(value, bool):
-                raise ValidationPlatformError("lock_screen_details must be true or false.")
-            prefs.lock_screen_details = value
+        for field in ("lock_screen_details", "show_sender"):
+            if field in request.data:
+                if not isinstance(request.data[field], bool):
+                    raise ValidationPlatformError(f"{field} must be true or false.")
+                setattr(prefs, field, request.data[field])
         for field in (
             "quiet_hours_enabled",
             "digest_enabled",
@@ -407,7 +407,7 @@ class ContactMethodListView(APIView):
         kind = request.data.get("kind") or "email"
         if kind == "push":
             c = contacts.register_push(account=request.user, token=request.data.get("token") or "",
-                                       label=request.data.get("label") or "",
+                                       label=request.data.get("label") or "", channel_set=request.data.get("channel_set"),
                                        device=getattr(getattr(request, "auth_session", None), "device", None))
         else:
             c = contacts.add_email(account=request.user, address=request.data.get("address") or "",

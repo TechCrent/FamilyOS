@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- expo-notifications uses the receiver with the highest priority; its own is -1. -->
+    <receiver android:name="expo.modules.quietlock.QuietLockService" android:enabled="true" android:exported="false">
+      <intent-filter>
+        <action android:name="expo.modules.notifications.NOTIFICATION_EVENT" />
+      </intent-filter>
+    </receiver>
+  </application>
+</manifest>

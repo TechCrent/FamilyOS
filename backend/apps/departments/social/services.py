@@ -114,11 +114,12 @@ def _audit(account, fg, action, summary, obj_type="", obj_id="", **meta):
                  object_type=obj_type, object_id=str(obj_id), metadata=meta or None)
 
 
-def _notify(recipient, fg, title, body="", preview="Relationships update"):
+def _notify(recipient, fg, title, body="", preview="Relationships update", rel=None):
     from apps.platform.notifications.services import create_notification
 
     if recipient is not None:
-        create_notification(recipient=recipient, department="D03", title=title, body=body, family_group=fg, locked_preview=preview)
+        create_notification(recipient=recipient, department="D03", title=title, body=body, family_group=fg, locked_preview=preview,
+                            opens=("SocialRelationship", rel.id) if rel is not None else None)
 
 
 def require_member(account, fg):
@@ -410,7 +411,7 @@ def share(*, account, rel, acts, with_account, include_interactions=False, expir
         defaults={"include_interactions": bool(include_interactions), "expires_on": _date(expires_on, "Expiry"), "granted_by": account})
     _event(rel, account, "shared", {"with": with_account.username, "interactions": bool(include_interactions)})
     _audit(account, rel.family_group, "relationship.shared", "Relationship shared", "SocialRelationship", rel.id, to=with_account.username)
-    _notify(with_account, rel.family_group, "A relationship record was shared with you", preview="Relationships update")
+    _notify(with_account, rel.family_group, "A relationship record was shared with you", rel=rel)
     return sh
 
 
@@ -1312,7 +1313,8 @@ def social_daily(today: datetime.date | None = None) -> dict:
             Q(notified_on__isnull=True) | Q(notified_on__lt=today)).select_related("relationship", "assigned_to"):
         if r.assigned_to and access(r.assigned_to, r.relationship):
             # The notification never names a private relationship in its preview.
-            _notify(r.assigned_to, r.relationship.family_group, "A relationship reminder is due", r.title, preview="Reminder")
+            _notify(r.assigned_to, r.relationship.family_group, "A relationship reminder is due", r.title, preview="Reminder",
+                    rel=r.relationship)
             counts["reminders"] += 1
         r.notified_on = today
         r.save(update_fields=["notified_on", "updated_at"])

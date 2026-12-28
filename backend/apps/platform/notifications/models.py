@@ -31,9 +31,11 @@ class NotificationPreference(UUIDPrimaryKeyModel, TimeStampedModel):
     )
     digest_enabled = models.BooleanField(default=False)
     digest_hour_utc = models.PositiveSmallIntegerField(default=8)
-    # Phone notices show their details on the lock screen (Batch 12.4). Off: "New notification" only.
+    # Phone notices show their details on the lock screen. Off: only the notice's safe line.
     lock_screen_details = models.BooleanField(default=False)
-    # Emergency quiet-hour bypass policy deferred (Batch 9).
+    # A phone notice about a message names who sent it, never what it says.
+    show_sender = models.BooleanField(default=True)
+    # Emergency quiet-hour bypass policy deferred.
     metadata = models.JSONField(default=dict, blank=True)
 
 
@@ -209,6 +211,8 @@ class ContactMethod(UUIDPrimaryKeyModel, TimeStampedModel):
     app = models.CharField(max_length=12, choices=[("main", "Family or Circle app"), ("familyai", "FamilyAI")], default="main")
     # The phone that registered a push token: once it's signed out or removed, nothing more is sent to it.
     device = models.ForeignKey("authn.RegisteredDevice", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Which set of Android notice kinds this app has made (channels.py). 0: a version from before 0.18.0.
+    channel_set = models.PositiveSmallIntegerField(default=0)
     verified_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     code_hash = models.CharField(max_length=64, blank=True)

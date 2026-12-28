@@ -4,11 +4,20 @@
  * asks for permission: that is the switch in Me. The family app and Family Circle have the same file.
  */
 import { useEffect, useRef } from "react";
-import { Platform } from "react-native";
-import { router, type Href } from "expo-router";
+import { AppState } from "react-native";
+import { router, usePathname, type Href } from "expo-router";
+import type { ApiFailure } from "@/lib/api";
+import { makeKinds, registerPhone } from "@/lib/noticeKinds";
 import { placeOfNotice, type Notice } from "@/lib/noticePlace";
 import { useSession } from "@/lib/session";
 import { useUnread } from "@/lib/unread";
+import { useToast } from "./ui";
+
+/** How long before a tapped notice is looked up again when the first try fails. */
+const AGAIN_MS = 1500;
+/** A notice waits at most this long to know whether its chat is on the screen; Android gives it 3 seconds. */
+const LOOK_MS = 1500;
+const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 const idIn = (data: unknown) => {
   const id = (data as { notification_id?: unknown } | null | undefined)?.notification_id;
@@ -18,20 +27,50 @@ const idIn = (data: unknown) => {
 export function PushListener() {
   const { status, call } = useSession();
   const unread = useUnread();
+  const toast = useToast();
   const waiting = useRef<string | null>(null);
   const now = useRef({ status, call, unread });
   now.current = { status, call, unread };
+  const page = useRef("");
+  page.current = usePathname();
+
+  /** Whether the notice is about the chat on the screen: its message is already there, so nothing pops up. */
+  async function readingIt(data: unknown) {
+    const id = idIn(data);
+    const chat = page.current.match(/^\/(?:conversation|chat)\/([^/]+)/)?.[1];
+    if (!id || !chat || AppState.currentState !== "active") return false;
+    try {
+      const notice = await Promise.race([now.current.call<Notice>(`/notifications/${id}/`), wait(LOOK_MS).then(() => null)]);
+      return notice?.source_object_type === "Conversation" && notice.source_object_id === chat;
+    } catch {
+      return false; // couldn't tell: better shown than missed
+    }
+  }
 
   async function openWaiting() {
     const id = waiting.current;
     if (!id || now.current.status !== "signed-in") return;
     waiting.current = null;
+    // The server checks again that they may see it; the phone notice itself carried nothing but this id.
+    const look = () => now.current.call<Notice>(`/notifications/${id}/`);
     try {
-      // The server checks again that they may see it; the phone notice itself carried nothing but this id.
-      const place = placeOfNotice(await now.current.call<Notice>(`/notifications/${id}/`));
+      let notice: Notice;
+      try {
+        notice = await look();
+      } catch (err) {
+        const { status: answer = 0 } = err as ApiFailure;
+        if (answer >= 400 && answer < 500) throw err;
+        await wait(AGAIN_MS); // the phone was still waking up, or the connection was slow
+        notice = await look();
+      }
+      const place = placeOfNotice(notice);
+      if (!place && notice.restricted) toast("That can't be opened any more.");
       router.navigate((place || "/notifications") as Href);
       now.current.unread.refresh();
     } catch {
+      // Locked meanwhile: it opens once they're back in.
+      if (now.current.status !== "signed-in") { waiting.current = id; return; }
+      toast("Couldn't open that. It's in your notifications.");
       router.navigate("/notifications" as Href);
     }
   }
@@ -44,11 +83,12 @@ export function PushListener() {
         const Notifications = await import("expo-notifications");
         if (!live) return;
         Notifications.setNotificationHandler({
-          handleNotification: async () => ({ shouldShowAlert: true, shouldPlaySound: true, shouldSetBadge: false }),
+          handleNotification: async (n) => {
+            const show = !(await readingIt(n.request.content.data));
+            return { shouldShowAlert: show, shouldPlaySound: show, shouldSetBadge: false };
+          },
         });
-        if (Platform.OS === "android") {
-          await Notifications.setNotificationChannelAsync("default", { name: "Notices", importance: Notifications.AndroidImportance.HIGH });
-        }
+        await makeKinds(Notifications);
         const opened = (data: unknown) => {
           const id = idIn(data);
           if (!id) return;
@@ -84,8 +124,7 @@ export function PushListener() {
         if (!mine.channels_enabled.push) return;
         const Notifications = await import("expo-notifications");
         if (!(await Notifications.getPermissionsAsync()).granted) return;
-        const { data: token } = await Notifications.getExpoPushTokenAsync();
-        await call("/notifications/contacts/", { method: "POST", body: JSON.stringify({ kind: "push", token }) });
+        await registerPhone(call);
       } catch {
         // Tried again next time the app is opened.
       }
