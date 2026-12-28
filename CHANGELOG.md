@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.71.0] - 2026-12-28
+
+### Added
+- Console: a request to delete or correct money shows **before and after**, why, and who still has to answer.
+- Console: **approve with conditions**. The person who asked marks each one as met, with proof.
+- Console: review an emergency approval, and see who you are standing in for.
+### Changed
+- Console: the Approve buttons show only when the decision is yours to make.
+
 ## [0.70.0] - 2026-12-28
 
 ### Added
