@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-28
+
+### Added
+
+- A phone the app was put back on is recognised. The console shows "Same phone, reinstalled" beside it, and approving it removes
+  the old entry in the same step.
+
+It is only a hint. It points at the same person's own approved phone, and nothing changes until the new phone is approved by hand.
+
 ## [0.8.0] - 2026-12-28
 
 ### Changed
