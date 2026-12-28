@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.70.0] - 2026-12-28
+
+### Added
+- Console: **Money history** across every book you can read, with search and filters by period, kind of book, book, account and direction.
+- Console: a book's "started with" figures can use any two dates and chosen accounts.
+- Console: a deleted book can be restored from the Finance page, and waiting requests show there too.
+- Console: a link or notice about an investment opens that investment.
+
 ## [0.69.0] - 2026-12-28
 
 ### Added

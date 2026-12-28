@@ -19,6 +19,7 @@ import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PeriodPicker, periodQuery, THIS_MONTH, type Period as PickedPeriod } from "./PeriodPicker";
 import { accountOption, inPlaces, waitsFor, type FundAccount } from "@/lib/fundAccounts";
 import { FundAccounts } from "./accounts";
 import { BookInvestments } from "./investments";
@@ -270,7 +271,7 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
         {Number(m.expected_out) ? <Stat label="Still to pay this month" value={hide(fmt(m.expected_out, d.primary_currency))} tone={shown ? "expected" : undefined} /> : null}
       </div>
       <AreaLink id={d.id} />
-      <StartedNow base={base} hide={hide} shown={shown} />
+      <StartedNow base={base} hide={hide} shown={shown} accounts={d.accounts} />
       {d.counts ? (() => {
         const waiting = [
           [d.counts.payments_awaiting_approval, "payment awaiting approval", "payments awaiting approval"],
@@ -307,19 +308,30 @@ function AreaLink({ id }: { id: string }) {
   );
 }
 
-const PERIODS = [["this_month", "This month"], ["last_month", "Last month"], ["last_3_months", "The last 3 months"], ["this_year", "This year"],
-  ["last_year", "Last year"], ["all", "All time"]] as const;
-
 /** Started with + money in - money out + other changes = now, so opening balances show without counting as income. */
-function StartedNow({ base, hide, shown }: { base: string; hide: (v: string) => string; shown: boolean }) {
-  const [period, setPeriod] = useState("this_month");
-  const [s] = useData<{ period: { current: boolean }; balances: Balance[] } | null>(`${base}/summary/?period=${period}`, null);
+function StartedNow({ base, hide, shown, accounts }: { base: string; hide: (v: string) => string; shown: boolean; accounts: Account[] }) {
+  const [period, setPeriod] = useState<PickedPeriod>(THIS_MONTH);
+  const [picked, setPicked] = useState<string[]>([]);
+  const filter = picked.length ? `&accounts=${picked.join(",")}` : "";
+  const [s] = useData<{ period: { current: boolean }; balances: Balance[] } | null>(`${base}/summary/?${periodQuery(period)}${filter}`, null);
   if (!s) return null;
   return (
     <>
-      <SearchSelect className="ui-input" aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} style={{ maxWidth: 220, marginBottom: 8 }}>
-        {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </SearchSelect>
+      <div style={{ marginBottom: 8, display: "grid", gap: 8 }}>
+        <PeriodPicker value={period} onChange={setPeriod} />
+        {accounts.length > 1 ? (
+          <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <legend className="muted small">Accounts {picked.length ? "" : "(all)"}</legend>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
+              {accounts.map((x) => (
+                <label key={x.id} className="small" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                  <input type="checkbox" checked={picked.includes(x.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, x.id] : picked.filter((v) => v !== x.id))} /> {x.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+      </div>
       {!s.balances?.length ? <p className="muted">No money in this period.</p> : null}
       {(s.balances || []).map((b) => (
         <div className="figures four" key={b.currency}>

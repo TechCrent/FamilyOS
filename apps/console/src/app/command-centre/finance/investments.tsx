@@ -8,7 +8,8 @@
  */
 
 import { askChange } from "./changes";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { RecordDocuments } from "@/components/RecordDocuments";
 import { API_BASE, authFetch } from "@/lib/api";
 import { HOME_CURRENCY } from "@/lib/choices";
@@ -432,6 +433,12 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
   useEffect(() => {
     void Promise.resolve().then(load);
   }, [load]);
+  // It opens below the list, so bring it into view, above all when a link opened it.
+  const panel = useRef<HTMLElement>(null);
+  const ready = Boolean(d);
+  useEffect(() => {
+    if (ready) panel.current?.scrollIntoView({ block: "start" });
+  }, [ready]);
 
   if (!d) return error ? <p className="ui-error" role="alert">{error}</p> : <p className="muted" role="status">Loading the investment</p>;
   const cur = d.currency;
@@ -554,7 +561,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
 
   const st = d.standing;
   return (
-    <section className="investment-panel" aria-label={`Investment ${d.name}`} style={{ borderTop: "1px solid var(--line)", marginTop: 16, paddingTop: 12 }}>
+    <section ref={panel} className="investment-panel" aria-label={`Investment ${d.name}`} style={{ borderTop: "1px solid var(--line)", marginTop: 16, paddingTop: 12 }}>
       <div className="section-head">
         <h3>{d.name} <span className="muted small">{d.reference}</span></h3>
         <div className="cluster">
@@ -810,7 +817,21 @@ function ExpectedChart({ rows, cur }: { rows: Analysis["by_month"]; cur: string 
 /** Every investment the console may see, across books (§8). */
 export function InvestmentsOverview({ books }: { books: Book[] }) {
   const [filters, setFilters] = useState({ q: "", kind: "", status: "active", book: "", confirmation: "", from: "", to: "" });
-  const [open, setOpen] = useState<string | null>(null);
+  // The open investment lives in the address (?investment=), so a link or notice can open it.
+  const urlParams = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const open = urlParams.get("investment") || null;
+  const setOpen = useCallback((id: string | null) => {
+    const q = new URLSearchParams(urlParams.toString());
+    if (id) q.set("investment", id);
+    else q.delete("investment");
+    const qs = q.toString();
+    const url = qs ? `${pathname}?${qs}` : pathname;
+    if (id) router.push(url, { scroll: false });
+    else router.replace(url, { scroll: false });
+  }, [urlParams, router, pathname]);
+  const [looked, setLooked] = useState<{ id: string; book: string } | null>(null);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [taxBook, setTaxBook] = useState("");
   const [taxYear, setTaxYear] = useState(String(new Date().getFullYear()));
@@ -834,9 +855,18 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
     return b;
   }, [fullBooks]);
   const openRow = reg.data?.results.find((r) => r.id === open);
+  // An investment opened by link may not be on this page of the register: ask which book it belongs to.
+  const lookedBook = looked && looked.id === open ? looked.book : null;
   useEffect(() => {
-    if (openRow) void Promise.resolve().then(() => needBook(openRow.book_id));
-  }, [openRow, needBook]);
+    if (!open || openRow || lookedBook) return;
+    let live = true;
+    void send<{ book_id: string }>(`/investments/${open}/`, "GET").then((d) => { if (live) setLooked({ id: open, book: d.book_id }); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [open, openRow, lookedBook]);
+  const openBookId = openRow?.book_id || lookedBook;
+  useEffect(() => {
+    if (openBookId) void Promise.resolve().then(() => needBook(openBookId)).catch(() => undefined);
+  }, [openBookId, needBook]);
 
   const cur = analysis?.currencies[0] || books[0]?.primary_currency || HOME_CURRENCY;
   const p = (analysis?.by_currency?.[cur])?.performance ?? analysis?.performance;
@@ -901,7 +931,7 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
           <Pager page={reg.data} onChange={reg.setPage} />
         </>
       )}
-      {open ? <InvestmentPanel key={open} id={open} accounts={(openRow && fullBooks[openRow.book_id]?.accounts) || []} onChanged={reg.reload} onClose={() => setOpen(null)} /> : null}
+      {open ? <InvestmentPanel key={open} id={open} accounts={(openBookId && fullBooks[openBookId]?.accounts) || []} onChanged={reg.reload} onClose={() => setOpen(null)} /> : null}
 
       {analysis ? (
         <div className="finance-grid" style={{ marginTop: 16 }}>
