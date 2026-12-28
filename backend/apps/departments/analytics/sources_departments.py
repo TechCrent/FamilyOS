@@ -143,7 +143,7 @@ def book_contributions(account, family_group, book_id):
 
     entity = book_for(account, family_group, book_id)
     since = timezone.localdate() - datetime.timedelta(days=365)
-    dues = ContributionDue.objects.filter(plan__entity=entity, due_on__gte=since, due_on__lte=timezone.localdate()) \
+    dues = ContributionDue.objects.filter(plan__entity=entity, plan__deleted_at__isnull=True, due_on__gte=since, due_on__lte=timezone.localdate()) \
         .exclude(status=ContributionDue.Status.WAIVED)
     due = sum((d.amount_due for d in dues), ZERO)
     paid = sum((d.amount_paid for d in dues), ZERO)

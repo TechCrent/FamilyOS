@@ -7,6 +7,7 @@
  * investments for members; each change is labelled and the member is asked to confirm it.
  */
 
+import { askDelete } from "./changes";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { RecordDocuments } from "@/components/RecordDocuments";
 import { API_BASE, authFetch } from "@/lib/api";
@@ -558,6 +559,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
         <h3>{d.name} <span className="muted small">{d.reference}</span></h3>
         <div className="cluster">
           {d.can.manage ? <Button type="button" size="small" variant="secondary" onClick={edit}>Edit</Button> : null}
+          {d.can.manage ? <Button type="button" size="small" variant="secondary" onClick={() => void askDelete("investment", d.id, d.name, async (fn, msg) => { await fn(); await done(msg || "Asked"); })}>Delete</Button> : null}
           {d.can.record ? <ActionMenu label="Record" actions={records} align="end" /> : null}
           <Button type="button" size="small" variant="quiet" onClick={onClose}>Close</Button>
         </div>

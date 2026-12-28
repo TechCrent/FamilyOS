@@ -232,7 +232,13 @@ def post(*, entity, date, description, lines: list[Line], actor, source_type="",
             raise ValidationPlatformError(f"The account '{ln.ledger.name}' is archived.")
     with transaction.atomic():
         # Lock the entity row so journal numbers stay sequential under concurrency.
-        FinancialEntity.objects.select_for_update().filter(pk=entity.pk).first()
+        locked = FinancialEntity.all_objects.select_for_update().filter(pk=entity.pk).first()
+        if locked is None or locked.is_archived:  # a book being deleted takes this same lock first, so nothing lands in it
+            raise ValidationPlatformError("This book has been deleted.")
+        # The lines were loaded before the lock: an account deleted meanwhile must not take money either.
+        gone = LedgerAccount.objects.filter(id__in=[ln.ledger.id for ln in lines], is_archived=True).first()
+        if gone is not None:
+            raise ValidationPlatformError(f"The account '{gone.name}' is archived.")
         require_open(entity, date)
         number = (JournalEntry.objects.filter(entity=entity).aggregate(m=Max("number"))["m"] or 0) + 1
         entry = JournalEntry.objects.create(

@@ -1,3 +1,5 @@
+import { ChangeAsk, ChangeList } from "@/design/FinanceChanges";
+import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { useCallback, useEffect, useState } from "react";
 import { MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
 import { Text, View } from "react-native";
@@ -63,6 +65,9 @@ export default function BookScreen() {
   const [regular, setRegular] = useState<RegularBook | null>(null);
   const [mine, setMine] = useState<Mine | null>(null);
   const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState<{ type: "book" | "account"; id: string; name: string } | null>(null);
+  const [pickAccount, setPickAccount] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [newMenu, setNewMenu] = useState(false);
@@ -526,6 +531,35 @@ export default function BookScreen() {
       ) : (
         <FundRecords book={b} base={base} onChanged={() => void load()} refreshKey={recordsKey} />
       )}
+      {page === "overview" ? (
+        <>
+          <ChangeList book={b.id} onChanged={() => void load()} />
+          <ChangeList book={b.id} deleted onChanged={() => void load()} />
+          {b.access.manage && !b.access.minor ? (
+            <View style={{ marginTop: 18, gap: 10 }}>
+              <SectionHead title="Remove" />
+              <SecondaryButton label="Rename an account" onPress={() => setRenaming(true)} />
+              <SecondaryButton label="Delete an account" danger onPress={() => setPickAccount(true)} />
+              <SecondaryButton label="Delete this book" danger onPress={() => setRemoving({ type: "book", id: b.id, name: b.name })} />
+            </View>
+          ) : null}
+        </>
+      ) : null}
+      <ChoiceSheet open={pickAccount} title="Delete an account" intro="Pick the one to delete. Others must approve."
+        fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` })) }]}
+        submitLabel="Next" onClose={() => setPickAccount(false)}
+        onSubmit={async (v) => { const a = b.accounts.find((x) => x.id === v.account); if (a) setRemoving({ type: "account", id: a.id, name: a.name }); }} />
+      <ChoiceSheet open={renaming} title="Rename an account" intro="The name only. Nothing about the money changes."
+        fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: a.name })) },
+          { name: "name", label: "New name", required: true }]}
+        submitLabel="Save" onClose={() => setRenaming(false)}
+        onSubmit={async (v) => {
+          await call("/finance/changes/edit/", { method: "POST", body: JSON.stringify({ target_type: "account", target_id: v.account, name: v.name }) });
+          toast("Saved");
+          void load();
+        }} />
+      <ChangeAsk open={removing !== null} targetType={removing?.type || "book"} targetId={removing?.id || ""} name={removing?.name || ""}
+        onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void load(); }} />
       <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
       <ExpectedActions tx={expectedTx} base={base} accounts={b.accounts} onClose={() => setExpectedTx(null)} onDone={() => { setExpectedTx(null); void load(); }} />
 

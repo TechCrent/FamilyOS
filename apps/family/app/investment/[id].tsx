@@ -1,3 +1,5 @@
+import { ChangeAsk, ChangeList } from "@/design/FinanceChanges";
+import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -80,6 +82,8 @@ export default function InvestmentScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [disputing, setDisputing] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [asking, setAsking] = useState(false);
 
   // The length it ran for: a bill's term, or (a bond, or a deposit) the days from its start to its maturity.
   const term = d ? d.term_days || d.figures?.term_days
@@ -411,6 +415,27 @@ export default function InvestmentScreen() {
         <TextField label={kind === "valuation" ? "Source (optional)" : "Note (optional)"} value={note} onChangeText={setNote} />
         <PrimaryButton label="Save" onPress={() => void save()} busy={busy} />
       </Sheet>
+      {d.can.manage ? (
+        <>
+          <SectionHead title="Fix or remove" />
+          <View style={{ gap: 10 }}>
+            <SecondaryButton label="Edit" onPress={() => setEditing(true)} />
+            <SecondaryButton label="Delete" danger onPress={() => setAsking(true)} />
+          </View>
+        </>
+      ) : null}
+      <ChangeList book={d.book_id} only={d.id} onChanged={() => void inv.reload()} />
+      <ChoiceSheet open={editing} title="Edit" intro="Names and notes only. Nothing about the money changes."
+        fields={[{ name: "name", label: "Name", initial: d.name, required: true }, { name: "platform", label: "Where the money went", initial: d.platform, required: true },
+          { name: "notes", label: "Notes (optional)", initial: d.notes || "" }]}
+        submitLabel="Save" onClose={() => setEditing(false)}
+        onSubmit={async (v) => {
+          await call(`/finance/investments/${d.id}/`, { method: "PATCH", body: JSON.stringify(v) });
+          toast("Saved");
+          void inv.reload();
+        }} />
+      <ChangeAsk open={asking} targetType="investment" targetId={d.id} name={d.name}
+        onClose={() => setAsking(false)} onDone={() => { setAsking(false); void inv.reload(); }} />
       {/* Certificates, statements, proof of payment. */}
       <RecordDocuments recordType="Investment" recordId={d.id} />
       <ReasonSheet
