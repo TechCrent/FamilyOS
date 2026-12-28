@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { ArrowDown, ArrowLeft, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
+import { ArrowDown, ArrowLeft, Bookmark, BookmarkX, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
 import { handOver, takeForward, takeSent, type Picked } from "@/lib/outbox";
 import { ActionSheet, Empty, ErrorNote, greenText, GUTTER, IconButton, Meta, Row, Rows, Sheet, TextField, Title, useToast, type SheetAction } from "@/design/ui";
 import { insertMention, mentionAt, mentionParts, suggest } from "@/lib/mentions";
@@ -44,6 +44,7 @@ type Message = {
   removed?: boolean;
   edited?: boolean;
   pinned?: boolean;
+  bookmarked?: boolean;
   forwarded?: boolean;
   can_edit?: boolean;
   mentions?: string[];
@@ -470,6 +471,9 @@ export default function ConversationScreen() {
     ];
     if (m.body) out.push(copy);
     out.push({ label: "Forward", icon: Forward, onPress: () => void openForward(m) });
+    out.push(m.bookmarked
+      ? { label: "Remove from saved", icon: BookmarkX, onPress: () => void act(m, { action: "bookmark" }, "Removed from saved") }
+      : { label: "Save", icon: Bookmark, hint: "Only you see your saved messages", onPress: () => void act(m, { action: "bookmark" }, "Saved") });
     out.push(m.pinned
       ? { label: "Unpin", icon: PinOff, onPress: () => void act(m, { action: "unpin" }, "Unpinned").then(loadPins) }
       : { label: "Pin", icon: Pin, hint: "Shown at the top of the chat", onPress: () => void act(m, { action: "pin" }, "Pinned").then(loadPins) });

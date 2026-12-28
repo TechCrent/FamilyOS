@@ -119,7 +119,7 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
   const totalVotes = m.poll ? m.poll.results.reduce((sum, r) => sum + r.votes, 0) : 0;
 
   return (
-    <li className={["msg", announce ? "announce" : "", hidden ? "hidden" : ""].filter(Boolean).join(" ")} aria-label={`Message from ${m.author ?? "system"}`}>
+    <li id={`msg-${m.id}`} className={["msg", announce ? "announce" : "", hidden ? "hidden" : ""].filter(Boolean).join(" ")} aria-label={`Message from ${m.author ?? "system"}`}>
       <span className="msg-avatar" aria-hidden="true">{initials(m.author)}</span>
       <div className="msg-main">
         <div className="msg-head">
@@ -225,7 +225,7 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
           <button type="button" className="ui-icon-btn" aria-label={m.reply_count ? `Reply (${m.reply_count} replies)` : "Reply"} title="Reply" onClick={() => onReply(m)}>
             <CornerUpLeft size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="ui-icon-btn" aria-pressed={Boolean(m.bookmarked)} aria-label={m.bookmarked ? "Remove bookmark" : "Bookmark"} title={m.bookmarked ? "Bookmarked" : "Bookmark"} onClick={() => void act({ action: "bookmark" })}>
+          <button type="button" className="ui-icon-btn" aria-pressed={Boolean(m.bookmarked)} aria-label={m.bookmarked ? "Remove from saved" : "Save"} title={m.bookmarked ? "Saved" : "Save"} onClick={() => void act({ action: "bookmark" })}>
             <Bookmark size={16} aria-hidden="true" fill={m.bookmarked ? "currentColor" : "none"} />
           </button>
           <ActionMenu

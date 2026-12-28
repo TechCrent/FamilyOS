@@ -637,8 +637,11 @@ class BookmarksView(APIView):
             member = services.membership(account=request.user, conversation=conv)
             if member is None or not services._visible_messages(conv, member).filter(id=b.message_id).exists():
                 continue
-            out.append({"conversation_id": str(conv.id), "conversation": conv.title or "One-to-one",
-                        **_message(_prefetch([b.message], conv, request.user)[0], conv, request.user)})
+            row = _message(_prefetch([b.message], conv, request.user)[0], conv, request.user)
+            if row["retracted"] or row["removed"]:
+                continue  # nothing left to read
+            out.append({"conversation_id": str(conv.id),
+                        "conversation": conv.title if conv.kind == Conversation.Kind.GROUP else _other_name(conv, request.user), **row})
         return Response(out)
 
 

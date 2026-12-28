@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Saved messages have their own list, on the Messages page of the family app and the console. Opening one goes to it in its chat.
+  Only you see what you saved.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

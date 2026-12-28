@@ -620,5 +620,10 @@ input.composer-extra {
 @keyframes typing-bob { 50% { transform: translateY(-3px); opacity: 1; } 0%, 100% { opacity: 0.4; } }
 .day-divider { list-style: none; align-self: center; margin: 8px auto; padding: 2px 12px; border-radius: 12px; background: var(--surface-2); color: var(--text-secondary); font-size: var(--fs-micro); font-weight: 600; }
 .chat-search-results { margin: 8px 0; }
+.chat-saved-toggle { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.chat-saved-toggle:hover, .chat-saved-toggle[aria-expanded="true"] { color: var(--text); }
+.chat-saved { display: flex; align-items: center; }
+.chat-list > ul[aria-label="Saved messages"] { margin-bottom: 16px; }
+.chat-saved > .chat-row { flex: 1; min-width: 0; }
 .thread-info { border-bottom: 1px solid var(--border); padding: 10px 16px; background: var(--surface); }
 @media (prefers-reduced-motion: reduce) { .rec-dot, .typing-dots i { animation: none; } }
