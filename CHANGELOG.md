@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-28
+
+### Fixed
+
+- The console's month calendar shows what is on the days before and after the month. Before, those days looked empty.
+
 ## [0.1.5] - 2026-12-28
 
 ### Fixed
