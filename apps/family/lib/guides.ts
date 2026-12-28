@@ -620,4 +620,24 @@ export const GUIDE_AREAS: GuideArea[] = [
       ] },
     ],
   },
+  {
+    id: "services", label: "Services", meta: "Apps, providers and subscriptions",
+    guides: [
+      { id: "suggest-app", title: "Suggest an app", words: "app software tool recommend", steps: [
+        ...more("services", "Services"),
+        tap("Suggest an app", "Tap Suggest an app, at the top."),
+        field("Name", "Write its name."),
+        field("What it is for", "Say what it is for."),
+        end("Suggest"),
+      ] },
+      { id: "ask-service", title: "Ask for something", words: "request approve provider subscription", steps: [
+        ...more("services", "Services"),
+        tap("Requests", "Tap Requests."),
+        tap("Ask for something", "Tap Ask for something, at the top."),
+        field("What for", "Choose what you need."),
+        field("Why", "Say why."),
+        end("Send"),
+      ] },
+    ],
+  },
 ];

@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
+import { AppWindow, BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
 import { ShieldCheck, UserRoundPlus } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -70,6 +70,7 @@ export default function MoreScreen() {
         <Tile tour="more.households" icon={House} title="Households" meta="Chores, shopping, meals, repairs and visitors at home" onPress={() => router.push("/households")} />
         <Tile tour="more.education" icon={GraduationCap} title="Education" meta="Schools, courses, qualifications and goals" onPress={() => router.push("/education")} />
         <Tile tour="more.reports" icon={BarChart3} title="Reports" meta="Your own figures, monthly summaries and records to tidy" onPress={() => router.push("/reports")} />
+        <Tile tour="more.services" icon={AppWindow} title="Services" meta="Apps, providers and subscriptions the family uses" onPress={() => router.push("/services")} />
         <Tile tour="more.boards" icon={LayoutDashboard} title="Boards" meta="Boards shared with you, with figures from what you can see" onPress={() => router.push("/boards")} />
         <Tile tour="more.workflows" icon={ListChecks} title="Workflows" meta="Step-by-step checklists: a new household, a family event, school fees, repairs" onPress={() => router.push("/workflows")} />
         <Tile tour="more.welfare" icon={HandHeart} title="Welfare" meta="Report an emergency, ask for support, your emergency contacts" onPress={() => router.push("/welfare")} />

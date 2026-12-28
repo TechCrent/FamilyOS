@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-28
+
+### Added
+
+- Services in the family app: the apps, providers and subscriptions the family uses, when each is due, and your requests. Suggest an
+  app or a provider, ask for something, share a subscription, and review one you have used.
+- Tutorials for suggesting an app and asking for something.
+
+### Changed
+
+- A notice about a subscription or a request opens Services.
+
 ## [0.20.1] - 2026-12-28
 
 ### Fixed
