@@ -61,9 +61,10 @@ export function useWake() {
   const refresh = useCallback(() => setStatus(Voice?.wakeStatus ? Voice.wakeStatus() : null), []);
   // Again whenever the screen comes back: another screen may have changed it (the old value used to linger).
   useFocusEffect(useCallback(() => {
-    void loadWakePrefs().then(setState);
-    refresh();
-    const sub = AppState.addEventListener("change", (s) => s === "active" && refresh());
+    const look = () => { void loadWakePrefs().then(setState); refresh(); };
+    look();
+    // Coming back to the app too: signing out of the family app switches the word off while this page is open.
+    const sub = AppState.addEventListener("change", (s) => s === "active" && look());
     return () => sub.remove();
   }, [refresh]));
 

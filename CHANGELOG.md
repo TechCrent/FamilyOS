@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-28
+
+### Changed
+
+- FamilyAI is completely off while the phone is locked or its screen is off: it doesn't listen, read aloud, or open. It
+  listens again once the phone is unlocked.
+
+### Fixed
+
+- The wake word page shows that it is off after signing out of the family app.
+
 ## [0.1.7] - 2026-12-28
 
 ### Fixed

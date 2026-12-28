@@ -83,6 +83,8 @@ object Bubble {
       // where Gemini's orb appears: on the right, at the Live buttons' height
       x = (screenW - (SIDE + ORB / 2) * dp - size / 2f).toInt()
       y = (screenH - 96 * dp - size / 2f).toInt()
+      // Live ends when the phone locks, so its screen doesn't time out in the middle of a talk.
+      flags = flags or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
     }
     addTarget(c) // first, so it always sits below the orb (re-adding the orb mid-drag would cancel the drag)
     val view = Orb(c)

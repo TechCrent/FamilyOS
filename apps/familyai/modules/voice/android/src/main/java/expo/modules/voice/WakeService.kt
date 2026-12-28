@@ -40,6 +40,8 @@ import kotlin.math.sqrt
  * - Runs in its own small process (":wake"), so closing FamilyAI doesn't stop it; Android restarts it if it is
  *   killed, and it starts again after the phone restarts or FamilyAI is updated. It stays
  *   off only when turned off in Settings or paused from its notification.
+ * - Off while the phone is locked or its screen is off: the microphone is let go and nothing is heard until it is
+ *   unlocked. The service itself stays, because Android won't start one from the background.
  * - Nothing is recorded, kept or sent: sound goes only into the keyword spotter (and, when it hears the name, the
  *   voice check), held in memory for at most the last 2.5 seconds.
  * - Battery: sound is checked for loudness first; the keyword model runs only while someone may be speaking.
@@ -211,9 +213,13 @@ class WakeService : Service() {
 
   // The power button pressed 3 times quickly opens the panel. Apps can't see the power button
   // itself, so this counts the screen going off and on: 3 changes within a moment.
+  // Nothing happens when that leaves the phone locked.
   private val toggles = ArrayDeque<Long>()
   private val screen = object : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
+      lookAtLock()
+      if (i.action == Intent.ACTION_USER_PRESENT) return
+      if (PhoneLock.locked(c)) return toggles.clear()
       if (File(wakeDir(filesDir), "buttons-off").exists()) return
       val now = android.os.SystemClock.elapsedRealtime()
       toggles.addLast(now)
@@ -223,6 +229,21 @@ class WakeService : Service() {
         summon()
       }
     }
+  }
+
+  // Locked, or the screen off. Android tells of each change; the listening loop also looks for itself every second.
+  private val lockChanged = Object()
+  @Volatile private var away = false
+
+  private fun lookAtLock(): Boolean {
+    val now = PhoneLock.away(this)
+    synchronized(lockChanged) {
+      if (now == away) return now
+      away = now
+      lockChanged.notifyAll()
+    }
+    if (thread != null) (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(ONGOING, ongoing())
+    return now
   }
 
   // Another app wants the microphone (a recorder, a call, a voice note): let go of it completely until that app
@@ -269,6 +290,7 @@ class WakeService : Service() {
     val f = android.content.IntentFilter().apply {
       addAction(Intent.ACTION_SCREEN_OFF)
       addAction(Intent.ACTION_SCREEN_ON)
+      addAction(Intent.ACTION_USER_PRESENT)
     }
     ContextCompat.registerReceiver(this, screen, f, ContextCompat.RECEIVER_NOT_EXPORTED)
   }
@@ -308,6 +330,7 @@ class WakeService : Service() {
       return START_NOT_STICKY
     }
     threshold = intent?.getFloatExtra(EXTRA_THRESHOLD, saved ?: 0.25f) ?: saved ?: 0.25f
+    away = PhoneLock.away(this)
     val fromStarter = intent?.getBooleanExtra(EXTRA_FROM_STARTER, false) ?: false
     try {
       val n = ongoing()
@@ -329,9 +352,10 @@ class WakeService : Service() {
   }
 
   override fun onDestroy() {
+    stop = true
+    synchronized(lockChanged) { lockChanged.notifyAll() }
     runCatching { unregisterReceiver(screen) }
     runCatching { audioManager.unregisterAudioRecordingCallback(others) }
-    stop = true
     thread?.join(1500)
     thread = null
     Status.refresh(this, listening = false)
@@ -353,7 +377,7 @@ class WakeService : Service() {
     val pause = PendingIntent.getService(this, 1, Intent(this, WakeService::class.java).setAction(ACTION_PAUSE), flags)
     val open = PendingIntent.getActivity(this, 2, openIntent(), flags)
     return Notices.builder(this, "familyai-listening")
-      .setContentTitle("Listening for \u201cFamilyAI\u201d")
+      .setContentTitle(if (away) "Not listening while your phone is locked" else "Listening for \u201cFamilyAI\u201d")
       .setContentText("Only on this phone. Nothing is kept or sent until you say it.")
       .setOngoing(true)
       .setContentIntent(open)
@@ -367,13 +391,14 @@ class WakeService : Service() {
     summon()
   }
 
-  /** Lights the screen and opens the panel (or, without "Display over other apps", a Tap to talk notification). */
+  /** Opens the panel (or, without "Display over other apps", a Tap to talk notification). */
   @Suppress("DEPRECATION")
   private fun summon() {
+    if (PhoneLock.locked(this)) return
     heardAt = System.currentTimeMillis()
     val power = getSystemService(POWER_SERVICE) as PowerManager
     if (!power.isInteractive) {
-      // Light the screen; the panel then asks Android to unlock if the phone is locked.
+      // Three quick presses can end with the screen off on a phone that doesn't lock at once: light it again.
       runCatching {
         power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "familyai:wake")
           .acquire(5_000)
@@ -437,6 +462,10 @@ class WakeService : Service() {
   private fun keepListening() {
     try {
       while (!stop) {
+        if (lookAtLock()) {
+          runCatching { synchronized(lockChanged) { if (away) lockChanged.wait(5_000) } }
+          continue
+        }
         if (othersRecording()) {
           runCatching { Thread.sleep(150) }
           continue
@@ -485,7 +514,7 @@ class WakeService : Service() {
   }
 
   @android.annotation.SuppressLint("MissingPermission")
-  /** True when it stopped to hand the microphone to someone else. */
+  /** True when it stopped to hand the microphone to someone else, or because the phone was locked. */
   private fun loop(): Boolean {
     if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
       stop = true
@@ -512,8 +541,10 @@ class WakeService : Service() {
       var checked = 0L
       while (!stop) {
         val t = System.currentTimeMillis()
+        if (away) return true
         if (yieldToApp || t < othersUntil || t - checked > 1_000) {
           checked = t
+          if (lookAtLock()) return true
           if (othersRecording()) return true // hand the microphone over: released below, picked up again afterwards
         }
         if (heardAt > 0 && System.currentTimeMillis() - heardAt > QUIET_AFTER_MS) heardAt = 0
