@@ -113,7 +113,10 @@ def sessions(*, holder, person_ids=None, surface: str = "") -> list[dict]:
 
 
 def _end(holder, session: AuthSession, why: str):
+    from . import phone_lock
+
     session.revoke()
+    phone_lock.end_for_sessions([session])  # the phone asks for the password before it signs in again
     AuthenticationEvent.objects.create(account=session.account, event_type="session_revoked", success=True, session=session,
                                        details={"by": "console", "why": why})
 

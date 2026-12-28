@@ -75,7 +75,7 @@ function PeopleFilterRow({ children }: { children?: React.ReactNode }) {
 
 // ---------------------------------------------------------------- phones
 
-type Phone = { id: string; device_label: string; platform: string; status: string; last_seen_at: string | null; created_at: string };
+type Phone = { id: string; device_label: string; platform: string; status: string; last_seen_at: string | null; created_at: string; phone_lock?: { since: string; last_used_at: string | null } | null };
 type PersonPhones = { username: string; person_id: string | null; steward: boolean; name: string; realm: string; count: number; devices: Phone[] };
 
 /** The last used phone first; phones never used come after, newest added first. */
@@ -136,6 +136,7 @@ export function Devices({ app }: { app?: Mode } = {}) {
                   </span>
                   <span className="cluster">
                     <Status tone={statusTone(d.status)}>{labelFor(d.status)}</Status>
+                    {d.phone_lock ? <Status tone="success">Phone lock on</Status> : null}
                     {d.status === "pending" || d.status === "revoked" ? (
                       <Button size="small" onClick={() => void act(() => withPassword("Approve this device", (password) => call(`/auth/devices/${d.id}/authorise/`, { password })), "Device approved.")}>
                         {d.status === "pending" ? "Approve" : "Approve again"}

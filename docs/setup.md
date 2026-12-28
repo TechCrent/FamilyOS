@@ -104,6 +104,7 @@ npx expo start            # later: starts the bundler; open the installed Family
 - The app id is `com.familyos.app` (`app.json`); change it before any store release.
 - Set `EXPO_PUBLIC_API_BASE_URL` if the device cannot reach `localhost` (for an Android emulator, `http://10.0.2.2:8000/api/v1`).
 - Biometric vault unlock needs a fingerprint or face enrolled on the device.
+- Signing in with the phone's own lock needs a screen lock on the phone. It is offered once after a password sign-in, and is under Me afterwards. The console's Security page shows which phones use it.
 
 ### Family Circle and FamilyAI (Android)
 

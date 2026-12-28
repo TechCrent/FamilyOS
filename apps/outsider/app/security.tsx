@@ -8,6 +8,7 @@ import { errorText } from "@/lib/api";
 import { formatRelative } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { PhoneLockSetting } from "@/design/PhoneLockSetting";
 
 type Device = { id: string; device_label: string; status: string; last_seen_at?: string | null };
 type SessionRow = { id: string; is_current: boolean; device_id?: string | null; device_label: string | null; last_activity_at: string; new_sign_in?: boolean };
@@ -68,6 +69,7 @@ export default function SecurityScreen() {
         <Row icon={KeyRound} title="Change password" onPress={() => router.push("/password")} />
         <Row icon={Mail} title="Email for password resets" onPress={() => router.push("/email")} />
       </Rows>
+      <PhoneLockSetting />
 
       <SectionHead title="Your phones" aside={live.length || undefined} />
       {devices.loading ? <Skeleton rows={2} /> : devices.error ? <ErrorNote message={devices.error} onRetry={devices.refresh} /> : live.length ? (
