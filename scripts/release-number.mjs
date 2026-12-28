@@ -2,9 +2,9 @@
 // and optionally sets a new version name. Android only installs an update over an app whose build number is higher.
 //
 //   node scripts/release-number.mjs          -> build number + 1 in all three apps
-//   node scripts/release-number.mjs 1.1.0    -> also sets the version name to 1.1.0
+//   node scripts/release-number.mjs 1.1.0    -> also sets the version to 1.1.0, here and in every package.json
 //
-// Run it once before building the release APKs, then commit the three app.json files.
+// Run it once for each version, then commit the files it changed.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -26,6 +26,15 @@ export function nextRelease(expo, version) {
   };
 }
 
+/** A package.json or package-lock.json with the new version. A lock file holds it twice. */
+export function withVersion(json, version) {
+  const out = { ...json, version };
+  if (json.packages?.[""]) out.packages = { ...json.packages, "": { ...json.packages[""], version } };
+  return out;
+}
+
+const PACKAGES = ["package.json", ...["console", ...APPS].flatMap((app) => [`apps/${app}/package.json`, `apps/${app}/package-lock.json`])];
+
 function main() {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const version = process.argv[2];
@@ -35,6 +44,11 @@ function main() {
     json.expo = nextRelease(json.expo, version);
     writeFileSync(file, JSON.stringify(json, null, 2) + "\n");
     console.log(`${app}: version ${json.expo.version}, build ${json.expo.android.versionCode}`);
+  }
+  if (version === undefined) return;
+  for (const name of PACKAGES) {
+    const file = join(root, name);
+    writeFileSync(file, JSON.stringify(withVersion(JSON.parse(readFileSync(file, "utf8")), version), null, 2) + "\n");
   }
 }
 

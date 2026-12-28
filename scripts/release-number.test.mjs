@@ -1,7 +1,7 @@
 // Run: node --test scripts/release-number.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextRelease } from "./release-number.mjs";
+import { nextRelease, withVersion } from "./release-number.mjs";
 
 test("an app with no build number gets 2, because builds so far were 1", () => {
   const out = nextRelease({ version: "0.1.0", android: { package: "x" } });
@@ -30,4 +30,13 @@ test("the input is left unchanged and other settings are kept", () => {
   assert.equal(input.android.versionCode, 4);
   assert.equal(out.android.package, "p");
   assert.equal(out.name, "App");
+});
+
+test("a lock file gets the version in both places, and nothing else changes", () => {
+  const lock = { name: "a", version: "0.1.0", packages: { "": { version: "0.1.0", license: "Apache-2.0" }, "node_modules/b": { version: "3.0.0" } } };
+  const out = withVersion(lock, "0.2.0");
+  assert.equal(out.version, "0.2.0");
+  assert.deepEqual(out.packages, { "": { version: "0.2.0", license: "Apache-2.0" }, "node_modules/b": { version: "3.0.0" } });
+  assert.equal(lock.version, "0.1.0");
+  assert.deepEqual(withVersion({ name: "a", version: "0.1.0" }, "0.2.0"), { name: "a", version: "0.2.0" });
 });
