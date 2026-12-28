@@ -9,6 +9,7 @@ import { useTheme } from "@/design/theme";
 import { FONT } from "@/design/fonts";
 import { ActionSheet, ErrorNote, greenText, IconButton, Meta, Row, Rows, Sheet, Title, useToast } from "@/design/ui";
 import { MicButton, RecordingStrip, ReviewStrip, useRecorder, VoiceNotePlayer } from "@/design/VoiceNote";
+import { noteTouch } from "@/lib/touchActivity";
 import { errorText, fileUrl } from "@/lib/api";
 import { chatFilePath, openChatFile, shortHash, sizeText, uploadToChat, type ChatAttachment } from "@/lib/chatFiles";
 import { ServerImage } from "@/design/ServerImage";
@@ -352,7 +353,7 @@ export default function ChatScreen() {
             onCancel={() => void recorder.stop(false)} onFinish={() => void recorder.finish()} /> : null}
           {recorder.review ? <ReviewStrip uri={recorder.review.uri} ms={recorder.review.ms} onCancel={() => void recorder.stop(false)} /> : null}
           {voice || editing ? null : <IconButton icon={Plus} label="Send a photo or file" onPress={() => setAttaching(true)} />}
-          {voice ? null : <TextInput value={draft} onChangeText={setDraft} placeholder="Message" placeholderTextColor={colors["text-muted"]} multiline
+          {voice ? null : <TextInput value={draft} onChangeText={(t) => { noteTouch(); setDraft(t); }} placeholder="Message" placeholderTextColor={colors["text-muted"]} multiline
             accessibilityLabel="Message"
             style={{ flex: 1, minHeight: 44, maxHeight: 120, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: colors.surface, color: colors.text, fontFamily: FONT.body, fontSize: 15 }} />}
           {voice || (!draft.trim() && !sending && !editing) ? (

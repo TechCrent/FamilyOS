@@ -136,6 +136,22 @@ def test_pins_are_for_admins_and_bookmarks_are_personal(group, people, family_gr
     assert esi.get("/api/v1/messages/bookmarks/").json() == []  # leaving ends sight, bookmarks included
 
 
+@pytest.mark.django_db
+def test_saved_messages_name_their_chat_and_drop_deleted_ones(group, people, family_group):
+    direct = ms.direct_conversation(account=people["kofi"], other=people["esi"], family_group=family_group)
+    first, second = _post(group, people["kofi"], "Gate code is with Ama"), _post(direct, people["kofi"], "Bring the blue folder")
+    for msg in (first, second):
+        features.bookmark(account=people["esi"], message=msg)
+    esi = _client("esi", family_group)
+    rows = {r["body"]: r for r in esi.get("/api/v1/messages/bookmarks/").json()}
+    assert rows["Gate code is with Ama"]["conversation"] == group.title
+    assert "kofi" in rows["Bring the blue folder"]["conversation"].lower()
+    assert rows["Bring the blue folder"]["conversation_id"] == str(direct.id)
+    kofi = _client("kofi", family_group)
+    assert kofi.post(f"/api/v1/messages/conversations/{direct.id}/messages/{second.id}/", {"action": "retract"}, format="json").status_code == 200
+    assert [r["body"] for r in esi.get("/api/v1/messages/bookmarks/").json()] == ["Gate code is with Ama"]
+
+
 # --- announcements ----------------------------------------------------------------------------
 
 

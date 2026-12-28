@@ -7,6 +7,10 @@ import { deviceLabel, getDeviceId, hasSignedInOnThisInstall, markInstallSignedIn
 import { bindSessionKey, newSessionKey } from "@/lib/deviceKey";
 import { entryMode, includeAuthenticator } from "@/lib/signInFlow";
 import { useSession } from "@/lib/session";
+import { savedLocks, type LockLogin } from "@/lib/phoneLock";
+import { askLockOffer } from "@/lib/lockOffer";
+import { signInView, type LockEntry } from "@/lib/phoneLockLogic";
+import { LockSignIn } from "@/design/LockSignIn";
 import { ForgotPassword } from "@/design/ForgotPassword";
 import { RecoveryCode } from "@/design/RecoveryCode";
 import { useTheme } from "@/design/theme";
@@ -42,6 +46,13 @@ export default function SignInScreen() {
   const [otpCode, setOtpCode] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // People who turned on the phone's lock on this phone: it is the way in first, the password the quiet second.
+  const [locks, setLocks] = useState<LockEntry[]>([]);
+  const [passwordChosen, setPasswordChosen] = useState(false);
+
+  useEffect(() => {
+    void savedLocks().then(setLocks);
+  }, []);
 
   useEffect(() => {
     hasSignedInOnThisInstall()
@@ -95,6 +106,20 @@ export default function SignInScreen() {
     }
   }
 
+  /** A sign-in worked, by password or by the phone's lock: keep the session and open the app. */
+  async function finishSignIn(login: LockLogin, password?: string) {
+    setDecision(null);
+    setRevealed(null);
+    await markInstallSignedIn();
+    let familyGroupId = login.family_group_id;
+    if (!familyGroupId) {
+      const families = await apiFetch<{ family_group_id: string }[]>("/families/mine/", { token: login.token });
+      familyGroupId = families[0]?.family_group_id || null;
+    }
+    // The session gate moves to Home once the session is stored.
+    await start({ token: login.token, familyGroupId, username: login.account.username }, login.account, password);
+  }
+
   async function signIn() {
     if (!username.trim() || !password) return;
     setLoading(true);
@@ -117,16 +142,8 @@ export default function SignInScreen() {
         }),
       });
       await bindSessionKey(login.session_id);
-      setDecision(null);
-      setRevealed(null);
-      await markInstallSignedIn();
-      let familyGroupId = login.family_group_id;
-      if (!familyGroupId) {
-        const families = await apiFetch<{ family_group_id: string }[]>("/families/mine/", { token: login.token });
-        familyGroupId = families[0]?.family_group_id || null;
-      }
-      // The session gate moves to Home once the session is stored.
-      await start({ token: login.token, familyGroupId, username: login.account.username }, login.account, password);
+      await finishSignIn(login, password);
+      askLockOffer(login.account.username); // once, after a password sign-in, if the phone has a lock
     } catch (err) {
       const code = (err as { code?: string }).code;
       if (code === "mfa_required") {
@@ -265,6 +282,22 @@ export default function SignInScreen() {
 
   const knownName = syncResult?.state === "allowed" || syncResult?.state === "waiting" ? syncResult.name : null;
 
+  const first = signInView(locks, { chosen: null, failures: 0, passwordChosen });
+  if (first.view === "lock") {
+    return frame(
+      <LockSignIn
+        entries={locks}
+        onSignedIn={(login) => finishSignIn(login)}
+        onUsePassword={(why, who) => {
+          void savedLocks().then(setLocks);
+          if (who) setUsername(who);
+          setNotice(why);
+          setPasswordChosen(true);
+        }}
+      />,
+    );
+  }
+
   return frame(
     <>
       <Title size={26}>Sign in</Title>
@@ -300,6 +333,7 @@ export default function SignInScreen() {
       {message(error, "danger")}
       <PrimaryButton label="Sign in" onPress={signIn} busy={loading} disabled={!username.trim() || !password} />
       <View style={{ marginTop: 12, alignItems: "flex-start", gap: 4 }}>
+        {locks.length > 0 ? <LinkButton label="Use your phone's lock" onPress={() => { setPasswordChosen(false); setError(null); }} /> : null}
         <LinkButton label={authenticatorOpen ? "Hide the authenticator code" : "Use an authenticator code"} onPress={() => setAuthenticatorOpen((open) => !open)} />
         {!handoffOpen ? <LinkButton label="I have a handoff code" onPress={() => setHandoffOpen(true)} /> : null}
         <LinkButton label="Forgot your password?" onPress={() => setForgotOpen(true)} />

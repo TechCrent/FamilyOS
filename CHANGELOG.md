@@ -5,6 +5,104 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-28
+
+### Added
+
+- Web addresses in a family chat are links. A long one is shown short, with the site's name always in full. An address made to
+  look like another site is shown whole, and isn't a link.
+
+### Changed
+
+- The link for downloading the apps is short enough to read in a message: `https://your-server/get/...`. It still can't be
+  guessed and still ends after 30 days. Links already sent keep working.
+
+### Security
+
+- The server's logs no longer hold the secret part of a download link.
+
+## [0.10.0] - 2026-12-28
+
+### Changed
+
+- The notes about a new version of an app can be 3,000 characters long instead of 500. On the phone they scroll, with Update and
+  Later always in view. The notification shows the start.
+
+## [0.9.0] - 2026-12-28
+
+### Added
+
+- A phone the app was put back on is recognised. The console shows "Same phone, reinstalled" beside it, and approving it removes
+  the old entry in the same step.
+
+It is only a hint. It points at the same person's own approved phone, and nothing changes until the new phone is approved by hand.
+
+## [0.8.0] - 2026-12-28
+
+### Changed
+
+- The family app and Family Circle lock after 15 minutes without use, instead of an hour. Touching the screen or typing counts as
+  use. Reading a screen that refreshes by itself doesn't.
+- An open screen locks on time, instead of at the next request.
+
+For server owners: `SESSION_IDLE_TIMEOUT_SECONDS` is now 900 when it isn't set. If your own settings file says 3600, the hour
+stays until you change it.
+
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- Sign in and unlock with the phone's own lock (fingerprint, face, PIN, pattern or password), in the family app and Family Circle.
+  It is offered once after a password sign-in and can be switched on or off in Me, or Security in Family Circle.
+- The console shows which phones use it.
+
+### Security
+
+- The key is made in the phone's secure hardware and never leaves it. The server checks a new signature each time.
+- Two-step sign-in is still asked for. Changing or resetting a password, removing a phone or ending its session switches the
+  phone's lock off, and the password is asked for again every 30 days.
+
+## [0.6.0] - 2026-12-28
+
+### Added
+
+- Add several people at once: to a chat, an event, a task, a household, a business, a role, a shared contact and more. Those
+  already there are greyed out. If one can't be added, the others are, and only that one stays chosen for another try.
+- The phone app can add the people who live in a household.
+
+### Changed
+
+- Someone living in a property can be linked to their family record, instead of a typed name. The server refuses a person from
+  outside the family, and the same person twice in one place.
+
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Saved messages have their own list, on the Messages page of the family app and the console. Opening one goes to it in its chat.
+  Only you see what you saved.
+
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- Remove a wrong family link: whoever added it can, in the family app or the console, until someone verifies it. After that a
+  verifier removes it in the console. Both people stay, and a reason is kept.
+
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- A digital clock for every time box, in the console, the family app and FamilyAI: type the time, or choose the hour, the
+  minutes, and AM or PM. The daily briefing can come at any minute.
+
+## [0.2.0] - 2026-12-28
+
+### Added
+
+- An eye on every password box, to show what was typed: in the three phone apps, and on the console's reset and unlock pages.
+  It covers the vault's passphrase too.
+
 ## [0.1.13] - 2026-12-28
 
 ### Fixed

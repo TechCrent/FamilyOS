@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppState } from "react-native";
 import * as SecureStore from "expo-secure-store";
 import { router } from "expo-router";
 import { apiFetch, setSessionProblemHandler } from "./api";
@@ -175,6 +176,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [forget]);
 
   const unlocked = useCallback(() => setStatus("signed-in"), []);
+
+  // Once a minute while the app is open: use without a request (writing something long) keeps it open, and a screen left
+  // open without use locks on time.
+  useEffect(() => {
+    if (status !== "signed-in") return;
+    const tick = setInterval(() => {
+      const current = sessionRef.current;
+      if (AppState.currentState !== "active" || !current) return;
+      void apiFetch<{ is_locked?: boolean }>("/auth/session/", { token: current.token, familyGroupId: current.familyGroupId })
+        .then((info) => { if (info?.is_locked) setStatus("locked"); })
+        .catch(() => undefined); // an ended session reaches the handler in apiFetch
+    }, 60_000);
+    return () => clearInterval(tick);
+  }, [status]);
 
   const call = useCallback(<T,>(path: string, init: RequestInit = {}) => {
     const current = sessionRef.current;

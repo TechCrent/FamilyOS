@@ -3,7 +3,7 @@ import { api, apiPost } from "@/lib/useApi";
 export type Lite = { id: string; name: string };
 export type OfficeLite = { id: string; title: string };
 
-export type BodyMember = { id: string; name: string; role: string; ends_on: string | null };
+export type BodyMember = { id: string; person_id?: string; name: string; role: string; ends_on: string | null };
 export type Body = {
   id: string;
   name: string;

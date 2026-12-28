@@ -17,6 +17,7 @@ import { getFamilyGroupId, getToken } from "@/lib/session";
 import { formatDate, formatTime, labelFor, statusTone } from "@/lib/format";
 import { DATE_MIN, dateMax } from "@/lib/dates";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Full = {
   id: string;
@@ -79,6 +80,7 @@ export function ConflictNote({ conflicts }: { conflicts: Conflict[] }) {
 export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string; occurrence: string | null; onChanged: () => void; onClose: () => void }) {
   const [e, setE] = useState<Full | null>(null);
   const [invites, setInvites] = useState<Invitation[]>([]);
+  const personName = usePersonNames("username");
   const [error, setError] = useState<string | null>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [loadedAt, setLoadedAt] = useState(0);
@@ -132,7 +134,7 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
     void askForm({
       title: "Invite family",
       submitLabel: "Invite",
-      fields: [{ name: "usernames", label: "People", type: "people", valueKey: "username", required: true }],
+      fields: [{ name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: invites.map((i) => i.username || "").filter(Boolean) }],
       onSubmit: (v: FormValues) => run(() => call(`/events/${ev.id}/invitations/`, "POST", { usernames: list(v, "usernames") }), true),
     });
   }
@@ -279,11 +281,11 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
       title: "Add an organiser",
       submitLabel: "Add",
       fields: [
-        { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true },
         { name: "role", label: "They may", type: "select", required: true, defaultValue: "organiser",
           options: [{ value: "organiser", label: "Change the event" }, { value: "contributor", label: "Change the details and place" }] },
       ],
-      onSubmit: (v: FormValues) => run(() => call(`/events/${ev.id}/organisers/`, "POST", { username: text(v, "username"), role: text(v, "role") }), true, "Organiser added."),
+      onSubmit: (v: FormValues) => run(() => addEach("usernames", list(v, "usernames"), personName, (username) => call(`/events/${ev.id}/organisers/`, "POST", { username, role: text(v, "role") })), true, "Organisers added."),
     });
   }
 

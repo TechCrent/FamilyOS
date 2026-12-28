@@ -88,7 +88,8 @@ flowchart LR
 ### A few things it does
 
 - **Family:** members, relationships, a drawn family tree, households, welfare and emergencies.
-- **Everyday:** tasks, calendar, messages with photos and files, reminders, quiet hours.
+- **Everyday:** tasks, calendar, messages with photos and files, reminders, quiet hours. Add several people to anything at once.
+- **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
 - **Money:** family funds, requests and approvals, loans, investments. It is a ledger: it never moves real money.
 - **Records:** documents, property, businesses, education, and reports you can export.
 - **Vault:** passwords and secrets, encrypted on the phone. The server can't read them.

@@ -26,7 +26,7 @@ def idle_timeout(session) -> int:
         # FamilyAI (ADR 0005 C38) never locks for lack of use. It still ends whenever its
         # family-app session ends, and Sensitive cards still need the phone's lock to confirm.
         return NO_IDLE_LOCK
-    return int(getattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", 3600))
+    return int(getattr(settings, "SESSION_IDLE_TIMEOUT_SECONDS", 900))
 
 
 def step_up_seconds() -> int:

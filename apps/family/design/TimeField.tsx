@@ -1,14 +1,14 @@
-/** A time of day, chosen on the phone's clock (24-hour). `value` is "HH:MM", or "" when nothing is chosen. */
-import { Platform, Pressable, Text, View } from "react-native";
-import { DateTimePickerAndroid } from "@react-native-community/datetimepicker";
+/** A time of day: typed as HH:MM, or chosen on a digital clock. `value` is "HH:MM" in 24-hour time, "" when there is none, or what
+ *  was typed while it isn't a whole time yet, so a form's own check refuses it. */
+import { useState } from "react";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { Clock, X } from "lucide-react-native";
+import { TIME, maskTime } from "@/lib/clock";
+import { ClockPopup } from "./ClockPopup";
 import { TourTarget } from "./Tour";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
-import { Meta, TextField } from "./ui";
-
-const TIME = /^([01]\d|2[0-3]):([0-5]\d)$/;
-const two = (n: number) => String(n).padStart(2, "0");
+import { Meta } from "./ui";
 
 export function TimeField({ label, value, onChange, hint, optional }: {
   label: string;
@@ -19,45 +19,26 @@ export function TimeField({ label, value, onChange, hint, optional }: {
   optional?: boolean;
 }) {
   const { colors } = useTheme();
-  if (Platform.OS !== "android") {
-    return <TextField label={label} value={value} onChangeText={onChange} placeholder="14:30" keyboardType="numbers-and-punctuation" hint={hint} />;
-  }
-
-  function choose() {
-    const now = TIME.exec(value);
-    const at = new Date();
-    at.setHours(now ? Number(now[1]) : at.getHours(), now ? Number(now[2]) : 0, 0, 0);
-    DateTimePickerAndroid.open({
-      value: at,
-      mode: "time",
-      is24Hour: true,
-      onChange: (event, picked) => {
-        if (event.type === "set" && picked) onChange(`${two(picked.getHours())}:${two(picked.getMinutes())}`);
-      },
-    });
-  }
-
+  const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const wrong = value !== "" && !TIME.test(value) && (value.length >= 5 || !focused);
+  const button = { width: 44, alignSelf: "stretch", alignItems: "center", justifyContent: "center" } as const;
   return (
     <TourTarget id={`field:${label}`} style={{ marginBottom: 16 }}>
       <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 13, marginBottom: 6 }}>{label}</Text>
-      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, borderWidth: 1, borderColor: colors.border, borderRadius: 16, backgroundColor: colors.surface }}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${label}: ${value || "none chosen"}`}
-          accessibilityHint="Opens a clock to choose from"
-          onPress={choose}
-          style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, paddingHorizontal: 14 }}
-        >
-          <Text style={{ flex: 1, fontSize: 15, fontFamily: FONT.body, color: value ? colors.text : colors["text-muted"] }}>{value || "Choose…"}</Text>
-          {optional && value ? null : <Clock size={20} color={colors["text-secondary"]} strokeWidth={1.75} />}
-        </Pressable>
+      <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, borderWidth: focused ? 2 : 1, borderColor: wrong ? colors.danger : focused ? colors.focus : colors.border, borderRadius: 16, backgroundColor: colors.surface, paddingLeft: focused ? 13 : 14 }}>
+        <TextInput accessibilityLabel={`${label}, hours and minutes`} value={value} onChangeText={(t) => onChange(maskTime(t))} placeholder="14:30" keyboardType="number-pad"
+          placeholderTextColor={colors["text-muted"]} selectionColor={colors.accent} cursorColor={colors.text} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+          style={{ flex: 1, paddingVertical: 12, fontSize: 15, fontFamily: FONT.body, color: colors.text }} />
         {optional && value ? (
-          <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`} onPress={() => onChange("")} hitSlop={6} style={{ width: 48, minHeight: 52, alignItems: "center", justifyContent: "center" }}>
-            <X size={18} color={colors["text-secondary"]} />
-          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`} onPress={() => onChange("")} style={button}><X size={18} color={colors["text-secondary"]} /></Pressable>
         ) : null}
+        <Pressable accessibilityRole="button" accessibilityLabel={`Choose ${label.toLowerCase()} on a clock`} onPress={() => setOpen(true)} style={button}>
+          <Clock size={20} color={colors["text-secondary"]} strokeWidth={1.75} />
+        </Pressable>
       </View>
-      {hint ? <Meta style={{ marginTop: 4 }}>{hint}</Meta> : null}
+      {wrong ? <Text style={{ color: colors.danger, fontFamily: FONT.body, fontSize: 13, marginTop: 4 }}>Write it like 14:30.</Text> : hint ? <Meta style={{ marginTop: 4 }}>{hint}</Meta> : null}
+      {open ? <ClockPopup label={label} value={value} onPick={onChange} onClose={() => setOpen(false)} /> : null}
     </TourTarget>
   );
 }

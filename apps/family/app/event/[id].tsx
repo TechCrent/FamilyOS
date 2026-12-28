@@ -9,6 +9,7 @@ import { ChoiceSheet, type ChoiceField } from "@/design/ChoiceSheet";
 import { ReasonSheet } from "@/design/forms";
 import { formatRelative } from "@/lib/format";
 import { errorText, loadError } from "@/lib/api";
+import { addEach } from "@/lib/addMany";
 import { timeRange, type Conflict } from "@/lib/calendar";
 import { formatDate, labelFor } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
@@ -138,19 +139,18 @@ export default function EventScreen() {
       label: "Invite someone",
       onPress: () => setForm({
         title: "Invite someone", submitLabel: "Invite",
-        fields: [{ name: "username", label: "Person", kind: "choice" as const, required: true,
-          options: people.filter((x) => !invites.some((i) => i.username === x.id)) }],
-        run: (v) => saveFrom(() => send(`${base}/invitations/`, { usernames: [v.username] }), "Invited."),
+        fields: [{ name: "username", label: "People", kind: "people" as const, required: true, options: people, taken: invites.map((i) => i.username || "").filter(Boolean) }],
+        run: (v) => saveFrom(() => send(`${base}/invitations/`, { usernames: v.username.split(",") }), "Invited."),
       }),
     }] : []),
     ...(can.organisers ? [{
       label: "Add an organiser",
       onPress: () => setForm({
         title: "Add an organiser", submitLabel: "Add",
-        fields: [{ name: "username", label: "Person", kind: "choice" as const, required: true, options: people },
+        fields: [{ name: "username", label: "People", kind: "people" as const, required: true, options: people, taken: (ev.organisers || []).map((o) => o.username) },
           { name: "role", label: "They may", kind: "choice" as const, required: true, initial: "organiser",
             options: [{ id: "organiser", label: "Change the event" }, { id: "contributor", label: "Change the details and place" }] }],
-        run: (v) => saveFrom(() => send(`${base}/organisers/`, v), "Organiser added."),
+        run: (v) => saveFrom(() => addEach(v.username.split(","), (k) => people.find((x) => x.id === k)?.label || k, (username) => send(`${base}/organisers/`, { username, role: v.role }), errorText), "Organisers added."),
       }),
     }] : []),
     ...(can.repeat ? (ev.repeat ? [{

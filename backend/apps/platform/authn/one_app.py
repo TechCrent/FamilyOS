@@ -34,6 +34,30 @@ def refuse_other_app(request, account) -> str:
     return phone
 
 
+def earlier_install(device):
+    """The same person's earlier entry for this same phone, when this one looks like the app put back on it
+    ("Same phone, reinstalled"), or None.
+
+    A HINT ONLY. The phone id comes from the app, so anyone holding the password could send someone else's id.
+    So it only ever points at a phone of the SAME account that is still approved (never a refused, signed-out or
+    blocked one, so no easy way back for those), it is ignored when the two report different platforms, and it
+    changes nothing by itself: the console holder still approves the new phone by hand. Phones of other accounts
+    never match. The family app and Circle sign in with different kinds of account, and FamilyAI sends no phone id,
+    so those apps are never merged with each other."""
+    from .models import RegisteredDevice
+
+    phone = (device.metadata or {}).get("phone")
+    if not phone or device.status != RegisteredDevice.Status.PENDING:
+        return None
+    for old in (RegisteredDevice.objects.filter(account_id=device.account_id, metadata__phone=phone,
+                                                status=RegisteredDevice.Status.AUTHORISED)
+                .exclude(id=device.id).order_by("-last_seen_at", "-created_at")):
+        if old.platform and device.platform and old.platform != device.platform:
+            continue
+        return old
+    return None
+
+
 def remember_phone(device, phone: str) -> None:
     if phone and (device.metadata or {}).get("phone") != phone:
         device.metadata = {**(device.metadata or {}), "phone": phone}

@@ -5,8 +5,11 @@ guessed, stops working by itself, and gives only the app files: whoever opens th
 from __future__ import annotations
 
 import datetime
+import re
+import time
 
 from django.core import signing
+from django.utils.crypto import constant_time_compare, salted_hmac
 from django.utils.html import escape
 
 from . import services
@@ -15,6 +18,8 @@ from .models import AppBuild
 LASTS = datetime.timedelta(days=30)
 APPS = (AppBuild.App.FAMILY.value, AppBuild.App.FAMILYAI.value)  # Family Circle has its own page, with an invite
 _SALT = "updates.get-apps"
+SEAL = 20
+_SHORT = re.compile(rf"([0-9a-f]{{4,8}})-([0-9a-f]{{{SEAL}}})")
 
 STYLE = """body{font-family:system-ui,sans-serif;background:#0b0b0b;color:#f5f5f5;margin:0;padding:48px 24px;text-align:center}
 main{max-width:360px;margin:0 auto}h1{font-size:26px;margin:0 0 8px}p{color:#bbb;line-height:1.5;margin:8px 0}
@@ -22,11 +27,26 @@ a{display:block;margin:20px 0 6px;padding:16px;border-radius:999px;text-decorati
 small{color:#999}ol{color:#bbb;text-align:left;line-height:1.6;margin:32px 0 0;padding-left:22px}"""
 
 
+def _seal(hours: str) -> str:
+    return salted_hmac(_SALT, hours, algorithm="sha256").hexdigest()[:SEAL]
+
+
 def make() -> str:
-    return signing.dumps("apps", salt=_SALT)
+    """Short enough to read in a message: the hour it was made, then 80 bits that only this server can work out."""
+    hours = f"{int(time.time() // 3600):x}"
+    return f"{hours}-{_seal(hours)}"
 
 
 def works(token: str) -> bool:
+    match = _SHORT.fullmatch(token)
+    if not match:
+        return _works_long(token)
+    age = time.time() - int(match[1], 16) * 3600
+    return constant_time_compare(match[2], _seal(match[1])) and 0 <= age <= LASTS.total_seconds()
+
+
+def _works_long(token: str) -> bool:
+    """Links sent by an older version, which last 30 days."""
     try:
         return signing.loads(token, salt=_SALT, max_age=LASTS) == "apps"
     except signing.BadSignature:  # changed, made up, or too old

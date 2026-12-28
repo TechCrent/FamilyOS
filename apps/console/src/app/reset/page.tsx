@@ -11,6 +11,7 @@ import { Mark } from "@/components/brand/Mark";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
+import { TextField } from "@/components/ui/TextField";
 import { deviceLabel, getDeviceId } from "@/lib/device";
 
 type Mode = "request" | "link" | "assisted";
@@ -130,14 +131,8 @@ export default function ResetPage() {
                     <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" required />
                   </label>
                 ) : null}
-                <label className="field">
-                  New password
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={12} />
-                </label>
-                <label className="field">
-                  New password again
-                  <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
-                </label>
+                <TextField label="New password" type="password" reveal value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" required minLength={12} />
+                <TextField label="New password again" type="password" reveal value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" required />
               </>
             ) : null}
             {message ? <p role="status" className="muted">{message}</p> : null}

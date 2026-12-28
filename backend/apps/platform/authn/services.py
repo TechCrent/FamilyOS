@@ -147,6 +147,19 @@ def login_with_password(
             raise PermissionDeniedError("Invalid authenticator or recovery code.")
         methods.append(method)
 
+    return open_session(
+        request=request, account=account, methods=methods, device_fingerprint=device_fingerprint,
+        device_label=device_label, family_group_id=family_group_id, surface=session_surface,
+        proof_key=proof_key, ip=ip, ua=ua,
+    )
+
+
+def open_session(
+    *, request, account, methods: list[str], device_fingerprint: str, device_label: str, family_group_id,
+    surface: str, proof_key: str, ip, ua: str, how: str = "password",
+) -> tuple[AuthSession, str]:
+    """The part of a sign-in after the person has proved who they are, whichever way (password or phone lock):
+    the device check, the family, the session, and the records and notices that follow."""
     device = _trust_device(
         request=request,
         account=account,
@@ -156,6 +169,10 @@ def login_with_password(
         ip=ip,
         ua=ua,
     )
+    if how == "password":
+        from . import phone_lock
+
+        phone_lock.password_proved(account, device)
 
     family_group = None
     if family_group_id:
@@ -193,7 +210,7 @@ def login_with_password(
         user_agent=ua,
         ip_address=ip,
         auth_methods=methods,
-        surface=session_surface,
+        surface=surface,
         proof_key=proof_key,
     )
     AuthenticationEvent.objects.create(
@@ -204,14 +221,15 @@ def login_with_password(
         session=session,
         ip_address=ip,
         user_agent=ua,
+        details={} if how == "password" else {"how": how},
     )
     # The console's Circle directory shows when each person last signed in.
     type(account).objects.filter(pk=account.pk).update(last_login=session.created_at)
     account.last_login = session.created_at
     record_audit(
         department="D13",
-        action="auth.login",
-        summary=f"User {account.username} signed in.",
+        action="auth.login" if how == "password" else f"auth.login_{how}",
+        summary=f"User {account.username} signed in." if how == "password" else f"User {account.username} signed in with the phone's lock.",
         actor=account,
         family_group=family_group,
         object_type="AuthSession",
@@ -249,6 +267,9 @@ def reauthenticate(*, request, password: str) -> AuthSession:
         )
         raise PermissionDeniedError("Reauthentication failed.")
     session.unlock_after_reauth()
+    from . import phone_lock
+
+    phone_lock.password_proved(account, session.device)
     if session.surface == AuthSession.Surface.FAMILYAI:  # the password fallback for the phone's lock (C79)
         session.step_up_at = timezone.now()
         session.save(update_fields=["step_up_at", "updated_at"])
@@ -331,6 +352,9 @@ def revoke_device(*, account, device_id, reason: str = "", password: str = "", r
         guard_device_revoke(account, device)
     was_waiting = device.status == RegisteredDevice.Status.PENDING
     device.revoke(reason=reason or "Revoked by account holder.")
+    from . import phone_lock
+
+    phone_lock.end_for_device(device, "phone removed")
     if was_waiting and owner.id != account.id:
         _tell_owner_decision(device, False, account)
     elif owner.id != account.id:
@@ -518,10 +542,13 @@ def _tell_console_new_device(account, device):
     from apps.platform.identity.models import UserAccount
     from apps.platform.notifications.services import create_notification
 
+    from .one_app import earlier_install
+
     who = _person_name(account)
+    same = " Same phone, reinstalled." if earlier_install(device) is not None else ""
     for holder in UserAccount.objects.filter(is_console_holder=True, is_active=True).exclude(id=account.id):
         create_notification(recipient=holder, department="D13", title=f"{who}'s new phone is waiting for approval",
-                            body=f"{device.device_label or 'A new device'}. Approve it under Security, Devices.",
+                            body=f"{device.device_label or 'A new device'}.{same} Approve it under Security, Devices.",
                             locked_preview="A phone is waiting for approval", source_object_type="RegisteredDevice",
                             source_object_id=str(device.id), tag="security",
                             app="circle" if getattr(account, "realm", "family") == "outside" else "family")
@@ -603,7 +630,7 @@ def _require_authorised_session(request):
     return current
 
 
-def authorise_device(*, request, account, device_id, password: str) -> RegisteredDevice:
+def authorise_device(*, request, account, device_id, password: str, replace_old: bool = False) -> RegisteredDevice:
     """The console holder approves a phone or computer, with their own password,
     from their own authorised device.
 
@@ -626,7 +653,16 @@ def authorise_device(*, request, account, device_id, password: str) -> Registere
             raise PermissionDeniedError("Approve a new console device from another console that's already signed in.")
     if device.status == RegisteredDevice.Status.AUTHORISED:
         return device
+    old = None
+    if replace_old:
+        from .one_app import earlier_install
+
+        old = earlier_install(device)
+        if old is not None and getattr(current, "device_id", None) == old.id:
+            old = None  # never retire the phone this approval is being made from
     device.mark_authorised(method="approved_by_own_console" if own else "approved_by_console")
+    if old is not None:
+        _retire_replaced(old, device, account)
     AuthenticationEvent.objects.create(
         account=device.account,
         event_type="device_authorised",
@@ -644,6 +680,23 @@ def authorise_device(*, request, account, device_id, password: str) -> Registere
     if not own:
         _tell_owner_decision(device, True, account)
     return device
+
+
+def _retire_replaced(old, new, by) -> None:
+    """The phone was reinstalled: the old entry goes, its sessions and phone lock end. Nothing else is tied to an
+    install: the vault keys, push address and phone lock belong to the app on the phone and are made again by the new
+    install, which is why nothing is copied across."""
+    from . import phone_lock
+
+    old.revoke(reason="Replaced by the same phone, reinstalled.")
+    phone_lock.end_for_device(old, "phone reinstalled")
+    for session in AuthSession.objects.filter(account=old.account, device=old, is_active=True):
+        session.revoke()
+    AuthenticationEvent.objects.create(
+        account=old.account, event_type="device_revoked", success=True, device=old,
+        details={"reason": old.revoke_reason, "by": by.username, "replaced_by": str(new.id)},
+    )
+    _audit_device(old.account, old, "revoked", f"replaced by the same phone reinstalled, approved by {by.username}")
 
 
 # ---- Multi-factor authentication (D13 §4.3) -------------------------------------
@@ -857,6 +910,9 @@ def change_password(*, request, account, current_password: str, new_password: st
     account.set_password(new_password)
     account.must_change_password = False
     account.save(update_fields=["password", "must_change_password"])
+    from . import phone_lock
+
+    phone_lock.end_for_account(account, "password changed")  # every phone asks for the new password once
     current = getattr(request, "auth_session", None)
     others = AuthSession.objects.filter(account=account, is_active=True)
     if current is not None:
@@ -903,8 +959,11 @@ def end_other_sessions(*, account, password: str, request) -> int:
     if current is not None:
         others = others.exclude(id=current.id)
     ended = 0
+    from . import phone_lock
+
     for session in others:
         session.revoke()
+        phone_lock.end_for_sessions([session])
         ended += 1
     if ended:
         AuthenticationEvent.objects.create(account=account, event_type="session_revoked", success=True, session=current)
@@ -922,6 +981,9 @@ def revoke_session(*, account, session_id) -> AuthSession:
         raise ValidationPlatformError("Session not found.") from exc
     if session.is_active:
         session.revoke()
+        from . import phone_lock
+
+        phone_lock.end_for_sessions([session])
         AuthenticationEvent.objects.create(
             account=account, event_type="session_revoked", success=True, session=session
         )

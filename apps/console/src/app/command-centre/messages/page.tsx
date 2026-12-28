@@ -2,8 +2,9 @@
 
 import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Pin, Search, Users, X } from "lucide-react";
+import { ArrowLeft, Bookmark, Pin, Search, Users, X } from "lucide-react";
 import { RecordDocuments } from "@/components/RecordDocuments";
+import { SavedMessages } from "./SavedMessages";
 import { TypingLine, dayLabel } from "./media";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
@@ -22,6 +23,7 @@ import { formatDateTime, formatRelative, labelFor } from "@/lib/format";
 import { Composer, ConversationSearch, MessageItem, ReportsPanel, ScheduledPosts, adminActions, initials, usePinned, type Msg } from "./parts";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { TabStrip } from "@/components/ui/TabStrip";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Conversation = {
   id: string;
@@ -57,6 +59,7 @@ function ctx() {
 }
 
 export default function MessagesPage() {
+  const personName = usePersonNames("username");
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   // The administrator view's filters.
   const [people, setPeople] = usePeopleFilter();
@@ -78,6 +81,14 @@ export default function MessagesPage() {
   // Search across every chat you may read (Part D5).
   const [allQ, setAllQ] = useState("");
   const [allFound, setAllFound] = useState<{ conversation: { id: string; title: string }; message: Msg }[] | null>(null);
+  const [savedOpen, setSavedOpen] = useState(false);
+  // The message to go to once its chat is open (from a search result or a saved message).
+  const [goTo, setGoTo] = useState<string | null>(null);
+  const openAt = (conversation: string, message: string | null) => {
+    setFound(null);
+    setGoTo(message);
+    setSelectedId(conversation);
+  };
 
   /** New and changed messages from the live check, merged in time order. */
   const mergeMessages = useCallback((incoming: Msg[]) => {
@@ -179,7 +190,7 @@ export default function MessagesPage() {
       title: `Add someone to ${conv.title}`,
       submitLabel: "Add",
       fields: [
-        { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: members.map((m) => m.username) },
         // The group's admins allow the choice; Circle people usually start from now on.
         ...(conv.history_visible_to_new_members ? [{ name: "history", label: "Earlier messages", type: "select" as const, defaultValue: "usual",
           help: "Usual: family members see them; Circle people start from now on.", options: [
@@ -190,9 +201,13 @@ export default function MessagesPage() {
       ],
       onSubmit: async (v) => {
         const history = text(v, "history");
-        const body = { username: text(v, "username"), ...(history === "share" ? { share_history: true } : history === "fresh" ? { share_history: false } : {}) };
-        await apiFetch(`/messages/conversations/${conv.id}/members/`, { method: "POST", ...ctx(), body: JSON.stringify(body) });
-        await openConversation(conv);
+        const extra = history === "share" ? { share_history: true } : history === "fresh" ? { share_history: false } : {};
+        try {
+          await addEach("usernames", list(v, "usernames"), personName, (username) =>
+            apiFetch(`/messages/conversations/${conv.id}/members/`, { method: "POST", ...ctx(), body: JSON.stringify({ username, ...extra }) }));
+        } finally {
+          await openConversation(conv);
+        }
       },
     });
   }
@@ -265,7 +280,7 @@ export default function MessagesPage() {
             <ul aria-label="Messages found">
               {allFound.map((f) => (
                 <li key={f.message.id}>
-                  <button type="button" className="chat-row" onClick={() => setSelectedId(f.conversation.id)}>
+                  <button type="button" className="chat-row" onClick={() => openAt(f.conversation.id, f.message.id)}>
                     <span className="chat-row-main">
                       <span className="chat-row-top"><span className="chat-title">{f.conversation.title}</span><span className="chat-time">{formatRelative(f.message.created_at)}</span></span>
                       <span className="chat-row-bottom"><span className="chat-snippet">{f.message.author ? `${f.message.author}: ` : ""}{f.message.body}</span></span>
@@ -275,6 +290,13 @@ export default function MessagesPage() {
               ))}
               {!allFound.length ? <li className="empty-line">Nothing found.</li> : null}
             </ul>
+          ) : null}
+          <button type="button" className="chat-saved-toggle" aria-expanded={savedOpen} onClick={() => setSavedOpen((v) => !v)}>
+            <Bookmark size={14} aria-hidden="true" fill={savedOpen ? "currentColor" : "none"} /> Saved messages
+          </button>
+          {savedOpen ? (
+            <SavedMessages refresh={messages} onOpen={openAt} onError={setError}
+              onChanged={(id) => { if (selected?.id === id) void openConversation(selected); }} />
           ) : null}
           {!loaded ? <LoadState label="Loading conversations" /> : null}
           {loaded && conversations!.length === 0 ? <p className="empty-line">No conversations yet.</p> : null}
@@ -286,7 +308,7 @@ export default function MessagesPage() {
                   type="button"
                   className="chat-row"
                   aria-current={selected?.id === c.id ? "true" : undefined}
-                  onClick={() => setSelectedId(c.id)}
+                  onClick={() => openAt(c.id, null)}
                 >
                   <span className={c.kind === "group" ? "chat-avatar group" : "chat-avatar"} aria-hidden="true">
                     {c.kind === "group" ? <Users size={16} /> : initials(c.title)}
@@ -332,6 +354,8 @@ export default function MessagesPage() {
               onAdd={addMember}
               onLeave={() => void leave()}
               onLive={mergeMessages}
+              goTo={goTo}
+              onArrived={() => setGoTo(null)}
               forwardTo={(conversations || []).filter((c) => c.id !== selected.id && !c.observer && c.status === "active")}
             />
           )}
@@ -343,15 +367,22 @@ export default function MessagesPage() {
 }
 
 function Thread({
-  conv, members, messages, searching, replyTo, setReplyTo, onBack, onFound, onReload, onError, onAdd, onLeave, onLive, forwardTo,
+  conv, members, messages, searching, replyTo, setReplyTo, onBack, onFound, onReload, onError, onAdd, onLeave, onLive, forwardTo, goTo, onArrived,
 }: {
   conv: Conversation; members: Member[]; messages: Msg[]; searching: boolean; replyTo: Msg | null; setReplyTo: (m: Msg | null) => void;
   onBack: () => void; onFound: (m: Msg[] | null) => void; onReload: () => void; onError: (e: string) => void; onAdd: () => void; onLeave: () => void;
   onLive: (m: Msg[]) => void; forwardTo: Conversation[];
+  /** The message to go to, once it's here. */
+  goTo: string | null; onArrived: () => void;
 }) {
   const isAdmin = conv.my_role === "admin";
   const [typing, setTyping] = useState<string[]>([]);
   const [view, setView] = useState("chat");
+  const [asked, setAsked] = useState<string | null>(null);
+  if (goTo !== asked) {
+    setAsked(goTo);
+    if (goTo) setView("chat");
+  }
   const [scheduled, setScheduled] = useState(0);
   const [sent, setSent] = useState(0);
   const meName = getUsername();
@@ -409,6 +440,15 @@ function Thread({
   useEffect(() => {
     if (!searching) endRef.current?.scrollIntoView({ block: "end" });
   }, [messages.length, searching, view]);
+
+  // After the line above, so going to a message wins over going to the newest.
+  useEffect(() => {
+    const at = goTo && view === "chat" ? document.getElementById(`msg-${goTo}`) : null;
+    if (!at) return;
+    at.scrollIntoView({ block: "center" });
+    at.animate([{ backgroundColor: "color-mix(in srgb, var(--accent) 25%, transparent)" }, { backgroundColor: "transparent" }], 2400);
+    onArrived();
+  }, [goTo, messages, view, onArrived]);
 
   const changed = () => {
     onReload();

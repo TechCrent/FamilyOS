@@ -75,6 +75,9 @@ def _new_password(account, password: str):
 
 
 def _end_sessions(account) -> int:
+    from . import phone_lock
+
+    phone_lock.end_for_account(account, "password reset")  # the password is asked for again on every phone
     ended = 0
     for session in AuthSession.objects.filter(account=account, is_active=True):
         session.revoke()

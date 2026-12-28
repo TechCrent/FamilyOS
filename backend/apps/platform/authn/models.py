@@ -334,3 +334,34 @@ class EnrolmentReveal(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         ordering = ["-created_at"]
+
+
+class PhoneLock(UUIDPrimaryKeyModel, TimeStampedModel):
+    """Signing in and unlocking with the phone's own lock (fingerprint, face, PIN, pattern or password).
+
+    The phone makes a key pair in its secure hardware that only works after its lock is passed, for every single
+    use; the server keeps the public half only. One per approved phone and app, so two people on one phone each have
+    their own, and one never opens the other's. It never replaces the password for a very sensitive act.
+    """
+
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="phone_locks")
+    device = models.ForeignKey(RegisteredDevice, on_delete=models.CASCADE, related_name="phone_locks")
+    # "family" or "outsider": the app it was turned on in. A lock never signs in to the other app.
+    app = models.CharField(max_length=16)
+    public_key = models.CharField(max_length=200)  # "p256:<SubjectPublicKeyInfo, base64url>"
+    # What the phone says about the key's hardware ("strongbox" or "hardware"); a claim, not proof.
+    protection = models.CharField(max_length=16, blank=True)
+    # A keyed hash of the account's password hash when the password was last given on this phone. A changed or reset
+    # password no longer matches, whichever way it was changed.
+    password_stamp = models.CharField(max_length=64)
+    password_proved_at = models.DateTimeField(default=timezone.now)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_reason = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["device", "app"], condition=models.Q(revoked_at__isnull=True),
+                                    name="one_live_phone_lock_per_device_and_app"),
+        ]
+        indexes = [models.Index(fields=["account", "revoked_at"])]

@@ -11,10 +11,11 @@ import { Button } from "@/components/ui/Button";
 import { text } from "@/components/ui/FormDialog";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { DRAFT_EVENT, takeDraft } from "@/lib/draft";
-import { insertMention, mentionAt, mentionParts, suggest } from "@/lib/mentions";
+import { insertMention, linkParts, mentionAt, mentionParts, suggest } from "@/lib/mentions";
 import { formatDateTime, formatTime, labelFor, statusTone } from "@/lib/format";
 import { Status } from "@/components/ui/Status";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 export type Msg = {
   id: string;
@@ -118,7 +119,7 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
   const totalVotes = m.poll ? m.poll.results.reduce((sum, r) => sum + r.votes, 0) : 0;
 
   return (
-    <li className={["msg", announce ? "announce" : "", hidden ? "hidden" : ""].filter(Boolean).join(" ")} aria-label={`Message from ${m.author ?? "system"}`}>
+    <li id={`msg-${m.id}`} className={["msg", announce ? "announce" : "", hidden ? "hidden" : ""].filter(Boolean).join(" ")} aria-label={`Message from ${m.author ?? "system"}`}>
       <span className="msg-avatar" aria-hidden="true">{initials(m.author)}</span>
       <div className="msg-main">
         <div className="msg-head">
@@ -150,7 +151,7 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
             {m.retracted || m.removed
               ? m.body
               : mentionParts(m.body, m.mentions || [], Boolean(m.mentions_everyone), getUsername()).map((p, i) =>
-                  p.kind === "plain" ? p.text : <strong key={i} className={p.kind === "me" ? "mention mention-me" : "mention"}>{p.text}</strong>,
+                  p.kind === "plain" ? linkParts(p.text).map((x, j) => x.url ? <a key={`${i}-${j}`} href={x.url} target="_blank" rel="noopener noreferrer">{x.text}</a> : x.text) : <strong key={i} className={p.kind === "me" ? "mention mention-me" : "mention"}>{p.text}</strong>,
                 )}
             {m.removed && m.removed_reason ? ` (${m.removed_reason})` : ""}
           </p>
@@ -224,7 +225,7 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
           <button type="button" className="ui-icon-btn" aria-label={m.reply_count ? `Reply (${m.reply_count} replies)` : "Reply"} title="Reply" onClick={() => onReply(m)}>
             <CornerUpLeft size={16} aria-hidden="true" />
           </button>
-          <button type="button" className="ui-icon-btn" aria-pressed={Boolean(m.bookmarked)} aria-label={m.bookmarked ? "Remove bookmark" : "Bookmark"} title={m.bookmarked ? "Bookmarked" : "Bookmark"} onClick={() => void act({ action: "bookmark" })}>
+          <button type="button" className="ui-icon-btn" aria-pressed={Boolean(m.bookmarked)} aria-label={m.bookmarked ? "Remove from saved" : "Save"} title={m.bookmarked ? "Saved" : "Save"} onClick={() => void act({ action: "bookmark" })}>
             <Bookmark size={16} aria-hidden="true" fill={m.bookmarked ? "currentColor" : "none"} />
           </button>
           <ActionMenu
@@ -408,7 +409,7 @@ export function Composer({ convId, isAdmin, canPost, members = [], canMentionEve
       {mode === "announcement" ? (
         <div className="composer-extra cluster">
           <label className="check small"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> Ask everyone to acknowledge</label>
-          <label className="check small">Publish at <input aria-label="Publish at" type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} /></label>
+          <label className="check small">Publish at <TimeInput aria-label="Publish at" clockLabel="Publish at" type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} /></label>
         </div>
       ) : null}
       <div className="composer-bar">

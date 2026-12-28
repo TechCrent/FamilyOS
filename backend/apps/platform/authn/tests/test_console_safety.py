@@ -22,7 +22,8 @@ def _console_session(holder):
 
 @pytest.mark.django_db
 @pytest.mark.phones_already_approved
-def test_the_console_locks_after_15_minutes_but_the_phone_keeps_an_hour(setup, family_group):
+def test_the_console_and_the_phone_both_lock_after_15_minutes_without_use(setup, family_group, settings):
+    settings.CONSOLE_IDLE_TIMEOUT_SECONDS = settings.SESSION_IDLE_TIMEOUT_SECONDS = 900  # whatever this computer uses
     holder, ada, kofi, akua, console = setup
     console_session = _console_session(holder)
     assert console_session.surface == "console"
@@ -30,10 +31,13 @@ def test_the_console_locks_after_15_minutes_but_the_phone_keeps_an_hour(setup, f
     phone = _client(phone_token, family_group)
 
     _age(console_session, 16)
-    _age(phone_session, 16)
+    _age(phone_session, 14)
     r = console.get("/api/v1/auth/console/sessions/")
     assert r.status_code == 401 and r.json()["error"]["code"] == "session_idle_locked"
-    assert phone.get("/api/v1/auth/sessions/").status_code == 200
+    assert phone.get("/api/v1/auth/sessions/").status_code == 200  # still in use a moment ago
+    _age(phone_session, 16)
+    r = phone.get("/api/v1/auth/sessions/")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "session_idle_locked"
 
 
 @pytest.mark.django_db

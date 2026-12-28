@@ -7,6 +7,7 @@ import { ActionMenu } from "@/components/ui/ActionMenu";
 import { Button } from "@/components/ui/Button";
 import { DetailHeader, DetailSection, Facts } from "@/components/ui/Detail";
 import { list, optional, text, type FormValues } from "@/components/ui/FormDialog";
+import { addEach, usePersonNames } from "@/lib/addMany";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
 import { NewButton } from "@/components/ui/NewButton";
@@ -88,6 +89,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState({ item: "", sub: "", comment: "" });
   const [commentKind, setCommentKind] = useState("comment");
+  const personName = usePersonNames("username");
 
   const load = useCallback(async () => {
     try {
@@ -161,10 +163,10 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       title: "Add someone to this task",
       submitLabel: "Add",
       fields: [
-        { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: [...(d?.assignee ? [d.assignee] : []), ...(d?.participants || []).map((p) => p.username)] },
         { name: "role", label: "Their part", type: "select", required: true, defaultValue: "support", options: ROLE_OPTIONS },
       ],
-      onSubmit: (v: FormValues) => write(() => apiPost(`${base}/participants/`, { username: text(v, "username"), role: text(v, "role") }), "Added."),
+      onSubmit: (v: FormValues) => write(() => addEach("usernames", list(v, "usernames"), personName, (username) => apiPost(`${base}/participants/`, { username, role: text(v, "role") })), "Added."),
     });
   }
 

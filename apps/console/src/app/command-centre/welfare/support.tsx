@@ -15,6 +15,7 @@ import { Status } from "@/components/ui/Status";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { formatDateTime, formatTime, labelFor, statusTone } from "@/lib/format";
 import { RELATIONS, HOME_CURRENCY } from "@/lib/choices";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 const label = (s: string) => labelFor(s);
 function ctx() {
@@ -335,6 +336,7 @@ type IncidentDialog = (title: string, submitLabel: string, fields: FieldSpec[], 
 function IncidentView({ i, categories, act, dialog, onClose }: {
   i: Incident; categories: { id: string; name: string }[]; act: (fn: () => Promise<unknown>, done?: string) => void; dialog: IncidentDialog; onClose: () => void;
 }) {
+  const personName = usePersonNames("username");
   const [contacts, setContacts] = useState<Record<string, Contact[] | string>>({});
   const isOpen = OPEN.includes(i.status);
   const coordinate: MenuAction[] = i.can_coordinate ? [
@@ -342,9 +344,9 @@ function IncidentView({ i, categories, act, dialog, onClose }: {
       label: `Move to ${label(s)}`, onSelect: () => act(() => call(`/incidents/${i.id}/status/`, "POST", { status: s })),
     })) : []),
     { label: "Assign a responder", hidden: !isOpen, onSelect: () => dialog("Assign a responder", "Assign responder", [
-      { name: "username", label: "Responder", type: "person", required: true },
+      { name: "usernames", label: "Responders", type: "people", valueKey: "username", required: true },
       { name: "role", label: "What they should do", type: "text", required: true },
-    ], (v) => call(`/incidents/${i.id}/assign/`, "POST", { username: text(v, "username"), role: text(v, "role") }), "Assigned; they've been alerted and given a task.") },
+    ], (v) => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => call(`/incidents/${i.id}/assign/`, "POST", { username, role: text(v, "role") })), "Assigned; they've been alerted and given a task.") },
     { label: "Open a welfare case", hidden: !(!i.case && categories.length), onSelect: () => dialog("Open a welfare case", "Open case", [
       { name: "category_id", label: "Kind of need", type: "select", required: true, placeholder: "Choose", options: categories.map((c) => ({ value: c.id, label: c.name })) },
     ], (v) => call(`/incidents/${i.id}/case/`, "POST", { category_id: text(v, "category_id") }), "Welfare case opened for longer-term support.") },

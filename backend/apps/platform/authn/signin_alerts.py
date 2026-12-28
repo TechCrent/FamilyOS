@@ -144,6 +144,9 @@ def not_me(*, account, session_id, request=None) -> AuthSession:
         raise ValidationPlatformError("That's this session. Sign out instead, or end it from another device.")
     if session.is_active:
         session.revoke()
+    from . import phone_lock
+
+    phone_lock.end_for_sessions([session])
     # The device is revoked too, so the password alone can't sign in from it again. Never the
     # device this request comes from, and never the console's own: it revokes those with its password.
     device = session.device

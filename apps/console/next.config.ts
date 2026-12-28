@@ -13,8 +13,10 @@ const nextConfig: NextConfig = {
   // The API's paths end in "/"; don't redirect them away from it.
   skipTrailingSlashRedirect: true,
   async rewrites() {
-    // Two rules, so a path ending in "/" keeps it (Django expects it).
     return [
+      // The download link people send each other, when it is made with this address.
+      { source: "/get/:token", destination: `${API_TARGET}/get/:token` },
+      // Two rules, so a path ending in "/" keeps it (Django expects it).
       { source: "/api/v1/:path*/", destination: `${API_TARGET}/api/v1/:path*/` },
       { source: "/api/v1/:path*", destination: `${API_TARGET}/api/v1/:path*` },
     ];

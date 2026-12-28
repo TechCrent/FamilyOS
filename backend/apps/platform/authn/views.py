@@ -12,7 +12,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from apps.surfaces.permissions import ConsoleSurfaceOnly
 
 from .permissions import AllowLockedSession, IsAuthenticatedAndUnlocked
-from . import console_security, services
+from . import console_security, phone_lock, services
 from .policy import require_console_step_up
 
 
@@ -159,10 +159,6 @@ class LoginView(APIView):
     authentication_classes = []
 
     def post(self, request):
-        from . import usernames
-        from .my_details import first_time
-        from .two_step import must_set_up_now
-
         username = (request.data.get("username") or "").strip()
         password = request.data.get("password") or ""
         session, token = services.login_with_password(
@@ -176,33 +172,40 @@ class LoginView(APIView):
             surface=request.data.get("surface") or None,
             proof_key=request.data.get("proof_key") or "",
         )
-        # The console keeps its session in a cookie its page can't read (§3a): the token never reaches it.
-        cookie = session.surface == "console" and getattr(settings, "CONSOLE_SESSION_COOKIE", True)
-        response = Response(
-            {
-                "token": None if cookie else token,
-                "surface": session.surface,
-                "session_id": str(session.id),
-                "is_locked": session.is_locked,
-                "auth_methods": session.auth_methods,
-                "auth_strength": session.auth_strength,
-                "family_group_id": str(session.family_group_id)
-                if session.family_group_id
-                else None,
-                "account": {
-                    "id": str(session.account_id),
-                    "username": session.account.username,
-                    "former_usernames": usernames.former(session.account),
-                    "first_time": first_time(session.account),
-                    "two_step_blocked": must_set_up_now(session.account),
-                    "person_id": str(session.account.person_id),
-                },
+        return _login_response(session, token)
+
+
+def _login_response(session, token):
+    """What a sign-in gives back, the same whether the person used the password or the phone's lock."""
+    from . import usernames
+    from .my_details import first_time
+    from .two_step import must_set_up_now
+
+    # The console keeps its session in a cookie its page can't read (§3a): the token never reaches it.
+    cookie = session.surface == "console" and getattr(settings, "CONSOLE_SESSION_COOKIE", True)
+    response = Response(
+        {
+            "token": None if cookie else token,
+            "surface": session.surface,
+            "session_id": str(session.id),
+            "is_locked": session.is_locked,
+            "auth_methods": session.auth_methods,
+            "auth_strength": session.auth_strength,
+            "family_group_id": str(session.family_group_id) if session.family_group_id else None,
+            "account": {
+                "id": str(session.account_id),
+                "username": session.account.username,
+                "former_usernames": usernames.former(session.account),
+                "first_time": first_time(session.account),
+                "two_step_blocked": must_set_up_now(session.account),
+                "person_id": str(session.account.person_id),
             },
-            status=status.HTTP_200_OK,
-        )
-        if cookie:
-            set_session_cookies(response, token)
-        return response
+        },
+        status=status.HTTP_200_OK,
+    )
+    if cookie:
+        set_session_cookies(response, token)
+    return response
 
 
 def set_session_cookies(response, token: str) -> None:
@@ -345,6 +348,8 @@ def _serialize_device(device) -> dict:
         "revoked_at": device.revoked_at,
         "last_seen_at": device.last_seen_at,
         "created_at": device.created_at,
+        # Signing in with the phone's own lock: null when it isn't on for this phone.
+        "phone_lock": phone_lock.for_device(device),
     }
 
 
@@ -388,6 +393,7 @@ class DeviceAuthoriseView(APIView):
             account=request.user,
             device_id=device_id,
             password=request.data.get("password") or "",
+            replace_old=request.data.get("replace_old") is True,
         )
         return Response(_serialize_device(device))
 
@@ -646,7 +652,16 @@ def _waiting_device(device) -> dict:
         "username": device.account.username,
         "name": person.preferred_name or person.legal_name,
         "realm": device.account.realm,
+        # A hint for the approver: the same person's earlier entry for this same phone (see one_app.earlier_install).
+        "same_phone": _same_phone(device),
     }
+
+
+def _same_phone(device):
+    from .one_app import earlier_install
+
+    old = earlier_install(device)
+    return {"label": "Same phone, reinstalled", "old_device_id": str(old.id), "old_label": old.device_label} if old else None
 
 
 class DeviceSyncView(APIView):
@@ -892,3 +907,80 @@ class DeviceStatusView(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         return Response({"status": services.device_status(device_id=data.get("device_id"),
                                                           fingerprint=data.get("device_fingerprint"))})
+
+
+# ---- The phone's own lock --------------------------------------------------------------------------
+
+
+class PhoneLockView(APIView):
+    """Whether the phone's lock is on for the phone in use, and turning it off."""
+
+    def get(self, request):
+        return Response(phone_lock.status(request.auth_session))
+
+    def delete(self, request):
+        return Response({"ended": phone_lock.disable(request=request)})
+
+
+class PhoneLockEnrolChallengeView(APIView):
+    """The password (and authenticator code) first; the phone then gets a challenge to sign with its new key."""
+
+    def post(self, request):
+        d = request.data
+        return Response(phone_lock.start_enrol(request=request, password=str(d.get("password") or ""),
+                                               public_key=str(d.get("public_key") or ""), otp_code=str(d.get("otp_code") or "")))
+
+
+class PhoneLockEnableView(APIView):
+    def post(self, request):
+        d = request.data
+        phone_lock.enable(request=request, challenge_id=str(d.get("challenge_id") or ""),
+                          public_key=str(d.get("public_key") or ""), signature=str(d.get("signature") or ""),
+                          protection=str(d.get("protection") or ""))
+        return Response(phone_lock.status(request.auth_session), status=status.HTTP_201_CREATED)
+
+
+def _throttle(scope: str, rate: str):
+    return [type(f"PhoneLock{scope}Throttle", (AnonRateThrottle,), {"scope": scope, "rate": rate})]
+
+
+class PhoneLockSignInChallengeView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+    throttle_classes = _throttle("phone_lock_challenge", "30/min")
+
+    def post(self, request):
+        d = request.data
+        return Response(phone_lock.sign_in_challenge(request=request, lock_id=d.get("lock_id"),
+                                                     device_fingerprint=str(d.get("device_fingerprint") or "")))
+
+
+class PhoneLockSignInView(APIView):
+    permission_classes = [AllowAny]
+    authentication_classes: list = []
+    throttle_classes = _throttle("phone_lock_signin", "20/min")
+
+    def post(self, request):
+        d = request.data
+        session, token = phone_lock.sign_in(
+            request=request, challenge_id=str(d.get("challenge_id") or ""), signature=str(d.get("signature") or ""),
+            device_fingerprint=str(d.get("device_fingerprint") or ""), proof_key=str(d.get("proof_key") or ""),
+            device_label=str(d.get("device_label") or ""), otp_code=str(d.get("otp_code") or ""),
+            family_group_id=d.get("family_group_id"), surface=str(d.get("surface") or ""))
+        return _login_response(session, token)
+
+
+class PhoneLockUnlockChallengeView(APIView):
+    permission_classes = [AllowLockedSession]
+
+    def post(self, request):
+        return Response(phone_lock.unlock_challenge(request=request))
+
+
+class PhoneLockUnlockView(APIView):
+    permission_classes = [AllowLockedSession]
+
+    def post(self, request):
+        phone_lock.unlock(request=request, challenge_id=str(request.data.get("challenge_id") or ""),
+                          signature=str(request.data.get("signature") or ""))
+        return Response({"unlocked": True})

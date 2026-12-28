@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { DateField } from "@/design/DateField";
-import { Body, ErrorNote, LinkButton, PrimaryButton, Screen, SecondaryButton, SectionHead, Segmented, Skeleton, TextField, useToast } from "@/design/ui";
+import { Body, ErrorNote, PrimaryButton, Screen, SecondaryButton, SectionHead, Segmented, Skeleton, TextField, useToast } from "@/design/ui";
 import { errorText, loadError } from "@/lib/api";
 import { GENDERS } from "@/lib/choices";
 import { PEOPLE_FIRST_YEAR } from "@/lib/dates";
@@ -22,7 +22,6 @@ export default function MyDetailsScreen() {
   const [form, setForm] = useState<Record<string, string>>({});
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState(givenPassword);
-  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [first] = useState(firstTime);
@@ -93,10 +92,9 @@ export default function MyDetailsScreen() {
       <SectionHead title="Signing in" />
       <TextField label="Username" value={form.username} onChangeText={set("username")} autoCapitalize="none" autoCorrect={false} editable={!later}
         hint={later ? `You can change it again on ${formatDate(later)}.` : "3 to 30 letters, numbers, dots, dashes or underscores."} />
-      <TextField label={givenPassword ? "Password" : "New password (optional)"} value={newPassword} onChangeText={setNewPassword} secureTextEntry={!show}
+      <TextField label={givenPassword ? "Password" : "New password (optional)"} value={newPassword} onChangeText={setNewPassword} secureTextEntry
         autoCapitalize="none" autoCorrect={false} autoComplete="new-password"
         hint={givenPassword ? "The one you were given. Type a new one to change it: at least 12 characters." : "At least 12 characters."} />
-      <View style={{ alignItems: "flex-start", marginTop: -10, marginBottom: 6 }}><LinkButton label={show ? "Hide password" : "Show password"} onPress={() => setShow((v) => !v)} /></View>
       {needsPassword ? <TextField label="Current password" value={password} onChangeText={setPassword} secureTextEntry autoCapitalize="none" autoCorrect={false} autoComplete="password" /> : null}
 
       <SectionHead title="About you" />

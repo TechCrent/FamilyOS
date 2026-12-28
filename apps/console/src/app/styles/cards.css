@@ -179,6 +179,19 @@
 :where(input:not([type="checkbox"], [type="radio"]), select, textarea):focus { background: var(--surface-2); border-color: var(--accent); }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .ui-field-control input { border-radius: 12px 0 0 12px; }
+/* A time box with its own clock beside it. The browser's own icon is kept only where it also chooses the day. */
+.time-input { position: relative; display: flex; align-items: center; min-width: 0; }
+.time-input > input { flex: 1; min-width: 0; width: 100%; padding-right: 44px; }
+.time-input > input[type="time"]::-webkit-calendar-picker-indicator { display: none; }
+.time-input > button { position: absolute; right: 4px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.time-input > button:hover, .time-input > button[aria-expanded="true"] { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.clock-panel { position: fixed; z-index: 1000; display: grid; grid-template-rows: auto 1fr auto; gap: 8px; padding: 12px; border-radius: 20px; background: var(--surface); color: var(--text); box-shadow: var(--shadow), 0 0 0 1px var(--border); animation: drop-in 160ms var(--ease); }
+.clock-panel > p { margin: 0; font-size: 26px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+.clock-columns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; min-height: 0; }
+.clock-columns > div { overflow-y: auto; scrollbar-width: none; }
+.clock-columns button { display: block; width: 100%; height: 36px; border: 0; border-radius: 10px; background: transparent; color: var(--text-secondary); font: inherit; font-variant-numeric: tabular-nums; cursor: pointer; }
+.clock-columns button:hover { background: var(--surface-2); }
+.clock-columns button[aria-selected="true"] { background: var(--accent); color: var(--accent-text); font-weight: 700; }
 .ui-reveal { border: 0; border-radius: 0 12px 12px 0; background: var(--surface-2); }
 .person-picker-box { border-color: transparent; border-radius: 12px; background: var(--surface-2); padding: 4px 8px; }
 .person-picker-box:focus-within { background: var(--surface-2); border-color: var(--accent); outline: none; }

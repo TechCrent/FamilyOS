@@ -7,6 +7,7 @@ import { PersonPicker, type FamilyMember } from "./PersonPicker";
 import { errorMessage } from "@/lib/useApi";
 import { DATE_MIN, dateMax, dateProblem } from "@/lib/dates";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 type Base = {
   name: string; label: string; help?: string; required?: boolean; hidden?: boolean;
@@ -27,10 +28,10 @@ export type FieldSpec =
   | (Base & { type: "date" | "time" | "datetime"; defaultValue?: string; min?: string; max?: string })
   | (Base & { type: "select"; options: { value: string; label: string }[]; defaultValue?: string; placeholder?: string })
   | (Base & { type: "checkbox"; defaultValue?: boolean })
-  | (Base & { type: "person"; defaultValue?: string; valueKey?: "username" | "person_id"; includeDeceased?: boolean })
+  | (Base & { type: "person"; defaultValue?: string; valueKey?: "username" | "person_id"; includeDeceased?: boolean; taken?: string[] })
   /** A control of the page's own, given its value, a way to change it, and the other answers. */
   | (Base & { type: "custom"; defaultValue?: string; render: (value: string, onChange: (value: string) => void, values: FormValues) => ReactNode })
-  | (Base & { type: "people"; defaultValue?: string[]; valueKey?: "username" | "person_id"; includeDeceased?: boolean; extra?: FamilyMember[] });
+  | (Base & { type: "people"; defaultValue?: string[]; valueKey?: "username" | "person_id"; includeDeceased?: boolean; extra?: FamilyMember[]; taken?: string[] });
 
 export type FormValues = Record<string, string | boolean | string[]>;
 
@@ -162,6 +163,9 @@ function FormDialogBody({ spec, onClose, onDone }: FormDialogProps) {
     } catch (failure) {
       setPending(false);
       setErrors(fieldErrors(failure, spec.fields));
+      // After a partly done "add several", only the people who failed stay chosen, so a retry never adds anyone twice.
+      const keep = (failure as { keepValues?: FormValues } | null)?.keepValues;
+      if (keep) setValues((current) => ({ ...current, ...keep }));
       setFormError(errorMessage(failure));
     }
   }
@@ -230,6 +234,7 @@ function Field({
           error={error}
           valueKey={field.valueKey}
           includeDeceased={field.includeDeceased}
+          taken={field.taken}
           value={String(value ?? "")}
           onChange={onChange}
         />
@@ -245,6 +250,7 @@ function Field({
           valueKey={field.valueKey}
           includeDeceased={field.includeDeceased}
           extra={field.extra}
+          taken={field.taken}
           value={Array.isArray(value) ? value : []}
           onChange={onChange}
         />
@@ -298,17 +304,25 @@ function Field({
           {extras}
         </label>
       );
-    case "date":
     case "time":
     case "datetime":
       return (
         <label className="ui-field" htmlFor={id}>
           {label}
+          <TimeInput {...common} type={field.type === "datetime" ? "datetime-local" : "time"} clockLabel={field.label} min={field.min} max={field.max}
+            value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+          {extras}
+        </label>
+      );
+    case "date":
+      return (
+        <label className="ui-field" htmlFor={id}>
+          {label}
           <input
             {...common}
-            type={field.type === "datetime" ? "datetime-local" : field.type}
-            min={field.min ?? (field.type === "date" ? DATE_MIN : undefined)}
-            max={field.max ?? (field.type === "date" ? dateMax() : undefined)}
+            type="date"
+            min={field.min ?? DATE_MIN}
+            max={field.max ?? dateMax()}
             value={String(value ?? "")}
             onChange={(e) => onChange(e.target.value)}
           />

@@ -10,7 +10,7 @@ small Linux server. The files are in `deploy/` and `.github/workflows/`.
 
 | Part | What it does |
 |---|---|
-| Caddy | The only thing open to the internet (ports 80 and 443). Gets and renews the HTTPS certificate by itself. Sends `/api/` to the backend and everything else to the console. Never serves the Django admin. |
+| Caddy | The only thing open to the internet (ports 80 and 443). Gets and renews the HTTPS certificate by itself. Sends `/api/` and `/get/` (the apps' download link) to the backend and everything else to the console. Never serves the Django admin. |
 | Backend | The Django API (gunicorn), for the phone apps and the console. Applies database migrations when it starts. |
 | Worker and scheduler | Celery: sends email and push, and runs the nightly jobs (reminders, integrity checks, deadlines). |
 | Console | The admin console (Next.js). |

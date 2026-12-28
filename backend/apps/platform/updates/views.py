@@ -4,7 +4,7 @@ GET  /apps/update/?code=N          a signed-in phone app: {"update": {...} | nul
 GET  /apps/update/file/            the same app's newest file; carries on after a dropped download
 GET  /apps/builds/                 console: what is out for each app
 POST /apps/builds/link/            console: a link to send to phones -> {url, ends_at}
-GET  /apps/get/<token>/            anyone with that link: a page with the family app and FamilyAI
+GET  /get/<token>                  anyone with that link: a page with the family app and FamilyAI
 GET  /apps/get/<token>/<app>/      the file itself
 POST /apps/builds/upload/          console, password and code: {app, size} -> {upload}
 POST /apps/builds/upload/<id>/     console: one piece of the file (offset, piece) -> {received}
@@ -86,7 +86,7 @@ class LinkView(_ConsoleView):
         base = (getattr(settings, "CIRCLE_INVITE_BASE_URL", "") or request.build_absolute_uri("/")).rstrip("/")
         record_audit(department="D20", action="app_build.link_made", actor=request.user, object_type="AppBuild", object_id="",
                      summary="Made a download link for the phone apps")
-        return Response({"url": f"{base}/api/v1/apps/get/{links.make()}/", "ends_at": timezone.now() + links.LASTS}, status=201)
+        return Response({"url": f"{base}/get/{links.make()}", "ends_at": timezone.now() + links.LASTS}, status=201)
 
 
 class _Public(APIView):

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { TimeInput } from "@/components/ui/TimeInput";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { pageFor } from "@/lib/navigation";
 import { assistantApi, said } from "./useAsk";
@@ -68,7 +69,7 @@ export function Briefing({ onOpen, asked }: { onOpen: (href: string) => void; as
       {b.enabled ? (
         <>
           <label className="ui-field ai-time">Time
-            <input type="time" value={b.time} onChange={(e) => { if (e.target.value) void save({ briefing: { time: e.target.value } }); }} />
+            <TimeInput type="time" clockLabel="Time" value={b.time} onChange={(e) => { if (e.target.value) void save({ briefing: { time: e.target.value } }); }} />
           </label>
           <fieldset className="ai-covers">
             <legend>What it covers</legend>

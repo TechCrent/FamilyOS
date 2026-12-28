@@ -15,6 +15,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.text import Truncator
 
 from apps.platform.audit.services import record_audit
 from apps.platform.common.exceptions import ValidationPlatformError
@@ -26,7 +27,8 @@ logger = logging.getLogger(__name__)
 
 MAX_SIZE = 300 * 1024 * 1024
 MAX_PIECE = 4 * 1024 * 1024  # some console hosts refuse bigger requests
-MAX_NOTES = 500
+MAX_NOTES = 3000  # the pop-up and the update page scroll
+NOTICE_NOTES = 300  # a notification shows only the start
 
 
 @dataclass(frozen=True)
@@ -224,7 +226,7 @@ def _tell_people(build: AppBuild) -> int:
         try:
             with transaction.atomic():
                 create_notification(recipient=session.account, department="D20", family_group=family,
-                                    title=f"{_label(build.app)} update: version {build.version_name}".strip(), body=build.notes,
+                                    title=f"{_label(build.app)} update: version {build.version_name}".strip(), body=Truncator(build.notes).chars(NOTICE_NOTES),
                                     locked_preview="App update", source_object_type="AppUpdate", source_object_id=build.app,
                                     tag=Notification.Tag.PRIVATE, dedupe=True)
         except Exception:  # noqa: BLE001 - one person's notice must not undo a published update

@@ -25,6 +25,8 @@ REDACTED = "[redacted]"
 _PATTERNS = [
     # Authorization: Bearer <token>
     (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+"), r"\1 " + REDACTED),
+    # A download link for the phone apps carries its secret in the path (updates/links.py).
+    (re.compile(r"((?:/apps)?/get/)[^/\s\"']+"), r"\1" + REDACTED),
     # name=value / "name": "value" for sensitive names
     (
         re.compile(

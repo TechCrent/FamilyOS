@@ -53,7 +53,7 @@ jobs:
       - name: Migrations are complete
         run: python manage.py makemigrations --check --dry-run
       - name: Tests
-        run: python -m pytest -q -p no:cacheprovider
+        run: python -m pytest -q -p no:cacheprovider -n 4  # each worker has its own database
 
   apps:
     runs-on: ubuntu-latest
@@ -99,9 +99,11 @@ jobs:
           java-version: 17
           # Keeps the libraries between runs, so Maven isn't asked for all of them each time.
           cache: gradle
-          cache-dependency-path: apps/patches/*
+          cache-dependency-path: |
+            apps/patches/*
+            .github/workflows/ci.yml
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       - name: Kotlin unit tests
         working-directory: apps/familyai/android
-        run: ./gradlew testDebugUnitTest
+        run: ./gradlew testDebugUnitTest --parallel --build-cache

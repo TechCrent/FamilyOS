@@ -32,6 +32,7 @@ import { Sheet } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
+import { addEach } from "@/lib/addMany";
 import { formatDate, formatDue, formatRelative, labelFor, statusTone, formatDueAt } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -171,10 +172,10 @@ export default function TaskScreen() {
         label: "Add someone",
         onPress: () => setForm({
           title: "Add someone to the task", submitLabel: "Add",
-          fields: [{ name: "username", label: "Person", kind: "choice" as const, required: true, options: people },
+          fields: [{ name: "username", label: "People", kind: "people" as const, required: true, options: people, taken: [...(d.assignee ? [d.assignee] : []), ...d.participants.map((p) => p.username)] },
             { name: "role", label: "As", kind: "choice" as const, required: true, initial: "support",
               options: Object.entries(ROLE).map(([k, label]) => ({ id: k, label })) }],
-          run: (v) => saveFrom(() => post(`${base}/participants/`, v), "Added.")(),
+          run: (v) => saveFrom(() => addEach(v.username.split(","), (k) => people.find((x) => x.id === k)?.label || k, (username) => post(`${base}/participants/`, { username, role: v.role }), errorText), "Added.")(),
         }),
       },
       {

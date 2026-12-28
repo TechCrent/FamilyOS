@@ -34,7 +34,7 @@ export default function PersonScreen() {
   const [p, setP] = useState<Profile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const { members } = useMemberNames();
+  const { members, me } = useMemberNames();
   const messageSomeone = useMessageSomeone();
   const toast = useToast();
   const [menu, setMenu] = useState(false);
@@ -96,7 +96,20 @@ export default function PersonScreen() {
     ],
     run: async (v) => { await send("/families/actions/correction-submit/", { field: v.field, reason: v.reason, new_value: v.new_value ?? v.new_date ?? v.new_gender, person_id: p.id }); return "Sent; a family verifier checks it."; },
   });
-  const actions = p.is_deceased && !p.is_me ? [] : [
+  // The server's rule: a link you added yourself and nobody has verified. A verifier removes the others in the console.
+  const mineToRemove = p.relationships.filter((r) => me && r.recorded_by === me && !r.sensitive && !["verified", "corrected", "rejected"].includes(r.verification_status));
+  const linkWords = (r: Profile["relationships"][number]) =>
+    `${r.from_person_name} is ${r.to_person_name}'s ${describeChoice(`${r.relationship_type}:from`, r.custom_label)?.subjectIs || labelFor(r.relationship_type).toLowerCase()}`;
+  const removeLink = () => setForm({
+    title: "Remove a relationship", submitLabel: "Remove", intro: "Both people stay.",
+    fields: [
+      { name: "id", label: "Which one", kind: "choice", required: true, initial: mineToRemove[0]?.id, options: mineToRemove.map((r) => ({ id: r.id, label: linkWords(r) })) },
+      { name: "reason", label: "Why", required: true, multiline: true, check: (v) => (v.trim().length < 5 ? "Write at least 5 characters." : null) },
+    ],
+    run: async (v) => { await send("/families/actions/relationship-remove/", { id: v.id, reason: v.reason }); return "Removed."; },
+  });
+  const removal = mineToRemove.length ? [{ label: "Remove a relationship you added", onPress: removeLink }] : [];
+  const actions = p.is_deceased && !p.is_me ? removal : [
     ...(p.is_me ? [{ label: "Edit my details", onPress: () => setForm({
       title: "Edit my details", submitLabel: "Save", intro: "Your full name and date of birth are changed with a correction, which a verifier checks.",
       fields: [
@@ -125,6 +138,7 @@ export default function PersonScreen() {
         return reviewed(r?.verification_status);
       },
     })).catch((err) => setError(errorText(err))) },
+    ...removal,
   ];
 
   return (

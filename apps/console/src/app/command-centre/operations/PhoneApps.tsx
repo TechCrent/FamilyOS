@@ -152,7 +152,7 @@ function PublishForm({ row, runningRef, onClose, onDone }: {
         <input type="file" accept=".apk,application/vnd.android.package-archive" aria-label="App file" disabled={busy}
           onChange={(e) => { setFile(e.target.files?.[0] || null); setError(null); }} />
       </label>
-      <TextArea label="What's new (optional)" name="notes" rows={3} maxLength={500} value={notes} disabled={busy} onChange={(e) => setNotes(e.target.value)} />
+      <TextArea label="What's new (optional)" name="notes" rows={6} maxLength={3000} value={notes} disabled={busy} onChange={(e) => setNotes(e.target.value)} />
       {busy ? (
         <div className="phone-apps-progress" role="status">
           <progress max={100} value={percent} aria-label="Uploading" />

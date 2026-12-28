@@ -31,6 +31,7 @@ import {
 } from "./shared";
 import { DecisionsSection, ElectionsSection, MeetingsSection, SuccessionSection } from "./proceedings";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Data = {
   perms: Perms;
@@ -212,6 +213,7 @@ const options = (values: string[]) => values.map((v) => ({ value: v, label: labe
 /* ---------------------------------------------------------------- Bodies */
 
 function BodiesSection({ data, openId, setOpenId, run }: SectionProps) {
+  const personName = usePersonNames("person_id");
   const admin = data.perms.administer;
   const open = data.bodies.find((b) => b.id === openId) || null;
   const bodyName = (id: string | null) => data.bodies.find((b) => b.id === id)?.name;
@@ -245,11 +247,11 @@ function BodiesSection({ data, openId, setOpenId, run }: SectionProps) {
       title: `Add a member to ${body.name}`,
       submitLabel: "Add member",
       fields: [
-        { name: "person_id", label: "Person", type: "person", valueKey: "person_id", required: true },
+        { name: "person_ids", label: "People", type: "people", valueKey: "person_id", required: true, taken: (body.members || []).filter((m) => !m.ends_on && m.person_id).map((m) => m.person_id as string) },
         { name: "role", label: "Role", type: "select", required: true, defaultValue: "voting_member", options: options(BODY_ROLES) },
         { name: "basis", label: "Basis", type: "text", help: "For example, the resolution that seated them." },
       ],
-      onSubmit: (v) => run(() => govPost(`/bodies/${body.id}/members/`, { person_id: text(v, "person_id"), role: text(v, "role"), basis: text(v, "basis") }), "Member added."),
+      onSubmit: (v) => run(() => addEach("person_ids", Array.isArray(v.person_ids) ? v.person_ids : [], personName, (person_id) => govPost(`/bodies/${body.id}/members/`, { person_id, role: text(v, "role"), basis: text(v, "basis") })), "Members added."),
     });
   }
 
