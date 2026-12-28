@@ -5,7 +5,7 @@ const RECORD_ROUTES: Record<string, string> = {
   Investment: "/investment/", Person: "/person/", Property: "/property/", Task: "/task/", Conversation: "/conversation/",
   Incident: "/incident/", WorkflowInstance: "/workflow/", ReportDefinition: "/report/",
   AssistantBriefing: "/assistant-briefing?id=", AssistantReminder: "/assistant-proactive?reminder=",
-  ArchiveItem: "/archive-item/",
+  ArchiveItem: "/archive-item/", SocialRelationship: "/relationship/",
 };
 
 const AREA_ROUTES: Record<string, string> = {
@@ -13,7 +13,7 @@ const AREA_ROUTES: Record<string, string> = {
   properties: "/properties", businesses: "/businesses", households: "/households", family: "/family", contacts: "/contacts",
   education: "/education", welfare: "/welfare", vault: "/vault", approvals: "/approvals", notifications: "/notifications",
   investments: "/finance", history: "/history",
-  directory: "/services", services: "/services",
+  directory: "/services", services: "/services", relationships: "/relationships",
 };
 
 export function routeFor(row: { kind?: string; type?: string; id: string }): string | null {

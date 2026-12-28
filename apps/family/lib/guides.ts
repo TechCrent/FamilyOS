@@ -640,4 +640,24 @@ export const GUIDE_AREAS: GuideArea[] = [
       ] },
     ],
   },
+  {
+    id: "relationships", label: "Relationships", meta: "People and organisations the family knows",
+    guides: [
+      { id: "log-interaction", title: "Log a call or visit", words: "interaction call visit follow up", steps: [
+        ...more("relationships", "Relationships"),
+        { target: "relationship.first", text: "Tap who it was with.", press: true, none: "Nobody is listed yet." },
+        tap("Log an interaction", "Tap Log an interaction.", { none: "You can only read this one." }),
+        field("What happened", "Write what happened."),
+        end("Log it"),
+      ] },
+      { id: "set-reminder", title: "Set a follow-up reminder", words: "remind follow-up later", steps: [
+        ...more("relationships", "Relationships"),
+        { target: "relationship.first", text: "Tap who it is for.", press: true, none: "Nobody is listed yet." },
+        tap("Set a reminder", "Tap Set a reminder.", { none: "You can only read this one." }),
+        field("Remind me to", "Say what to do."),
+        field("On", "Pick the day."),
+        end("Set it"),
+      ] },
+    ],
+  },
 ];
