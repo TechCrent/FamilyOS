@@ -50,7 +50,9 @@ def test_the_keeper_records_repayments_not_the_borrower_or_an_approver(fund):
     fin.change_loan(actor=p["kofi"], loan=loan, action="repay", account_id=bank.id, amount="100")
     loan.refresh_from_db()
     assert loan.principal_outstanding == 200 and ledger.native_balance(bank) == Decimal("4800.00")
-    fin.change_loan(actor=p["esi"], loan=loan, action="repay", account_id=bank.id, amount="200")  # the second keeper too
+    with pytest.raises(PermissionDeniedError):
+        fin.change_loan(actor=p["admin"], loan=loan, action="repay", account_id=bank.id, amount="200")  # a manager doesn't hold it
+    fin.change_loan(actor=p["kofi"], loan=loan, action="repay", account_id=bank.id, amount="200")
     loan.refresh_from_db()
     assert loan.status == Loan.Status.SETTLED
     _assert_books_balance(e)
@@ -88,7 +90,6 @@ def test_a_borrowers_word_counts_only_once_the_keeper_confirms(family_group, fun
 @pytest.mark.django_db
 def test_when_the_only_keeper_borrows_an_approver_confirms(fund):
     p, e, bank, _ = fund
-    fin.set_roles(actor=p["admin"], entity=e, changes={"second_keeper": None})
     _, loan = _lend(p, e, who="kofi")  # kofi keeps the fund and borrows from it (approved first, released to himself)
     assert loan.counterparty_person == p["kofi"].person
     with pytest.raises(PermissionDeniedError):

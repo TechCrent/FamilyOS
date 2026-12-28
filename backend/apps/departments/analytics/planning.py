@@ -154,7 +154,7 @@ def data_quality(*, account, family_group) -> list[dict]:
         out.append({"area": area, "check": check, "count": count, "where": where})
 
     # Finance: books this person manages or keeps.
-    from apps.departments.finance.models import FinancialEntity, Transaction
+    from apps.departments.finance.models import FinancialAccount, FinancialEntity, Transaction
     from apps.departments.finance.services import access_of
 
     managed = [e for e in FinancialEntity.objects.filter(family_group=family_group).exclude(status__in=["closed", "historical"])
@@ -163,10 +163,11 @@ def data_quality(*, account, family_group) -> list[dict]:
         add("Money", "Expected money past its date, not marked as arrived",
             Transaction.objects.filter(entity__in=managed, status=Transaction.Status.EXPECTED,
                                        date__lt=timezone.localdate()).count(), "finance")
-        add("Money", "Family funds with no keeper",
-            sum(1 for e in managed if e.entity_type in ("family_fund", "purpose_fund") and not e.keeper_id), "finance")
+        funds = [e for e in managed if e.entity_type in ("family_fund", "purpose_fund")]
+        add("Money", "Fund accounts with no keeper", FinancialAccount.objects.filter(
+            entity__in=funds, is_archived=False, keeper__isnull=True).exclude(status="closed").count(), "finance")
         # Decision 19.6: books not checked against a statement since the start of last month.
-        from apps.departments.finance.models import FinancialAccount, Reconciliation
+        from apps.departments.finance.models import Reconciliation
 
         today = timezone.localdate()
         since = (today.replace(day=1) - datetime.timedelta(days=1)).replace(day=1)

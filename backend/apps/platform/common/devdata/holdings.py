@@ -143,8 +143,9 @@ def seed_holdings(world) -> None:
 def _ledger(ada, entity, current_name, savings_name):
     current = entity.accounts.filter(name=current_name).first()
     if current is None:
-        current = add_account(actor=ada, entity=entity, name=current_name, institution_name="Dev Bank")
-        savings = add_account(actor=ada, entity=entity, name=savings_name, institution_name="Dev Bank")
+        keeper = None if entity.is_personal else ada
+        current = add_account(actor=ada, entity=entity, name=current_name, institution_name="Dev Bank", keeper=keeper)
+        savings = add_account(actor=ada, entity=entity, name=savings_name, institution_name="Dev Bank", keeper=keeper)
         income = LedgerAccount.objects.get(entity=entity, code="4400")
         expense = LedgerAccount.objects.get(entity=entity, code="5000")
         record_transaction(

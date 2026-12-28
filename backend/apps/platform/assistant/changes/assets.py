@@ -52,8 +52,9 @@ CHANGES = {
         NAME, F("entity_type", "Kind", "choice", choices=("family_fund", "purpose_fund"), default="family_fund"),
         F("purpose", "For", limit=500), F("primary_currency", "Currency", default=home_currency, limit=3), ABOUT), sensitive=True),
     "add_fund_account": Change("money", "Add this account to the fund?", "Account added", "finance/entities/{id}/accounts/", (
-        NAME, F("account_type", "Kind", "choice", choices=("cash", "bank", "savings", "mobile_money"), default="bank"),
-        CURRENCY, F("institution_name", "Bank or provider", limit=255)), on="fund", sensitive=True),
+        NAME, F("account_type", "Kind", "choice", choices=("cash", "bank", "savings", "mobile_money", "other"), default="bank"),
+        F("keeper", "Kept by", "account", required=True), CURRENCY,
+        F("institution_name", "Bank, app or provider", limit=255)), on="fund", sensitive=True),
     "record_money": Change("money", "Record this money?", "Money recorded", "finance/entities/{id}/transactions/", (
         F("kind", "Money", "choice", required=True, choices=("income", "expense", "transfer")),
         F("amount", "Amount", "money", required=True), F("date", "On", "date", required=True),

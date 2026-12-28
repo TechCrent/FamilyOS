@@ -40,6 +40,7 @@ from .models import (
     InvestmentInvestor,
     Transaction,
 )
+from .keepers import keepers_of, may_move, require_move
 from .services import (
     child_sees_amounts,
     owner_side,
@@ -52,7 +53,6 @@ from .services import (
     active_grants,
     approvers,
     is_child,
-    keepers,
     require,
 )
 
@@ -121,7 +121,8 @@ def rights(account, inv) -> dict:
         "approve": a.approve and not young,
         "investor": tagged,
         "confirm": tagged and inv.confirmation != INV.Confirmation.CONFIRMED and not young,
-        "record": a.manage and not a.via_emergency and not young and active,
+        # A keeper records what goes in or out of their own account (record() checks which one).
+        "record": (a.manage or a.keeper) and not a.via_emergency and not young and active,
         # Seeing the book itself: tagged investors see the investment, not the fund's accounts.
         "book_view": a.view and not hidden,
     }
@@ -427,7 +428,7 @@ def _people_to_tell(inv, *, exclude=()) -> list:
         people.append(inv.recorded_by)
     entity = inv.entity
     if is_shared_book(entity):
-        people += keepers(entity) + approvers(entity)
+        people += keepers_of(entity) + approvers(entity)
     else:
         people += owner_side(entity)
         people += [g.account for g in active_grants(entity).filter(access_level__in=[G.VIEW, G.MANAGE, G.APPROVE]).select_related("account")]
@@ -453,7 +454,10 @@ def _tell_investors(inv, actor, title, body="", *, child_body=""):
 
 @transaction.atomic
 def create_investment(*, actor, entity, data: dict) -> Investment:
-    a = require(actor, entity, "manage")
+    a = access_of(actor, entity)
+    fa = _account(entity, data["paid_from_id"], "account it was paid from") if data.get("paid_from_id") else None
+    if not (fa is not None and a.keeper and may_move(actor, fa)):  # its keeper may invest what they hold
+        require(actor, entity, "manage")
     if is_child(actor) and not a.owner:
         raise PermissionDeniedError("Family investments are recorded by adults.")
     console = _console(actor)
@@ -464,7 +468,8 @@ def create_investment(*, actor, entity, data: dict) -> Investment:
     invested_on = _parse_date(data.get("invested_on"), "date invested")
     if invested_on > timezone.localdate():
         raise ValidationPlatformError("The date invested can't be in the future.")
-    fa = _account(entity, data["paid_from_id"], "account it was paid from") if data.get("paid_from_id") else None
+    if fa is not None:
+        require_move(actor, fa, "record money leaving it")
     currency = fa.currency if fa is not None else ledger.currency(data.get("currency") or entity.primary_currency)
     asset = _asset(data.get("asset"))
     quantity = _decimal(data.get("quantity"), "the quantity", low=Decimal("0"), high=Decimal("1e20"))
@@ -572,7 +577,7 @@ def dispute(*, actor, inv: Investment, reason: str) -> Investment:
     inv.confirmation, inv.dispute_reason = INV.Confirmation.DISPUTED, reason
     inv.save(update_fields=["confirmation", "dispute_reason", "updated_at"])
     _event(inv.entity, actor, "investment_disputed", f"Investment {inv.reference} disputed: {reason}", inv)
-    _notify([p for p in [inv.recorded_by, *keepers(inv.entity)] if p and p.id != actor.id], inv.entity,
+    _notify([p for p in [inv.recorded_by, *keepers_of(inv.entity)] if p and p.id != actor.id], inv.entity,
             f"{inv.name}: details disputed", reason, inv)
     return inv
 
@@ -586,7 +591,9 @@ def record(*, actor, inv: Investment, kind: str, data: dict) -> InvestmentActivi
         r = rights(actor, inv)
         # An approver may write off (or undo a write-off) without managing the book.
         approver_only = kind in (A.WRITTEN_OFF, A.REVERSAL) and r["approve"]
-        if not r["manage"] and not approver_only:
+        fa = _account(entity, data["account_id"]) if data.get("account_id") else None
+        keeps_it = r["record"] and fa is not None and may_move(actor, fa)
+        if not r["manage"] and not approver_only and not (keeps_it or (kind == A.REVERSAL and r["record"])):
             raise PermissionDeniedError("You need manage access on this book to record on its investments.")
         if kind == A.REVERSAL:
             return _reverse(actor, inv, data, r)
@@ -602,7 +609,8 @@ def record(*, actor, inv: Investment, kind: str, data: dict) -> InvestmentActivi
         note = _text(data.get("note"), 255)
         doc = _uuid_or_none(data.get("document_id"))
         act = InvestmentActivity(investment=inv, kind=kind, date=date, note=note, document_id=doc, recorded_by=actor)
-        fa = _account(entity, data["account_id"]) if data.get("account_id") else None
+        if fa is not None:
+            require_move(actor, fa, "record its money")
         _same_currency(fa, inv)
 
         if kind in (A.TOP_UP, A.BUY):
@@ -773,7 +781,7 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
     if target.kind == A.WRITTEN_OFF and is_shared_book(inv.entity):
         if not r["approve"]:
             raise PermissionDeniedError("An approver undoes a write-off of a family investment.")
-    elif not r["manage"]:
+    elif not r["manage"] and not (target.account_id and may_move(actor, target.account)):
         raise PermissionDeniedError("You need manage access on this book to reverse its records.")
     reason = _text(data.get("note") or data.get("reason"), 255, "why it's being reversed", required=True)
     # Money records are undone newest first, so capital, coins and the books never go out of step.
@@ -783,6 +791,8 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
             id__in=InvestmentActivity.objects.filter(investment=inv, kind=A.REVERSAL).values("reverses_id"))
         if later.exists():
             raise ValidationPlatformError("Reverse the later records first: money records are undone newest first.")
+    if target.transaction_id and target.account_id:
+        require_move(actor, target.account, "undo this")
     if target.journal_id:
         ledger.reverse(target.journal, actor=actor, reason=reason)
     if target.transaction_id:

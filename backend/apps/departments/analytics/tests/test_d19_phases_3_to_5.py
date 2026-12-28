@@ -135,14 +135,16 @@ def test_the_monthly_summary_goes_out_once_a_month(family_group, people):
 @pytest.mark.django_db
 def test_keepers_hear_about_payments_over_a_set_amount(family_group, people, fund):
     entity, bank = fund
-    entity.keeper = people["esi"]
-    entity.save(update_fields=["keeper"])
+    bank.keeper = people["esi"]
+    bank.save(update_fields=["keeper"])
     with pytest.raises(PermissionDeniedError):
         fin.set_large_payment_alert(actor=people["nana"], entity=entity, threshold="100")
     fin.set_large_payment_alert(actor=people["ama"], entity=entity, threshold="300")
     _spend(people, entity, bank, "250")
     assert not Notification.objects.filter(recipient=people["esi"], title__startswith="Large payment").exists()
-    _spend(people, entity, bank, "500")
+    big = _spend(people, entity, bank, "500")
+    assert not Notification.objects.filter(title__startswith="Large payment").exists()  # it waits for esi, who keeps the account
+    fin.confirm_waiting(actor=people["esi"], tx=big)
     assert Notification.objects.filter(recipient=people["esi"], title__startswith="Large payment").count() == 1
 
 
@@ -157,7 +159,7 @@ def test_data_quality_checks_are_for_each_areas_managers(family_group, people, f
                                account=bank, category=category, created_by=people["ama"])
     checks = {c["check"]: c["count"] for c in planning.data_quality(account=people["ama"], family_group=family_group)}
     assert checks["Expected money past its date, not marked as arrived"] == 1
-    assert checks["Family funds with no keeper"] == 1
+    assert checks["Fund accounts with no keeper"] == 1
     assert planning.data_quality(account=people["nana"], family_group=family_group) == []
 
 

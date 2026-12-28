@@ -13,7 +13,7 @@ import { ActionSheet, Body as BodyText, Chips, Meta, PrimaryButton, Row, Rows, S
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
-import { isAmount, money } from "@/lib/finance";
+import { isAmount, money, type Access, type Account } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
@@ -116,8 +116,9 @@ export function RequestList({ rows, showFund, onChanged }: { rows: MoneyRequest[
 
   async function openMove(r: MoneyRequest) {
     try {
-      const book = await call<{ accounts: { id: string; name: string; currency: string }[] }>(`/finance/entities/${r.entity_id}/`);
-      setMoving({ r, accounts: book.accounts.filter((x) => x.currency === r.currency && x.id !== r.from_account?.id) });
+      const book = await call<{ accounts: Account[]; access: Access }>(`/finance/entities/${r.entity_id}/`);
+      setMoving({ r, accounts: book.accounts.filter((x) => x.status === "active" && x.currency === r.currency && x.id !== r.from_account?.id && (book.access.manage || x.may_move))
+        .map((x) => ({ ...x, name: x.keeper ? `${x.name} (${x.keeper.name})` : x.name })) });
     } catch (e) {
       toast(errorText(e));
     }

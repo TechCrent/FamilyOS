@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-28
+
+### Added
+
+- Each account in a fund has its own keeper: the person who really holds that money. Only they move it, and the fund shows who holds
+  what.
+- Money a manager or the console records in someone else's account waits for its keeper's yes. It is in no total until then.
+- A keeper can hand an account over. The new keeper counts the money first, and a different amount is written down beside the books.
+- A new kind of account, Other, for money kept somewhere else, such as an app.
+
+### Changed
+
+- A fund has managers, not one keeper. `migrate` makes today's keeper the keeper of every account in the fund and one of its managers.
+  The second keeper can still see the fund.
+
 ## [0.40.0] - 2026-12-28
 
 ### Added

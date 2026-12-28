@@ -230,6 +230,8 @@ def present(pa: PendingAction, account=None) -> dict:
     phone_result = result.get("phone_result") or {}
     if phone_result.get("ok") and pa.action != "use_apps":  # how the phone said it went, in its words (a failure shows as Failed + the reason)
         label = phone_result.get("note") or label
+    if waits := result.pop("waiting_for", None):
+        label = f"Waiting for {waits} to confirm"
     result.pop("made", None)
     result.pop("announce", None)
     undone = bool(result.pop("undone", False))

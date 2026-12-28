@@ -111,17 +111,22 @@ def _part(deps, kind: str, record_id: str, said: str) -> tuple[str, str]:
     return only or _pick(rows, said, PARTS[kind].what)
 
 
-def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:
+def _fund_rows(deps, fund_id: str, key: str) -> list[dict]:
+    """A fund's accounts or categories. An account someone else keeps says who: what's recorded there waits for them."""
     from ..tools import pages
 
-    data = pages.read(deps, f"finance/entities/{fund_id}/") or {}
-    return _pick(data.get(key) or [], said, "account in that fund" if key == "accounts" else "category in that fund")
+    rows = (pages.read(deps, f"finance/entities/{fund_id}/") or {}).get(key) or []
+    if key != "accounts":
+        return rows
+    return [{**a, "name": f"{a['name']} (kept by {a['keeper']['name']})"} if a.get("keeper") and not a.get("may_move") else a for a in rows]
+
+
+def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:
+    return _pick(_fund_rows(deps, fund_id, key), said, "account in that fund" if key == "accounts" else "category in that fund")
 
 
 def _fund_options(deps, fund_id: str, key: str) -> tuple:
-    from ..tools import pages
-
-    return options(_named((pages.read(deps, f"finance/entities/{fund_id}/") or {}).get(key) or [])) if fund_id else ()
+    return options(_named(_fund_rows(deps, fund_id, key))) if fund_id else ()
 
 
 _FUND_KEYS = {"fund_account": "accounts", "fund_category": "categories"}

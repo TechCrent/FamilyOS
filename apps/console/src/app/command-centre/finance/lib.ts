@@ -4,7 +4,7 @@ import { getFamilyGroupId, getToken } from "@/lib/session";
 
 export type Access = {
   summary: boolean; view: boolean; manage: boolean; approve: boolean; owner: boolean; via_emergency: boolean;
-  /** Holds this fund's money. */
+  /** Keeps at least one of its accounts. */
   keeper?: boolean;
   /** Linked to the fund: may ask it for money. */
   member?: boolean;
@@ -25,8 +25,6 @@ export type Entity = {
   restricted: boolean;
   status: string;
   access: Access;
-  keeper?: Who | null;
-  second_keeper?: Who | null;
   default_account_id?: string | null;
   approvers?: Who[];
   /** "fund": the fund's own approvers; "family": the family-wide ones. */

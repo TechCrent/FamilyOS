@@ -110,7 +110,7 @@ def summarize(transactions, *, account_ids=None, expected=None) -> list[dict]:
     outside the choice counts as out (and the reverse as in)."""
     from .views import tx_direction
 
-    chosen = {str(a) for a in (account_ids or [])}
+    chosen = set(str(i) for i in account_ids) if account_ids else set()
     totals: dict[str, dict] = {}
 
     def add(currency, key, amount):

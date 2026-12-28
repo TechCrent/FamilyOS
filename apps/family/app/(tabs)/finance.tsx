@@ -14,6 +14,7 @@ import { useApi } from "@/lib/useApi";
 import { AskForMoney, RequestList } from "@/design/MoneyRequests";
 import { DueList, type PaymentDue } from "@/design/RegularPayments";
 import { MyLoans } from "@/design/FamilyLoans";
+import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
@@ -165,6 +166,16 @@ function FinanceScreen() {
   // What you owe: say you've paid it (the keeper confirms it), or dispute it (finance plan, Part C).
   const [dueMenu, setDueMenu] = useState<Due | null>(null);
   const [paying, setPaying] = useState<Due | null>(null);
+  // Where it was paid, so the right keeper is asked. Chosen first when the fund has more than one account.
+  const [choosingWhere, setChoosingWhere] = useState<Due | null>(null);
+  const [paidInto, setPaidInto] = useState("");
+  const startPaying = (d: Due) => {
+    const accounts = d.accounts || [];
+    setPaidInto(accounts.length === 1 ? accounts[0].id : "");
+    if (accounts.length > 1) setChoosingWhere(d);
+    else setPaying(d);
+  };
+  const paidTo = paying?.accounts?.find((a) => a.id === paidInto);
   const dueRow = (d: Due) => {
     const waitingKeeper = d.notice?.status === "waiting";
     const declined = d.notice?.status === "declined";
@@ -178,7 +189,7 @@ function FinanceScreen() {
           declined ? `Not confirmed: ${d.notice!.reason}` : null].filter(Boolean).join(" · ")}
         metaDanger={d.overdue && !waitingKeeper}
         aside={hidden.mask(money(d.outstanding, d.currency))}
-        status={d.status === "disputed" ? { label: "Disputed", tone: "warning" } : waitingKeeper ? { label: "Waiting for the keeper", tone: "info" } : null}
+        status={d.status === "disputed" ? { label: "Disputed", tone: "warning" } : waitingKeeper ? { label: `Waiting for ${d.notice!.keeper || "the keeper"}`, tone: "info" } : null}
         onPress={d.status === "disputed" ? undefined : () => setDueMenu(d)}
         accessibilityLabel={`${d.plan}, ${money(d.outstanding, d.currency)} owed.${waitingKeeper ? " You said you paid; waiting for the keeper." : ""} Tap for options.`}
       />
@@ -186,7 +197,11 @@ function FinanceScreen() {
   };
 
   const dues = toPay.data || [];
-  const waiting = (m?.requests_to_act?.length || 0) + dues.length;
+  const changed = () => {
+    void mine.reload();
+    void books.reload();
+  };
+  const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
   const { ask: askedFromQuick } = useLocalSearchParams<{ ask?: string }>();
@@ -292,7 +307,7 @@ function FinanceScreen() {
             )}
             {waiting ? (
               <View style={{ marginTop: 12 }}>
-                <Rows><Row icon={HandCoins} title={`${waiting} ${waiting === 1 ? "request is" : "requests are"} waiting for you`} meta="Open Requests to decide" onPress={() => setPage("requests")} /></Rows>
+                <Rows><Row icon={HandCoins} title={`${waiting} ${waiting === 1 ? "thing is" : "things are"} waiting for you`} meta="Open Requests to decide" onPress={() => setPage("requests")} /></Rows>
               </View>
             ) : null}
 
@@ -349,6 +364,8 @@ function FinanceScreen() {
           </>
         ) : page === "requests" ? (
           <>
+            <Handovers rows={m.handovers || []} showFund onChanged={changed} />
+            <MoneyToConfirm rows={m.to_confirm || []} showFund onChanged={changed} />
             {dues.length ? (
               <>
                 <SectionHead title="Regular payments" aside={dues.length} />
@@ -448,24 +465,31 @@ function FinanceScreen() {
         title={dueMenu ? `${dueMenu.plan} · ${money(dueMenu.outstanding, dueMenu.currency)}` : ""}
         onClose={() => setDueMenu(null)}
         actions={dueMenu ? [
-          ...(dueMenu.notice?.status === "waiting" ? [] : [{ label: "I've paid this", icon: CircleCheck, hint: "The keeper confirms it once the money is in", onPress: () => setPaying(dueMenu) }]),
+          ...(dueMenu.notice?.status === "waiting" ? [] : [{ label: "I've paid this", icon: CircleCheck, hint: "The keeper confirms it once the money is in", onPress: () => startPaying(dueMenu) }]),
           { label: "Dispute it", icon: MessageSquareWarning, hint: "If the amount or the date is wrong", onPress: () => setDisputing({ path: `/finance/dues/${dueMenu.id}/`, title: "Dispute a contribution", prompt: "What's wrong with this contribution?", done: "Dispute recorded" }) },
         ] : []}
+      />
+      <ActionSheet
+        open={Boolean(choosingWhere)}
+        title="Where did you pay it?"
+        onClose={() => setChoosingWhere(null)}
+        actions={(choosingWhere?.accounts || []).map((a) => ({ label: a.name, hint: a.keeper ? `Kept by ${a.keeper}` : undefined,
+          onPress: () => { setPaidInto(a.id); setPaying(choosingWhere); } }))}
       />
       <FormSheet
         open={Boolean(paying)}
         title="I've paid this"
-        intro={paying ? `${paying.plan} for ${paying.fund}. It counts once the keeper confirms the money arrived.` : undefined}
+        intro={paying ? `${paying.plan} for ${paying.fund}. It counts once ${paidTo?.keeper || "the keeper"} confirms the money arrived.` : undefined}
         fields={paying ? [
           { name: "amount", label: `Amount paid (${paying.currency})`, initial: paying.outstanding, keyboard: "decimal-pad", required: true },
           { name: "date", label: "Date paid", date: true, initial: toDateParam(new Date()), required: true },
           { name: "reference", label: "Reference (optional)", hint: "A mobile money or bank reference helps the keeper find it" },
         ] : []}
-        submitLabel="Send to the keeper"
+        submitLabel="Send"
         onClose={() => setPaying(null)}
         onSubmit={async (v) => {
           if (!paying) return;
-          await call(`/finance/dues/${paying.id}/`, { method: "POST", body: JSON.stringify({ action: "paid", amount: v.amount, date: v.date, reference: v.reference }) });
+          await call(`/finance/dues/${paying.id}/`, { method: "POST", body: JSON.stringify({ action: "paid", amount: v.amount, date: v.date, reference: v.reference, account_id: paidInto || undefined }) });
           toast("Sent. The keeper will confirm it.");
           void mine.reload();
         }}

@@ -155,12 +155,12 @@ def _locked(due: PaymentDue) -> PaymentDue:
 
 
 def _may_mark(account, due) -> bool:
-    return services.may_mark_arrived(account, due.plan.entity)
+    return services.may_move(account, due.plan.account)
 
 
 def _check_marker(actor, due):
     if not _may_mark(actor, due):
-        raise PermissionDeniedError("Only the keeper, who holds the money, marks this.")
+        raise PermissionDeniedError("Only the keeper of the account that pays it marks this.")
 
 
 def _noters(due, marker) -> list:
@@ -195,7 +195,8 @@ def mark_paid(*, actor, due: PaymentDue, amount=None, date=None, account_id=None
             raise ValidationPlatformError(f"That's more than the {due.outstanding} still to pay.")
         if paid < due.outstanding and not reason:
             raise ValidationPlatformError("Say why it isn't the full amount.")
-        account = services._account(entity, account_id) if account_id else plan.account
+        account = services._account(entity, account_id or plan.account_id)
+        services.require_move(actor, account, "pay from it")
         if account.currency != plan.currency:
             raise ValidationPlatformError(f"Pay it from a {plan.currency} account.")
         tx = Transaction.objects.create(
@@ -286,7 +287,7 @@ def raise_concern(*, actor, due: PaymentDue, reason: str) -> PaymentDue:
     reason = _text(reason, "Say what the concern is.", 2000)
     due = _noted(actor=actor, due=due, action="regular_concern", concern=reason)
     entity = due.plan.entity
-    services._notify([due.marked_by, *services.keepers(entity), *services.approvers(entity, exclude=[actor])], entity,
+    services._notify([due.marked_by, *services.keeper_or_managers(due.plan.account), *services.approvers(entity, exclude=[actor])], entity,
                      f"Concern raised about {due.plan.name}", f"Due {services._day(due.due_on)}: {reason}", due.plan.entity)
     return due
 
@@ -326,11 +327,11 @@ def remind() -> int:
     for plan in RegularPayment.objects.filter(is_active=True, entity__is_archived=False).select_related("entity"):
         generate(plan)
     rows = PaymentDue.objects.filter(plan__entity__is_archived=False).exclude(reminded_at__gt=now - REMIND_AGAIN).select_related(
-        "plan__entity__owner_person", "marked_by")
+        "plan__entity__owner_person", "plan__account__keeper", "marked_by")
     for due in rows.filter(status__in=OPEN, due_on__lte=today + REMIND_BEFORE, waiting=False):
         entity = due.plan.entity
         late = due.due_on < today
-        who = services.owner_side(entity) if entity.is_personal else services.keepers_of(entity)
+        who = services.owner_side(entity) if entity.is_personal else services.keeper_or_managers(due.plan.account)
         services._notify(who, entity, f"{'Not marked yet' if late else 'To pay'}: {due.plan.name}",
                          f"{due.plan.currency} {due.outstanding} to {due.plan.payee}, due {services._day(due.due_on)}.", due.plan.entity)
         sent += _reminded(due, now, len(who))
