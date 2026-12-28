@@ -1,0 +1,1103 @@
+{
+ "bills": [
+  {
+   "principal": "300000",
+   "rate": "7.5",
+   "start": "2026-01-01",
+   "maturity": "2026-07-02",
+   "maturity_amount": "311219.18",
+   "interest": "11219.18"
+  },
+  {
+   "principal": "1000",
+   "rate": "20",
+   "start": "2026-01-01",
+   "maturity": "2027-01-01",
+   "maturity_amount": "1200.00",
+   "interest": "200.00"
+  },
+  {
+   "principal": "100.05",
+   "rate": "12.5",
+   "start": "2026-03-01",
+   "maturity": "2026-04-01",
+   "maturity_amount": "101.11",
+   "interest": "1.06"
+  },
+  {
+   "principal": "0.50",
+   "rate": "10",
+   "start": "2026-01-01",
+   "maturity": "2026-01-02",
+   "maturity_amount": "0.50",
+   "interest": "0.00"
+  },
+  {
+   "principal": "2500.10",
+   "rate": "7.5",
+   "start": "2026-02-01",
+   "maturity": "2026-05-02",
+   "maturity_amount": "2546.33",
+   "interest": "46.23"
+  },
+  {
+   "principal": "333.33",
+   "rate": "15.5",
+   "start": "2026-01-01",
+   "maturity": "2026-04-01",
+   "maturity_amount": "346.07",
+   "interest": "12.74"
+  },
+  {
+   "principal": "20.44",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-06",
+   "maturity_amount": "20.48",
+   "interest": "0.04"
+  },
+  {
+   "principal": "24.82",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-11",
+   "maturity_amount": "24.91",
+   "interest": "0.09"
+  },
+  {
+   "principal": "14.60",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-14",
+   "maturity_amount": "14.67",
+   "interest": "0.07"
+  },
+  {
+   "principal": "21.90",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-15",
+   "maturity_amount": "22.01",
+   "interest": "0.11"
+  },
+  {
+   "principal": "18.25",
+   "rate": "10",
+   "start": "2026-01-01",
+   "maturity": "2026-01-20",
+   "maturity_amount": "18.35",
+   "interest": "0.10"
+  },
+  {
+   "principal": "25.55",
+   "rate": "7.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-21",
+   "maturity_amount": "25.66",
+   "interest": "0.11"
+  },
+  {
+   "principal": "9.49",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-21",
+   "maturity_amount": "9.56",
+   "interest": "0.07"
+  },
+  {
+   "principal": "25.55",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-21",
+   "maturity_amount": "25.73",
+   "interest": "0.18"
+  },
+  {
+   "principal": "13.87",
+   "rate": "10",
+   "start": "2026-01-01",
+   "maturity": "2026-01-26",
+   "maturity_amount": "13.97",
+   "interest": "0.10"
+  },
+  {
+   "principal": "29.93",
+   "rate": "10",
+   "start": "2026-01-01",
+   "maturity": "2026-01-26",
+   "maturity_amount": "30.14",
+   "interest": "0.21"
+  },
+  {
+   "principal": "3.65",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-29",
+   "maturity_amount": "3.69",
+   "interest": "0.04"
+  },
+  {
+   "principal": "10.22",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-01-31",
+   "maturity_amount": "10.33",
+   "interest": "0.11"
+  },
+  {
+   "principal": "7.30",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-04",
+   "maturity_amount": "7.39",
+   "interest": "0.09"
+  },
+  {
+   "principal": "14.60",
+   "rate": "7.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-05",
+   "maturity_amount": "14.71",
+   "interest": "0.11"
+  },
+  {
+   "principal": "14.60",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-05",
+   "maturity_amount": "14.78",
+   "interest": "0.18"
+  },
+  {
+   "principal": "18.25",
+   "rate": "10",
+   "start": "2026-01-01",
+   "maturity": "2026-02-11",
+   "maturity_amount": "18.46",
+   "interest": "0.21"
+  },
+  {
+   "principal": "27.74",
+   "rate": "7.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-20",
+   "maturity_amount": "28.03",
+   "interest": "0.29"
+  },
+  {
+   "principal": "27.74",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-20",
+   "maturity_amount": "28.22",
+   "interest": "0.48"
+  },
+  {
+   "principal": "18.25",
+   "rate": "7.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-22",
+   "maturity_amount": "18.45",
+   "interest": "0.20"
+  },
+  {
+   "principal": "18.25",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-22",
+   "maturity_amount": "18.58",
+   "interest": "0.33"
+  },
+  {
+   "principal": "14.60",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-27",
+   "maturity_amount": "14.89",
+   "interest": "0.29"
+  },
+  {
+   "principal": "21.90",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-02-28",
+   "maturity_amount": "22.34",
+   "interest": "0.44"
+  },
+  {
+   "principal": "12.41",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-03-02",
+   "maturity_amount": "12.67",
+   "interest": "0.26"
+  },
+  {
+   "principal": "28.47",
+   "rate": "12.5",
+   "start": "2026-01-01",
+   "maturity": "2026-03-02",
+   "maturity_amount": "29.06",
+   "interest": "0.59"
+  },
+  {
+   "principal": "474374.81",
+   "rate": "2.01",
+   "start": "2026-10-23",
+   "maturity": "2028-12-26",
+   "maturity_amount": "495142.68",
+   "interest": "20767.87"
+  },
+  {
+   "principal": "424959.14",
+   "rate": "3.05",
+   "start": "2026-11-14",
+   "maturity": "2027-11-06",
+   "maturity_amount": "437636.31",
+   "interest": "12677.17"
+  },
+  {
+   "principal": "573466.19",
+   "rate": "4.56",
+   "start": "2026-10-15",
+   "maturity": "2028-07-19",
+   "maturity_amount": "619533.28",
+   "interest": "46067.09"
+  },
+  {
+   "principal": "296701.59",
+   "rate": "7.04",
+   "start": "2027-01-03",
+   "maturity": "2027-03-05",
+   "maturity_amount": "300192.43",
+   "interest": "3490.84"
+  },
+  {
+   "principal": "98417.36",
+   "rate": "8.38",
+   "start": "2026-02-23",
+   "maturity": "2027-08-17",
+   "maturity_amount": "110618.96",
+   "interest": "12201.60"
+  },
+  {
+   "principal": "819624.30",
+   "rate": "13.02",
+   "start": "2027-01-21",
+   "maturity": "2028-05-11",
+   "maturity_amount": "958792.46",
+   "interest": "139168.16"
+  },
+  {
+   "principal": "788331.21",
+   "rate": "36.9",
+   "start": "2026-11-17",
+   "maturity": "2027-01-05",
+   "maturity_amount": "827382.76",
+   "interest": "39051.55"
+  },
+  {
+   "principal": "321979.53",
+   "rate": "37.66",
+   "start": "2026-01-05",
+   "maturity": "2026-12-16",
+   "maturity_amount": "436592.77",
+   "interest": "114613.24"
+  },
+  {
+   "principal": "748312.46",
+   "rate": "20.23",
+   "start": "2026-07-08",
+   "maturity": "2027-12-08",
+   "maturity_amount": "963152.76",
+   "interest": "214840.30"
+  },
+  {
+   "principal": "639174.57",
+   "rate": "0.26",
+   "start": "2026-03-20",
+   "maturity": "2026-11-08",
+   "maturity_amount": "640235.42",
+   "interest": "1060.85"
+  },
+  {
+   "principal": "578994.69",
+   "rate": "35.17",
+   "start": "2026-12-24",
+   "maturity": "2028-11-03",
+   "maturity_amount": "958364.70",
+   "interest": "379370.01"
+  },
+  {
+   "principal": "1278.18",
+   "rate": "26.31",
+   "start": "2026-09-30",
+   "maturity": "2028-11-14",
+   "maturity_amount": "1993.14",
+   "interest": "714.96"
+  },
+  {
+   "principal": "633739.54",
+   "rate": "26.61",
+   "start": "2026-11-25",
+   "maturity": "2026-12-01",
+   "maturity_amount": "636511.67",
+   "interest": "2772.13"
+  },
+  {
+   "principal": "212875.23",
+   "rate": "30.37",
+   "start": "2026-10-03",
+   "maturity": "2027-09-02",
+   "maturity_amount": "272034.60",
+   "interest": "59159.37"
+  },
+  {
+   "principal": "795765.07",
+   "rate": "38.74",
+   "start": "2026-12-20",
+   "maturity": "2027-04-02",
+   "maturity_amount": "882758.98",
+   "interest": "86993.91"
+  },
+  {
+   "principal": "727466.69",
+   "rate": "0.84",
+   "start": "2026-08-08",
+   "maturity": "2026-09-23",
+   "maturity_amount": "728236.81",
+   "interest": "770.12"
+  },
+  {
+   "principal": "688241.35",
+   "rate": "2.99",
+   "start": "2026-02-18",
+   "maturity": "2027-08-29",
+   "maturity_amount": "719644.58",
+   "interest": "31403.23"
+  },
+  {
+   "principal": "763535.39",
+   "rate": "2.83",
+   "start": "2026-08-23",
+   "maturity": "2027-11-16",
+   "maturity_amount": "790175.45",
+   "interest": "26640.06"
+  },
+  {
+   "principal": "192604.26",
+   "rate": "35.43",
+   "start": "2026-05-22",
+   "maturity": "2027-05-21",
+   "maturity_amount": "260656.99",
+   "interest": "68052.73"
+  },
+  {
+   "principal": "783150.68",
+   "rate": "8.63",
+   "start": "2026-10-05",
+   "maturity": "2028-03-17",
+   "maturity_amount": "881103.95",
+   "interest": "97953.27"
+  },
+  {
+   "principal": "290907.80",
+   "rate": "20.15",
+   "start": "2026-10-17",
+   "maturity": "2028-10-31",
+   "maturity_amount": "410552.60",
+   "interest": "119644.80"
+  },
+  {
+   "principal": "805298.70",
+   "rate": "35.45",
+   "start": "2026-05-27",
+   "maturity": "2027-09-02",
+   "maturity_amount": "1167426.08",
+   "interest": "362127.38"
+  },
+  {
+   "principal": "378977.10",
+   "rate": "13.98",
+   "start": "2026-08-02",
+   "maturity": "2027-06-12",
+   "maturity_amount": "424555.27",
+   "interest": "45578.17"
+  },
+  {
+   "principal": "721298.93",
+   "rate": "39.38",
+   "start": "2026-07-19",
+   "maturity": "2026-09-19",
+   "maturity_amount": "769548.10",
+   "interest": "48249.17"
+  },
+  {
+   "principal": "311684.03",
+   "rate": "6.75",
+   "start": "2026-12-30",
+   "maturity": "2028-08-23",
+   "maturity_amount": "346383.43",
+   "interest": "34699.40"
+  },
+  {
+   "principal": "293433.44",
+   "rate": "29.74",
+   "start": "2026-06-15",
+   "maturity": "2026-10-19",
+   "maturity_amount": "323558.52",
+   "interest": "30125.08"
+  },
+  {
+   "principal": "452251.37",
+   "rate": "1.52",
+   "start": "2026-05-01",
+   "maturity": "2027-06-26",
+   "maturity_amount": "460180.27",
+   "interest": "7928.90"
+  },
+  {
+   "principal": "835627.69",
+   "rate": "9.88",
+   "start": "2026-06-14",
+   "maturity": "2027-08-31",
+   "maturity_amount": "935830.67",
+   "interest": "100202.98"
+  },
+  {
+   "principal": "299151.31",
+   "rate": "18.42",
+   "start": "2026-04-12",
+   "maturity": "2026-10-02",
+   "maturity_amount": "325268.94",
+   "interest": "26117.63"
+  },
+  {
+   "principal": "39467.82",
+   "rate": "37.2",
+   "start": "2026-11-09",
+   "maturity": "2028-04-17",
+   "maturity_amount": "60585.81",
+   "interest": "21117.99"
+  },
+  {
+   "principal": "84221.16",
+   "rate": "3.58",
+   "start": "2026-03-13",
+   "maturity": "2027-05-11",
+   "maturity_amount": "87723.65",
+   "interest": "3502.49"
+  },
+  {
+   "principal": "467918.86",
+   "rate": "32.17",
+   "start": "2027-01-16",
+   "maturity": "2027-08-28",
+   "maturity_amount": "560298.61",
+   "interest": "92379.75"
+  },
+  {
+   "principal": "274620.82",
+   "rate": "10.33",
+   "start": "2026-07-03",
+   "maturity": "2027-12-10",
+   "maturity_amount": "315424.58",
+   "interest": "40803.76"
+  },
+  {
+   "principal": "529982.76",
+   "rate": "3.35",
+   "start": "2027-01-29",
+   "maturity": "2028-04-12",
+   "maturity_amount": "551336.71",
+   "interest": "21353.95"
+  },
+  {
+   "principal": "58598.48",
+   "rate": "25.73",
+   "start": "2027-01-20",
+   "maturity": "2028-10-09",
+   "maturity_amount": "84539.85",
+   "interest": "25941.37"
+  },
+  {
+   "principal": "231389.51",
+   "rate": "34.28",
+   "start": "2026-02-08",
+   "maturity": "2028-01-20",
+   "maturity_amount": "385901.15",
+   "interest": "154511.64"
+  },
+  {
+   "principal": "747837.84",
+   "rate": "17.67",
+   "start": "2027-01-19",
+   "maturity": "2028-02-17",
+   "maturity_amount": "890479.81",
+   "interest": "142641.97"
+  },
+  {
+   "principal": "284322.24",
+   "rate": "6.85",
+   "start": "2026-07-08",
+   "maturity": "2028-08-10",
+   "maturity_amount": "325088.60",
+   "interest": "40766.36"
+  },
+  {
+   "principal": "412786.99",
+   "rate": "23.97",
+   "start": "2026-08-14",
+   "maturity": "2028-08-06",
+   "maturity_amount": "608779.50",
+   "interest": "195992.51"
+  },
+  {
+   "principal": "266016.04",
+   "rate": "11.03",
+   "start": "2026-01-03",
+   "maturity": "2027-01-17",
+   "maturity_amount": "296483.04",
+   "interest": "30467.00"
+  },
+  {
+   "principal": "634054.49",
+   "rate": "1.47",
+   "start": "2026-01-18",
+   "maturity": "2027-07-17",
+   "maturity_amount": "647971.55",
+   "interest": "13917.06"
+  },
+  {
+   "principal": "357510.21",
+   "rate": "19.97",
+   "start": "2026-01-21",
+   "maturity": "2026-08-17",
+   "maturity_amount": "398195.46",
+   "interest": "40685.25"
+  },
+  {
+   "principal": "798949.66",
+   "rate": "37.43",
+   "start": "2026-06-05",
+   "maturity": "2026-12-03",
+   "maturity_amount": "947244.13",
+   "interest": "148294.47"
+  },
+  {
+   "principal": "134828.87",
+   "rate": "3.88",
+   "start": "2026-12-30",
+   "maturity": "2029-01-10",
+   "maturity_amount": "145463.58",
+   "interest": "10634.71"
+  },
+  {
+   "principal": "605710.76",
+   "rate": "28.54",
+   "start": "2026-04-13",
+   "maturity": "2027-05-10",
+   "maturity_amount": "791368.24",
+   "interest": "185657.48"
+  },
+  {
+   "principal": "364019.76",
+   "rate": "23.63",
+   "start": "2026-11-25",
+   "maturity": "2027-08-11",
+   "maturity_amount": "425057.10",
+   "interest": "61037.34"
+  },
+  {
+   "principal": "212442.31",
+   "rate": "9.03",
+   "start": "2026-06-02",
+   "maturity": "2026-11-18",
+   "maturity_amount": "221324.55",
+   "interest": "8882.24"
+  },
+  {
+   "principal": "199420.84",
+   "rate": "24.47",
+   "start": "2026-08-27",
+   "maturity": "2027-07-11",
+   "maturity_amount": "241935.51",
+   "interest": "42514.67"
+  },
+  {
+   "principal": "628193.12",
+   "rate": "4.73",
+   "start": "2026-11-11",
+   "maturity": "2028-02-02",
+   "maturity_amount": "664663.43",
+   "interest": "36470.31"
+  },
+  {
+   "principal": "486743.34",
+   "rate": "18.5",
+   "start": "2026-03-29",
+   "maturity": "2027-07-17",
+   "maturity_amount": "603928.47",
+   "interest": "117185.13"
+  },
+  {
+   "principal": "462407.50",
+   "rate": "28.78",
+   "start": "2026-04-16",
+   "maturity": "2026-05-08",
+   "maturity_amount": "470428.81",
+   "interest": "8021.31"
+  },
+  {
+   "principal": "385798.25",
+   "rate": "25.48",
+   "start": "2027-01-19",
+   "maturity": "2028-04-15",
+   "maturity_amount": "507530.39",
+   "interest": "121732.14"
+  },
+  {
+   "principal": "491563.31",
+   "rate": "12.92",
+   "start": "2026-10-23",
+   "maturity": "2026-11-22",
+   "maturity_amount": "496783.31",
+   "interest": "5220.00"
+  },
+  {
+   "principal": "292895.63",
+   "rate": "4.27",
+   "start": "2026-11-10",
+   "maturity": "2028-12-28",
+   "maturity_amount": "319587.89",
+   "interest": "26692.26"
+  },
+  {
+   "principal": "84261.71",
+   "rate": "12.41",
+   "start": "2027-01-14",
+   "maturity": "2028-01-22",
+   "maturity_amount": "94947.78",
+   "interest": "10686.07"
+  },
+  {
+   "principal": "424045.81",
+   "rate": "18.93",
+   "start": "2026-01-21",
+   "maturity": "2027-07-15",
+   "maturity_amount": "542804.20",
+   "interest": "118758.39"
+  },
+  {
+   "principal": "62313.37",
+   "rate": "20.27",
+   "start": "2026-09-20",
+   "maturity": "2026-12-19",
+   "maturity_amount": "65427.84",
+   "interest": "3114.47"
+  },
+  {
+   "principal": "620457.94",
+   "rate": "7.17",
+   "start": "2026-08-23",
+   "maturity": "2027-02-19",
+   "maturity_amount": "642396.65",
+   "interest": "21938.71"
+  },
+  {
+   "principal": "599603.50",
+   "rate": "36.25",
+   "start": "2026-05-22",
+   "maturity": "2026-08-21",
+   "maturity_amount": "653793.69",
+   "interest": "54190.19"
+  },
+  {
+   "principal": "179988.21",
+   "rate": "23.74",
+   "start": "2026-05-15",
+   "maturity": "2027-02-14",
+   "maturity_amount": "212181.44",
+   "interest": "32193.23"
+  }
+ ],
+ "bonds": [
+  {
+   "name": "two years half-yearly",
+   "face": "10000",
+   "price": "9500",
+   "rate": "20",
+   "frequency": "half_yearly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2028-01-01",
+   "events": [],
+   "schedule": [
+    [
+     "2026-07-01",
+     "1000.00",
+     true
+    ],
+    [
+     "2027-01-01",
+     "1000.00",
+     true
+    ],
+    [
+     "2027-07-01",
+     "1000.00",
+     true
+    ],
+    [
+     "2028-01-01",
+     "1000.00",
+     true
+    ]
+   ],
+   "total_interest": "4000.00",
+   "maturity_amount": "10000.00",
+   "total_back": "14000.00",
+   "gain": "4500.00"
+  },
+  {
+   "name": "182 days yearly",
+   "face": "300000",
+   "price": "300000",
+   "rate": "7.5",
+   "frequency": "yearly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2026-07-02",
+   "events": [],
+   "schedule": [
+    [
+     "2026-07-02",
+     "11219.18",
+     false
+    ]
+   ],
+   "total_interest": "11219.18",
+   "maturity_amount": "300000.00",
+   "total_back": "311219.18",
+   "gain": "11219.18"
+  },
+  {
+   "name": "nine months half-yearly",
+   "face": "12000",
+   "price": "12000",
+   "rate": "10",
+   "frequency": "half_yearly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2026-10-01",
+   "events": [],
+   "schedule": [
+    [
+     "2026-07-01",
+     "600.00",
+     true
+    ],
+    [
+     "2026-10-01",
+     "302.47",
+     false
+    ]
+   ],
+   "total_interest": "902.47",
+   "maturity_amount": "12000.00",
+   "total_back": "12902.47",
+   "gain": "902.47"
+  },
+  {
+   "name": "quarterly one year",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "quarterly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2027-01-01",
+   "events": [],
+   "schedule": [
+    [
+     "2026-04-01",
+     "500.00",
+     true
+    ],
+    [
+     "2026-07-01",
+     "500.00",
+     true
+    ],
+    [
+     "2026-10-01",
+     "500.00",
+     true
+    ],
+    [
+     "2027-01-01",
+     "500.00",
+     true
+    ]
+   ],
+   "total_interest": "2000.00",
+   "maturity_amount": "10000.00",
+   "total_back": "12000.00",
+   "gain": "2000.00"
+  },
+  {
+   "name": "31 Jan to 15 May monthly",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "monthly",
+   "start": "2026-01-31",
+   "first": null,
+   "maturity": "2026-05-15",
+   "events": [],
+   "schedule": [
+    [
+     "2026-02-28",
+     "166.67",
+     true
+    ],
+    [
+     "2026-03-31",
+     "166.67",
+     true
+    ],
+    [
+     "2026-04-30",
+     "166.67",
+     true
+    ],
+    [
+     "2026-05-15",
+     "82.19",
+     false
+    ]
+   ],
+   "total_interest": "582.20",
+   "maturity_amount": "10000.00",
+   "total_back": "10582.20",
+   "gain": "582.20"
+  },
+  {
+   "name": "31 Jan yearly bond paid monthly",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "monthly",
+   "start": "2026-01-31",
+   "first": null,
+   "maturity": "2027-01-31",
+   "events": [],
+   "schedule": [
+    [
+     "2026-02-28",
+     "166.67",
+     true
+    ],
+    [
+     "2026-03-31",
+     "166.67",
+     true
+    ],
+    [
+     "2026-04-30",
+     "166.67",
+     true
+    ],
+    [
+     "2026-05-31",
+     "166.67",
+     true
+    ],
+    [
+     "2026-06-30",
+     "166.67",
+     true
+    ],
+    [
+     "2026-07-31",
+     "166.67",
+     true
+    ],
+    [
+     "2026-08-31",
+     "166.67",
+     true
+    ],
+    [
+     "2026-09-30",
+     "166.67",
+     true
+    ],
+    [
+     "2026-10-31",
+     "166.67",
+     true
+    ],
+    [
+     "2026-11-30",
+     "166.67",
+     true
+    ],
+    [
+     "2026-12-31",
+     "166.67",
+     true
+    ],
+    [
+     "2027-01-31",
+     "166.67",
+     true
+    ]
+   ],
+   "total_interest": "2000.04",
+   "maturity_amount": "10000.00",
+   "total_back": "12000.04",
+   "gain": "2000.04"
+  },
+  {
+   "name": "first date one month after start, half-yearly",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "half_yearly",
+   "start": "2026-01-01",
+   "first": "2026-02-01",
+   "maturity": "2027-02-01",
+   "events": [],
+   "schedule": [
+    [
+     "2026-02-01",
+     "169.86",
+     false
+    ],
+    [
+     "2026-08-01",
+     "1000.00",
+     true
+    ],
+    [
+     "2027-02-01",
+     "1000.00",
+     true
+    ]
+   ],
+   "total_interest": "2169.86",
+   "maturity_amount": "10000.00",
+   "total_back": "12169.86",
+   "gain": "2169.86"
+  },
+  {
+   "name": "leap February",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "yearly",
+   "start": "2027-03-01",
+   "first": null,
+   "maturity": "2028-03-01",
+   "events": [],
+   "schedule": [
+    [
+     "2028-03-01",
+     "2000.00",
+     true
+    ]
+   ],
+   "total_interest": "2000.00",
+   "maturity_amount": "10000.00",
+   "total_back": "12000.00",
+   "gain": "2000.00"
+  },
+  {
+   "name": "term shorter than one period",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "yearly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2026-04-01",
+   "events": [],
+   "schedule": [
+    [
+     "2026-04-01",
+     "493.15",
+     false
+    ]
+   ],
+   "total_interest": "493.15",
+   "maturity_amount": "10000.00",
+   "total_back": "10493.15",
+   "gain": "493.15"
+  },
+  {
+   "name": "top-up mid-period",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "quarterly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2026-07-01",
+   "events": [
+    [
+     "2026-02-15",
+     "5000"
+    ]
+   ],
+   "schedule": [
+    [
+     "2026-04-01",
+     "625.00",
+     true
+    ],
+    [
+     "2026-07-01",
+     "750.00",
+     true
+    ]
+   ],
+   "total_interest": "1375.00",
+   "maturity_amount": "15000.00",
+   "total_back": "16375.00",
+   "gain": "1375.00"
+  },
+  {
+   "name": "withdrawal mid-period",
+   "face": "10000",
+   "price": "10000",
+   "rate": "20",
+   "frequency": "half_yearly",
+   "start": "2026-01-01",
+   "first": null,
+   "maturity": "2027-01-01",
+   "events": [
+    [
+     "2026-09-01",
+     "-4000"
+    ]
+   ],
+   "schedule": [
+    [
+     "2026-07-01",
+     "1000.00",
+     true
+    ],
+    [
+     "2027-01-01",
+     "734.78",
+     true
+    ]
+   ],
+   "total_interest": "1734.78",
+   "maturity_amount": "6000.00",
+   "total_back": "7734.78",
+   "gain": "1734.78"
+  }
+ ]
+}

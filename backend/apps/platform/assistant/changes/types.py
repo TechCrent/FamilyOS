@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 @dataclass(frozen=True)
 class F:
-    """One detail. `kind`: text, date, moment, money, number, yes, choice, words (a list), person, account, accounts,
+    """One detail. `kind`: text, date, moment, money, decimal (a rate, a reading or a quantity: shown exactly as given), number, yes, choice, words (a list), person, account, accounts,
     people, or a list to choose from (a key of LISTS, or `fund_account`/`fund_category` of the chosen fund)."""
 
     name: str

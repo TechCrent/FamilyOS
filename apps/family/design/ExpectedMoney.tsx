@@ -1,6 +1,6 @@
 /**
  * Expected money on the phone.
- * Expected = money due in to an account. The keeper marks it arrived (all of it, or part,
+ * Expected = money due in to an account. The account's keeper marks it arrived (all of it, or part,
  * keeping or closing the rest); keepers, managers and approvers change or cancel it, always
  * with a reason. The server says which of these this person may do (`actions`).
  */
@@ -11,9 +11,12 @@ import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { toDateParam } from "@/lib/format";
 import { isAmount, money, type Account, type Tx } from "@/lib/finance";
+import { places } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
+
+type Step = "arrive" | "edit" | "cancel" | "decline";
 
 export function ExpectedActions({ tx, base, accounts, onClose, onDone }: {
   tx: Tx | null;
@@ -24,10 +27,10 @@ export function ExpectedActions({ tx, base, accounts, onClose, onDone }: {
 }) {
   const { call } = useSession();
   const toast = useToast();
-  const [sheet, setSheet] = useState<"arrive" | "edit" | "cancel" | null>(null);
+  const [sheet, setSheet] = useState<Step | null>(null);
   const [target, setTarget] = useState<Tx | null>(null);
 
-  const open = (which: "arrive" | "edit" | "cancel") => {
+  const open = (which: Step) => {
     setTarget(tx);
     setSheet(which);
   };
@@ -36,21 +39,29 @@ export function ExpectedActions({ tx, base, accounts, onClose, onDone }: {
     ...(tx.actions?.arrive ? [{ label: incoming ? "It arrived" : "It happened", hint: incoming ? "All of it, or part" : undefined, onPress: () => open("arrive") }] : []),
     ...(tx.actions?.edit ? [{ label: "Change it", hint: "Amount, date, account or who it's from", onPress: () => open("edit") }] : []),
     ...(tx.actions?.cancel ? [{ label: "Cancel it", destructive: true, onPress: () => open("cancel") }] : []),
+    // Recorded in, or moved to, an account someone keeps: it counts once its keeper says yes.
+    ...(tx.actions?.confirm ? [{ label: "Confirm it", onPress: () => void send(tx, { action: "confirm" }, "Confirmed").catch((e) => toast(errorText(e))) }] : []),
+    ...(tx.actions?.decline ? [{ label: "It isn't right", destructive: true, onPress: () => open("decline") }] : []),
+    ...(tx.actions?.withdraw ? [{ label: "Cancel it", destructive: true, hint: "Nothing has been counted yet",
+      onPress: () => void send(tx, { action: "cancel" }, "Cancelled").catch((e) => toast(errorText(e))) }] : []),
   ] : [];
 
-  async function post(body: Record<string, unknown>, done: string) {
-    if (!target) return;
-    await call(`${base}/transactions/${target.id}/`, { method: "POST", body: JSON.stringify(body) });
+  async function send(row: Tx, body: Record<string, unknown>, done: string) {
+    await call(`${base}/transactions/${row.id}/`, { method: "POST", body: JSON.stringify(body) });
     toast(done);
     setSheet(null);
     onDone();
+  }
+
+  async function post(body: Record<string, unknown>, done: string) {
+    if (target) await send(target, body, done);
   }
 
   return (
     <>
       <ActionSheet open={Boolean(tx) && !sheet} title={tx ? `${money(tx.amount, tx.currency)}: ${tx.description}` : ""} actions={actions} onClose={onClose} />
       {sheet === "arrive" && target ? <ArriveSheet tx={target} onClose={() => { setSheet(null); onClose(); }} post={post} /> : null}
-      {sheet === "edit" && target ? <EditSheet tx={target} accounts={accounts} onClose={() => { setSheet(null); onClose(); }} post={post} /> : null}
+      {sheet === "edit" && target ? <EditSheet tx={target} accounts={places(accounts)} onClose={() => { setSheet(null); onClose(); }} post={post} /> : null}
       <ReasonSheet
         open={sheet === "cancel"}
         title="Cancel the expected money"
@@ -59,6 +70,15 @@ export function ExpectedActions({ tx, base, accounts, onClose, onDone }: {
         destructive
         onClose={() => { setSheet(null); onClose(); }}
         onSubmit={async (reason) => post({ action: "cancel", reason }, "Cancelled")}
+      />
+      <ReasonSheet
+        open={sheet === "decline"}
+        title="Not confirmed"
+        prompt="What should they know?"
+        submitLabel="Send"
+        destructive
+        onClose={() => { setSheet(null); onClose(); }}
+        onSubmit={async (reason) => post({ action: "decline", reason }, "They've been told")}
       />
     </>
   );

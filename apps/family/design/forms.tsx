@@ -4,6 +4,7 @@ import { Check } from "lucide-react-native";
 import { errorText } from "@/lib/api";
 import { useTheme } from "./theme";
 import { FONT } from "./fonts";
+import { MoneyField } from "./MoneyField";
 import { Body, Meta, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
@@ -122,6 +123,8 @@ export type FormField = {
   required?: boolean;
   multiline?: boolean;
   keyboard?: "default" | "decimal-pad" | "numbers-and-punctuation";
+  /** An amount of money: the box shows commas ("1,234.50"); the value is still plain ("1234.50"). */
+  money?: boolean;
   /** A date: DD/MM/YYYY or a calendar; the value is YYYY-MM-DD (phase 5). */
   date?: boolean;
   /** A password: hidden as it's typed, never trimmed or auto-corrected. */
@@ -193,6 +196,16 @@ export function FormSheet({
           hint={f.hint}
           value={values[f.name] ?? ""}
           onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
+          error={i === fields.length - 1 ? error : null}
+        />
+      ) : f.money ? (
+        <MoneyField
+          key={f.name}
+          label={f.label}
+          hint={f.hint}
+          value={values[f.name] ?? ""}
+          onChangeText={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
+          autoFocus={i === 0}
           error={i === fields.length - 1 ? error : null}
         />
       ) : (

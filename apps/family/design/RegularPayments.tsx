@@ -16,6 +16,7 @@ import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
 import { isAmount, money, type Account, type Category } from "@/lib/finance";
 import { ISO_DATE } from "@/lib/dates";
+import { movable } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
 
 export type PaymentDue = {
@@ -108,13 +109,16 @@ export function DueList({ rows, onChanged, accounts, showFund, mask = (t: string
 function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; accounts?: Account[]; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<void> }) {
   const [amount, setAmount] = useState(due.outstanding);
   const [date, setDate] = useState(toDateParam(new Date()));
-  const [account, setAccount] = useState(due.account_id);
+  const [account, setAccount] = useState(() => {
+    const own = movable(accounts || []).filter((a) => a.currency === due.currency);
+    return !own.length || own.some((a) => a.id === due.account_id) ? due.account_id : own[0].id;
+  });
   const [reference, setReference] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const less = isAmount(amount) && Number(amount) < Number(due.outstanding);
-  const from = (accounts || []).filter((a) => a.currency === due.currency);
+  const from = movable(accounts || []).filter((a) => a.currency === due.currency);
   async function save() {
     if (!isAmount(amount)) return setError("Write the amount, e.g. 120 or 120.50.");
     if (!ISO_DATE.test(date)) return setError("Write the date as day/month/year.");

@@ -51,6 +51,22 @@ your family's records.
       <p align="center"><b>Analytics</b><br>Only from the records you are allowed to see</p>
     </td>
   </tr>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/investments-light.png">
+        <img src="docs/assets/investments-dark.png" alt="A treasury bill and a bond with progress bars, what was put in, what came back and the next payment" width="100%">
+      </picture>
+      <p align="center"><b>Investments</b><br>Bills, bonds and deposits that work out their own interest</p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: light)" srcset="docs/assets/investment-light.png">
+        <img src="docs/assets/investment-dark.png" alt="One treasury bill: day 61 of 182, what it has earned so far, and each person's part" width="100%">
+      </picture>
+      <p align="center"><b>Each person's part</b><br>Who put in what, what it has earned, and when it comes back</p>
+    </td>
+  </tr>
 </table>
 
 <p align="center"><sub>The console, with the made-up sample family. The pictures follow your light or dark setting.</sub></p>
@@ -96,7 +112,9 @@ flowchart LR
   show the way there ([phone permissions](docs/phone-permissions.md)).
 - **Calendar:** events, due tasks, your reminders and meetings together, birthdays by day and month only, and private links that put the family calendar into any calendar app.
 - **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
-- **Money:** family funds, requests and approvals, loans, investments. It is a ledger: it never moves real money.
+- **Money:** family funds with a keeper for each account, requests and approvals, loans, and books that add up to the cent. Bills, bonds
+  and deposits work out their own interest, and each person sees their part. Mistakes are deleted or corrected only when someone
+  else agrees. It is a ledger: it never moves real money ([how it works](docs/finance.md)).
 - **Records:** documents, property, businesses, education, and reports you can export.
 - **FamilyAI, if you want it:** ask in your own words, by voice or in a family chat with `@ai`. It finds people by nickname, counts
   for you, and prepares tasks, events and plans. It sees only what you may see, and does nothing until you confirm, unless you

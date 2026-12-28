@@ -84,7 +84,7 @@ def own_lifecycle(request) -> bool:
     """Family votes and private-access requests count their own votes and finish themselves: no stand-ins,
     and the general expiry rule leaves them alone."""
     meta = request.metadata or {}
-    return bool(meta.get("family_vote") or meta.get("private_access_id")
+    return bool(meta.get("family_vote") or meta.get("private_access_id") or meta.get("no_stand_in")
                 or request.source_object_type == "PrivateAccessRequest")
 
 

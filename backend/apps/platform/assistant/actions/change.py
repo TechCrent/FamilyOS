@@ -111,21 +111,29 @@ def _part(deps, kind: str, record_id: str, said: str) -> tuple[str, str]:
     return only or _pick(rows, said, PARTS[kind].what)
 
 
-def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:
+def _fund_rows(deps, fund_id: str, key: str) -> list[dict]:
+    """A fund's accounts or categories. Money goes to a multi-account's places, so those are listed instead of it, and
+    an account someone else keeps says who: what's recorded there waits for them."""
     from ..tools import pages
 
-    data = pages.read(deps, f"finance/entities/{fund_id}/") or {}
-    return _pick(data.get(key) or [], said, "account in that fund" if key == "accounts" else "category in that fund")
+    rows = (pages.read(deps, f"finance/entities/{fund_id}/") or {}).get(key) or []
+    if key != "accounts":
+        return rows
+    out = [{**p, "name": f"{a['name']}, {p['name']}"} for a in rows for p in (a.get("places") or [a]) if p is not a]
+    out += [a for a in rows if not a.get("places")]
+    return [{**a, "name": f"{a['name']} (kept by {a['keeper']['name']})"} if a.get("keeper") and not a.get("may_move") else a for a in out]
+
+
+def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:
+    return _pick(_fund_rows(deps, fund_id, key), said, "account in that fund" if key == "accounts" else "category in that fund")
 
 
 def _fund_options(deps, fund_id: str, key: str) -> tuple:
-    from ..tools import pages
-
-    return options(_named((pages.read(deps, f"finance/entities/{fund_id}/") or {}).get(key) or [])) if fund_id else ()
+    return options(_named(_fund_rows(deps, fund_id, key))) if fund_id else ()
 
 
 _FUND_KEYS = {"fund_account": "accounts", "fund_category": "categories"}
-_KINDS = {"date": "date", "moment": "moment", "money": "number", "number": "number", "yes": "choice", "choice": "choice",
+_KINDS = {"date": "date", "moment": "moment", "money": "number", "decimal": "number", "number": "number", "yes": "choice", "choice": "choice",
           "budget": "lines", "words": "lines", "people": "many", "accounts": "many", "person": "choice", "account": "choice"}
 SHORT = 300  # a longer text gets a taller box
 DETAIL = "detail:"  # before a detail's name, so it is never taken for the record or the part
@@ -162,7 +170,7 @@ def _value(f: F, said: str, *, deps, record_id: str):
     if f.kind == "moment":
         m = moment(said, what=f.label.lower())
         return m.isoformat(), when(m)
-    if f.kind == "money":
+    if f.kind in ("money", "decimal"):
         try:
             amount = Decimal(said.replace(",", ""))
         except InvalidOperation as exc:
@@ -267,6 +275,10 @@ class MakeChange(Action):
                 continue
             sent[f.name], shown = _value(f, said, deps=deps, record_id=record_id)
             rows.append((f.label, shown))
+        if change.strip() == "change_investment" and "return_value" in sent and "return_kind" not in sent:
+            # A rate said as "% a year" is a yearly rate, even on a record saved as "% in total": set it, and show it on the card.
+            sent["return_kind"] = "percent_year"
+            rows.append(("The rate is", choices(next(f for f in spec.fields if f.name == "return_kind"))["percent_year"]))
         if change.strip() == "change_event" and "starts_at" in sent and "ends_at" not in sent:
             if ends := _same_length(deps, record_id, sent["starts_at"]):
                 sent["ends_at"] = ends.isoformat()

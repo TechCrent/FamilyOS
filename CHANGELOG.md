@@ -5,6 +5,117 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.48.0] - 2026-12-28
+
+### Added
+
+- A wrong figure can be corrected: the amount, date, account or category of a record, an opening balance, or the amount, date,
+  currency and account of an investment. Another adult approves, and sees the old and new figures side by side.
+- Nothing is rewritten. The original entry is reversed on its own date and the right one is recorded, so the books read right on
+  every day.
+- Whoever keeps an account can ask to correct its records, even without managing the whole book.
+
+### Changed
+
+- A closed month, or later records that depend on the figure, stop a correction. The app says what to undo or reopen first.
+
+## [0.47.0] - 2026-12-28
+
+### Added
+
+- An account, a book, an investment, a budget or a contribution plan recorded by mistake can be deleted. It needs a reason, another
+  adult's approval, and the console's.
+- What still matters stops a deletion first: money in the account, dues still owed, an investment still running. The app says what
+  to settle.
+- "Recently deleted" keeps it for 30 days. Whoever asked, or the console, can restore it exactly as it was. After that a record
+  that was never used is erased; one with real entries stays hidden and its entries are kept.
+- The names of accounts, budgets, contribution plans and investments can be changed without an approval.
+
+### Security
+
+- Nothing can be recorded in a book or an account while it is being deleted.
+- Nobody approves their own request, and no stand-in can answer for a named approver.
+
+## [0.46.0] - 2026-12-28
+
+### Added
+
+- When several people invest together, each can have their own part, as an amount or a percentage. "Split equally" fills it in, and
+  the form says how much is still left to share out.
+- The investment shows what each person put in, their percentage, and their part of the profit and of what comes back.
+
+### Changed
+
+- The parts must add up to the whole. Leaving them all blank still means equal shares.
+- When a part changes, only the people whose part moved are told, without the amount in the notice.
+- Rolling an investment over keeps everyone's share in proportion.
+
+## [0.45.0] - 2026-12-28
+
+### Added
+
+- Treasury bills, bonds and fixed deposits work themselves out. Give the amount, the yearly rate and the term, and the maturity
+  date, the interest and the amount you get back are filled in as you type. All of them can be changed to what the bank's paper says.
+- A bond pays its interest every half-year unless you say otherwise, and shows each payment, the total and the gain or loss.
+- A progress bar shows the day, the days left, what has been earned so far and the next interest payment.
+- Roll-overs can be planned: the principal alone or with its interest, a number of times, until a date or until told otherwise. The
+  money page reminds you at maturity; the books never change by themselves. Earlier and later investments are linked.
+- Amount boxes on the finance forms show commas as you type.
+- FamilyAI can record a bill, a bond or a deposit with its rate and term.
+
+### Changed
+
+- "Treasury bill or bond" is now two kinds.
+- Interest is worked on the actual days over 365, in whole cents, and follows money added or taken out part-way.
+- Gains are shown in green and losses in red.
+
+### Fixed
+
+- Investments in different currencies are no longer added together in the analysis.
+- In the console's dark setting, the names in the investments list can be read. They were black on black.
+
+## [0.44.0] - 2026-12-28
+
+### Added
+
+- The finance page shows two totals: the money in funds, and the money invested. They never overlap, and different currencies are
+  listed, never added together.
+- A book's figures add up: started with, plus money in, minus money out, is what is there now. Opening balances show as what you
+  started with, not as income. Anything else is shown as "Other changes".
+- Investments are in the money history, and can be listed on their own. Tapping one opens it.
+
+## [0.43.0] - 2026-12-28
+
+### Added
+
+- A fund added from the console opens on its own page. While only the console can use it, the page says so and offers to give people
+  access, starting with whoever holds the console. FamilyAI's card offers the same.
+- The notice about a new fund says when your own account can't open it yet, and how to give it access.
+
+## [0.42.0] - 2026-12-28
+
+### Added
+
+- Multi-accounts: one account whose money is kept in several places, such as cash, a bank and a payment app. Each place has its own
+  balance, and the account shows the total. Its keeper arranges the places.
+- An ordinary account can become a multi-account. What is in it becomes its first place, with its history unchanged.
+- Paying from a multi-account asks which place the money comes from.
+
+## [0.41.0] - 2026-12-28
+
+### Added
+
+- Each account in a fund has its own keeper: the person who really holds that money. Only they move it, and the fund shows who holds
+  what.
+- Money a manager or the console records in someone else's account waits for its keeper's yes. It is in no total until then.
+- A keeper can hand an account over. The new keeper counts the money first, and a different amount is written down beside the books.
+- A new kind of account, Other, for money kept somewhere else, such as an app.
+
+### Changed
+
+- A fund has managers, not one keeper. `migrate` makes today's keeper the keeper of every account in the fund and one of its managers.
+  The second keeper can still see the fund.
+
 ## [0.40.0] - 2026-12-28
 
 ### Added

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_investments as vi, views_recurring as vr
+from . import totals, views, views_changes as vc, views_investments as vi, views_recurring as vr
 
 E = "entities/<uuid:entity_id>/"
 
@@ -9,6 +9,11 @@ urlpatterns = [
     path(E, views.FinancialEntityDetailView.as_view(), name="finance-entity-detail"),
     path(E + "accounts/", views.FinancialAccountCreateView.as_view(), name="finance-account-create"),
     path(E + "accounts/<uuid:account_id>/", views.FinancialAccountDetailView.as_view()),
+    path("accounts/<uuid:account_id>/keeper/", views.AccountKeeperView.as_view()),
+    path("accounts/<uuid:account_id>/hand-over/", views.AccountHandOverView.as_view()),
+    path("accounts/<uuid:account_id>/places/", views.PlaceView.as_view()),
+    path("accounts/<uuid:account_id>/make-multi/", views.MakeMultiView.as_view()),
+    path("handovers/<uuid:handover_id>/", views.HandoverActionView.as_view()),
     path(E + "categories/", views.CategoryView.as_view()),
     path(E + "transactions/", views.TransactionListView.as_view()),
     path(E + "transactions/<uuid:tx_id>/", views.TransactionActionView.as_view()),
@@ -54,11 +59,18 @@ urlpatterns = [
     path("approvers/", views.FamilyApproversView.as_view()),
     path("permissions/", views.PermissionsView.as_view()),
     path("approvers/<uuid:row_id>/", views.FamilyApproverDetailView.as_view()),
+    # Deleting and correcting with approval (finance/changes.py)
+    path("changes/", vc.ChangeListView.as_view()),
+    path("changes/edit/", vc.ChangeEditView.as_view()),
+    path("changes/preview/", vc.ChangePreviewView.as_view()),
+    path("changes/<uuid:change_id>/", vc.ChangeView.as_view()),
+    path("changes/<uuid:change_id>/<slug:action>/", vc.ChangeActionView.as_view()),
     path("me/", views.MyFinanceView.as_view()),
     path("me/history/", views.MyHistoryView.as_view()),
     # Money over any period, any accounts, any books.
     path("history/", views.AllHistoryView.as_view()),
     path("summary/", views.AllSummaryView.as_view()),
+    path("totals/", totals.TotalsView.as_view()),
     path(E + "summary/", views.EntitySummaryView.as_view()),
     # Investments
     path(E + "investments/", vi.BookInvestmentsView.as_view()),

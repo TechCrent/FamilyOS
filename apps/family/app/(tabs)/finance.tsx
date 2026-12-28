@@ -1,3 +1,4 @@
+import { ChangeList } from "@/design/FinanceChanges";
 import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
 import { Pressable, Text, View } from "react-native";
@@ -14,6 +15,7 @@ import { useApi } from "@/lib/useApi";
 import { AskForMoney, RequestList } from "@/design/MoneyRequests";
 import { DueList, type PaymentDue } from "@/design/RegularPayments";
 import { MyLoans } from "@/design/FamilyLoans";
+import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
@@ -31,6 +33,18 @@ import BookDetail from "@/app/book/[id]";
 
 const PAGES = ["overview", "requests", "investments", "history"] as const;
 type Page = (typeof PAGES)[number];
+
+/** The two totals on the overview (the server counts only what you may see). Money in investments is not in the funds' figure. */
+type Totals = {
+  funds: { books: number; currencies: { currency: string; held: string; owed: string; net: string }[] };
+  invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
+};
+
+/** "GHS 4,300.00 · USD 20.00": the main currency first, the others listed, never added together. */
+function perCurrency(rows: { currency: string; amount: string }[]): string {
+  const shown = rows.filter((r) => Number(r.amount) !== 0);
+  return shown.length ? shown.map((r) => money(r.amount, r.currency)).join(" · ") : "None";
+}
 
 /** One figure on the position card. */
 function Figure({ label, value, note, shown, onPress, hint }: { label: string; value: string; note: string; shown: boolean; onPress?: () => void; hint?: string }) {
@@ -59,12 +73,15 @@ function FinanceScreen() {
   // Regular payments to mark or acknowledge, across your books.
   const toPay = useApi<PaymentDue[]>("/finance/payments-due/");
   const books = useApi<Entity[]>("/finance/entities/");
+  const totalsApi = useApi<Totals>("/finance/totals/");
   // History: every movement in the books you may read, filtered.
   const [hPeriod, setHPeriod] = useState<PeriodValue>({ period: "all", from: "", to: "" });
   const [hBooks, setHBooks] = useState<string[]>([]);
   const [hAccounts, setHAccounts] = useState<string[]>([]);
   const [hDirection, setHDirection] = useState<"" | "in" | "out" | "move">("");
   const [hMine, setHMine] = useState<"all" | "mine">("all");
+  // Investments are money too: they're in the history, and can be shown on their own.
+  const [hWhat, setHWhat] = useState<"all" | "investments">("all");
   const oneBook = hBooks.length === 1 ? hBooks[0] : null;
   const oneBookDetail = useApi<{ accounts: { id: string; name: string }[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
   const historyQuery = [
@@ -73,6 +90,7 @@ function FinanceScreen() {
     oneBook && hAccounts.length ? `accounts=${hAccounts.join(",")}` : "",
     hDirection ? `direction=${hDirection}` : "",
     hMine === "mine" ? "mine=1" : "",
+    hWhat === "investments" ? "investments=only" : "investments=1",
   ].filter(Boolean).join("&");
   const history = usePaged<BookMoney>(page === "history" ? `/finance/history/?${historyQuery}` : null);
   const investments = usePaged<InvestmentRow>(page === "investments" ? "/finance/investments/mine/" : null);
@@ -81,6 +99,7 @@ function FinanceScreen() {
     void mine.reload();
     void toPay.reload();
     void books.reload();
+    void totalsApi.reload();
     void history.reload();
     void investments.reload();
   });
@@ -165,6 +184,16 @@ function FinanceScreen() {
   // What you owe: say you've paid it (the keeper confirms it), or dispute it (finance plan, Part C).
   const [dueMenu, setDueMenu] = useState<Due | null>(null);
   const [paying, setPaying] = useState<Due | null>(null);
+  // Where it was paid, so the right keeper is asked. Chosen first when the fund has more than one account.
+  const [choosingWhere, setChoosingWhere] = useState<Due | null>(null);
+  const [paidInto, setPaidInto] = useState("");
+  const startPaying = (d: Due) => {
+    const accounts = d.accounts || [];
+    setPaidInto(accounts.length === 1 ? accounts[0].id : "");
+    if (accounts.length > 1) setChoosingWhere(d);
+    else setPaying(d);
+  };
+  const paidTo = paying?.accounts?.find((a) => a.id === paidInto);
   const dueRow = (d: Due) => {
     const waitingKeeper = d.notice?.status === "waiting";
     const declined = d.notice?.status === "declined";
@@ -178,7 +207,7 @@ function FinanceScreen() {
           declined ? `Not confirmed: ${d.notice!.reason}` : null].filter(Boolean).join(" · ")}
         metaDanger={d.overdue && !waitingKeeper}
         aside={hidden.mask(money(d.outstanding, d.currency))}
-        status={d.status === "disputed" ? { label: "Disputed", tone: "warning" } : waitingKeeper ? { label: "Waiting for the keeper", tone: "info" } : null}
+        status={d.status === "disputed" ? { label: "Disputed", tone: "warning" } : waitingKeeper ? { label: `Waiting for ${d.notice!.keeper || "the keeper"}`, tone: "info" } : null}
         onPress={d.status === "disputed" ? undefined : () => setDueMenu(d)}
         accessibilityLabel={`${d.plan}, ${money(d.outstanding, d.currency)} owed.${waitingKeeper ? " You said you paid; waiting for the keeper." : ""} Tap for options.`}
       />
@@ -186,7 +215,11 @@ function FinanceScreen() {
   };
 
   const dues = toPay.data || [];
-  const waiting = (m?.requests_to_act?.length || 0) + dues.length;
+  const changed = () => {
+    void mine.reload();
+    void books.reload();
+  };
+  const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
   const { ask: askedFromQuick } = useLocalSearchParams<{ ask?: string }>();
@@ -204,6 +237,7 @@ function FinanceScreen() {
   const refreshAll = () => {
     void mine.refresh();
     void books.reload();
+    void totalsApi.reload();
     void history.reload();
     void investments.reload();
   };
@@ -239,6 +273,8 @@ function FinanceScreen() {
           <View style={{ gap: 10, marginBottom: 12 }}>
             <Segmented label="Whose money" value={hMine} onChange={setHMine} options={[{ id: "all", label: "Everything" }, { id: "mine", label: "To or from me" }]} />
             <PeriodFilter value={hPeriod} onChange={setHPeriod} />
+            <Chips label="What" value={hWhat} onChange={setHWhat}
+              options={[{ id: "all", label: "Everything" }, { id: "investments", label: "Investments" }]} />
             <Chips label="In or out" value={hDirection} onChange={setHDirection}
               options={[{ id: "", label: "All" }, { id: "in", label: "In" }, { id: "out", label: "Out" }, { id: "move", label: "Moves" }]} />
             {(books.data || []).length > 1 ? (
@@ -292,7 +328,7 @@ function FinanceScreen() {
             )}
             {waiting ? (
               <View style={{ marginTop: 12 }}>
-                <Rows><Row icon={HandCoins} title={`${waiting} ${waiting === 1 ? "request is" : "requests are"} waiting for you`} meta="Open Requests to decide" onPress={() => setPage("requests")} /></Rows>
+                <Rows><Row icon={HandCoins} title={`${waiting} ${waiting === 1 ? "thing is" : "things are"} waiting for you`} meta="Open Requests to decide" onPress={() => setPage("requests")} /></Rows>
               </View>
             ) : null}
 
@@ -308,6 +344,26 @@ function FinanceScreen() {
                 <SectionHead title="Your loans from family funds" aside={m.loans.length} />
                 <LocalPages keepScroll rows={m.loans}>{(rows) => <MyLoans loans={rows} onChanged={() => void mine.reload()} mask={hidden.mask} />}</LocalPages>
               </>
+            ) : null}
+
+            {totalsApi.data && (totalsApi.data.funds.books > 0 || totalsApi.data.invested.count > 0) ? (
+              <View style={{ marginTop: 16, backgroundColor: INK, borderRadius: 24, borderWidth: 1, borderColor: "#2A2A2A", overflow: "hidden" }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 8, paddingVertical: 6 }}>
+                  <Text style={{ color: "#F5F5F5", fontFamily: FONT.bold, fontSize: 14 }}>Funds and investments</Text>
+                  <EyeButton shown={hidden.shown} onToggle={hidden.toggle} color="#C8C8C8" />
+                </View>
+                <Figure shown={hidden.shown} label="Total in funds"
+                  value={perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.held })))}
+                  note={[`Held now in ${totalsApi.data.funds.books} ${totalsApi.data.funds.books === 1 ? "book" : "books"}, listed below`,
+                    totalsApi.data.funds.currencies.some((c) => Number(c.owed) !== 0)
+                      ? `owed on cards and loans: ${perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))}` : null,
+                  ].filter(Boolean).join(" · ")} />
+                <Figure shown={hidden.shown} label="Total invested"
+                  value={perCurrency(totalsApi.data.invested.currencies.map((c) => ({ currency: c.currency, amount: c.principal })))}
+                  note={totalsApi.data.invested.count ? `Money still in ${totalsApi.data.invested.count} ${totalsApi.data.invested.count === 1 ? "investment" : "investments"}, not counted in the funds`
+                    : "Nothing invested right now"}
+                  onPress={() => setPage("investments")} hint="Opens Investments" />
+              </View>
             ) : null}
 
             <SectionHead title="Books you can open" aside={allBooks.length || undefined} />
@@ -349,6 +405,8 @@ function FinanceScreen() {
           </>
         ) : page === "requests" ? (
           <>
+            <Handovers rows={m.handovers || []} showFund onChanged={changed} />
+            <MoneyToConfirm rows={m.to_confirm || []} showFund onChanged={changed} />
             {dues.length ? (
               <>
                 <SectionHead title="Regular payments" aside={dues.length} />
@@ -448,24 +506,31 @@ function FinanceScreen() {
         title={dueMenu ? `${dueMenu.plan} · ${money(dueMenu.outstanding, dueMenu.currency)}` : ""}
         onClose={() => setDueMenu(null)}
         actions={dueMenu ? [
-          ...(dueMenu.notice?.status === "waiting" ? [] : [{ label: "I've paid this", icon: CircleCheck, hint: "The keeper confirms it once the money is in", onPress: () => setPaying(dueMenu) }]),
+          ...(dueMenu.notice?.status === "waiting" ? [] : [{ label: "I've paid this", icon: CircleCheck, hint: "The keeper confirms it once the money is in", onPress: () => startPaying(dueMenu) }]),
           { label: "Dispute it", icon: MessageSquareWarning, hint: "If the amount or the date is wrong", onPress: () => setDisputing({ path: `/finance/dues/${dueMenu.id}/`, title: "Dispute a contribution", prompt: "What's wrong with this contribution?", done: "Dispute recorded" }) },
         ] : []}
+      />
+      <ActionSheet
+        open={Boolean(choosingWhere)}
+        title="Where did you pay it?"
+        onClose={() => setChoosingWhere(null)}
+        actions={(choosingWhere?.accounts || []).map((a) => ({ label: a.name, hint: a.keeper ? `Kept by ${a.keeper}` : undefined,
+          onPress: () => { setPaidInto(a.id); setPaying(choosingWhere); } }))}
       />
       <FormSheet
         open={Boolean(paying)}
         title="I've paid this"
-        intro={paying ? `${paying.plan} for ${paying.fund}. It counts once the keeper confirms the money arrived.` : undefined}
+        intro={paying ? `${paying.plan} for ${paying.fund}. It counts once ${paidTo?.keeper || "the keeper"} confirms the money arrived.` : undefined}
         fields={paying ? [
           { name: "amount", label: `Amount paid (${paying.currency})`, initial: paying.outstanding, keyboard: "decimal-pad", required: true },
           { name: "date", label: "Date paid", date: true, initial: toDateParam(new Date()), required: true },
           { name: "reference", label: "Reference (optional)", hint: "A mobile money or bank reference helps the keeper find it" },
         ] : []}
-        submitLabel="Send to the keeper"
+        submitLabel="Send"
         onClose={() => setPaying(null)}
         onSubmit={async (v) => {
           if (!paying) return;
-          await call(`/finance/dues/${paying.id}/`, { method: "POST", body: JSON.stringify({ action: "paid", amount: v.amount, date: v.date, reference: v.reference }) });
+          await call(`/finance/dues/${paying.id}/`, { method: "POST", body: JSON.stringify({ action: "paid", amount: v.amount, date: v.date, reference: v.reference, account_id: paidInto || undefined }) });
           toast("Sent. The keeper will confirm it.");
           void mine.reload();
         }}
@@ -483,6 +548,8 @@ function FinanceScreen() {
           void mine.reload();
         }}
       />
+      <ChangeList />
+      <ChangeList deleted onChanged={() => void mine.reload()} />
     </Screen>
   );
 }

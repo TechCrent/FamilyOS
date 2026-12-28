@@ -137,7 +137,7 @@ def _steps():
         ("add_business_contract", "Mensah Trading", {"title": "Cement supply", "kind": "supplier"}),
         ("add_business_project", "Mensah Trading", {"name": "New shop", "starts_on": str(TODAY)}),
         ("add_fund", "", {"name": "School fund", "entity_type": "purpose_fund", "purpose": "Fees"}),
-        ("add_fund_account", "School fund", {"name": "Fees account", "currency": "GHS"}),
+        ("add_fund_account", "School fund", {"name": "Fees account", "currency": "GHS", "keeper": "Ama"}),
         ("record_money", "School fund", {"kind": "income", "amount": "250", "date": str(TODAY), "description": "Gift", "account_id": "Fees account", "category_id": "Gifts"}),
         ("add_contribution_plan", "School fund", {"name": "Fees 2027", "amount": "100", "frequency": "monthly", "starts_on": str(SOON), "contributor_ids": "Ama, Kofi", "authority": "Family meeting"}),
         ("ask_for_money", "School fund", {"amount": "50", "description": "Books"}),
@@ -261,6 +261,7 @@ def _steps():
         ("stop_regular_payment", "School fund", {"reason": "Finished"}, "Lessons"),
         ("record_exchange_rate", "", {"from_currency": "USD", "to_currency": "GHS", "rate": "12.5", "as_of": str(TODAY)}),
         ("change_investment", "School fund", {"platform": "GCB Bank"}, "T-bill"),
+        ("change_investment", "School fund", {"return_value": "7.5"}, "T-bill"),  # a "% a year" rate also sets the kind to yearly
         ("record_on_investment", "School fund", {"kind": "payout", "amount": "5", "date": str(TODAY), "account_id": "Fees account"}, "T-bill"),
         ("restore_document", "Land title", {}),
         # Family decisions, education, services
@@ -313,7 +314,9 @@ def _steps():
 
 
 # Their own, or their own to ask for: the console may not, so Ama does these from the phone.
-PERSONAL = {"ask_for_service", "add_property", "change_property", "schedule_inspection", "add_utility", "add_insurance", "add_tenancy", "add_valuation",
+# Done by Ama, who keeps the School fund's account: only she moves its money.
+PERSONAL = {"record_on_investment", "record_loan_repayment", "mark_payment_made", "mark_payment_not_made",
+            "ask_for_service", "add_property", "change_property", "schedule_inspection", "add_utility", "add_insurance", "add_tenancy", "add_valuation",
             "add_business", "change_business", "add_customer_or_supplier", "add_business_contract", "add_business_project",
             "ask_for_money", "claim_expense", "change_document", "archive_document", "add_enrolment", "change_education_profile",
             "change_my_profile", "hand_over_task", "answer_invitation", "mute_chat", "pin_chat", "archive_chat", "review_service_provider", "review_app", "add_learning_goal", "restore_document",
@@ -461,6 +464,11 @@ def test_every_change_goes_from_card_to_record(world, family_group):
         if card.get("status") != "done":
             problems.append(f"{code}: {card.get('result') or card}")
     assert not problems, "\n".join(problems)
+    from decimal import Decimal
+
+    from apps.departments.finance.models import Investment
+    saved = Investment.objects.get(name="T-bill")  # a "7.5% a year" said about a record with no yearly rate really sets the kind
+    assert saved.return_kind == "percent_year" and saved.return_value == Decimal("7.5")
 
 
 # --- Who may, and what stays closed ---

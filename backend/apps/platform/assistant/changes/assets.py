@@ -52,8 +52,9 @@ CHANGES = {
         NAME, F("entity_type", "Kind", "choice", choices=("family_fund", "purpose_fund"), default="family_fund"),
         F("purpose", "For", limit=500), F("primary_currency", "Currency", default=home_currency, limit=3), ABOUT), sensitive=True),
     "add_fund_account": Change("money", "Add this account to the fund?", "Account added", "finance/entities/{id}/accounts/", (
-        NAME, F("account_type", "Kind", "choice", choices=("cash", "bank", "savings", "mobile_money"), default="bank"),
-        CURRENCY, F("institution_name", "Bank or provider", limit=255)), on="fund", sensitive=True),
+        NAME, F("account_type", "Kind", "choice", choices=("cash", "bank", "savings", "mobile_money", "other"), default="bank"),
+        F("keeper", "Kept by", "account", required=True), CURRENCY,
+        F("institution_name", "Bank, app or provider", limit=255)), on="fund", sensitive=True),
     "record_money": Change("money", "Record this money?", "Money recorded", "finance/entities/{id}/transactions/", (
         F("kind", "Money", "choice", required=True, choices=("income", "expense", "transfer")),
         F("amount", "Amount", "money", required=True), F("date", "On", "date", required=True),
@@ -76,7 +77,13 @@ CHANGES = {
     "add_investment": Change("money", "Record this investment?", "Investment recorded", "finance/entities/{id}/investments/", (
         NAME, F("kind", "Kind", "choice", required=True, choices="finance.Investment.kind", without=("other",)),
         F("platform", "Held with", required=True, limit=255), F("amount", "Amount", "money", required=True), CURRENCY,
-        F("invested_on", "Invested on", "date", required=True), F("maturity_on", "Matures", "date"),
+        F("invested_on", "Bought on", "date", required=True), F("start_on", "Starts on (if not the day bought)", "date"),
+        F("term_days", "Term in days (bills and deposits)", "number"), F("maturity_on", "Matures", "date"),
+        F("return_value", "Interest rate (% a year)", "decimal"), F("face_value", "Face value (bonds)", "money"),
+        F("payout_frequency", "Interest paid (bonds)", "choice", choices="finance.Investment.payout_frequency"),
+        F("rollover_kind", "Roll over", "choice", choices=("none", "principal", "principal_interest")),
+        F("rollover_for", "Roll over for", "choice", choices=("times", "until", "open")), F("rollover_times", "Roll over this many times", "number"),
+        F("rollover_until", "Roll over until", "date"),
         F("paid_from_id", "Paid from", "fund_account"), F("investors", "Whose", "people", required=True)), on="fund", sensitive=True,
         body=lambda id, item, v: {**v, "investors": [{"person_id": p} for p in v["investors"]]}),
     # --- Documents (a file itself can't be added here) ---
@@ -115,7 +122,7 @@ CHANGES = {
         F("step", "Do", "choice", required=True, choices=("start", "complete", "cancel")), F("findings", "Found, or why it's cancelled")),
         on="property", part="inspection"),
     "record_meter_reading": Change("property", "Record this reading?", "Reading recorded", "properties/{id}/utilities/{item}/reading/", (
-        F("value", "Reading", "money", required=True), F("unit", "Unit", required=True, limit=32), F("read_on", "On", "date", required=True)),
+        F("value", "Reading", "decimal", required=True), F("unit", "Unit", required=True, limit=32), F("read_on", "On", "date", required=True)),
         on="property", part="property_utility"),
     "move_tenancy": Change("property", "Update this tenancy?", "Tenancy updated", "properties/{id}/tenancies/{item}/{step}/", (
         F("step", "Do", "choice", required=True, choices=("activate", "notice", "end")), F("note", "Note", limit=500),
@@ -170,7 +177,7 @@ CHANGES = {
     "record_borrowing": Change("money", "Record this loan?", "Loan recorded", "finance/entities/{id}/loans/", (
         F("counterparty", "Borrowed from", required=True, limit=255), F("principal", "Amount", "money", required=True),
         F("term_months", "Over (months)", "number", required=True), F("first_due_on", "First payment", "date", required=True),
-        F("annual_interest_rate", "Yearly interest %", "money", default="0"), F("purpose", "For", limit=500)), on="fund",
+        F("annual_interest_rate", "Yearly interest %", "decimal", default="0"), F("purpose", "For", limit=500)), on="fund",
         sensitive=True, fixed=(("direction", "borrowed"),)),
     "add_regular_payment": Change("money", "Add this regular payment?", "Regular payment added", "finance/entities/{id}/regular-payments/", (
         NAME, F("payee", "Paid to", required=True, limit=255), F("amount", "Amount", "money", required=True),
@@ -187,14 +194,19 @@ CHANGES = {
         fixed=(("action", "stop"),)),
     "record_exchange_rate": Change("money", "Record this rate?", "Rate recorded", "finance/rates/", (
         F("from_currency", "From", required=True, limit=3), F("to_currency", "To", required=True, limit=3),
-        F("rate", "Rate", "money", required=True), F("as_of", "On", "date", required=True), F("source", "Source", limit=255)), sensitive=True),
+        F("rate", "Rate", "decimal", required=True), F("as_of", "On", "date", required=True), F("source", "Source", limit=255)), sensitive=True),
     "prepare_payment": Change("money", "Send this payment for approval?", "Sent for approval", "finance/entities/{id}/payments/", (
         F("payee", "Paid to", required=True, limit=255), F("amount", "Amount", "money", required=True), F("description", "For", required=True, limit=500),
         F("from_account_id", "From account", "fund_account", required=True), F("category_id", "Category", "fund_category", required=True)),
         on="fund", sensitive=True, fixed=(("kind", "vendor"),)),
     "change_investment": Change("money", "Change this investment?", "Investment changed", "finance/investments/{item}/", (
-        F("name", "Name", limit=255), F("platform", "Held with", limit=255), F("maturity_on", "Matures", "date"),
-        F("notes", "Notes")), method="PATCH", on="fund", part="investment", sensitive=True),
+        F("name", "Name", limit=255), F("platform", "Held with", limit=255), F("start_on", "Starts on", "date"), F("maturity_on", "Matures", "date"),
+        F("return_value", "Interest rate (% a year)", "decimal"),
+        F("return_kind", "The rate is", "choice", choices="finance.Investment.return_kind", without=("percent_total", "amount", "profit_share", "not_agreed")),
+        F("term_days", "Term in days", "number"),
+        F("rollover_kind", "Roll over", "choice", choices=("none", "principal", "principal_interest")),
+        F("rollover_for", "Roll over for", "choice", choices=("times", "until", "open")), F("rollover_times", "Roll over this many times", "number"),
+        F("rollover_until", "Roll over until", "date"), F("notes", "Notes")), method="PATCH", on="fund", part="investment", sensitive=True),
     "record_on_investment": Change("money", "Record this on the investment?", "Recorded", "finance/investments/{item}/records/", (
         F("kind", "What", "choice", required=True, choices=("payout", "withdrawal", "top_up", "valuation", "fee")),
         F("amount", "Amount", "money", required=True), F("date", "On", "date", required=True), F("account_id", "Account", "fund_account"),

@@ -2,7 +2,8 @@
  * Your money history: money paid to you (requests,
  * loans, claims) and money you paid (contributions, repayments), across every fund.
  */
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react-native";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Sprout } from "lucide-react-native";
+import { router } from "expo-router";
 import { Row, Rows } from "./ui";
 import { formatDate, labelFor, statusTone } from "@/lib/format";
 import { money } from "@/lib/finance";
@@ -59,6 +60,10 @@ export type BookMoney = {
   status: string;
   description: string;
   category: string | null;
+  /** Set when the record is about an investment: tapping opens it. */
+  investment_id?: string | null;
+  /** An investment paid from outside the books: it moved no money in or out of an account. */
+  outside_books?: boolean;
 };
 
 export function BookMoneyRows({ rows, mask = (t: string) => t }: { rows: BookMoney[]; mask?: (text: string) => string }) {
@@ -67,11 +72,12 @@ export function BookMoneyRows({ rows, mask = (t: string) => t }: { rows: BookMon
       {rows.map((r) => (
         <Row
           key={r.id}
-          icon={r.direction === "in" ? ArrowDownLeft : r.direction === "out" ? ArrowUpRight : ArrowLeftRight}
+          icon={r.investment_id ? Sprout : r.direction === "in" ? ArrowDownLeft : r.direction === "out" ? ArrowUpRight : ArrowLeftRight}
           strong={false}
           title={r.description || r.kind_label}
-          meta={[r.fund, r.direction === "move" ? `${r.account} → ${r.to_account || ""}` : r.account, r.category, formatDate(r.date)]
+          meta={[r.fund, r.investment_id ? [r.kind_label, r.account].filter(Boolean).join(" \u00b7 ") : r.direction === "move" ? `${r.account} → ${r.to_account || ""}` : r.account, r.category, formatDate(r.date)]
             .filter(Boolean).join(" \u00b7 ")}
+          onPress={r.investment_id ? () => router.push({ pathname: "/investment/[id]", params: { id: r.investment_id as string } }) : undefined}
           aside={r.amount === null ? undefined : mask(`${r.direction === "in" ? "+" : r.direction === "out" ? "\u2212" : ""}${money(r.amount, r.currency)}`)}
           asideTone={r.status === "reversed" || r.status === "cancelled" || r.direction === "move" ? "move" : r.direction}
           status={r.status === "settled" || r.status === "reconciled" ? null : { label: labelFor(r.status), tone: statusTone(r.status) }}

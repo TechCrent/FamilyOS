@@ -5,9 +5,11 @@ from celery import shared_task
 def finance_daily_task() -> dict:
     """Create upcoming contribution dues and remind contributors of what's due
     soon or overdue (§10.4, §45.1)."""
-    from . import recurring
+    from . import keepers, recurring
     from .investments import send_alerts
     from .services import remind_dues
 
+    from . import changes_clean
+
     return {"reminders_sent": remind_dues(), "investment_alerts": send_alerts(),
-            "regular_payments": recurring.remind()}
+            "regular_payments": recurring.remind(), "keepers_reminded": keepers.remind(), "deleted_records": changes_clean.run()}

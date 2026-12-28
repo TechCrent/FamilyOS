@@ -1,0 +1,85 @@
+# Money
+
+FamilyOS keeps the family's books. **It is a ledger: it never moves real money.** Someone sends the money outside the app and
+records it here.
+
+Every entry is double: what leaves one place arrives in another. Posted entries are never edited or removed. A mistake is
+reversed, and the reversal stays in the history.
+
+> **Before you update a server that already has money in it, back up the database** ([how](backup-recovery.md)). Several updates
+> change how money is stored. Each is tested on a database with data in it, but a backup is the only way back.
+
+## Books, and who may do what
+
+A book is a set of accounts: a family fund, a welfare fund, or one person's own money.
+
+| Who | What they may do |
+|---|---|
+| **Manager** | Runs the book: accounts, budgets, plans, requests. Sees everything in it |
+| **Approver** | Says yes or no to payments and to changes. Nobody approves their own request |
+| **Keeper** | Holds the money of one account, such as the person with the bank card. Records what goes in and out of it |
+| **Viewer** | Sees the book |
+
+A personal book is its owner's. Under-18s don't see amounts in family funds unless a parent, their guardian or the family manager
+allows it.
+
+### Keepers
+
+Every account of a fund has one keeper: the person who really holds that money. Only they move it. What a manager or the
+console records in someone else's account waits for its keeper's yes, and counts in no total until then.
+
+A keeper can hand an account over. The new keeper counts the money first, and a different amount is written down beside the books.
+
+### Accounts in several places
+
+When one account's money is kept in several places, such as cash, a bank and a payment app, make it a **multi-account**. Each
+place has its own balance, the account shows the total, and its keeper arranges the places. An ordinary account can become one: what
+is in it becomes the first place, with its history unchanged.
+
+### Funds added in the console
+
+A new fund opens on its own page. While only the console can use it, the page says so and offers to give people access.
+
+## Totals that add up
+
+For any period and each currency: **started with + money in − money out = what is there now**. If something else changed the
+balance, such as an exchange difference, it has a line of its own.
+
+The money page shows two totals that never overlap: money in funds, and money invested. Different currencies are listed next to each
+other, never added together.
+
+## Investments
+
+| Kind | What you give | What is worked out |
+|---|---|---|
+| Treasury bill, fixed deposit | Principal, yearly rate, how many days | Maturity date, interest, amount back |
+| Bond | Face value, price paid, coupon rate, maturity date | Every payment and its date, total interest, gain or loss |
+| Shares, digital assets, land, a business, anything else | What was put in, and what you expect | Gains and losses as you record them |
+
+- Interest is counted on the actual days over a 365-day year, in whole cents. **Your bank's paper wins:** type its figure over
+  the one worked out, and that is kept.
+- The lengths offered for a bill are only suggestions. Any number of days works.
+- A **roll-over plan** says what should happen at maturity. FamilyOS reminds you on the day. It never records the new investment by
+  itself, because the rate has usually changed.
+- When several people invest together, each has a **part**, as an amount or a percentage. The parts must add up to the whole.
+
+These figures are for your records. They aren't advice about what to invest in.
+
+## Delete and correct
+
+| | Delete | Correct |
+|---|---|---|
+| **For** | An account, book, investment, budget or plan that shouldn't exist | A wrong amount, date, account or category |
+| **Who agrees** | The console and another adult | Another adult |
+| **What happens** | It is hidden, and can be restored for 30 days | The entry is reversed on its own date and the right one is recorded |
+| **Afterwards** | Never used: erased. Has real entries: stays hidden, entries kept | Both entries stay in the history |
+
+The app refuses while something still depends on the record, such as money left in an account or a month that is closed, and says
+what to do first. In a private book the approver sees only the name and the reason, or for a correction that one record's old and new figures.
+
+A request that nobody answers ends after 14 days.
+
+## Currency
+
+Each book has a main currency, and each account its own. A new book starts with the server's currency
+([region.md](setup/region.md)).

@@ -152,22 +152,29 @@ def announce(*, account, family_group, method: str, segment: str, route: str, ob
     # All that is left for someone who may not see the record: the area, never what it was.
     hidden = f"Something was {did} {area}"
 
+    meta = {"console_change": True, "route": route, "family_news": family_wide}
+
     def about(recipient) -> dict:
         holder = steward is not None and recipient.person_id == steward.id
-        words = {"title": (saying.to(recipient, holder=holder) if saying else title)[:255],
+        words = {"title": (saying.to(recipient, holder=holder) if saying else title)[:255], "body": body, "metadata": meta,
                  "source_object_type": object_type, "source_object_id": object_id}
         # The console's holder made this change, so its own words reach them even where their family account can't open
         # the record. Without a record to open, the notice isn't hidden from them.
-        if saying and holder and not can_view_record(account=recipient, family_group=family_group,
-                                                     object_type=object_type, object_id=object_id):
+        # A fund is named to them too, and the notice says why it doesn't open.
+        fund = object_type == "FinancialEntity" and bool(object_id) and method != "DELETE"
+        if (saying or fund) and holder and not can_view_record(
+                account=recipient, family_group=family_group, object_type=object_type, object_id=object_id):
             words |= {"source_object_type": "", "source_object_id": ""}
+            if fund:
+                words |= {"body": f"{body} Your own account can't open it yet. Give it access from the fund's page in the console.",
+                          "metadata": {**meta, "opens_nothing": True}}
         return words
 
     # dedupe: the same words about the same record reach a person once in ten minutes, however many calls it took.
     return [
         create_notification(
-            dedupe=True, recipient=r, department=department, family_group=family_group, body=body, **about(r),
-            locked_preview=hidden, tag=tag, metadata={"console_change": True, "route": route, "family_news": family_wide},
+            dedupe=True, recipient=r, department=department, family_group=family_group, **about(r),
+            locked_preview=hidden, tag=tag,
         )
         for r in recipients if str(r.id) not in already
     ]

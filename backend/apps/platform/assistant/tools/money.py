@@ -3,6 +3,7 @@ go out of the books they may look into (`recurring.upcoming`: wages, rent), and 
 properties whose tenancies they may see (properties' own `presenters.tenancy_dict`, under the same access rule as the property screen)."""
 
 from __future__ import annotations
+from apps.platform.common.text import money_text
 
 from decimal import Decimal
 
@@ -43,7 +44,7 @@ def payments_due(ctx, offset: int = 0) -> str:
     for d in recurring.upcoming(account=deps.account, family_group=deps.family_group):
         book = d.plan.entity
         state = "waiting for an approver to acknowledge" if d.waiting else "overdue" if d.due_on < today else "to be paid"
-        text = (f"{d.plan.name}: {book.name} pays {d.plan.payee} | due {_day(d.due_on)} | {d.plan.currency} {d.amount_due}, "
+        text = (f"{d.plan.name}: {book.name} pays {d.plan.payee} | due {_day(d.due_on)} | {money_text(d.plan.currency, d.amount_due)}, "
                 f"{d.amount_paid} paid | {d.get_status_display()}, {state}" + (f" | reason: {d.reason}" if d.reason else ""))
         rows.append(Row(type="FinancialEntity", id=str(book.id), title=f"{d.plan.name}, {_day(d.due_on)}, {book.name}", text=text))
     for prop, acts in visible_properties(account=deps.account, family_group=deps.family_group):

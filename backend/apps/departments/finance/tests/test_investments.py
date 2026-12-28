@@ -250,7 +250,7 @@ def test_the_console_records_for_a_member_who_confirms_or_disputes(fund, console
     inv = _tbill(p, e, bank, who="kofi", investors=("nana",), return_kind="not_agreed", return_value="")
     inv = inv_s.update_investment(actor=console, inv=inv, data={"return_kind": "percent_year", "return_value": "25"})
     assert inv.confirmation == "unconfirmed"
-    assert Notification.objects.filter(recipient=p["nana"], title__contains="The console changed", title__endswith=": expected return").exists()
+    assert Notification.objects.filter(recipient=p["nana"], title__contains="The console changed", title__endswith=": interest rate").exists()
     history = inv_s.history(inv, inv_s.rights(p["nana"], inv))
     assert any("Family affairs manager" in (h["by"] or "") for h in history)
     with pytest.raises(PermissionDeniedError):

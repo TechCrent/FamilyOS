@@ -20,6 +20,8 @@ from django.db.models import Q
 from apps.platform.common.home import home_currency
 from apps.platform.common.models import SoftArchiveModel, TimeStampedModel, UUIDPrimaryKeyModel
 
+from .managers import NotArchivedManager, NotDeletedManager
+
 MONEY = {"max_digits": 18, "decimal_places": 2}
 RATE = {"max_digits": 20, "decimal_places": 8}
 ZERO = Decimal("0.00")
@@ -81,17 +83,20 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     restricted = models.BooleanField(
         default=False, help_text="Restricted fund: money may only be used for its stated purpose."
     )
-    # Roles. The keeper holds the
-    # money: records it, releases it, hands the fund over. An optional second keeper
-    # can do the same. Approvers are the fund's "approve" grants, or else the
-    # family-wide approvers (FamilyFinanceApprover). One approval is always enough.
+    # Approvers are the fund's "approve" grants, or else the family-wide approvers (FamilyFinanceApprover). One approval
+    # is always enough. `keeper` and `second_keeper` are no longer used: each account has its own keeper
+    #. They stay for one release, so that change can be undone.
     keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     second_keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     default_account = models.ForeignKey("FinancialAccount", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
-                                        help_text="Where money requests are paid from unless the keeper picks another.")
+                                        help_text="Where money requests are paid from unless a manager picks another.")
     # Payment authorisation policy (§18.3): every payment needs one approver other than
     # its preparer. One approval is always enough, however
     # many approvers there are (the two-approval threshold was removed).
+
+    # A book deleted with approval is archived, and its default manager hides it (changes.py).
+    objects = NotArchivedManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name_plural = "financial entities"
@@ -153,6 +158,7 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
         CREDIT = "credit", "Credit card / credit line"
         LIABILITY = "liability", "Loan or other liability"
         OTHER = "other", "Other"
+        MULTI = "multi", "Multi-account"
 
     class Status(models.TextChoices):
         PROPOSED = "proposed", "Proposed"
@@ -163,10 +169,17 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
         CLOSED = "closed", "Closed"
 
     LIABILITY_TYPES = {AccountType.CREDIT, AccountType.LIABILITY}
+    # What a multi-account's places may be. An "other" place is named in institution_name.
+    PLACE_TYPES = {AccountType.CASH, AccountType.BANK, AccountType.SAVINGS, AccountType.MOBILE_MONEY, AccountType.OTHER}
 
     entity = models.ForeignKey(
         FinancialEntity, on_delete=models.CASCADE, related_name="accounts"
     )
+    # Who physically holds this money. Null: nobody yet, or a personal book.
+    # A place always has its multi-account's keeper; keepers.py changes them together.
+    keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_accounts")
+    # The multi-account this is a place of. One level only: a multi-account has no parent and no ledger account.
+    parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="places")
     name = models.CharField(max_length=255)
     account_type = models.CharField(
         max_length=32, choices=AccountType.choices, default=AccountType.BANK
@@ -189,8 +202,47 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     credit_limit = models.DecimalField(**MONEY, null=True, blank=True)
     interest_rate = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
 
+    # An account deleted with approval is archived, and its default manager hides it (changes.py).
+    objects = NotArchivedManager()
+    all_objects = models.Manager()
+
     class Meta:
         ordering = ["name"]
+
+    @property
+    def is_multi(self) -> bool:
+        return self.account_type == self.AccountType.MULTI
+
+
+class AccountHandover(UUIDPrimaryKeyModel, TimeStampedModel):
+    """An account given to a keeper, and the balance they say they got. Handed over by the old keeper, it takes effect
+    when the new one confirms; set by the console, it already has, and only the balance waits."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting", "Waiting for the new keeper"
+        CONFIRMED = "confirmed", "Confirmed"
+        DECLINED = "declined", "Declined"
+        CANCELLED = "cancelled", "Cancelled"
+
+    account = models.ForeignKey(FinancialAccount, on_delete=models.CASCADE, related_name="handovers")
+    from_keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    to_keeper = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    reason = models.TextField(blank=True)
+    immediate = models.BooleanField(default=False, help_text="They were made the keeper at once; only the balance waits.")
+    # [{"account_id", "name", "currency", "recorded", "counted"}], one for each place.
+    balances = models.JSONField(default=list, blank=True)
+    differs = models.BooleanField(default=False)
+    note = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.WAITING)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["account"], condition=models.Q(status="waiting"), name="one_waiting_handover_per_account"),
+        ]
 
 
 class FinancialAccessGrant(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
@@ -401,6 +453,7 @@ class Transaction(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Status(models.TextChoices):
         EXPECTED = "expected", "Expected (forecast)"
+        AWAITING = "awaiting", "Waiting for the keeper"  # recorded for, or moved to, someone else's account; not counted
         PENDING = "pending", "Pending"
         SETTLED = "settled", "Settled"
         RECONCILED = "reconciled", "Reconciled"
@@ -435,6 +488,7 @@ class Transaction(UUIDPrimaryKeyModel, TimeStampedModel):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     reconciliation = models.ForeignKey("Reconciliation", null=True, blank=True, on_delete=models.SET_NULL, related_name="transactions")
     status_reason = models.TextField(blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)  # while it waits for a keeper
 
     class Meta:
         ordering = ["-date", "-created_at"]
@@ -497,6 +551,11 @@ class Budget(UUIDPrimaryKeyModel, TimeStampedModel):
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     approved_at = models.DateTimeField(null=True, blank=True)
     notes = models.TextField(blank=True)
+    # Set when it is deleted with approval; the default manager then hides it (changes.py).
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = NotDeletedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["-starts_on", "-version"]
@@ -535,6 +594,11 @@ class ContributionPlan(UUIDPrimaryKeyModel, TimeStampedModel):
     contributors = models.ManyToManyField("identity.Person", related_name="contribution_plans")
     is_active = models.BooleanField(default=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    # Set when it is deleted with approval; the default manager then hides it (changes.py).
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = NotDeletedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["name"]
@@ -584,6 +648,8 @@ class DuePaymentNotice(UUIDPrimaryKeyModel, TimeStampedModel):
     due = models.ForeignKey(ContributionDue, on_delete=models.CASCADE, related_name="notices")
     reported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     amount = models.DecimalField(**MONEY)
+    # Where it was paid, so that account's keeper confirms it. Null on older ones.
+    account = models.ForeignKey(FinancialAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     paid_on = models.DateField()
     reference = models.CharField(max_length=128, blank=True)
     note = models.TextField(blank=True)
@@ -885,7 +951,8 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     they are kept ("Recovery phrase in Ada's vault")."""
 
     class Kind(models.TextChoices):
-        TBILL = "tbill", "Treasury bill or bond"
+        TBILL = "tbill", "Treasury bill"
+        BOND = "bond", "Bond"
         FIXED_DEPOSIT = "fixed_deposit", "Fixed deposit"
         DIGITAL_ASSET = "digital_asset", "Digital asset"
         BUSINESS_STAKE = "business_stake", "Business stake"
@@ -911,6 +978,7 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
         ONCE = "once", "Once"
         MONTHLY = "monthly", "Monthly"
         QUARTERLY = "quarterly", "Quarterly"
+        HALF_YEARLY = "half_yearly", "Half-yearly"
         YEARLY = "yearly", "Yearly"
 
     class Risk(models.TextChoices):
@@ -940,7 +1008,11 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     property_id = models.UUIDField(null=True, blank=True)
     external_reference = models.CharField(max_length=128, blank=True)
     currency = models.CharField(max_length=3)
-    invested_on = models.DateField()
+    invested_on = models.DateField(help_text="The purchase date: when the money left.")
+    # Bills, bonds and deposits: interest runs from here (empty: from the purchase date).
+    start_on = models.DateField(null=True, blank=True)
+    term_days = models.PositiveIntegerField(null=True, blank=True, help_text="Bills and deposits: how many days it runs.")
+    face_value = models.DecimalField(**MONEY, null=True, blank=True, help_text="Bonds: what interest is worked on; the amount invested is the price paid.")
     amount_invested = models.DecimalField(**MONEY, help_text="All the money put in, top-ups included.")
     capital = models.DecimalField(**MONEY, default=ZERO, help_text="Money still in it (cost), after money taken out.")
     capital_base = models.DecimalField(**MONEY, default=ZERO, help_text="That cost in the book's currency, at the rates it went in.")
@@ -976,6 +1048,22 @@ class Investment(UUIDPrimaryKeyModel, TimeStampedModel):
     dispute_reason = models.TextField(blank=True)
     # Alerts already sent ("2026-12-01:soon"), so each goes once.
     alerts_sent = models.JSONField(default=list, blank=True)
+    # Roll-over plan: what happens at maturity (it is never posted by itself: the rate usually changes).
+    rollover_kind = models.CharField(max_length=20, blank=True, default="none")
+    rollover_for = models.CharField(max_length=8, blank=True, help_text="times, until or open")
+    rollover_times = models.PositiveIntegerField(null=True, blank=True)
+    rollover_until = models.DateField(null=True, blank=True)
+    # What the person typed themselves (kept so top-ups and undoing them can move it and put it back exactly).
+    typed_total = models.DecimalField(**MONEY, null=True, blank=True, help_text="The expected total as typed, before top-ups and withdrawals after it.")
+    typed_total_at = models.DateTimeField(null=True, blank=True)
+    maturity_from_term = models.BooleanField(default=False, help_text="The maturity date was worked out from the term (so a new start moves it).")
+    typed_payout_base = models.DecimalField(**MONEY, null=True, blank=True, help_text="The principal the typed payment amount was typed for.")
+    rolled_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="rolled_onward")
+    # Set when it is deleted with approval; the default manager then hides it (changes.py).
+    deleted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+    objects = NotDeletedManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["-invested_on", "-created_at"]
@@ -1050,3 +1138,5 @@ class LargePaymentAlert(UUIDPrimaryKeyModel, TimeStampedModel):
     entity = models.OneToOneField(FinancialEntity, on_delete=models.CASCADE, related_name="large_payment_alert")
     threshold = models.DecimalField(**MONEY)
     set_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+
+from .models_changes import FinanceChange  # noqa: E402,F401  (kept in its own file)

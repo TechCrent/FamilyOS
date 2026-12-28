@@ -1,9 +1,11 @@
+import { ChangeAsk, ChangeList } from "@/design/FinanceChanges";
+import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { useCallback, useEffect, useState } from "react";
 import { MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
 import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeftRight, ArrowUpRight, Banknote, BarChart3, CircleCheck, HandCoins, History, Inbox, LayoutDashboard, Plus, Receipt, Scale, Star, X } from "lucide-react-native";
-import { ActionSheet, Body, Card, Chips, Dropdown, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, Title, TextField, moneyColor, useToast, type MoneyTone } from "@/design/ui";
+import { ArrowLeftRight, ArrowUpRight, Banknote, BarChart3, CircleCheck, HandCoins, History, Inbox, LayoutDashboard, Plus, Receipt, Scale, X } from "lucide-react-native";
+import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, Title, TextField, moneyColor, useToast, type MoneyTone } from "@/design/ui";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { RecordSheet } from "@/design/RecordSheet";
 import { ReasonSheet } from "@/design/forms";
@@ -11,7 +13,8 @@ import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
-import { accessWords, isAmount, money, paymentActions, type Book, type ClaimRow, type Payment, type Tx, type Who } from "@/lib/finance";
+import { movable, places, waitsFor } from "@/lib/accounts";
+import { accessWords, isAmount, money, paymentActions, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { AskForMoney, RequestList, type MoneyRequest } from "@/design/MoneyRequests";
@@ -19,12 +22,13 @@ import { ExpectedActions } from "@/design/ExpectedMoney";
 import { FundLoans, type LoanRow } from "@/design/FamilyLoans";
 import { canAct, DueList, RegularPayments, type RegularBook } from "@/design/RegularPayments";
 import { DateField } from "@/design/DateField";
-import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { ISO_DATE } from "@/lib/dates";
 import { AreaBar, useAreaPage, type AreaAction, type AreaPage } from "@/design/AreaBar";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { LocalPages } from "@/design/PagedList";
 import { FundRecords, TxRow } from "@/design/FundRecords";
+import { FundAccounts } from "@/design/FundAccounts";
+import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
 import { InvestmentRows } from "@/design/Investments";
 import type { InvestmentRow } from "@/lib/investments";
 import { useApi } from "@/lib/useApi";
@@ -35,9 +39,9 @@ import { useDetailParams } from "@/design/Split";
 import { useRefocus } from "@/lib/useRefocus";
 
 const ALL_PAGES = ["overview", "waiting", "requests", "lending", "history", "reports"] as const;
-/** A member's "I've paid", waiting for a keeper to confirm (finance plan, Part C). */
+/** An "I've paid", waiting for the keeper of the account it went to (finance plan, Part C). */
 type Notice = { id: string; status: string; amount: string; currency: string; paid_on: string; reference: string; note: string;
-  contributor: string; plan: string; due_on: string; outstanding: string };
+  contributor: string; plan: string; due_on: string; outstanding: string; account_id: string | null; account: string | null };
 type Page = (typeof ALL_PAGES)[number];
 
 /**
@@ -59,7 +63,11 @@ export default function BookScreen() {
   const [requests, setRequests] = useState<MoneyRequest[]>([]);
   const [loans, setLoans] = useState<LoanRow[]>([]);
   const [regular, setRegular] = useState<RegularBook | null>(null);
+  const [mine, setMine] = useState<Mine | null>(null);
   const [asking, setAsking] = useState(false);
+  const [removing, setRemoving] = useState<{ type: "book" | "account"; id: string; name: string } | null>(null);
+  const [pickAccount, setPickAccount] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [newMenu, setNewMenu] = useState(false);
@@ -73,8 +81,10 @@ export default function BookScreen() {
       setBook(b);
       setRequests(b.personal ? [] : await call<MoneyRequest[]>(`${base}/requests/`).catch(() => [] as MoneyRequest[]));
       setLoans(b.access.view && !b.access.minor ? await call<LoanRow[]>(`${base}/loans/`).catch(() => [] as LoanRow[]) : []);
-      setNotices((b.access.manage || b.access.approve) && !b.access.minor && !b.personal ? await call<Notice[]>(`${base}/due-notices/`).catch(() => [] as Notice[]) : []);
+      setNotices((b.access.manage || b.access.approve || b.access.keeper) && !b.access.minor && !b.personal ? await call<Notice[]>(`${base}/due-notices/`).catch(() => [] as Notice[]) : []);
       setRegular(b.access.view && !b.access.minor ? await call<RegularBook>(`${base}/regular-payments/`).catch(() => null) : null);
+      // What waits for your yes in this fund: money to confirm, and accounts being handed to you.
+      setMine(b.personal || b.access.minor ? null : await call<Mine>("/finance/me/").catch(() => null));
       const [t, p, c] = await Promise.all([
         b.access.view ? call<Tx[]>(`${base}/transactions/?limit=5`).catch(() => [] as Tx[]) : Promise.resolve([] as Tx[]),
         b.access.view ? call<Payment[]>(`${base}/payments/`).catch(() => [] as Payment[]) : Promise.resolve([] as Payment[]),
@@ -114,29 +124,19 @@ export default function BookScreen() {
   const investments = useApi<InvestmentRow[]>(`/finance/entities/${id}/investments/?status=active`);
   const [oPeriod, setOPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const [oAccounts, setOAccounts] = useState<string[]>([]);
-  const summary = useApi<{ period: { label: string }; totals: { currency: string; in: string; out: string; net: string; expected_in: string; count: number }[] }>(
+  const summary = useApi<{ period: { label: string; current?: boolean }; balances?: { currency: string; started_with: string; other: string; ended_with: string }[]; totals: { currency: string; in: string; out: string; net: string; expected_in: string; count: number }[] }>(
     `/finance/entities/${id}/summary/?${periodQuery(oPeriod)}${oAccounts.length ? `&accounts=${oAccounts.join(",")}` : ""}`,
   );
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<string | null>(null);
 
-  // Handing the fund over (keepers only).
-  const [handing, setHanding] = useState(false);
   // One last check before a money step that can't simply be undone.
   const [confirmStep, setConfirmStep] = useState<{ title: string; label: string; hint?: string; run: () => void } | null>(null);
-  const [people, setPeople] = useState<Who[]>([]);
-  const [handTo, setHandTo] = useState("");
-  const [handWhy, setHandWhy] = useState("");
-  const [handError, setHandError] = useState<string | null>(null);
-
-  // Members' "I've paid", for a keeper to confirm; adding an account; the default account (Part C).
+  // Members' "I've paid", for its keeper to confirm (Part C).
   const [notices, setNotices] = useState<Notice[]>([]);
   const [noticeMenu, setNoticeMenu] = useState<Notice | null>(null);
   const [decliningNotice, setDecliningNotice] = useState<Notice | null>(null);
-  const [addingAccount, setAddingAccount] = useState(false);
-  const [newAccount, setNewAccount] = useState({ name: "", type: "bank", currency: "", institution: "", opening: "" });
-  const [accountMenu, setAccountMenu] = useState<Book["accounts"][number] | null>(null);
 
   // Decisions.
   const [paymentMenu, setPaymentMenu] = useState<Payment | null>(null);
@@ -147,60 +147,35 @@ export default function BookScreen() {
   if (!book) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={4} />}</Screen>;
 
   const b = book;
-  const canRecord = b.access.manage && b.accounts.length > 0;
+  // One card per currency, for money that moved and money that was there from the start.
+  const totals = summary.data?.totals || [];
+  const nothing = (currency: string) => ({ currency, in: "0", out: "0", net: "0", expected_in: "0", count: 0 });
+  const still = (summary.data?.balances || []).filter((x) => !totals.some((t) => t.currency === x.currency)).map((x) => nothing(x.currency));
+  const periodRows = totals.length || still.length ? [...totals, ...still] : [nothing(b?.primary_currency || "")];
+  const spots = places(b.accounts);
+  // Managers record anywhere (it waits for that account's keeper); a keeper only in their own.
+  const recordIn = b.access.manage ? spots : movable(b.accounts);
+  const moveFrom = movable(b.accounts);
+  const canRecord = !b.access.minor && recordIn.length > 0;
+  const canMove = moveFrom.length > 0 && spots.length > 1;
+  const toConfirm = (mine?.to_confirm || []).filter((t) => t.entity_id === b.id);
+  const handovers = (mine?.handovers || []).filter((h) => h.entity_id === b.id);
   const cats = b.categories.filter((c) => c.kind === (kind === "income" ? "income" : "expense"));
   const waitingPayments = payments.filter((p) => paymentActions(p, b.access).approve);
   const otherPayments = payments.filter((p) => !paymentActions(p, b.access).approve && ["pending_approval", "approved", "initiated"].includes(p.status));
   // Nobody decides their own claim (the server refuses too), so yours are left out here.
   const claimsToDecide = b.access.approve ? claims.filter((c) => c.status === "submitted" && c.claimant !== session?.username) : [];
-  const payFrom = (b.default_account_id && b.accounts.some((a) => a.id === b.default_account_id) ? b.default_account_id : b.accounts[0]?.id) || "";
-  const payFromName = b.accounts.find((a) => a.id === payFrom)?.name;
-  const holdsMoney = Boolean(b.access.keeper && !b.personal);
-
-  async function startHandOver() {
-    setHandTo("");
-    setHandWhy("");
-    setHandError(null);
-    setHanding(true);
-    try {
-      const r = await call<{ candidates: Who[] }>(`${base}/roles/`);
-      setPeople(r.candidates.filter((p) => p.id !== b.keeper?.id && p.id !== b.second_keeper?.id));
-    } catch (err) {
-      setHandError(errorText(err));
-    }
-  }
-
-  function handOver() {
-    if (!handTo) return setHandError("Choose who takes it over.");
-    if (!handWhy.trim()) return setHandError("Say why you're handing it over.");
-    setHandError(null);
-    const who = people.find((p) => p.id === handTo);
-    setHanding(false);
-    setTimeout(() => setConfirmStep({
-      title: `Hand ${b.name} over to ${who?.name || "them"}?`,
-      label: "Hand it over",
-      hint: "They keep the book from now on.",
-      run: () => void doHandOver(),
-    }), 320);
-  }
-
-  async function doHandOver() {
-    setBusy(true);
-    try {
-      await call(`${base}/hand-over/`, { method: "POST", body: JSON.stringify({ to_id: handTo, reason: handWhy.trim() }) });
-      toast("Handed over");
-      await load();
-    } catch (err) {
-      toast(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
+  // A claim is paid from an account someone else keeps: whoever approves it never pays it too.
+  const canPay = spots.filter((a) => !a.is_mine);
+  const defaultSpot = spots.find((a) => a.id === b.default_account_id || a.parent_id === b.default_account_id);
+  const payFrom = (canPay.find((a) => a.id === defaultSpot?.id) || canPay[0])?.id || "";
+  const payFromName = spots.find((a) => a.id === payFrom)?.name;
 
   function startRecord(as: "expense" | "income" | "transfer" = "expense") {
     setKind(as);
-    setAccountId(b.accounts[0]?.id || "");
-    setToAccountId(b.accounts[1]?.id || "");
+    const from = (as === "transfer" ? moveFrom : recordIn)[0]?.id || "";
+    setAccountId(from);
+    setToAccountId(spots.find((a) => a.id !== from)?.id || "");
     setToAmount("");
     setCategoryId("");
     setAmount("");
@@ -214,8 +189,9 @@ export default function BookScreen() {
 
   async function record(allowDuplicate = false) {
     const moving = kind === "transfer";
-    const from = b.accounts.find((a) => a.id === accountId);
-    const to = b.accounts.find((a) => a.id === toAccountId);
+    const from = spots.find((a) => a.id === accountId);
+    const to = spots.find((a) => a.id === toAccountId);
+    const waits = state === "settled" || moving ? waitsFor(from) || (moving ? waitsFor(to) : null) : null;
     if (!accountId) return setFormError(moving ? "Choose the account it comes from." : "Choose the account.");
     if (moving && !toAccountId) return setFormError("Choose the account it goes to.");
     if (moving && toAccountId === accountId) return setFormError("Choose two different accounts.");
@@ -238,47 +214,13 @@ export default function BookScreen() {
       });
       setRecording(false);
       setDuplicate(null);
-      toast(moving ? "Moved" : "Recorded");
+      toast(waits ? `Waiting for ${waits} to confirm` : moving ? "Moved" : "Recorded");
       await load();
     } catch (err) {
       if ((err as { code?: string }).code === "possible_duplicate") setDuplicate(errorText(err));
       else setFormError(errorText(err));
     } finally {
       setBusy(false);
-    }
-  }
-
-  function startAddAccount() {
-    setNewAccount({ name: "", type: "bank", currency: b.primary_currency, institution: "", opening: "" });
-    setFormError(null);
-    setAddingAccount(true);
-  }
-
-  async function addAccount() {
-    if (!newAccount.name.trim()) return setFormError("Give the account a name.");
-    if (newAccount.opening.trim() && !isAmount(newAccount.opening)) return setFormError("Write the amount, e.g. 120 or 120.50.");
-    setBusy(true);
-    setFormError(null);
-    try {
-      await call(`${base}/accounts/`, { method: "POST", body: JSON.stringify({ name: newAccount.name.trim(), account_type: newAccount.type,
-        currency: newAccount.currency.trim() || b.primary_currency, institution_name: newAccount.institution.trim(), opening_balance: newAccount.opening.trim() }) });
-      setAddingAccount(false);
-      toast("Account added");
-      await load();
-    } catch (err) {
-      setFormError(errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function makeDefault(a: Book["accounts"][number]) {
-    try {
-      await call(`${base}/roles/`, { method: "PUT", body: JSON.stringify({ default_account_id: a.id, reason: `${a.name} is the default for payments` }) });
-      toast(`${a.name} is now the default`);
-      await load();
-    } catch (err) {
-      setError(errorText(err));
     }
   }
 
@@ -309,7 +251,7 @@ export default function BookScreen() {
   );
 
   // The bar follows your role on this fund.
-  // The keeper's bar is for whoever holds the money (or owns a personal book). Someone else who
+  // The keeper's bar is for whoever keeps some of the money (or owns a personal book). Someone else who
   // manages the book keeps Record as the + at the top instead.
   const keeper = Boolean(b.access.keeper || (b.personal && b.access.manage));
   const approver = !keeper && (b.access.approve || b.access.manage);
@@ -318,7 +260,7 @@ export default function BookScreen() {
   const today = toDateParam(new Date());
   const duesToAct = regular ? [...regular.dues.filter((d) => canAct(d) && (d.due_on <= today || d.actions.acknowledge)), ...regular.marked.filter((d) => d.actions.acknowledge && d.status !== "part_paid")] : [];
   const actionable = requests.filter((r) => Object.values(r.actions).some(Boolean)).length;
-  const waitingCount = actionable + waitingPayments.length + claimsToDecide.length + notices.length + duesToAct.length;
+  const waitingCount = actionable + waitingPayments.length + claimsToDecide.length + notices.length + duesToAct.length + toConfirm.length + handovers.filter((h) => h.can_confirm).length;
   const lending = decides && !b.personal && !b.access.minor && b.access.view;
   const pages: AreaPage<Page>[] = [
     { id: "overview", label: "Overview", icon: LayoutDashboard },
@@ -337,6 +279,14 @@ export default function BookScreen() {
         ? { label: "New", icon: Plus, onPress: () => setNewMenu(true) }
         : canRecord ? { label: "Record", icon: Plus, onPress: () => startRecord() } : undefined
       : !b.personal ? { label: "Ask", icon: HandCoins, onPress: () => setAsking(true) } : undefined;
+  /** Where a contribution can be recorded: the account it was paid into (or its places), or the person's own ones. */
+  const confirmInto = (n: Notice) => {
+    const all = spots.filter((a) => a.currency === n.currency);
+    const said = all.filter((a) => n.account_id && (a.id === n.account_id || a.parent_id === n.account_id));
+    const own = all.filter((a) => a.may_move && !said.includes(a));
+    return said.length || own.length ? [...said, ...own] : all;
+  };
+  const recordWaits = state === "expected" ? null : waitsFor(spots.find((a) => a.id === accountId)) || (kind === "transfer" ? waitsFor(spots.find((a) => a.id === toAccountId)) : null);
   const sortedRequests = [...requests].sort((x, y) => Number(Object.values(y.actions).some(Boolean)) - Number(Object.values(x.actions).some(Boolean)));
   const activeLoans = loans.filter((l) => l.status === "active");
   const page: Page = pages.some((x) => x.id === savedPage) ? savedPage : "overview";
@@ -363,13 +313,11 @@ export default function BookScreen() {
           {!b.personal ? (
             <Card style={{ marginTop: 14 }}>
               <View style={{ padding: 14, gap: 4 }}>
-                <Body>{b.keeper ? `Held by ${b.keeper.name}${b.second_keeper ? ` and ${b.second_keeper.name}` : ""}` : "Nobody holds this money yet"}</Body>
                 <Meta>
                   {b.approvers?.length
                     ? `Releases approved by ${b.approvers.map((x) => x.name).join(" or ")}${b.approvers_from === "family" ? " (family approvers)" : ""}. One approval is enough.`
                     : "No approvers yet."}
                 </Meta>
-                {b.access.keeper ? <View style={{ marginTop: 6, alignItems: "flex-start" }}><SecondaryButton label="Hand this fund over" onPress={() => void startHandOver()} /></View> : null}
               </View>
             </Card>
           ) : null}
@@ -397,8 +345,28 @@ export default function BookScreen() {
                     options={b.accounts.map((a) => ({ id: a.id, label: a.name }))} />
                 ) : null}
               </View>
-              {(summary.data?.totals.length ? summary.data.totals : [{ currency: b.primary_currency, in: "0", out: "0", net: "0", expected_in: "0", count: 0 }]).map((t) => (
+              {periodRows.map((t) => (
                 <Card key={t.currency} style={{ marginBottom: 8 }}>
+                  {(() => {
+                    // Started with + money in - money out + other changes = now: opening balances show here, not as income.
+                    const line = summary.data?.balances?.find((x) => x.currency === t.currency);
+                    return line ? (
+                      <>
+                        <View style={{ flexDirection: "row" }}>
+                          {figure("Started with", money(line.started_with, t.currency))}
+                          <View style={{ width: 1, backgroundColor: colors.border }} />
+                          {figure(summary.data?.period.current === false ? "Ended with" : "Now", money(line.ended_with, t.currency))}
+                        </View>
+                        {Number(line.other) ? (
+                          <>
+                            <View style={{ height: 1, backgroundColor: colors.border }} />
+                            <View style={{ flexDirection: "row" }}>{figure("Other changes", money(line.other, t.currency))}</View>
+                          </>
+                        ) : null}
+                        <View style={{ height: 1, backgroundColor: colors.border }} />
+                      </>
+                    ) : null;
+                  })()}
                   <View style={{ flexDirection: "row" }}>
                     {figure("Money in", `+${money(t.in, t.currency)}`, "in")}
                     <View style={{ width: 1, backgroundColor: colors.border }} />
@@ -416,32 +384,10 @@ export default function BookScreen() {
             </>
           ) : null}
 
-          {b.accounts.length ? (
-            <>
-              <SectionHead title="Accounts" aside={b.month || b.access.minor ? b.accounts.length : <EyeButton shown={hidden.shown} onToggle={hidden.toggle} />}
-                action={b.access.manage && !b.access.minor ? { label: "Add", onPress: startAddAccount } : undefined} />
-              <Rows>
-                {b.accounts.map((a) => {
-                  const isDefault = !b.personal && a.id === b.default_account_id;
-                  return (
-                    <Row key={a.id} icon={isDefault ? Star : Banknote} title={a.name}
-                      meta={[isDefault ? "Default for payments" : null, labelFor(a.account_type), a.institution_name, a.masked_reference].filter(Boolean).join(" · ")}
-                      aside={a.balance === null ? undefined : hidden.mask(money(a.balance, a.currency))}
-                      onPress={holdsMoney && !isDefault ? () => setAccountMenu(a) : undefined}
-                      accessibilityLabel={`${a.name}${isDefault ? ", default for payments" : ""}${a.balance === null || hidden.shown ? "" : ", balance hidden"}`} />
-                  );
-                })}
-              </Rows>
-            </>
-          ) : b.access.manage && !b.access.minor ? (
-            <>
-              <SectionHead title="Accounts" action={{ label: "Add", onPress: startAddAccount }} />
-              <Empty icon={Banknote}>No accounts yet. Add the bank account, mobile money or cash box this money is kept in.</Empty>
-            </>
-          ) : null}
+          <FundAccounts book={b} base={base} hidden={hidden} onChanged={() => void load()} />
 
           {regular ? (
-            <RegularPayments data={regular} base={base} accounts={b.accounts} categories={b.categories} defaultAccount={payFrom} onChanged={() => void load()} mask={hidden.mask} />
+            <RegularPayments data={regular} base={base} accounts={b.accounts} categories={b.categories} defaultAccount={b.default_account_id || b.accounts[0]?.id || ""} onChanged={() => void load()} mask={hidden.mask} />
           ) : null}
 
           {b.access.view ? (
@@ -476,7 +422,9 @@ export default function BookScreen() {
         </>
       ) : page === "waiting" ? (
         <>
-          {!waitingCount && !otherPayments.length && !requests.length ? <View style={{ marginTop: 16 }}><Empty icon={Inbox}>Nothing is waiting for you.</Empty></View> : null}
+          <Handovers rows={handovers} onChanged={() => void load()} />
+          <MoneyToConfirm rows={toConfirm} onChanged={() => void load()} />
+          {!waitingCount && !handovers.length && !otherPayments.length && !requests.length ? <View style={{ marginTop: 16 }}><Empty icon={Inbox}>Nothing is waiting for you.</Empty></View> : null}
 
           {notices.length ? (
             <>
@@ -484,7 +432,7 @@ export default function BookScreen() {
               <Rows>
                 {notices.map((n) => (
                   <Row key={n.id} icon={CircleCheck} title={`${n.contributor}: ${money(n.amount, n.currency)}`}
-                    meta={[n.plan, `due ${formatDate(n.due_on)}`, `paid ${formatDate(n.paid_on)}`, n.reference ? `ref ${n.reference}` : null].filter(Boolean).join(" · ")}
+                    meta={[n.plan, `due ${formatDate(n.due_on)}`, `paid ${formatDate(n.paid_on)}`, n.account ? `into ${n.account}` : null, n.reference ? `ref ${n.reference}` : null].filter(Boolean).join(" · ")}
                     onPress={() => setNoticeMenu(n)} accessibilityLabel={`${n.contributor} says they paid ${money(n.amount, n.currency)}. Tap to confirm or decline.`} />
                 ))}
               </Rows>
@@ -583,6 +531,35 @@ export default function BookScreen() {
       ) : (
         <FundRecords book={b} base={base} onChanged={() => void load()} refreshKey={recordsKey} />
       )}
+      {page === "overview" ? (
+        <>
+          <ChangeList book={b.id} onChanged={() => void load()} />
+          <ChangeList book={b.id} deleted onChanged={() => void load()} />
+          {b.access.manage && !b.access.minor ? (
+            <View style={{ marginTop: 18, gap: 10 }}>
+              <SectionHead title="Remove" />
+              <SecondaryButton label="Rename an account" onPress={() => setRenaming(true)} />
+              <SecondaryButton label="Delete an account" danger onPress={() => setPickAccount(true)} />
+              <SecondaryButton label="Delete this book" danger onPress={() => setRemoving({ type: "book", id: b.id, name: b.name })} />
+            </View>
+          ) : null}
+        </>
+      ) : null}
+      <ChoiceSheet open={pickAccount} title="Delete an account" intro="Pick the one to delete. Others must approve."
+        fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` })) }]}
+        submitLabel="Next" onClose={() => setPickAccount(false)}
+        onSubmit={async (v) => { const a = b.accounts.find((x) => x.id === v.account); if (a) setRemoving({ type: "account", id: a.id, name: a.name }); }} />
+      <ChoiceSheet open={renaming} title="Rename an account" intro="The name only. Nothing about the money changes."
+        fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: a.name })) },
+          { name: "name", label: "New name", required: true }]}
+        submitLabel="Save" onClose={() => setRenaming(false)}
+        onSubmit={async (v) => {
+          await call("/finance/changes/edit/", { method: "POST", body: JSON.stringify({ target_type: "account", target_id: v.account, name: v.name }) });
+          toast("Saved");
+          void load();
+        }} />
+      <ChangeAsk open={removing !== null} kind="delete" targetType={removing?.type || "book"} targetId={removing?.id || ""} name={removing?.name || ""}
+        onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void load(); }} />
       <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
       <ExpectedActions tx={expectedTx} base={base} accounts={b.accounts} onClose={() => setExpectedTx(null)} onDone={() => { setExpectedTx(null); void load(); }} />
 
@@ -592,34 +569,25 @@ export default function BookScreen() {
         onClose={() => setNewMenu(false)}
         actions={[
           ...(canRecord ? [{ label: "Record money in or out", icon: Banknote, hint: "Money that came in or went out of this fund", onPress: () => startRecord() }] : []),
-          ...(canRecord && b.accounts.length > 1 ? [{ label: "Move between accounts", icon: ArrowLeftRight, hint: "From one of this fund's accounts to another", onPress: () => startRecord("transfer") }] : []),
+          ...(canMove ? [{ label: "Move between accounts", icon: ArrowLeftRight, hint: "From one of this fund's accounts to another", onPress: () => startRecord("transfer") }] : []),
           { label: "Ask for money", hint: "Keepers ask too: an approver decides, as for everyone", onPress: () => setAsking(true) },
         ]}
       />
       <AskForMoney open={asking} funds={[{ id: b.id, name: b.name, currency: b.primary_currency }]} fixedFund={b.id} onClose={() => setAsking(false)} onDone={() => void load()} />
 
-      <Sheet open={handing} title="Hand this fund over" onClose={() => setHanding(false)}>
-        <Meta style={{ marginBottom: 12 }}>They become its keeper in your place. The approvers are told.</Meta>
-        <Meta style={{ marginBottom: 2 }}>Who takes it over</Meta>
-        <Chips label="Who takes it over" value={handTo} onChange={setHandTo} options={people.map((p) => ({ id: p.id, label: p.name || p.id }))} />
-        <View style={{ height: 12 }} />
-        <TextField label="Why" value={handWhy} onChangeText={setHandWhy} error={handError} />
-        <PrimaryButton label="Hand it over" onPress={handOver} busy={busy} />
-      </Sheet>
-
       <Sheet open={recording} title={kind === "transfer" ? "Move between accounts" : "Record money in or out"} onClose={() => setRecording(false)}>
-        <Segmented label="What happened" value={kind} onChange={(k) => { setKind(k); setCategoryId(""); if (k !== "income") setState("settled"); }}
-          options={[{ id: "expense", label: "Money out" }, { id: "income", label: "Money in" }, ...(b.accounts.length > 1 ? [{ id: "transfer" as const, label: "Move" }] : [])]} />
-        {b.accounts.length > 1 ? (
+        <Segmented label="What happened" value={kind} onChange={(k) => { setKind(k); setCategoryId(""); if (!(k === "transfer" ? moveFrom : recordIn).some((a) => a.id === accountId)) setAccountId((k === "transfer" ? moveFrom : recordIn)[0]?.id || ""); if (k !== "income") setState("settled"); }}
+          options={[{ id: "expense", label: "Money out" }, { id: "income", label: "Money in" }, ...(canMove ? [{ id: "transfer" as const, label: "Move" }] : [])]} />
+        {(kind === "transfer" ? moveFrom : recordIn).length > 1 ? (
           <>
             <Meta style={{ marginTop: 14, marginBottom: 2 }}>{kind === "transfer" ? "From" : "Account"}</Meta>
-            <Chips label={kind === "transfer" ? "From" : "Account"} value={accountId} onChange={setAccountId} options={b.accounts.map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` }))} />
+            <Chips label={kind === "transfer" ? "From" : "Account"} value={accountId} onChange={setAccountId} options={(kind === "transfer" ? moveFrom : recordIn).map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` }))} />
           </>
         ) : null}
         {kind === "transfer" ? (
           <>
             <Meta style={{ marginTop: 14, marginBottom: 2 }}>To</Meta>
-            <Chips label="To" value={toAccountId} onChange={setToAccountId} options={b.accounts.filter((a) => a.id !== accountId).map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` }))} />
+            <Chips label="To" value={toAccountId} onChange={setToAccountId} options={spots.filter((a) => a.id !== accountId).map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` }))} />
           </>
         ) : (
           <>
@@ -628,9 +596,9 @@ export default function BookScreen() {
           </>
         )}
         <View style={{ height: 12 }} />
-        <TextField label={`Amount (${b.accounts.find((a) => a.id === accountId)?.currency || b.primary_currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={formError} />
-        {kind === "transfer" && b.accounts.find((a) => a.id === toAccountId)?.currency !== b.accounts.find((a) => a.id === accountId)?.currency ? (
-          <TextField label={`Amount that arrived (${b.accounts.find((a) => a.id === toAccountId)?.currency || ""})`} value={toAmount} onChangeText={setToAmount} keyboardType="decimal-pad" placeholder="0.00" />
+        <TextField label={`Amount (${spots.find((a) => a.id === accountId)?.currency || b.primary_currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={formError} />
+        {kind === "transfer" && spots.find((a) => a.id === toAccountId)?.currency !== spots.find((a) => a.id === accountId)?.currency ? (
+          <TextField label={`Amount that arrived (${spots.find((a) => a.id === toAccountId)?.currency || ""})`} value={toAmount} onChangeText={setToAmount} keyboardType="decimal-pad" placeholder="0.00" />
         ) : null}
         <DateField label="Date" value={date} onChange={setDate} max={state === "settled" ? toDateParam(new Date()) : undefined} />
         <TextField label={kind === "transfer" ? "Why it moved" : "What for?"} value={what} onChangeText={setWhat} />
@@ -638,9 +606,11 @@ export default function BookScreen() {
         {kind === "income" ? (
           <>
             <Segmented label="Has it arrived" value={state} onChange={setState} options={[{ id: "settled", label: "It arrived" }, { id: "expected", label: "Expected" }]} />
-            <Meta style={{ marginTop: 6, marginBottom: 16 }}>Doesn&apos;t count until the keeper marks it as arrived.</Meta>
+            {state === "expected" ? <Meta style={{ marginTop: 6 }}>Doesn&apos;t count until the keeper marks it as arrived.</Meta> : null}
+            <View style={{ height: 16 }} />
           </>
         ) : <View style={{ height: 8 }} />}
+        {recordWaits ? <Meta style={{ marginBottom: 12 }}>{`Counts once ${recordWaits} confirms it.`}</Meta> : null}
         {duplicate ? (
           <Card style={{ marginBottom: 12 }}>
             <View style={{ padding: 14, gap: 10 }}>
@@ -652,32 +622,13 @@ export default function BookScreen() {
         <PrimaryButton label={kind === "transfer" ? "Move it" : "Record"} onPress={() => void record(false)} busy={busy} />
       </Sheet>
 
-      <Sheet open={addingAccount} title="Add an account" onClose={() => setAddingAccount(false)}>
-        <TextField label="Name" value={newAccount.name} onChangeText={(v) => setNewAccount((x) => ({ ...x, name: v }))} placeholder="e.g. GCB current account" />
-        <Meta style={{ marginBottom: 2 }}>Kind</Meta>
-        <Chips label="Kind" value={newAccount.type} onChange={(v) => setNewAccount((x) => ({ ...x, type: v }))}
-          options={[{ id: "bank", label: "Bank" }, { id: "mobile_money", label: "Mobile money" }, { id: "cash", label: "Cash" }, { id: "savings", label: "Savings" }]} />
-        <View style={{ height: 12 }} />
-        <Meta style={{ marginBottom: 6 }}>Currency</Meta>
-        <Dropdown label="Currency" value={newAccount.currency} onChange={(v) => setNewAccount((x) => ({ ...x, currency: v }))} options={withCurrent(CURRENCIES, b.primary_currency).map((c) => ({ id: c.value, label: c.label }))} />
-        <View style={{ height: 16 }} />
-        <TextField label="Bank or provider (optional)" value={newAccount.institution} onChangeText={(v) => setNewAccount((x) => ({ ...x, institution: v }))} />
-        <TextField label="Money in it today (optional)" value={newAccount.opening} onChangeText={(v) => setNewAccount((x) => ({ ...x, opening: v }))} keyboardType="decimal-pad" placeholder="0.00" error={formError} />
-        <PrimaryButton label="Add the account" onPress={() => void addAccount()} busy={busy} />
-      </Sheet>
-      <ActionSheet
-        open={Boolean(accountMenu)}
-        title={accountMenu?.name || ""}
-        onClose={() => setAccountMenu(null)}
-        actions={accountMenu ? [{ label: "Make this the default", icon: Star, hint: "Released requests and approved claims are paid from it", onPress: () => void makeDefault(accountMenu) }] : []}
-      />
       <ActionSheet
         open={Boolean(noticeMenu)}
         title={noticeMenu ? `${noticeMenu.contributor}: ${money(noticeMenu.amount, noticeMenu.currency)}` : ""}
         onClose={() => setNoticeMenu(null)}
         actions={noticeMenu ? [
-          ...b.accounts.filter((a) => a.currency === noticeMenu.currency).sort((x, y) => Number(y.id === payFrom) - Number(x.id === payFrom)).map((a) => ({
-            label: `It arrived in ${a.name}`, icon: CircleCheck, hint: a.id === payFrom ? "The default account" : undefined,
+          ...confirmInto(noticeMenu).map((a) => ({
+            label: `It arrived in ${a.name}`, icon: CircleCheck, 
             onPress: () => void act(`/finance/due-notices/${noticeMenu.id}/`, { action: "confirm", account_id: a.id }, "Confirmed and recorded"),
           })),
           { label: "It hasn't arrived", icon: X, destructive: true, onPress: () => setDecliningNotice(noticeMenu) },
@@ -704,9 +655,9 @@ export default function BookScreen() {
         title={paymentMenu ? `${money(paymentMenu.amount, paymentMenu.currency)} to ${paymentMenu.payee}` : ""}
         onClose={() => setPaymentMenu(null)}
         actions={paymentMenu ? [
-          { label: "Approve this payment", hint: "Someone who manages the book sends it after approval.", onPress: () => {
+          { label: "Approve this payment", hint: "The account's keeper sends it after approval.", onPress: () => {
             const pm = paymentMenu;
-            setConfirmStep({ title: `Approve ${money(pm.amount, pm.currency)} to ${pm.payee}?`, label: "Approve", hint: "Someone who manages the book sends it after approval.",
+            setConfirmStep({ title: `Approve ${money(pm.amount, pm.currency)} to ${pm.payee}?`, label: "Approve", hint: "The account's keeper sends it after approval.",
               run: () => void act(`${base}/payments/${pm.id}/`, { action: "approve" }, "Payment approved") });
           } },
           { label: "Reject", destructive: true, onPress: () => setRejecting(paymentMenu) },

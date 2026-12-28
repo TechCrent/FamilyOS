@@ -22,6 +22,7 @@ import { type Access, type Entity, send } from "./lib";
 import { EntityWorkspace } from "./workspace";
 import { InvestmentsOverview } from "./investments";
 import { PermissionsPage } from "./permissions";
+import { FinanceTotals } from "./totals";
 import { useRecordOpened } from "@/lib/navigation";
 import { SectionNav } from "@/components/ui/SectionNav";
 
@@ -103,10 +104,13 @@ export default function FinancePage() {
       ],
       onSubmit: (v: FormValues) => {
         // The console holds no position of its own, so there is no Person kind here.
-        return run(() => send("/entities/", "POST", {
+        return run(async () => {
+          const made = await send<{ id: string }>("/entities/", "POST", {
           name: text(v, "name"), entity_type: text(v, "entity_type"), primary_currency: text(v, "primary_currency").toUpperCase(),
           purpose: text(v, "purpose"), restricted: v.restricted === true,
-        }), `Created ${text(v, "name")}.`, true);
+          });
+          setOpen(made.id);  // its page says who can use it, and offers to give access
+        }, `Created ${text(v, "name")}.`, true);
       },
     });
   }
@@ -162,6 +166,8 @@ export default function FinancePage() {
       {view === "workspaces" ? <>
       {/* The console has no finances of its own: each fund's
           Contributions, Claims and Loans tabs show everyone's, with a person filter. */}
+
+      <FinanceTotals onOpenInvestments={() => setView("investments")} />
 
       <section aria-label="Financial workspaces" className="finance-workspaces">
         <div className="section-head"><h2>Workspaces</h2></div>

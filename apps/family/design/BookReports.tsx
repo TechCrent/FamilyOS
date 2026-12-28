@@ -67,14 +67,14 @@ export function BookReports({ bookId, currency, canSetAlert }: { bookId: string;
         <Row icon={Calculator} title="What-if plans" meta="Try changes privately"
           onPress={() => router.push({ pathname: "/whatif", params: { book: bookId } })} />
         {canSetAlert && alert.data?.can_change ? (
-          <Row icon={BellRing} title="Tell the keepers about large payments"
+          <Row icon={BellRing} title="Tell people about large payments"
             meta={alert.data.threshold ? `Any payment out over ${currency} ${alert.data.threshold}` : "Off"}
             onPress={() => setSettingAlert(true)} />
         ) : null}
       </Rows>
 
       <ChoiceSheet open={settingAlert} title="Large payments" submitLabel="Save"
-        intro="The book's keepers are told about any payment out over this amount. Leave it empty to switch it off."
+        intro="The account's keeper and the fund's managers are told about any payment out over this amount. Leave it empty to switch it off."
         fields={[{ name: "threshold", label: `Amount in ${currency}`, initial: alert.data?.threshold || "" }]}
         onClose={() => setSettingAlert(false)}
         onSubmit={async (v) => {

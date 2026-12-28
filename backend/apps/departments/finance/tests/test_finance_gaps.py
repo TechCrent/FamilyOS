@@ -101,14 +101,16 @@ def test_adding_an_account_and_the_default_account(family_group, fund, people):
     ama, esi = people["ama"], people["esi"]
     ac = _client("ama", family_group)
     r = ac.post(f"/api/v1/finance/entities/{entity.id}/accounts/", {"name": "MoMo wallet", "account_type": "mobile_money",
-                                                                   "currency": "GHS", "opening_balance": "250"}, format="json")
+                                                                   "currency": "GHS", "opening_balance": "250",
+                                                                   "keeper_id": str(ama.id)}, format="json")
     assert r.status_code == 201, r.content
     momo = r.json()["id"]
     # An approver doesn't add accounts.
     assert _client("esi", family_group).post(f"/api/v1/finance/entities/{entity.id}/accounts/", {"name": "x"},
                                              format="json").status_code == 403
-    # The keeper sets the default account; money requests are paid from it.
-    fin.set_roles(actor=ama, entity=entity, changes={"keeper": ama, "reason": "Ama holds the money"})
+    # A shared fund's account always has a keeper.
+    assert ac.post(f"/api/v1/finance/entities/{entity.id}/accounts/", {"name": "Tin"}, format="json").status_code == 400
+    # A manager sets the default account; money requests are paid from it.
     r = ac.put(f"/api/v1/finance/entities/{entity.id}/roles/", {"default_account_id": momo, "reason": "Most requests are small"},
                format="json")
     assert r.status_code == 200 and r.json()["default_account_id"] == momo
@@ -138,7 +140,7 @@ def test_a_keeper_never_confirms_their_own_payment_report(family_group, fund, pe
     due.refresh_from_db()
     assert due.amount_paid == 0
     # An approver of the fund is asked, sees it, and confirms it.
-    assert esi.id in {a.id for a in fin.due_notice_deciders(entity, reporter=ama)}
+    assert esi.id in {a.id for a in fin.due_notice_deciders(notice)}
     ec = _client("esi", family_group)
     assert [w["id"] for w in ec.get(f"/api/v1/finance/entities/{entity.id}/due-notices/").json()] == [str(notice.id)]
     r = ec.post(f"/api/v1/finance/due-notices/{notice.id}/", {"action": "confirm", "account_id": str(bank.id)}, format="json")
@@ -192,7 +194,7 @@ def test_family_wide_approvers_decide_when_the_fund_names_none(family_group, fun
     plan = fin.create_plan(actor=ama, entity=entity, name="Keeper dues", amount="30", frequency="monthly", starts_on=start,
                            contributors=[ama.person], authority="Family assembly, 1 Oct 2026")
     notice = fin.notify_due_paid(actor=ama, due=plan.dues.order_by("due_on").first(), amount="30")
-    assert [a.id for a in fin.due_notice_deciders(entity, reporter=ama)] == [nana.id]
+    assert [a.id for a in fin.due_notice_deciders(notice)] == [nana.id]
     nc = _client("nana", family_group)
     assert [w["id"] for w in nc.get(f"/api/v1/finance/entities/{entity.id}/due-notices/").json()] == [str(notice.id)]
     assert fin.decide_due_notice(actor=nana, notice=notice, decision="confirm", account_id=str(bank.id)).status == "confirmed"

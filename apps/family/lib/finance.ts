@@ -2,7 +2,7 @@
 
 export type Access = {
   summary: boolean; view: boolean; manage: boolean; approve: boolean; owner: boolean; via_emergency: boolean;
-  /** Holds this fund's money. */
+  /** Keeps at least one of its accounts. */
   keeper?: boolean;
   /** Linked to the fund: may ask it for money. */
   member?: boolean;
@@ -26,21 +26,41 @@ export type Entity = {
   restricted: boolean;
   status: string;
   access: Access;
-  keeper?: Who | null;
-  second_keeper?: Who | null;
   default_account_id?: string | null;
   approvers?: Who[];
   approvers_from?: "fund" | "family" | null;
 };
 
-export type Account = { id: string; name: string; account_type: string; currency: string; status: string; balance: string | null; masked_reference: string | null; institution_name: string };
+export type Account = { id: string; name: string; account_type: string; currency: string; status: string; balance: string | null; masked_reference: string | null; institution_name: string;
+  /** Who holds this money; none in a personal book. */
+  keeper?: Who | null;
+  /** Inside a multi-account: which one. */
+  parent_id?: string | null;
+  /** A multi-account's: where the money really is. */
+  places?: Account[];
+  /** Money recorded here by this person counts at once. */
+  may_move?: boolean;
+  is_mine?: boolean;
+  /** Its new keeper hasn't confirmed it yet. */
+  handover?: { id: string; to: string | null; to_id: string; immediate: boolean } | null;
+};
 export type Category = { id: string; code: string; name: string; kind: string; system: boolean };
 export type Book = Entity & {
   accounts: Account[];
   categories: Category[];
   /** Left out for under-18s. */
   month: { month: string; income: string; spent: string; net: string; expected_income: string } | null;
+  counts?: { waiting_for_keepers?: number };
+  holders?: { id: string | null; name: string | null; accounts: { id: string; name: string }[]; totals: { currency: string; amount: string }[] }[];
 };
+
+type TxActions = { arrive: boolean; edit: boolean; cancel: boolean; confirm?: boolean; decline?: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean };
+/** Money recorded in, or moved to, an account you keep: it counts once you confirm it. */
+export type WaitingTx = { id: string; reference: string; entity_id: string; fund: string; kind: string; amount: string; currency: string; date: string;
+  description: string; counterparty: string | null; account: string; to_account: string | null; by: string | null; actions: TxActions };
+export type Handover = { id: string; account_id: string; account: string; entity_id: string; fund: string; from: string | null; to: string | null;
+  reason: string; immediate: boolean; status: string; balances: { account_id: string; name: string; currency: string; recorded: string; counted: string | null }[];
+  can_confirm: boolean; can_decline: boolean; can_cancel: boolean };
 
 export type Tx = {
   id: string;
@@ -59,8 +79,8 @@ export type Tx = {
   category: string | null;
   counterparty: string | null;
   status_reason?: string;
-  /** Expected money (phase 3): what this person may do with it. */
-  actions?: { arrive: boolean; edit: boolean; cancel: boolean };
+  /** What this person may do with it. */
+  actions?: TxActions;
   revisions?: { at: string; by: string | null; action: string; reason: string; changes: Record<string, [unknown, unknown]> }[];
 };
 
@@ -94,10 +114,11 @@ export type ClaimRow = {
   decision_reason: string;
 };
 
-export type DueNotice = { id: string; status: "waiting" | "declined"; amount: string; paid_on: string; reason: string };
+export type DueNotice = { id: string; status: "waiting" | "declined"; amount: string; paid_on: string; reason: string; keeper?: string | null };
 export type Due = { id: string; fund: string; plan: string; due_on: string; outstanding: string; amount_due: string; status: string; overdue: boolean; currency: string; reason: string;
   /** You said you'd paid: waiting for the keeper to confirm, or why they didn't. */
-  notice?: DueNotice | null };
+  notice?: DueNotice | null;
+  accounts?: { id: string; name: string; keeper: string | null; default: boolean }[] };
 export type MyClaim = { id: string; reference: string; entity: string; category: string; amount: string; currency: string; spent_on: string; description: string; status: string; approved_amount: string | null; decision_reason: string };
 export type MyLoan = import("@/design/FamilyLoans").LoanRow & { lender: string; schedule: { instalment: string; arrears: string } };
 export type Mine = {
@@ -109,6 +130,8 @@ export type Mine = {
   requests: import("@/design/MoneyRequests").MoneyRequest[];
   requests_to_act: import("@/design/MoneyRequests").MoneyRequest[];
   requestable: { id: string; name: string; currency: string }[];
+  to_confirm?: WaitingTx[];
+  handovers?: Handover[];
 };
 
 /** "GHS 1,250.00". Amounts arrive as decimal strings. */
@@ -174,11 +197,10 @@ export function isAmount(value: string) {
 export function accessWords(a: Access) {
   if (a.owner) return "Yours";
   if (a.guardian) return "You look after it";
-  if (a.keeper) return "You hold this money";
+  if (a.manage) return a.keeper ? "You manage it and keep some of its money" : "You manage it";
+  if (a.keeper) return "You keep some of its money";
   if (a.approve) return "You approve releases";
-  if (a.manage) return "You manage it";
   if (a.member) return "You're linked to it";
-  if (a.approve) return "You approve payments";
   if (a.view) return "You can see it";
   return "Summary only";
 }

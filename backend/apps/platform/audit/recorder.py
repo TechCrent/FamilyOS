@@ -70,7 +70,7 @@ CREATED_AT = {
     "tasks/": "Task", "calendar/events/": "Event", "calendar/calendars/": "Calendar",
     "messages/conversations/": "Conversation", "documents/": "Document", "households/": "Household",
     "businesses/": "Business", "properties/": "Property", "welfare/cases/": "WelfareCase",
-    "contacts/": "ContactRecord", "social/": "SocialRelationship",
+    "contacts/": "ContactRecord", "social/": "SocialRelationship", "finance/entities/": "FinancialEntity",
 }
 
 SECRET = re.compile(r"pass|secret|token|otp|totp|pin|cipher|key|recovery|code_hash|private", re.I)

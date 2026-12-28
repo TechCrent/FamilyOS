@@ -5,15 +5,16 @@
  * - RequestList: rows that open the actions this person may take. The server says which
  *   (`actions`), and enforces the same rules.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DocumentsSheet } from "./DocumentsSheet";
 import { View } from "react-native";
 import { HandCoins } from "lucide-react-native";
-import { ActionSheet, Body as BodyText, Chips, Meta, PrimaryButton, Row, Rows, Sheet, TextField, ToggleRow, useToast, type SheetAction } from "./ui";
+import { ActionSheet, Body as BodyText, Chips, ErrorNote, Meta, PrimaryButton, Row, Rows, Sheet, TextField, ToggleRow, useToast, type SheetAction } from "./ui";
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
-import { isAmount, money } from "@/lib/finance";
+import { isAmount, money, type Access, type Account } from "@/lib/finance";
+import { places } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
@@ -116,8 +117,9 @@ export function RequestList({ rows, showFund, onChanged }: { rows: MoneyRequest[
 
   async function openMove(r: MoneyRequest) {
     try {
-      const book = await call<{ accounts: { id: string; name: string; currency: string }[] }>(`/finance/entities/${r.entity_id}/`);
-      setMoving({ r, accounts: book.accounts.filter((x) => x.currency === r.currency && x.id !== r.from_account?.id) });
+      const book = await call<{ accounts: Account[]; access: Access }>(`/finance/entities/${r.entity_id}/`);
+      setMoving({ r, accounts: book.accounts.filter((x) => x.status === "active" && x.currency === r.currency && x.id !== r.from_account?.id && (book.access.manage || x.may_move))
+        .map((x) => ({ ...x, name: x.keeper ? `${x.name} (${x.keeper.name})` : x.name })) });
     } catch (e) {
       toast(errorText(e));
     }
@@ -167,6 +169,27 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
   const [ref, setRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A multi-account pays from one of its places.
+  const [inside, setInside] = useState<Account[]>([]);
+  const [place, setPlace] = useState("");
+  const [noPlace, setNoPlace] = useState(false);
+  useEffect(() => {
+    setNoPlace(false);
+    setInside([]);
+    setPlace("");
+    if (!request) return;
+    let still = true;
+    call<{ accounts: Account[] }>(`/finance/entities/${request.entity_id}/`).then((b) => {
+      const from = b.accounts.find((a) => a.id === request.from_account?.id);
+      if (!still || from?.account_type !== "multi") return;
+      const found = places([from]);
+      setInside(found);
+      if (found.length === 1) setPlace(found[0].id);
+    }, () => undefined);  // the server asks for the place if this list didn't load
+    return () => {
+      still = false;
+    };
+  }, [call, request]);
   if (!request) return null;
   return (
     <Sheet open title="Release the money" onClose={onClose}>
@@ -174,6 +197,14 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
         {money(request.amount, request.currency)} from {request.from_account?.name}. It&apos;s recorded as money out
         {request.status === "requested" ? ". It hasn't been approved yet, so the approvers are asked to acknowledge it." : "."}
       </Meta>
+      {inside.length ? (
+        <>
+          <Meta style={{ marginBottom: 2 }}>Taken from</Meta>
+          <Chips label="Taken from" value={place} onChange={(id) => { setPlace(id); setNoPlace(false); }} options={inside.map((a) => ({ id: a.id, label: a.name }))} />
+          {noPlace ? <ErrorNote message="Choose where it's taken from." /> : null}
+          <View style={{ height: 12 }} />
+        </>
+      ) : null}
       <DateField label="Date released" value={date} onChange={setDate} max={toDateParam(new Date())} error={error} />
       <TextField label="Reference (optional)" value={ref} onChangeText={setRef} placeholder="e.g. transaction ID" />
       <PrimaryButton
@@ -181,10 +212,11 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
         busy={busy}
         onPress={async () => {
           if (!ISO_DATE.test(date)) return setError("Write the date as day/month/year.");
+          if (inside.length && !place) return setNoPlace(true);
           setBusy(true);
           setError(null);
           try {
-            await call(`/finance/requests/${request.id}/`, { method: "POST", body: JSON.stringify({ action: "release", date: date.trim(), reference: ref.trim() }) });
+            await call(`/finance/requests/${request.id}/`, { method: "POST", body: JSON.stringify({ action: "release", date: date.trim(), reference: ref.trim(), account_id: place || undefined }) });
             toast("Released");
             onClose();
             onDone();

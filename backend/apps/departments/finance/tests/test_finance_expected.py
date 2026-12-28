@@ -69,7 +69,9 @@ def test_only_the_keeper_marks_it_arrived(fund):
     assert not fin.tx_actions(p["yaw"], tx)["arrive"] and fin.tx_actions(p["yaw"], tx)["edit"]
     with pytest.raises(PermissionDeniedError):
         fin.arrive_expected(actor=p["yaw"], tx=tx)  # approvers don't hold the money
-    fin.arrive_expected(actor=p["esi"], tx=tx, date=str(TODAY))  # the second keeper does
+    with pytest.raises(PermissionDeniedError):
+        fin.arrive_expected(actor=p["admin"], tx=tx, date=str(TODAY))  # nor does a manager
+    fin.arrive_expected(actor=p["kofi"], tx=tx, date=str(TODAY))
     tx.refresh_from_db()
     assert tx.status == T.SETTLED and ledger.native_balance(bank) == Decimal("5500.00")
 
@@ -127,7 +129,7 @@ def test_the_api_offers_and_runs_the_actions(family_group, fund):
     tx = _expect(p, e, bank)
     base = f"/api/v1/finance/entities/{e.id}/"
     rows = _client("yaw", family_group).get(base + "transactions/?status=expected").json()
-    assert rows[0]["actions"] == {"arrive": False, "edit": True, "cancel": True}
+    assert {k for k, v in rows[0]["actions"].items() if v} == {"edit", "cancel"}
     kofi = _client("kofi", family_group)
     r = kofi.post(base + f"transactions/{tx.id}/", {"action": "edit", "amount": "450", "reason": "Pledge reduced"}, format="json")
     assert r.status_code == 200 and r.json()["revisions"][0]["reason"] == "Pledge reduced"
