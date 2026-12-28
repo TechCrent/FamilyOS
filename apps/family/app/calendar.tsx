@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
-import { CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout } from "lucide-react-native";
+import { Cake, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout } from "lucide-react-native";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
 import { Body, Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
@@ -134,7 +134,7 @@ export default function CalendarScreen() {
   const eventRow = (e: CalEvent) => (
     <Row
       key={`${e.id}-${startOf(e)}`}
-      icon={e.repeats ? Repeat : CalendarDays}
+      icon={e.kind === "birthday" ? Cake : e.repeats ? Repeat : CalendarDays}
       title={e.busy_only ? "Busy" : e.title || "Untitled event"}
       meta={[timeRange({ ...e, starts_at: startOf(e) }), e.location].filter(Boolean).join(" · ")}
       status={e.status && e.status !== "confirmed" && e.status !== "scheduled" ? { label: e.status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), tone: e.status === "cancelled" ? "danger" : "warning" } : null}
@@ -144,7 +144,7 @@ export default function CalendarScreen() {
 
   // ---------------------------------------------------------------- new event
   // Edit or manage; a shared calendar you can only view takes proposals; someone else's personal calendar takes nothing.
-  const writable = (calendars.data || []).filter((c) => c.my_access === "edit" || c.my_access === "manage" || (c.my_access === "view" && c.category !== "personal"));
+  const writable = (calendars.data || []).filter((c) => c.my_access === "edit" || c.my_access === "manage" || (c.my_access === "view" && c.category !== "personal" && !c.read_only));
   const people = (members.data || []).filter((m) => m.username && m.username !== me && !m.is_deceased).map((m) => ({ username: m.username as string, name: m.display_name }));
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");

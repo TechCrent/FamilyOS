@@ -187,6 +187,24 @@ def _photo_file(asset):
     return response
 
 
+class MyBirthdayView(APIView):
+    """Whether your birthday (day and month only) is on the Birthdays calendar. Yours to switch."""
+
+    def _state(self, person):
+        return {"on": (person.profile_privacy or {}).get("birthday_calendar") != "off", "has_birthday": person.date_of_birth is not None}
+
+    def get(self, request):
+        return Response(self._state(request.user.person))
+
+    def patch(self, request):
+        from . import services as families
+
+        person = request.user.person
+        families.set_birthday_on_calendar(person, request.data.get("on") in (True, "true", "True", 1, "1"))
+        person.save(update_fields=["profile_privacy", "updated_at"])
+        return Response(self._state(person))
+
+
 class MyPhotoView(APIView):
     """Your own profile photo: see, set (multipart "photo") or remove it."""
 

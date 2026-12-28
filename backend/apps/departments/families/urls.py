@@ -21,6 +21,7 @@ urlpatterns = [
     path("people/<uuid:person_id>/", stage2_views.PersonProfileView.as_view(), name="family-person"),
     path("people/<uuid:person_id>/photo/", views.PersonPhotoView.as_view(), name="family-person-photo"),
     re_path(r"^people/(?P<public_id>[Pp]-[0-9A-Fa-f]+)/$", stage2_views.PersonByPublicIdView.as_view(), name="family-person-public"),
+    path("me/birthday/", views.MyBirthdayView.as_view(), name="family-my-birthday"),
     path("me/photo/", views.MyPhotoView.as_view(), name="family-my-photo"),
     path("lineage/<uuid:person_id>/", stage2_views.LineageView.as_view(), name="family-lineage"),
     path("tree/", stage2_views.TreeView.as_view(), name="family-tree"),
