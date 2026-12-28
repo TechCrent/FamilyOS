@@ -20,7 +20,8 @@ Someone with an iPhone, or only a computer, can't use the Android family app.
 | W6 | It locks after 10 minutes without use and signs out after 12 hours. On a shared computer: 5 minutes and one hour. |
 | W7 | It is built from the **family app's own code** (Expo for web), not as a second set of pages. Phone-only parts get a browser version in a `.web` file beside them. |
 | W8 | It leaves out the vault, working offline, app updates and the link to the FamilyAI app. |
-| W9 | **The server decides what the web may open** (`backend/apps/platform/family_web/allowed.py`). An address that isn't on the list is refused, so hiding a page is never the only protection. |
+| W9 | **Money, votes, approvals and private access are signed one by one.** The passkey signs that exact request, so a changed amount or person is refused, and each answer works once. That includes adding what FamilyAI prepared. Exports, private files, deleting, sharing and contact details need a passkey check in the last 5 minutes. The rules are on the server: `backend/apps/platform/family_web/actions.py`. |
+| W10 | **The server decides what the web may open** (`backend/apps/platform/family_web/allowed.py`). An address that isn't on the list is refused, so hiding a page is never the only protection. |
 
 ## How a session is protected
 

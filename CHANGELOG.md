@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.54.0] - 2026-12-28
+
+### Added
+- In a browser, **money, votes, approvals and private access need your passkey each time**. It signs that exact request, so a changed amount or person is refused, and each answer works once. Adding what FamilyAI prepared counts too.
+- Exports, private files, deleting, sharing and contact details need a passkey check from the last 5 minutes.
+- The rules are on the server, and a new money or voting address is covered by itself.
+
+The Android app is unchanged.
+
 ## [0.53.0] - 2026-12-28
 
 ### Added

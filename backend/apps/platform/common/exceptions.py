@@ -66,6 +66,13 @@ class FamilyAICheckNeededError(PlatformError):
     status_code = status.HTTP_403_FORBIDDEN
 
 
+class PasskeyNeededError(PlatformError):
+    """On the web, this one action has to be signed with the passkey (ADR 0007). `details` holds what to sign."""
+
+    code = "passkey_needed"
+    status_code = status.HTTP_403_FORBIDDEN
+
+
 class WebTimeUpError(PlatformError):
     """Today's time on the web is used up, for someone who also has the Android app (ADR 0007)."""
 

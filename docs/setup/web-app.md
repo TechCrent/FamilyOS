@@ -44,7 +44,13 @@ After that the passkey alone signs them in. Another browser needs a number read 
 |---|---|
 | They lose their passkey | **I lost my passkey**, a recovery code, and your approval. The old passkeys stop working |
 | They lose the recovery codes too | Make them a new one-time code |
-| A browser isn't theirs any more | Switch the person off, which signs them out everywhere, then on again |
+| A browser isn't theirs any more | Console → **Security**, under their devices: **Revoke**. They can have three |
+
+## What needs the passkey again
+
+- **Money, votes, approvals and private access:** each one, every time. The passkey signs that exact request, so nothing can
+  be changed on the way.
+- **Exports, private files, deleting, sharing and contact details:** if the last check was over 5 minutes ago.
 
 ## Limits you can set
 
