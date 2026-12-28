@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-28
+
+### Fixed
+
+- A phone's "last used" follows its use, to within five minutes. Before, it showed the last sign-in.
+
 ## [0.1.4] - 2026-12-28
 
 ### Fixed
