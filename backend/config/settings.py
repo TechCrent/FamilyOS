@@ -441,10 +441,15 @@ CELERY_BEAT_SCHEDULE = {
         "task": "apps.departments.tasks.tasks.tasks_daily_task",
         "schedule": 60.0 * 60,
     },
-    # D08 §14.1: event reminders, checked every five minutes.
+    # Tasks with a due time: checked every minute, so "10 minutes before" means it.
+    "task-time-reminders": {
+        "task": "apps.departments.tasks.tasks.task_time_reminders_task",
+        "schedule": 60.0,
+    },
+    # D08 §14.1: event reminders, checked every minute.
     "event-reminders": {
         "task": "apps.departments.calendars.tasks.event_reminders_task",
-        "schedule": 60.0 * 5,
+        "schedule": 60.0,
     },
     # D10 §8.2: scheduled announcements.
     "publish-scheduled-announcements": {

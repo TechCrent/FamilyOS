@@ -5,6 +5,25 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-28
+
+### Added
+
+- Events and tasks with a time remind you the day before, 2 hours before, 10 minutes before and at the time. Choose other times,
+  up to five, or none. Something with only a date reminds you the day before and that morning.
+- FamilyAI's reminders come at the same times. You can give it a place and other times when you ask.
+- **Directions** on an event or a reminder with a place opens your phone's map app. The console opens OpenStreetMap.
+- Each person's reminders, quiet hours and times said to FamilyAI follow the time zone their phone is in.
+
+### Changed
+
+- Quiet hours let through a reminder you set yourself, 10 minutes before and at its time. Others wait. One that would be too late
+  by then goes in the list without a sound.
+- Reminders are checked every minute instead of every five.
+- A day's task reminders come from 7 in the morning in the family's time zone, not just after midnight.
+
+Events made before this version had no reminder unless someone chose one. They now have the usual times.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added

@@ -43,7 +43,7 @@ from .models import (
     FamilyAssistantSetting,
     PersonalAssistantSetting,
 )
-from . import allowance, office
+from . import allowance, office, zone
 from .providers import Limits, ProviderUnavailable, Source, get_provider
 from .providers import ask as ask_provider
 from .rules import (  # noqa: F401  (the limits and the never-read list live in rules.py)
@@ -763,6 +763,7 @@ class Long:
     until: datetime.datetime
 
 
+@zone.run_in_zone
 def _call(*, family_group, account, question, sources, history, tools=None, deps=None, extra: str = NO_ACTION_INSTRUCTIONS,
           job: str = "chat", max_cost: Decimal | None = None, long: Long | None = None):
     """`job`: which route answers (the providers screen); `max_cost`: a lower limit than what's left of the cap,
@@ -855,6 +856,7 @@ def _save(account, family_group, conversation, question, parts, suggestions, sou
     return conversation
 
 
+@zone.run_in_zone
 def ask(*, account, family_group, question: str, conversation_id=None, context=None, phone: bool = False,
         texts_allowed: bool = False, texts=None, texts_range=None, calls_allowed: bool = False, calls=None,
         calls_query=None, apps_allowed: bool = False, notifications_allowed: bool = False, notifications=None,
@@ -957,8 +959,7 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
     deps.outside = bool(sources)
     asked = f"(I'm on the {AREAS[area]} page.) {question}" if area else question
     # The date goes with the question, not the fixed instructions, so those stay cached.
-    now = timezone.localtime()
-    asked = f"(Now: {now:%A %d %B %Y, %H:%M}, {timezone.get_current_timezone_name()}.) {asked}"
+    asked = f"{zone.now_line(account)} {asked}"
     # Who is asking, so "what's my name?" and "my" questions are answered for them.
     me = getattr(getattr(account, "person", None), "display_name", "") or ""
     if me:

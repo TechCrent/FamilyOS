@@ -22,3 +22,5 @@ another country or currency.
 - `HOME_TIME_ZONE` decides when the daily jobs run: reminders at about 7 in the morning, tidying up at about 2 at night. Use a
   name from [the time zone list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). A name that doesn't exist
   stops the server from starting, and the message says so.
+- **Each person has their own time zone too.** The phone apps tell the server which zone the phone is in, so a reminder, quiet
+  hours and what someone says to FamilyAI ("at 5 tomorrow") follow the person, wherever they are.

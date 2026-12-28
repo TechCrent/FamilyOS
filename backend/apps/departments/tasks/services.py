@@ -410,7 +410,7 @@ def create_task(
 
 
 EDITABLE = {"title", "description", "expected_outcome", "completion_criteria", "priority", "due_date", "due_time", "requires_verification",
-            "start_date", "deadline_kind", "reminder_days"}
+            "start_date", "deadline_kind", "reminder_days", "reminder_minutes"}
 
 
 def _date_or_none(value):
@@ -458,6 +458,10 @@ def update_task(*, account, task, changes: dict, reason: str = "") -> Task:
             if not isinstance(value, list) or len(value) > 6 or not all(isinstance(d, int) and 0 <= d <= 60 for d in value):
                 raise ValidationPlatformError("Reminders are up to six whole numbers of days before the due date (0-60).")
             value = sorted(set(value), reverse=True)
+        elif field == "reminder_minutes":
+            from apps.platform.notifications import lead
+
+            value = lead.clean(value)
         else:
             value = value or ""
         old = getattr(task, field)

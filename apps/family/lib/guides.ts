@@ -295,7 +295,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Date", "Choose the day."),
         field("Starts", "And the time."),
         field("Repeat", "Make it come back every week, month or year."),
-        field("Reminder", "Choose when to be reminded."),
+        see("tap:Change the reminders", "It reminds people up to a day before. Tap here for other times."),
         { target: "tap:Add event*", text: "Then tap here to add it. That's it." },
       ] },
       { id: "reply", title: "Answer an invitation", words: "yes maybe no attend", steps: [

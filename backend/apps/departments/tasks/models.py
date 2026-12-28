@@ -104,6 +104,8 @@ class Task(UUIDPrimaryKeyModel, TimeStampedModel):
     project = models.ForeignKey("Project", null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     series = models.ForeignKey("TaskSeries", null=True, blank=True, on_delete=models.SET_NULL, related_name="occurrences")
     reminder_days = models.JSONField(default=list, blank=True, help_text="Days before the due date to remind, e.g. [3, 1, 0].")
+    # For a task with a due time: whole minutes before it. Null: the usual times (notifications/lead.py). []: none.
+    reminder_minutes = models.JSONField(null=True, blank=True, default=None)
     reminders_snoozed_until = models.DateField(null=True, blank=True)
     block_resolver = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",

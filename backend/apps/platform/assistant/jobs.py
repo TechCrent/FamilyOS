@@ -28,7 +28,7 @@ from django.utils import timezone
 from apps.platform.common import crypto
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import allowance, progress
+from . import allowance, progress, zone
 from .models import AssistantConversation, AssistantJob, AssistantMessage, PendingAction
 
 log = logging.getLogger(__name__)
@@ -294,7 +294,6 @@ def sweep() -> int:
 def _asked(job: AssistantJob, sources: list, wanted: dict | None, phone: dict | None) -> str:
     from . import memory, phone_texts
 
-    now = timezone.localtime()
     me = getattr(getattr(job.account, "person", None), "display_name", "") or ""
     remembered, _ = memory.for_question(job.account, job.family_group)
     texts = ""
@@ -302,7 +301,7 @@ def _asked(job: AssistantJob, sources: list, wanted: dict | None, phone: dict | 
         texts = (f"({phone_texts.about(wanted['from'], wanted['to'], len(sources), wanted)}) "
                  f"{phone_texts.elsewhere(job.account, job.family_group, phone)}")
     return " ".join(x for x in (remembered, texts, f"(I'm {me}.)" if me else "",
-                                f"(Now: {now:%A %d %B %Y, %H:%M}, {timezone.get_current_timezone_name()}.)", job.question) if x)
+                                zone.now_line(job.account), job.question) if x)
 
 
 def _earlier(job: AssistantJob) -> list[tuple[str, str]]:

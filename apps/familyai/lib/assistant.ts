@@ -126,4 +126,5 @@ export type Briefing = { id: string; on: string; summary: string; created_at: st
 export type BriefingSummary = { id: string; on: string; summary: string; count: number };
 /** What a briefing in the history says on its line. */
 export const briefingLine = (b: BriefingSummary) => b.summary || (b.count ? `${b.count} ${b.count === 1 ? "thing" : "things"}` : "Nothing that day");
-export type Reminder = { id: string; text: string; remind_at: string; status: "scheduled" | "sent" | "cancelled" };
+export type Reminder = { id: string; text: string; remind_at: string; status: "scheduled" | "sent" | "cancelled";
+  place: string; /** When it comes, in words. */ when: string };

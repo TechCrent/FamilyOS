@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import ValidationPlatformError
+from apps.platform.notifications import lead
 from apps.platform.identity.models import Person, UserAccount
 
 from . import services
@@ -93,7 +94,8 @@ def _event(event, visibility: str, edit) -> dict:
         "updated_at": event.updated_at,
         "repeat": ({"frequency": event.repeat_frequency, "interval": event.repeat_interval, "weekdays": event.repeat_weekdays,
                     "until": event.repeat_until, "count": event.repeat_count} if event.repeats else None),
-        "reminder_minutes": event.reminder_minutes,
+        "reminder_minutes": lead.times(event.reminder_minutes, dated=event.all_day),
+        "reminders_usual": event.reminder_minutes is None,
         "capacity": event.capacity,
         "occurrence_changed": getattr(event, "occurrence_changed", False),
     }

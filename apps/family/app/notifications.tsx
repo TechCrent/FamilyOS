@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { type Href, router } from "expo-router";
 import { Bell } from "lucide-react-native";
 import { ActionSheet, Chips, Empty, ErrorNote, LinkButton, Meta, Row, Rows, Screen, SectionHead, Segmented, Skeleton, useToast } from "@/design/ui";
 import { errorText } from "@/lib/api";
+import { directionsTo } from "@/lib/directions";
 import { formatDate, formatTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { usePaged } from "@/lib/usePaged";
@@ -19,6 +20,8 @@ function areaName(code?: string | null) {
 import { useEvery } from "@/lib/useEvery";
 
 type Notification = {
+  /** Where it is about, for the way there. */
+  metadata?: { place?: string } | null;
   id: string;
   department?: string | null;
   title: string;
@@ -247,6 +250,7 @@ export default function NotificationsScreen() {
         title={menu?.title || ""}
         onClose={() => setMenu(null)}
         actions={menu ? [
+          ...(menu.metadata?.place ? [{ label: "Directions", hint: menu.metadata.place, onPress: () => void Linking.openURL(directionsTo(menu.metadata?.place || "")) }] : []),
           ...(menu.requires_acknowledgement && menu.status !== "acknowledged" ? [] : [{ label: "Dismiss", onPress: () => void dismiss(menu) }]),
           ...(menu.can_mute === false || (menu.requires_acknowledgement && menu.status !== "acknowledged") ? []
             : [{ label: "Snooze", hint: "It comes back as new", onPress: () => setSnoozing(menu) }]),
