@@ -137,7 +137,7 @@ export default function TaskScreen() {
         title: "Edit the task", submitLabel: "Save",
         fields: [
           { name: "title", label: "Title", initial: d.title, required: true },
-          { name: "description", label: "Details", initial: d.description || "", multiline: true },
+          { name: "description", label: "Description", initial: d.description || "", multiline: true },
           { name: "priority", label: "Priority", kind: "choice" as const, initial: d.priority || "normal",
             options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ id: x, label: labelFor(x) })) },
           { name: "due_date", label: "Due", kind: "date" as const, initial: d.due_date || "" },
@@ -284,6 +284,13 @@ export default function TaskScreen() {
         <View style={{ marginTop: 18 }}>
           <PrimaryButton label={primary.label} busy={busy === primary.action} onPress={() => act(primary)} />
         </View>
+      ) : null}
+
+      {d.description ? (
+        <>
+          <SectionHead title="Description" />
+          <Body>{d.description}</Body>
+        </>
       ) : null}
 
       <SectionHead title="Details" />

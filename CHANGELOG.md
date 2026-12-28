@@ -5,6 +5,11 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.61.0] - 2026-12-28
+
+### Added
+- A task can have a **description**, written when you create it and shown on its page, on the phone and in the console.
+
 ## [0.60.0] - 2026-12-28
 
 ### Added

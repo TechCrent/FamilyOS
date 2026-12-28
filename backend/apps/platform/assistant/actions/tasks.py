@@ -96,7 +96,7 @@ class CreateTask(_Tasks):
                 ("Due", f"{due:%a %d %b %Y}" if due else "No due date"),
                 ("Priority", Task.Priority(priority).label), ("Category", cat.name if cat else "None")]
         if description:
-            rows.append(("Details", description))
+            rows.append(("Description", description))
         return Prepared(title="Create this task?", rows=rows, values={
             "title": title, "description": description, "priority": priority,
             "due_date": due.isoformat() if due else None, "assignee": _ids(who),
@@ -106,7 +106,7 @@ class CreateTask(_Tasks):
         return [Field("title", "Title", values["title"], required=True), *_shared_fields(account, family_group, values),
                 Field("category", "Category", values["category_id"] or "", "choice",
                       tuple((str(c.id), c.name) for c in _categories(family_group).order_by("name"))),
-                Field("description", "Details", values["description"], "long", extra=not values["description"])]
+                Field("description", "Description", values["description"], "long", extra=not values["description"])]
 
     def run(self, *, account, family_group, values) -> dict:
         import datetime

@@ -80,6 +80,7 @@ function TasksScreen() {
   // New task sheet.
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
   const [owner, setOwner] = useState<"personal" | "family">("personal");
   const [priority, setPriority] = useState<string>("normal");
   const [due, setDue] = useState<Due>("none");
@@ -105,6 +106,7 @@ function TasksScreen() {
 
   function startNew() {
     setTitle("");
+    setDescription("");
     setOwner("personal");
     setPriority("normal");
     setDue("none");
@@ -136,7 +138,7 @@ function TasksScreen() {
       // Same payload as the console's New task form.
       const made = await call<{ id: string; undo?: string }>("/tasks/", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim(), owner_type: owner, assignees: proposal || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, requires_verification: false }),
+        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined, owner_type: owner, assignees: proposal || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, requires_verification: false }),
       });
       setCreating(false);
       toast("Task created", undoAction(call, made?.undo, () => { void refresh(); router.navigate("/tasks"); }, toast));
@@ -198,6 +200,7 @@ function TasksScreen() {
       <Sheet open={creating} title="New task" onClose={() => setCreating(false)}>
         <Meta style={{ marginBottom: 12 }}>A task is work someone has to finish. For something people attend, add an event in Calendar.</Meta>
         <TextField label="Title" value={title} onChangeText={setTitle} placeholder="What needs doing?" autoFocus error={formError} />
+        <TextField label="Description (optional)" value={description} onChangeText={setDescription} placeholder="Anything they need to know" multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
         <Meta style={{ marginBottom: 6 }}>Owned by</Meta>
         <Segmented label="Owned by" value={owner} onChange={setOwner} options={[{ id: "personal", label: "Me" }, { id: "family", label: "The family" }]} />
         {owner === "family" ? <Meta style={{ marginTop: 6 }}>A proposal unless you manage family tasks.</Meta> : null}

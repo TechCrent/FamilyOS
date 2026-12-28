@@ -237,6 +237,7 @@ export default function TasksPage() {
       intro: "A task is work someone has to finish. For something people attend, add an event in Calendar. Choose more than one person if any one of them can do it.",
       fields: [
         { name: "title", label: "Title", type: "text", required: true },
+        { name: "description", label: "Description (optional)", type: "textarea", placeholder: "Anything they need to know" },
         { name: "assignees", label: "For", type: "people", valueKey: "username" },
         { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: PRIORITIES.map((p) => ({ value: p, label: labelFor(p) })) },
         { name: "due_date", label: "Due", type: "date" },
@@ -249,6 +250,7 @@ export default function TasksPage() {
           () =>
             apiPost("/tasks/", {
               title: text(v, "title"),
+              description: optional(v, "description") || undefined,
               owner_type: "family",
               assignees: list(v, "assignees"),
               priority: text(v, "priority"),
