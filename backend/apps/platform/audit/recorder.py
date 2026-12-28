@@ -40,7 +40,7 @@ SKIP_ROUTES = {
     "command-preview", "search", "search-history", "app-build-piece",
     # Debts between people: only the two people may know one exists, and the log's actor line would tell the console.
     # Their own history (DebtEvent) is the record; skipping also keeps the console's change notice from going to the family.
-    "people-debt-list", "people-debt", "people-debt-people",
+    "people-debt-list", "people-debt-split", "people-debt", "people-debt-people",
 }
 SKIP_SEGMENTS = {"audit", "activity", "schema", "health"}
 NO_BODY_SEGMENTS = {"vault"}

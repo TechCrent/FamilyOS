@@ -9,9 +9,10 @@ from django.db import connection
 from apps.departments.finance import debts as d
 from apps.departments.finance import debts_book as book
 from apps.departments.finance import debts_money as money
+from apps.departments.finance import debts_split as splits
 from apps.departments.finance import family_debt as fd
 from apps.departments.finance.models import Transaction
-from apps.departments.finance.models_debts import DebtRepayment, PersonDebt
+from apps.departments.finance.models_debts import CostSplit, DebtRepayment, PersonDebt
 from apps.platform.common.exceptions import ValidationPlatformError
 
 from .debts_helpers import folks, personal_book  # noqa: F401
@@ -70,11 +71,14 @@ def test_forgiving_and_paying_at_once_keep_the_sums_right(folks, family_group): 
     assert got == ["ok", "refused"] and d.room(debt) == 0
 
 
-def test_the_same_debt_sent_twice_at_once_is_added_once(folks, family_group):  # noqa: F811
+def test_the_same_debt_or_split_sent_twice_at_once_is_added_once(folks, family_group):  # noqa: F811
     ama, kofi = folks["ama"], str(folks["kofi"].person_id)
     add = lambda: d.add_debt(actor=ama, family_group=family_group, direction="lent", person_id=kofi, amount="5", currency="GHS",  # noqa: E731
                              reason="Taxi", client_key="a")
     assert _together(add, add) == ["ok", "ok"] and PersonDebt.objects.count() == 1
+    share = lambda: splits.split_cost(actor=ama, family_group=family_group, total="30", currency="GHS", reason="Lunch",  # noqa: E731
+                                      sharers=[{"person_id": kofi}], client_key="s")
+    assert _together(share, share) == ["ok", "ok"] and CostSplit.objects.count() == 1 and PersonDebt.objects.count() == 2
 
 
 def test_adding_to_my_book_twice_at_once_records_it_once(folks, family_group):  # noqa: F811

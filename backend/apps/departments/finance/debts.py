@@ -281,6 +281,8 @@ def change_before_yes(*, actor, family_group, debt_id, **fields) -> PersonDebt:
         if debt.added_by_id != actor.id or debt.status not in (S.WAITING, S.DECLINED):
             raise ValidationPlatformError("It can only be changed by whoever added it, before it is agreed.")
         terms = _merged_terms(debt, fields)
+        if debt.split_id and terms["amount"] != debt.amount:  # the parts of a shared cost add up to its total
+            raise ValidationPlatformError("This is a part of a shared cost, so its amount can't change. Withdraw it and split the cost again.")
         for name, value in terms.items():
             setattr(debt, name, value)
         debt.status, debt.decline_reason, debt.decided_at = S.WAITING, "", None

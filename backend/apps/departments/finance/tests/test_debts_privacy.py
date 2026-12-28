@@ -108,6 +108,9 @@ def test_no_step_writes_to_the_activity_log_or_finances_own_log(folks, family_gr
             body["repayment_id"] = str(PersonDebt.objects.get(id=made["id"]).repayments.get(amount="10.00").id)
         r = who.post(path, body, format="json")
         assert r.status_code == 200, (body, r.content)
+    split = ama.post(BASE + "split/", {"total": "90", "currency": "GHS", "reason": SECRET, "client_key": "s1", "sharers": [
+        {"person_id": str(folks["kofi"].person_id)}, {"person_id": str(folks["esi"].person_id)}]}, format="json")
+    assert split.status_code == 201, split.content
     assert (AuditRecord.objects.count(), FinanceEvent.objects.count()) == before
     assert not Notification.objects.filter(recipient__in=[folks["esi"], folks["boss"], folks["yaw"]], title__contains="Ama").exclude(
         source_object_id__in=[str(x) for x in PersonDebt.objects.filter(borrower=folks["esi"].person).values_list("id", flat=True)]).exists()

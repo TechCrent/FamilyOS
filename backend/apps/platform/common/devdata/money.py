@@ -5,7 +5,7 @@ import datetime
 
 from django.utils import timezone
 
-from apps.departments.finance import area_money, debts, debts_money, family_debt
+from apps.departments.finance import area_money, debts, debts_money, debts_split, family_debt
 from apps.departments.finance.area_money_records import record_payment as put_in_finance
 from apps.departments.finance.models import FinancialEntity, Loan
 from apps.departments.finance.services import add_account
@@ -72,3 +72,5 @@ def _people_debts(family, ada, kwame) -> None:
     debts.answer(actor=kwame, family_group=family, debt_id=fare.id, accept=True)
     debts_money.repay(actor=ada, family_group=family, debt_id=fare.id, amount="50.00", note="First part (Dev)")
     debt(kwame, ada, "35.00", "Birthday cake (Dev)", 3)
+    debts_split.split_cost(actor=ada, family_group=family, total="84.00", currency="USD", reason="Weekend groceries (Dev)",
+                           sharers=[{"person_id": str(ada.person_id)}, {"person_id": str(kwame.person_id)}, {"outside_name": "Yaa (Dev)"}])

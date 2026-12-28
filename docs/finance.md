@@ -94,7 +94,13 @@ the console, the family manager and FamilyAI. A locked phone shows only "A debt 
 - A debt with someone outside the family is private to whoever wrote it, and nobody is told.
 - **Add to my book** records it as a loan in your own book. It is never income, and never automatic.
 
-It is for family members aged 18 and over. Nothing about these debts is written in the activity log.
+### Split a shared cost
+
+Who paid, the total, and who shares it: in equal parts, or exact amounts that must add up. In equal parts, any cents left over are
+the payer's. Each part becomes a debt of its own that its sharer agrees to. A sharer sees the total, their own part and who paid,
+never the others' parts or answers.
+
+Debts are for family members aged 18 and over. Nothing about these debts is written in the activity log.
 
 ## Investments
 

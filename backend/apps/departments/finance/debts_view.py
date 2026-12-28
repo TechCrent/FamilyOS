@@ -9,6 +9,7 @@ from django.utils import timezone
 
 from . import debts as d
 from . import debts_book as book
+from . import debts_split as splits
 from .models import ZERO
 from .models_debts import DebtChange, DebtRepayment, PersonDebt
 
@@ -94,6 +95,7 @@ def debt_dict(debt, account) -> dict:
         "dispute": {"reason": debt.dispute_reason, "mine": debt.disputed_by_id == account.id,
                     "closed_by_me": debt.dispute_closed_lender if side == d.LENDER else debt.dispute_closed_borrower}
         if debt.disputed_at else None,
+        "split": splits.view_for(debt.split, account) if debt.split_id else None,
         "in_my_book": book.book_state(debt, side), "actions": _actions(debt, account, side, fig),
     }
 
@@ -118,7 +120,7 @@ def overview(account, family_group) -> dict:
     """I owe, owed to me (confirmed, still open, per currency), a net line per person, and every debt I am on."""
     if services_is_off(account):
         return {"allowed": False, "owe": [], "owed": [], "people": [], "debts": []}
-    rows = list(d.mine(account, family_group).select_related("lender", "borrower", "disputed_by")
+    rows = list(d.mine(account, family_group).select_related("lender", "borrower", "split__paid_by", "disputed_by")
                 .prefetch_related("repayments", "changes"))
     owe, owed, net = defaultdict(Decimal), defaultdict(Decimal), defaultdict(lambda: defaultdict(Decimal))
     names = {}
