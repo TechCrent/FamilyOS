@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
 import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Building2, CircleCheck, HandCoins, History, House, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Sprout, Wallet } from "lucide-react-native";
+import { Building2, CircleCheck, HandCoins, History, House, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Scale, Sprout, Wallet } from "lucide-react-native";
 import { ActionSheet, Chips, Empty, ErrorNote, BRAND, INK, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Skeleton, TextField, Sheet, useToast } from "@/design/ui";
 import { FormSheet, ReasonSheet } from "@/design/forms";
 import { FONT } from "@/design/fonts";
@@ -334,7 +334,7 @@ function FinanceScreen() {
               <View style={{ marginTop: 16, backgroundColor: INK, borderRadius: 24, borderWidth: 1, borderColor: "#2A2A2A", padding: 16 }}>
                 <Text style={{ color: "#F5F5F5", fontFamily: FONT.bold, fontSize: 14 }}>Your position</Text>
                 <Text style={{ color: "#F5F5F5", fontFamily: FONT.serif, fontSize: 23, marginTop: 8 }}>All settled</Text>
-                <Text style={{ color: "#A3A3A3", fontFamily: FONT.body, fontSize: 13, marginTop: 2 }}>Nothing owed, no family loans, no claims waiting.</Text>
+                <Text style={{ color: "#A3A3A3", fontFamily: FONT.body, fontSize: 13, marginTop: 2 }}>No contributions owed, no loans from funds, no claims waiting.</Text>
               </View>
             )}
             {waiting ? (
@@ -343,7 +343,11 @@ function FinanceScreen() {
               </View>
             ) : null}
 
-            {/* What you owe sits under the position card that sums it up (decided). */}
+            <View style={{ marginTop: 12 }}>
+              <Rows><Row icon={Scale} title="Debts between people" meta="What you owe and what you're owed" onPress={() => router.push("/debts")} /></Rows>
+            </View>
+
+            {/* What you owe sits under the position card that sums it up. */}
             {owed.length ? (
               <>
                 <SectionHead title="Contributions you owe" aside={owed.length} />

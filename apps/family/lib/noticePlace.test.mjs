@@ -6,6 +6,7 @@ const go = (type, more = {}) => placeOfNotice({ source_object_type: type, source
 assert.equal(go("AssistantBriefing"), "/assistant-briefing?id=7", "a briefing opens the briefing");
 assert.equal(go("AssistantReminder"), "/assistant-proactive?reminder=7");
 assert.equal(go("FamilyDebt", { department: "D07" }), "/family-debt?id=7", "a family debt opens that debt");
+assert.equal(go("PersonDebt", { department: "D07" }), "/debt/7", "a debt between two people opens that debt");
 assert.equal(go("ApprovalRequest"), "/approval/7");
 assert.equal(go("Household", { department: "D17", look: "office" }), "/household/7", "a family office change opens what changed");
 assert.equal(placeOfNotice({ restricted: true, department: "D17", look: "office" }), null, "hidden from them: nowhere");

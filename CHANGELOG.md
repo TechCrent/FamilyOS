@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.67.0] - 2026-12-28
+
+### Added
+- **Debts between people**: money one person lent another. Only those two can see it. The console, the family manager and FamilyAI can't.
+- The other person agrees first, and it can be paid back in parts, changed, forgiven or marked as wrong.
+- A debt with someone outside the family is private to whoever wrote it.
+- Reminders 3 days before the date, on the day, and each week after.
+- "Add to my book" records a debt as a loan in your own book.
+
 ## [0.66.0] - 2026-12-28
 
 ### Added

@@ -54,6 +54,13 @@ def _family_debt(account, o) -> bool:
     return may_see(account, o.entity)
 
 
+def _person_debt(account, o) -> bool:
+    """A debt between two people: those two and nobody else."""
+    from apps.departments.finance.debts import can_see
+
+    return can_see(account, o)
+
+
 def _property(account, o) -> bool:
     if account.id in (getattr(o, "reported_by_id", None), getattr(o, "contractor_account_id", None)):
         return True
@@ -158,6 +165,7 @@ RULES: dict[str, tuple[str, Callable]] = {
         "ContributionDue", "ContributionPlan", "DuePaymentNotice", "ExpenseClaim", "FinancialAccessGrant", "Loan", "PaymentDue",
         "PaymentRequest", "RegularPayment", "RepaymentReport", "Transaction")},
     "FamilyDebt": ("finance.Loan", _family_debt),  # a notice kind of its own: a family debt has its own page, a lent loan doesn't
+    "PersonDebt": ("finance.PersonDebt", _person_debt),
     **{name: (f"properties.{name}", _property) for name in ("InsurancePolicy", "MaintenanceRequest")},
 }
 
