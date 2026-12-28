@@ -248,9 +248,10 @@ def _task_load(family_group, record_id):
 
 
 def _task_sees_one(account, task) -> bool:
-    from apps.departments.tasks.services import _Context, _can_view
+    """Its files are for the people on it: the rest of the family sees a family task, not what is attached."""
+    from apps.departments.tasks.services import concerns
 
-    return _can_view(_Context(account, task.family_group), task)
+    return concerns(account=account, task=task)
 
 
 def _task_sees(*, account, family_group, record_ids):

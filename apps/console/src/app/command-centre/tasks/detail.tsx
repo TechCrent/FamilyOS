@@ -415,7 +415,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
           ) : null}
         </Part>
 
-        <Part label="Comments" count={d.comments.length}>
+        {can.comment ? <Part label="Comments" count={d.comments.length}>
           <DetailSection title="Conversation">
             {d.comments.length ? (
               <ol className="thread">
@@ -445,7 +445,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
               </div>
             </form>
           </DetailSection>
-        </Part>
+        </Part> : null}
         {/* Documents on this record; hidden when not allowed. */}
         <Part label="Documents">
           <RecordDocuments recordType="Task" recordId={d.id} />

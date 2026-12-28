@@ -390,6 +390,7 @@ export default function TaskScreen() {
         </>
       ) : null}
 
+      {can.comment ? <>
       <SectionHead title="Conversation" aside={d.comments.length || undefined} />
       {d.comments.length ? (
         <Card>
@@ -419,6 +420,7 @@ export default function TaskScreen() {
           />
         </View>
       </View>
+      </> : null}
 
       <ActionSheet open={menu} title="Task actions" onClose={() => setMenu(false)} actions={sheetActions} />
       <ChoiceSheet open={Boolean(form)} title={form?.title || ""} intro={form?.intro} fields={form?.fields || []} submitLabel={form?.submitLabel || ""}

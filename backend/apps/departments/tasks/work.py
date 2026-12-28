@@ -28,7 +28,7 @@ from apps.platform.authz.services import has_active_membership
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from .models import ChecklistItem, Project, Task, TaskComment, TaskDependency, TaskParticipant, TaskReminderLog, TaskSeries
-from .services import S, _Context, _can_view, _is_manager, _record, create_task
+from .services import S, _Context, _can_view, _is_manager, _record, concerns, create_task
 
 DONE = {S.COMPLETED, S.VERIFIED}
 CLOSED = DONE | {S.CANCELLED, S.ARCHIVED}
@@ -265,7 +265,8 @@ def designated(task, account, role) -> bool:
 
 
 def add_comment(*, account, task, body: str, kind=TaskComment.Kind.COMMENT) -> TaskComment:
-    _require_view(account, task)
+    if not concerns(account=account, task=task):
+        raise PermissionDeniedError("Only the people on this task can write here.")
     body = (body or "").strip()
     if not body:
         raise ValidationPlatformError("Write something.")

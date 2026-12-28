@@ -214,7 +214,7 @@ def _task_lines(account, family_group, now, zones) -> list[str]:
 
     out: list[str] = []
     since = (now - LOOK_BACK).date()
-    for task in visible_tasks(account=account, family_group=family_group):
+    for task in visible_tasks(account=account, family_group=family_group, concerning=True):
         if not task.due_date or task.due_date < since or task.status in CLOSED:
             continue
         timed = task.due_time is not None
