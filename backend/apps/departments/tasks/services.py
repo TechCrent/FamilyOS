@@ -120,7 +120,30 @@ def _is_manager(ctx: _Context, task: Task, *, include_proposer=True) -> bool:
     return include_proposer and task.created_by_id == ctx.account.id and task.status in {S.DRAFT, S.PROPOSED}
 
 
+def _open_to_family(task) -> bool:
+    """The family's own tasks are for every member to see: seeing one gives no right to change
+    it. One made from another area's record (an emergency, a repair) still follows who may see that."""
+    if task.owner_type != Task.OwnerType.FAMILY or task.status == S.DRAFT or task.source_object_type:
+        return False
+    # A part or a repeat of such a task says nothing about where it came from, so what it belongs to is asked.
+    if task.series_id and task.series.occurrences.exclude(source_object_type="").exists():
+        return False
+    return not task.parent_id or _open_to_family(task.parent)
+
+
 def _can_view(ctx: _Context, task: Task) -> bool:
+    if not ctx.member or task.family_group_id != ctx.family_group.id:
+        return False
+    return _open_to_family(task) or _concerns(ctx, task)
+
+
+def concerns(*, account, task) -> bool:
+    """More than looking on: this person may read the conversation and files, and write."""
+    return _concerns(_Context(account, task.family_group), task)
+
+
+def _concerns(ctx: _Context, task: Task) -> bool:
+    """This person is on the task, manages it, or looks after tasks like it."""
     if not ctx.member or task.family_group_id != ctx.family_group.id:
         return False
     if _is_manager(ctx, task):
@@ -149,7 +172,8 @@ def can_manage(*, account, task) -> bool:
     return _is_manager(_Context(account, task.family_group), task)
 
 
-def visible_tasks(*, account, family_group, include_archived=False):
+def visible_tasks(*, account, family_group, include_archived=False, concerning=False):
+    """`concerning`: leave out the family's tasks this person can only look at (for their own calendar feed)."""
     ctx = _Context(account, family_group)
     if not ctx.member:
         return []
@@ -160,6 +184,8 @@ def visible_tasks(*, account, family_group, include_archived=False):
     )
     if ctx.delegators:
         q |= Q(owner_type=Task.OwnerType.PERSONAL, owner_person_id__in=list(ctx.delegators))
+    if not concerning:
+        q |= Q(owner_type=Task.OwnerType.FAMILY, source_object_type="") & ~Q(status=S.DRAFT)
     if ctx.view_collective:
         q |= ~Q(owner_type=Task.OwnerType.PERSONAL)
     q |= Q(participants__account=account) | Q(project__members=account) | Q(project__manager=account)
@@ -172,7 +198,8 @@ def visible_tasks(*, account, family_group, include_archived=False):
     )
     if not include_archived:
         qs = qs.exclude(status=S.ARCHIVED)
-    return [t for t in qs if _can_view(ctx, t)]
+    allowed = _concerns if concerning else _can_view
+    return [t for t in qs if allowed(ctx, t)]
 
 
 def get_task(*, account, task_id, family_group) -> Task:
@@ -570,6 +597,7 @@ def allowed_actions(*, account, task) -> dict:
     out["edit"] = _is_manager(ctx, task) and task.status in OPEN_FOR_EDIT
     out["assign"] = manager and task.status in ASSIGNABLE and task.status not in {S.DRAFT, S.PROPOSED}
     out["structure"] = manager  # people, subtasks, dependencies, repeat (work._require_manager)
+    out["comment"] = _concerns(ctx, task)
     out["handover"] = task.assignee_id == account.id and task.status not in {S.COMPLETED, S.VERIFIED, S.CANCELLED, S.ARCHIVED}
     return out
 

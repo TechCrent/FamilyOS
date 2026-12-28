@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-28
+
+### Added
+
+- A "Family" category for tasks.
+
+### Changed
+
+- The family's own tasks are for every member to see. Seeing one gives no right to change it. Their conversation and files stay with
+  the people on them, and they don't fill up anyone else's calendar link.
+- A family task made from another record, such as an emergency or a repair, still follows who may see that record. So do its subtasks
+  and repeats.
+- The "Financial" task category is now called "Finance", as everywhere else.
+
 ## [0.24.0] - 2026-12-28
 
 ### Added

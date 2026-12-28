@@ -84,7 +84,7 @@ def _detail(task: Task, account) -> dict:
                          for d in task.dependencies.select_related("depends_on")],
         "blockers": work.blockers(task, viewer=account),
         "comments": [{"id": str(c.id), "author": c.author.username, "kind": c.kind, "body": c.body, "at": c.created_at}
-                     for c in task.comments.select_related("author")],
+                     for c in task.comments.select_related("author")] if services.concerns(account=account, task=task) else [],
         "series": ({"id": str(task.series.id), "frequency": task.series.frequency, "interval": task.series.interval,
                     "until": task.series.until, "active": task.series.is_active} if task.series_id else None),
         "is_reviewer": work.designated(task, account, "reviewer"),

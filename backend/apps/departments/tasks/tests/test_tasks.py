@@ -77,8 +77,8 @@ def esi(family_group):
 
 
 @pytest.mark.django_db
-def test_twelve_system_categories_are_seeded():
-    assert TaskCategory.objects.filter(family_group=None, is_system=True).count() == 12
+def test_system_categories_are_seeded():
+    assert TaskCategory.objects.filter(family_group=None, is_system=True).count() == 13
 
 
 @pytest.mark.django_db
