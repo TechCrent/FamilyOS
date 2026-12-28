@@ -37,8 +37,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("tab.tasks", "What you have to do."),
         see("tab.messages", "Chats with your family."),
         see("tab.finance", "Your money, requests and investments."),
-        see("tab.ai", "Ask FamilyAI, and see its briefings, reminders and memory."),
-        see("tab.more", "Everything else: family, property, documents, vault and more."),
+        see("tab.more", "Everything else: FamilyAI, family, property, documents, vault and more."),
         see("tap:Notifications*", "The bell shows what's new. The number is what you haven't read."),
       ] },
       { id: "search", title: "Search for anything", words: "find look", steps: [
@@ -569,7 +568,7 @@ export const GUIDE_AREAS: GuideArea[] = [
     ],
   },
   {
-    id: "assistant", label: "Assistant", meta: "Ask, briefings, reminders and memory",
+    id: "assistant", label: "FamilyAI", meta: "Ask, briefings, reminders and memory",
     guides: [
       { id: "ai-ask", title: "Ask FamilyAI", words: "question chat assistant ai", steps: [
         tab("ai", "Assistant"),
@@ -582,13 +581,13 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("tap:See the latest briefing|tap:Daily briefing", "The last 30 days are here. Daily briefing turns it on and sets the time."),
       ] },
       { id: "ai", title: "Choose what FamilyAI may do", words: "assistant allow memory switch", steps: [
-        tab("ai", "Assistant"),
+        ...more("ai", "FamilyAI"),
         field("Assistant", "Turn FamilyAI on or off."),
         field("Let FamilyAI do things", "Let it do things for you. It asks you first."),
       ] },
       { id: "ai-apps", title: "Unlink the FamilyAI app", words: "linked apps phone", steps: [
-        ...more("me", "Me"),
-        tap("FamilyAI", "Tap FamilyAI. The linked apps are on this page."),
+        ...more("ai", "FamilyAI"),
+        { target: "field:Let FamilyAI do things|field:Assistant", text: "The linked apps are below. Tap one to unlink it." },
       ] },
     ],
   },

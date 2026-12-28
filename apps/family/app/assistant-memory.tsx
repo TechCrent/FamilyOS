@@ -55,7 +55,7 @@ export default function AssistantMemory() {
         <View>
           <ToggleRow label="Remember things I tell you" value={d.enabled} disabled={busy || !d.assistant_on}
             onChange={(on) => on ? void setOn(true) : setConfirm("off")} />
-          {!d.assistant_on ? <Meta>Turn the assistant on in Me first.</Meta> : null}
+          {!d.assistant_on ? <Meta>Turn the assistant on first, on the FamilyAI page in More.</Meta> : null}
           <SectionHead title={`Remembered (${d.count} of ${d.limit})`}
             action={d.enabled ? { label: "Add", onPress: () => { setText(""); setEditing("new"); } } : undefined} />
           {d.memories.length ? (

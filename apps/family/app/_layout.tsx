@@ -28,7 +28,7 @@ import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
 lockPhonesUpright();
 
 /** The tabs: going back to one replaces Home; any other screen opens on top of it. */
-const TABS = new Set(["ai", "finance", "messages", "more", "tasks"]);
+const TABS = new Set(["finance", "messages", "more", "tasks"]);
 
 /** Sends each session state to its screen: sign-in, unlock, or the app. */
 function useSessionGate() {
