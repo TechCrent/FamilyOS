@@ -323,7 +323,7 @@ def _subscription_payload(sub, ctx) -> dict:
         "catalogue_administrator": sub.catalogue_administrator.username if sub.catalogue_administrator_id else None,
         "finance_reference": sub.finance_reference or None,
         "payment_confirmed": False,
-        "payment_note": "Active status is not proof of payment. D07 owns payments.",
+        "payment_note": "Active status is not proof of payment. Payments are kept in Finance.",
         "can_edit": services.can_edit_subscription(ctx, sub),
         "last_reminded_on": sub.last_reminded_on,
     }

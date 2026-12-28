@@ -22,6 +22,7 @@ import { FileTitle } from "@/components/FileTitle";
 import { extensionLabel } from "@/lib/fileKinds";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useRecordOpened } from "@/lib/navigation";
+import { plainError } from "@/lib/plainError";
 
 type Category = { id: string; name: string };
 
@@ -122,7 +123,7 @@ export default function DocumentsPage() {
         setCategories(c);
         setRecordTypes(t);
       })
-      .catch((err: Error) => setError(err.message));
+      .catch((err: Error) => setError(plainError(err)));
   }, [appliedQuery, people, category, attachedTo, linkKind]);
 
   useEffect(() => {
@@ -282,7 +283,7 @@ function UploadDialog({ open, categories, onClose, onDone }: { open: boolean; ca
       reset();
       onDone(name);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Upload failed");
+      setError(plainError(err, "Upload failed"));
     } finally {
       setBusy(false);
     }
@@ -360,7 +361,7 @@ function MissingDialog({ open, types, onClose }: { open: boolean; types: RecordT
       );
       setRows(out.records);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The check didn't work.");
+      setError(plainError(err, "The check didn't work."));
     } finally {
       setBusy(false);
     }

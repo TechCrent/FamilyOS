@@ -4,6 +4,7 @@ import { clearSession, getFamilyGroupId, getSessionId } from "./session";
 import { rememberPage } from "./returnTo";
 import { askStepUp } from "./stepUp";
 import { isPausedAnswer, setPaused } from "./paused";
+import { OFFLINE_TEXT, plainError } from "./plainError";
 
 // The console reaches the server through its own address (next.config.ts rewrites /api/v1), so the
 // session cookie is first-party and never visible to page scripts (§3a).
@@ -41,7 +42,16 @@ export async function authFetch(url: string, init: RequestInit = {}): Promise<Re
     const proof = await signRequest(method, path, session).catch(() => null);
     if (proof) headers.set("X-Session-Proof", proof);
   }
-  const response = await fetch(url, { ...init, headers, credentials: "same-origin" });
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, headers, credentials: "same-origin" });
+  } catch (failure) {
+    // A stopped call stays an AbortError; a dropped connection becomes a plain sentence.
+    if ((failure as { name?: string } | null)?.name === "AbortError") throw failure;
+    const offline = new Error(OFFLINE_TEXT) as Error & { code?: string };
+    offline.code = "network_error";
+    throw offline;
+  }
   // The server is switched off for now: every call lands here, so one check covers the whole console.
   if (response.status === 503) {
     response.clone().json().then((body: unknown) => {
@@ -83,8 +93,9 @@ export async function apiFetch<T>(
         ...(init.headers || {}),
       },
     });
-  } catch {
-    const offline = new Error("Could not reach the server. Check your connection and try again.") as Error & { code?: string };
+  } catch (failure) {
+    if ((failure as { name?: string } | null)?.name === "AbortError") throw failure;
+    const offline = new Error(OFFLINE_TEXT) as Error & { code?: string };
     offline.code = "network_error";
     throw offline;
   }
@@ -131,7 +142,7 @@ export async function apiFetch<T>(
     // Only a plain refusal: two-step, device approval and similar keep their own guidance.
     const refused = response.status === 403 && (init.method || "GET").toUpperCase() === "GET"
       && err.error?.code === "permission_denied";
-    const error = new Error(refused ? NO_ACCESS : err.error?.message || "Request failed") as Error & { code?: string; status?: number; details?: unknown };
+    const error = new Error(refused ? NO_ACCESS : plainError(new Error(err.error?.message || ""), "Request failed")) as Error & { code?: string; status?: number; details?: unknown };
     error.code = refused ? "no_access" : err.error?.code;
     error.status = response.status;
     error.details = err.error?.details;

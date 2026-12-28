@@ -237,7 +237,7 @@ def _visible(account, family_group, object_type, ids) -> set[str]:
 @source(code="d05.property.portfolio", department="D05", title="Property portfolio", unit="properties",
         chart="donut",
         description="The properties you can see, by type.",
-        method="Count of properties visible to you (D05 rules), excluding archived ones, grouped by type.")
+        method="Count of properties visible to you, excluding archived ones, grouped by type.")
 def property_portfolio(account, family_group):
     from apps.departments.properties.models import Property
 
@@ -375,7 +375,7 @@ def tasks_done_vs_overdue(account, family_group):
 @source(code="d15.welfare.cases", chart="bars", department="D15", title="Welfare cases by stage", unit="cases", min_group_size=3,
         sensitive=True,
         description="Welfare cases you can see, by stage. Counts only.",
-        method="Count of welfare cases visible to you (D15 rules), excluding archived, grouped by status. Groups "
+        method="Count of welfare cases visible to you, excluding archived, grouped by status. Groups "
                "smaller than 3 are hidden.")
 def welfare_cases(account, family_group):
     from apps.departments.welfare.services import visible_cases

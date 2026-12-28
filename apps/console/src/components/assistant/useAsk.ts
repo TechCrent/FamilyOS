@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken } from "@/lib/session";
+import { plainError } from "@/lib/plainError";
 import type { AskContext } from "@/lib/screen";
 import type { Conversation } from "./types";
 
@@ -11,7 +12,7 @@ export const JOB_EVENT = "fos:ai-job";
 
 export const assistantApi = <T,>(path: string, init: RequestInit = {}) =>
   apiFetch<T>(`/assistant/${path}`, { token: getToken(), familyGroupId: getFamilyGroupId(), ...init });
-export const said = (err: unknown, otherwise: string) => (err instanceof Error ? err.message : otherwise);
+export const said = (err: unknown, otherwise: string) => plainError(err, otherwise);
 
 /**
  * Asking FamilyAI one question at a time, for the Ask page and the popup alike: the question being answered, what it
