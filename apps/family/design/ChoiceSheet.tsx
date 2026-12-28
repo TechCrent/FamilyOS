@@ -1,25 +1,30 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { errorText } from "@/lib/api";
-import { Body, Chips, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
+import { Body, CheckRow, Chips, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
+import { PartialAddError } from "@/lib/addMany";
 import type { FormField } from "./forms";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
 
 export type ChoiceField = FormField & {
-  kind?: "text" | "date" | "choice";
+  kind?: "text" | "date" | "choice" | "people";
   options?: { id: string; label: string }[];
+  /** For "people": the ones already there. They stay in the list, greyed, and cannot be chosen. The value is the chosen ids joined by commas. */
+  taken?: string[];
   /** Show the field only while the other answers call for it; a hidden field isn't sent. */
   when?: (values: Record<string, string>) => boolean;
 };
 
-export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel, destructive, onSubmit, onClose }: {
+export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel, destructive, extra, onSubmit, onClose }: {
   open: boolean;
   title: string;
   intro?: string;
   fields: ChoiceField[];
   submitLabel: string;
   destructive?: boolean;
+  /** More to show under the fields and above the button, e.g. photos to attach. */
+  extra?: ReactNode;
   onSubmit: (values: Record<string, string>) => Promise<void>;
   onClose: () => void;
 }) {
@@ -49,19 +54,42 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
       await onSubmit(Object.fromEntries(fields.map((f) => [f.name, (values[f.name] ?? "").trim()])));
       onClose();
     } catch (err) {
+      // After a partly done add, only the people who failed stay chosen.
+      if (err instanceof PartialAddError) {
+        const keep = err.keep.join(",");
+        setValues((cur) => ({ ...cur, ...Object.fromEntries(allFields.filter((f) => f.kind === "people").map((f) => [f.name, keep])) }));
+      }
       setError(errorText(err));
     } finally {
       setBusy(false);
     }
   }
 
-  const lastText = fields.map((f, i) => (f.kind === "choice" ? -1 : i)).filter((i) => i >= 0).pop() ?? -1;
+  const lastText = fields.map((f, i) => (f.kind === "choice" || f.kind === "people" ? -1 : i)).filter((i) => i >= 0).pop() ?? -1;
 
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       {intro ? <Body tone="secondary" style={{ marginBottom: 12 }}>{intro}</Body> : null}
       {fields.map((f, i) =>
-        f.kind === "choice" ? (
+        f.kind === "people" ? (
+          <View key={f.name} style={{ marginBottom: 12 }}>
+            <Body tone="secondary" style={{ marginBottom: 6 }}>{f.label}</Body>
+            {(f.options || []).map((o) => {
+              const picked = (values[f.name] || "").split(",").filter(Boolean);
+              const already = (f.taken || []).includes(o.id);
+              return (
+                <CheckRow
+                  key={o.id}
+                  label={o.label}
+                  meta={already ? "Already added" : undefined}
+                  checked={already || picked.includes(o.id)}
+                  disabled={already}
+                  onToggle={() => setValues((cur) => ({ ...cur, [f.name]: (picked.includes(o.id) ? picked.filter((x) => x !== o.id) : [...picked, o.id]).join(",") }))}
+                />
+              );
+            })}
+          </View>
+        ) : f.kind === "choice" ? (
           <View key={f.name} style={{ marginBottom: 12 }}>
             <Body tone="secondary" style={{ marginBottom: 6 }}>{f.label}</Body>
             <Chips label={f.label} value={values[f.name] || ""} options={f.options || []} onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))} />
@@ -90,6 +118,7 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
           />
         ),
       )}
+      {extra}
       {lastText < 0 && error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}
       {destructive ? (
         <SecondaryButton danger label={busy ? "Working…" : submitLabel} onPress={() => void submit()} disabled={busy} />

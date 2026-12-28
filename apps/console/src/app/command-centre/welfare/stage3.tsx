@@ -15,6 +15,7 @@ import { useMembers } from "@/components/ui/PersonPicker";
 import { Status } from "@/components/ui/Status";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { labelFor, statusTone } from "@/lib/format";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 export type WelfarePerms = { officer: boolean; approve: boolean; administer: boolean; safeguarding: boolean };
 export const NO_PERMS: WelfarePerms = { officer: false, approve: false, administer: false, safeguarding: false };
@@ -316,6 +317,7 @@ export function MyCare() {
 }
 
 export function OfficerDesk() {
+  const personName = usePersonNames("username");
   const [templates,, loadTemplates] = useLoad<Template[]>("/assessment-templates/", []);
   const [rules,, loadRules] = useLoad<Rule[]>("/eligibility-rules/", []);
   const [volunteers,, loadVolunteers] = useLoad<Volunteer[]>("/volunteers/", []);
@@ -346,11 +348,11 @@ export function OfficerDesk() {
 
       <Block label="Volunteers" title="Volunteers"
         action={<Button type="button" variant="secondary" size="small" onClick={() => writeForm("Add a volunteer", "Add volunteer", [
-          { name: "username", label: "Volunteer", type: "person", required: true },
+          { name: "usernames", label: "Volunteers", type: "people", valueKey: "username", required: true, taken: volunteers.map((x) => x.username || "").filter(Boolean) },
           { name: "roles", label: "Roles", type: "text" },
           { name: "availability", label: "Availability", type: "text" },
           { name: "skills", label: "Skills", type: "text", placeholder: "For example, driving, cooking" },
-        ], (v) => call("/volunteers/", "POST", { username: text(v, "username"), roles: text(v, "roles"), availability: text(v, "availability"), skills: text(v, "skills") }), loadVolunteers)}>Add a volunteer</Button>}>
+        ], (v) => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => call("/volunteers/", "POST", { username, roles: text(v, "roles"), availability: text(v, "availability"), skills: text(v, "skills") })), loadVolunteers)}>Add a volunteer</Button>}>
         {volunteers.length ? (
           <ul className="plain-list">
             {volunteers.map((row) => (

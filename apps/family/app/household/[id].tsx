@@ -3,13 +3,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Car, ChefHat, ClipboardCheck, Gauge, Hammer, Package, Plus, Repeat, ScrollText, ShoppingCart, UserRound, Users } from "lucide-react-native";
+import { Car, ChefHat, ClipboardCheck, Gauge, Hammer, Package, Plus, Repeat, ScrollText, ShoppingCart, UserPlus, UserRound, Users } from "lucide-react-native";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
 import { ActionSheet, Body, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, Title, useToast, type SheetAction } from "@/design/ui";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { FormSheet, PersonSheet, type FormField, type Person } from "@/design/forms";
+import { PeopleSheet } from "@/design/PeopleSheet";
+import { addEach } from "@/lib/addMany";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
 import {
@@ -39,6 +41,7 @@ const PAGE_SECTIONS: Record<Page, Section[]> = { today: ["today"], home: ["shopp
 
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; destructive?: boolean; run: (v: Record<string, string>) => Promise<void> };
 type Menu = { title: string; actions: SheetAction[] };
+const OCCUPANCY = ["permanent_resident", "temporary_resident", "child_dependant", "relative", "spouse_partner", "domestic_employee", "caregiver", "live_in_staff", "guest", "other"];
 type Pick = { title: string; allowNone?: string; onPick: (username: string | null) => void };
 
 /** One household: its day-to-day running, with only the actions this person's powers allow (the server checks again). */
@@ -58,6 +61,8 @@ export default function HouseholdScreen() {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [pick, setPick] = useState<Pick | null>(null);
   const [dietary, setDietary] = useState(false);
+  const [addingPeople, setAddingPeople] = useState(false);
+  const [livesAs, setLivesAs] = useState("permanent_resident");
 
   const base = `/households/${id}`;
   const load = useCallback(async () => {
@@ -284,7 +289,9 @@ export default function HouseholdScreen() {
   // ---------------------------------------------------------------- sections
 
   // What the centre button offers: only what this person may do here.
+  const canMembers = !limited && (hh.my_powers.includes("manage_membership") || hh.my_powers.includes("all"));
   const addActions: SheetAction[] = [
+    ...(canMembers ? [{ label: "Add people who live here", onPress: () => setAddingPeople(true) }] : []),
     ...(!limited ? [{ label: "Add to the shopping list", onPress: addToList }] : []),
     { label: "Report a repair", onPress: reportRepair },
     ...(!limited ? [{ label: "Plan a visit", onPress: planVisit }] : []),
@@ -478,8 +485,9 @@ export default function HouseholdScreen() {
         {hh.members ? (
           <>
             <SectionHead title="Who lives here" aside={occupants.length || undefined} />
-            {occupants.length ? (
+            {occupants.length || canMembers ? (
               <Rows>
+                {canMembers ? <Row icon={UserPlus} title="Add people who live here" meta="Choose one or several" onPress={() => setAddingPeople(true)} /> : null}
                 {occupants.map((m) => (
                   <Row key={m.id} icon={UserRound} title={m.name} meta={[labelFor(m.occupancy), m.ended_on ? `left ${formatDate(m.ended_on)}` : null].filter(Boolean).join(" · ")} status={m.status !== "active" ? { label: labelFor(m.status), tone: statusTone(m.status) } : null} />
                 ))}
@@ -618,6 +626,27 @@ export default function HouseholdScreen() {
         }}
         onClose={() => setPick(null)}
       />
+      <PeopleSheet
+        open={addingPeople}
+        title="Add people who live here"
+        people={(members.data || []).filter((m) => m.person_id && !m.is_deceased).map((m) => ({ username: m.person_id as string, name: m.display_name, meta: null }))}
+        taken={occupants.filter((m) => !m.ended_on).map((m) => m.person_id)}
+        submitLabel={(n) => (n > 1 ? `Add ${n} people` : "Add")}
+        onSubmit={async (ids) => {
+          const names = new Map((members.data || []).map((m) => [m.person_id as string, m.display_name]));
+          try {
+            await addEach(ids, (k) => names.get(k) || "Someone", (person_id) => call(`${base}/members/`, { method: "POST", body: JSON.stringify({ person_id, occupancy: livesAs }) }), errorText);
+          } finally {
+            await load();
+          }
+          toast("Added.");
+        }}
+        onClose={() => setAddingPeople(false)}
+      >
+        <View style={{ marginTop: 12 }}>
+          <Chips label="Lives here as" value={livesAs} onChange={setLivesAs} options={OCCUPANCY.map((o) => ({ id: o, label: labelFor(o) }))} />
+        </View>
+      </PeopleSheet>
       <DietarySheet open={dietary} onClose={() => setDietary(false)} onSave={(body) => post("dietary", body, "Recorded.")} />
       {/* Documents on this record; hidden when not allowed. */}
       <RecordDocuments recordType="Household" recordId={id} />

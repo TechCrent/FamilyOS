@@ -28,6 +28,7 @@ import { Operations } from "./operations";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useRecordOpened } from "@/lib/navigation";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Summary = {
   id: string;
@@ -79,13 +80,14 @@ export default function HouseholdsPage() {
   const [list, setList] = useState<Summary[]>([]);
   const [canCreate, setCanCreate] = useState(false);
   const [open, setOpen] = useState<Detail | null>(null);
-  const [people, setPeople] = useState<FamilyMember[]>([]);
   const [error, setError] = useState<string | null>(null);
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
   const recordId = params.get("id");
   useRecordOpened("Household", recordId);
+  const personName = usePersonNames("person_id");
+  const usernameName = usePersonNames("username");
 
   function selectHousehold(id: string | null) {
     const query = new URLSearchParams(params.toString());
@@ -114,7 +116,6 @@ export default function HouseholdsPage() {
       const r = await call<{ can_create: boolean; households: Summary[] }>(`/${filterQuery}`);
       setList(r.households);
       setCanCreate(r.can_create);
-      apiFetch<FamilyMember[]>("/families/members/", ctx()).then(setPeople).catch(() => setPeople([]));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load");
     }
@@ -238,9 +239,9 @@ export default function HouseholdsPage() {
                   <div className="section-head">
                     <h3>Occupants</h3>
                     {can("manage_membership") ? <Button type="button" variant="secondary" size="small" onClick={() => dialog("Add an occupant", "Add occupant", [
-                      { name: "person_id", label: "Family member", type: "select", required: true, placeholder: "Choose someone", options: people.map((p) => ({ value: p.person_id, label: p.display_name })) },
+                      { name: "person_ids", label: "Family members", type: "people", valueKey: "person_id", required: true, taken: (open.members || []).filter((m) => !m.ended_on && m.person_id).map((m) => m.person_id as string) },
                       { name: "occupancy", label: "Lives here as", type: "select", required: true, defaultValue: "permanent_resident", options: OCCUPANCY.map((o) => ({ value: o, label: label(o) })) },
-                    ], (v) => call(`/${open.id}/members/`, "POST", { person_id: text(v, "person_id"), occupancy: text(v, "occupancy") }))}>Add an occupant</Button> : null}
+                    ], (v) => addEach("person_ids", Array.isArray(v.person_ids) ? v.person_ids : [], personName, (id) => call(`/${open.id}/members/`, "POST", { person_id: id, occupancy: text(v, "occupancy") })))}>Add occupants</Button> : null}
                   </div>
                   {open.members.length ? (
                     <ul className="plain-list">
@@ -319,13 +320,13 @@ export default function HouseholdsPage() {
                   <div className="section-head">
                     <h3>Household roles</h3>
                     <Button type="button" variant="secondary" size="small" onClick={() => dialog("Give a household role", "Grant role", [
-                      { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+                      { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: (open.roles || []).filter((r) => !r.revoked_at).map((r) => r.username) },
                       { name: "role", label: "Role", type: "select", required: true, defaultValue: "coordinator", options: ROLES.map((r) => ({ value: r, label: label(r) })) },
                       ...POWERS.map((pw): FieldSpec => ({ name: `p_${pw}`, label: label(pw), type: "checkbox" })),
                     ], (v) => {
                       const powers = POWERS.filter((pw) => v[`p_${pw}`] === true);
                       if (!powers.length) throw new Error("Choose at least one power.");
-                      return call(`/${open.id}/roles/`, "POST", { username: text(v, "username"), role: text(v, "role"), powers });
+                      return addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], usernameName, (username) => call(`/${open.id}/roles/`, "POST", { username, role: text(v, "role"), powers }));
                     }, false, "A role gives only the powers you tick.")}>Give a role</Button>
                   </div>
                   {open.roles.filter((r) => !r.revoked_at).length ? (

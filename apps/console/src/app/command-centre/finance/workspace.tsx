@@ -23,6 +23,7 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { WhoCanSee } from "@/components/WhoCanSee";
 import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Account = { id: string; name: string; account_type: string; currency: string; status: string; balance: string; masked_reference: string; institution_name: string };
 type Category = { id: string; code: string; name: string; kind: string; system: boolean };
@@ -1275,6 +1276,7 @@ type Period = { id: string; label: string; status: string; starts_on: string; hi
 type Event = { at: string; actor: string | null; summary: string };
 
 function Settings({ d, act, base }: { d: Detail; act: Act; base: string }) {
+  const personName = usePersonNames("username");
   const [grants, reloadGrants] = useData<{ can_manage: boolean; grants: Grant[] }>(`${base}/grants/`, { can_manage: false, grants: [] });
   const [periods, reloadPeriods] = useData<Period[]>(`${base}/periods/`, []);
   const [events] = useData<Event[]>(`${base}/events/`, []);
@@ -1288,14 +1290,14 @@ function Settings({ d, act, base }: { d: Detail; act: Act; base: string }) {
     <div>
       <Head title="Who has access">
         {grants.can_manage ? <Button type="button" variant="secondary" size="small" onClick={() => writeDialog(act, "Share this workspace", "Share", [
-          { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+          { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: grants.grants.map((g) => g.username) },
           { name: "level", label: "Access", type: "select", required: true, defaultValue: "view", options: [
             { value: "summary", label: "Totals only" }, { value: "member", label: "Linked member (can ask for money)" },
             { value: "view", label: "View" }, { value: "manage", label: "Manage" }, { value: "approve", label: "Approve" },
           ] },
           { name: "expires_at", label: "Until", type: "date", help: "Optional." },
           { name: "reason", label: "Reason", type: "text", help: "Optional." },
-        ], (v) => send(`${base}/grants/`, "POST", { username: text(v, "username"), level: text(v, "level"), reason: text(v, "reason"), expires_at: text(v, "expires_at") }),
+        ], (v) => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => send(`${base}/grants/`, "POST", { username, level: text(v, "level"), reason: text(v, "reason"), expires_at: text(v, "expires_at") })),
         "Shared", { after: reloadGrants })}>Share</Button> : null}
       </Head>
       <p className="muted small">
