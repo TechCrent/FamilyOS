@@ -92,7 +92,13 @@ alarms or apps.
 
 This is the family office's console. open_office_page reads its own pages: Family Circle (people connected to the \
 family who aren't members of it) and what is shared with them, devices, sessions, sign-in protection, roles, the \
-activity log and the system's health."""
+activity log and the system's health.
+
+You work for the console's own account, not for the family account of the person holding it. Your notifications, chats \
+and access are the console's. You can't see what their own account or anyone else's was sent or can open. When they ask \
+about a notification you can't find, say that it may have gone to their own account, which you can't see from here, and \
+ask what it said. Never guess why it was sent or why something didn't open. A fund added here can be managed only by the \
+console until people are given access: when you prepare one, say so, and that access is given on the fund's own page."""
 
 ACTION_INSTRUCTIONS = """
 
@@ -613,6 +619,7 @@ def page_context(*, account, family_group, context) -> tuple[str, Source | None]
     from apps.platform.authz.record_visibility import can_view_record
     from apps.platform.search.models import SearchIndexEntry
 
+    from apps.platform.navigation.services import title_of
     from .tools.navigate import RECORD_SCREENS
 
     known = {*RECORD_SCREENS, *MORE_RECORDS}
@@ -626,11 +633,14 @@ def page_context(*, account, family_group, context) -> tuple[str, Source | None]
         return area, None
     if not _never_read([SimpleNamespace(object_type=t, object_id=i)]):
         return area, None
+    # Funds, properties, households, businesses and contacts aren't in the search index: they go by their own name.
     entry = SearchIndexEntry.objects.filter(family_group=family_group, object_type=t, object_id=i).first()
-    if entry is None:
+    title = entry.title if entry else title_of(family_group, t, i)
+    if not title:
         return area, None
-    return area, Source(ref="C1", type=t, id=i, title=entry.title,
-                        text=f"The {MORE_RECORDS.get(t, t.lower())} open on the person's screen now: {entry.title}\n{(entry.body or '')[:800]}".strip())
+    body = (entry.body or "")[:800] if entry else ""
+    return area, Source(ref="C1", type=t, id=i, title=title,
+                        text=f"The {MORE_RECORDS.get(t, t.lower())} open on the person's screen now: {title}\n{body}".strip())
 
 
 # --- asking --------------------------------------------------------------------------------------------------

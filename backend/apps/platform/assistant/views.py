@@ -60,6 +60,17 @@ class PersonalSettingView(APIView):
                          "easy_mode": pending.easy_mode(request.user, fg)})
 
 
+class AboutView(APIView):
+    """What "Ask about this" is about, by name, or null when they can't see it: then the question won't use it either."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def get(self, request):
+        _, about = services.page_context(account=request.user, family_group=resolve_family_group(request),
+                                         context={"type": request.query_params.get("type"), "id": request.query_params.get("id")})
+        return Response({"title": about.title if about else None})
+
+
 class AskView(APIView):
     permission_classes = FAMILY_OR_CONSOLE
 
