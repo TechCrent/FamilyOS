@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { ArrowDown, ArrowLeft, Bookmark, BookmarkX, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
+import { ArrowDown, ArrowLeft, Bookmark, CalendarPlus, BookmarkX, Camera, Check, CheckCheck, Copy, CornerUpLeft, Download, Eye, FileImage, FileText, Forward, ImageIcon, Paperclip, Pencil, Pin, PinOff, Search, SendHorizontal, Share2, SmilePlus, Trash2, X } from "lucide-react-native";
 import { noteTouch } from "@/lib/touchActivity";
 import { handOver, takeForward, takeSent, type Picked } from "@/lib/outbox";
 import { ActionSheet, Empty, ErrorNote, greenText, GUTTER, IconButton, Meta, Row, Rows, Sheet, TextField, Title, useToast, type SheetAction } from "@/design/ui";
@@ -55,7 +55,7 @@ type Message = {
   reply_to?: { id: string; author: string | null; snippet: string; hidden: boolean } | null;
   reactions?: Reaction[];
   attachments?: Attachment[];
-  /** FamilyAI's reply (kind "ai"): who called it and its cards. */
+  /** FamilyAI's reply (kind "ai"): who called it, its cards and any event draft. */
   ai?: AiInfo;
 };
 type Detail = { id: string; title: string; kind: string; status: string; can_post?: boolean; can_mention_everyone?: boolean; unread?: number;
@@ -315,6 +315,16 @@ export default function ConversationScreen() {
     if (sent?.ai_call?.notice) toast(sent.ai_call.notice);
   }
 
+  async function recordEvent() {
+    try {
+      const out = await call<{ writing?: boolean; notice?: string }>(`/messages/conversations/${id}/ai/record/`, { method: "POST", body: "{}" });
+      if (out.notice) toast(out.notice);
+      else setAiWriting(true);
+    } catch (err) {
+      toast(errorText(err, "That didn't work. Try again."));
+    }
+  }
+
   async function send() {
     const body = draft.trim();
     if (!body || sending) return;
@@ -571,6 +581,7 @@ export default function ConversationScreen() {
           <Title size={20}>{title}</Title>
           <Meta>{subtitle}</Meta>
         </Pressable>
+        {detail?.ai_available && canPost ? <IconButton icon={CalendarPlus} label="Record an event" onPress={() => void recordEvent()} /> : null}
         <IconButton icon={Search} label="Search this chat" onPress={() => setSearchOpen(true)} />
       </View>
 
@@ -634,7 +645,7 @@ export default function ConversationScreen() {
             return (
               <View key={m.id} onLayout={(e) => { positions.current[m.id] = e.nativeEvent.layout.y; }}>
                 {head}
-                <AiMessage body={m.body} ai={m.ai} askedBy={m.ai?.mine ? "you" : nameOf(m.ai?.asked_by)} time={formatTime(new Date(m.created_at))}
+                <AiMessage body={m.body} ai={m.ai} chat={id} askedBy={m.ai?.mine ? "you" : nameOf(m.ai?.asked_by)} time={formatTime(new Date(m.created_at))}
                   onChange={() => void poll().then(() => load())} />
               </View>
             );

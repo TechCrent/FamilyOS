@@ -5,10 +5,12 @@ from .services import purge_expired
 
 @shared_task
 def purge_assistant_conversations_task() -> int:
-    """Daily: conversations are kept 30 days after the last question, and calls made in chats two days."""
+    """Daily: conversations are kept 30 days after the last question, calls made in chats
+    two days, and event drafts nobody added three."""
+    from .chat_events import purge_expired as purge_drafts
     from .in_chat import purge_runs
 
-    return purge_expired() + purge_runs()
+    return purge_expired() + purge_runs() + purge_drafts()
 
 
 @shared_task(acks_late=True)

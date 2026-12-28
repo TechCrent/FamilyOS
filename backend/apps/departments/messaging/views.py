@@ -294,7 +294,7 @@ def _message(m, conv, account) -> dict:
         "forwarded": getattr(m, "forwarded", False),
     }
     if m.kind == "ai" and not hidden:
-        # FamilyAI's reply (@ai): who called it and its cards, as this reader may see them.
+        # FamilyAI's reply (@ai): who called it, its cards and any event draft, as this reader may see them.
         from apps.platform.assistant import in_chat
 
         data["ai"] = in_chat.present_message(m, account)

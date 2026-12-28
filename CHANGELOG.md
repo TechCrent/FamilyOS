@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-28
+
+### Added
+
+- Record a family event from a chat: write `@ai record this`, or use the button at the top of the chat. FamilyAI writes a draft from
+  what was said, showing which message each fact came from.
+- Anyone in the chat can suggest a change to the draft. The person who asked adds it to the Timeline, choosing who it is about and
+  who can see it.
+- A death, a divorce or anything as sensitive is never added from a chat. The draft stays, to be finished on the Timeline.
+
 ## [0.39.0] - 2026-12-28
 
 ### Added

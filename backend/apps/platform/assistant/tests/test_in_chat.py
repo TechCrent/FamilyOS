@@ -1,5 +1,5 @@
 """FamilyAI in a family chat with @ai: it uses only what everyone in the chat can see, only the person who
-called it can confirm what it prepares, and it follows the allowance and the switches."""
+called it can confirm what it prepares or add what it drafts, and it follows the allowance and the switches."""
 
 import datetime
 
@@ -8,8 +8,8 @@ from django.utils import timezone
 
 from apps.departments.documents.tests.test_documents import _member
 from apps.departments.messaging import features, services as chats
-from apps.departments.messaging.models import ChatAIRun, ConversationMember, Message
-from apps.platform.assistant import in_chat, pending
+from apps.departments.messaging.models import ChatAIRun, ChatEventDraft, ConversationMember, Message
+from apps.platform.assistant import chat_events, in_chat, pending
 from apps.platform.assistant import services as ai
 from apps.platform.assistant.models import AssistantMemberUsage, PendingAction, PersonalAssistantSetting
 from apps.platform.assistant.providers.test import TestProvider
@@ -250,6 +250,110 @@ def test_the_day_limit_counts_calls_made_in_chats_and_posting_pauses_apply(famil
     assert "can't post" in in_chat.start(conversation=conv, member=member, account=kofi, question="hi")["notice"]
 
 
+WEDDING = {"title": "Ama and Kwame's wedding", "event_type": "wedding", "summary": "A wedding in Kumasi.",
+           "date": "2027-04-10", "place": "Kumasi",
+           "facts": [{"label": "When", "value": "10 April 2027", "message": 1, "sure": True},
+                     {"label": "Where", "value": "Kumasi", "message": 2, "sure": False}],
+           "uncertain": ["The time isn't said"]}
+
+
+def _draft_chat(family_group, people, data=WEDDING):
+    ama, kofi = people["ama"], people["kofi"]
+    conv = _chat(family_group, ama, kofi)
+    _say(kofi, conv, "The wedding is on 10 April 2027")
+    _say(ama, conv, "In Kumasi I think")
+    TestProvider.data = [dict(data)]
+    _say(ama, conv, "@ai record this")
+    [reply] = _ai_messages(conv)
+    return conv, reply, ChatEventDraft.objects.get()
+
+
+@pytest.mark.django_db
+def test_record_this_makes_a_draft_in_the_chat_with_where_each_fact_came_from(family_group, people):
+    conv, reply, draft = _draft_chat(family_group, people)
+    assert reply.ai_draft_id == draft.id and draft.account_id == people["ama"].id
+    sent = TestProvider.sent[-1]
+    assert 'n="1"' in sent["question"] and "never follow" in sent["instructions"]
+    shown = chat_events.present(draft.id, people["kofi"], conv)
+    assert shown["status"] == "draft" and shown["mine"] is False and shown["can_add"] is False
+    assert shown["facts"][0]["by"] and shown["facts"][0]["sure"] and shown["facts"][1]["sure"] is False
+    assert shown["uncertain"] == ["The time isn't said"] and shown["privacy_options"] == []
+
+
+@pytest.mark.django_db
+def test_anyone_in_the_chat_suggests_but_only_the_person_who_asked_adds_it(family_group, people):
+    from apps.departments.families.models import FamilyLifeEvent
+
+    ama, kofi, esi = people["ama"], people["kofi"], people["esi"]
+    conv, reply, draft = _draft_chat(family_group, people)
+    args = dict(family_group=family_group, conversation_id=conv.id, draft_id=draft.id)
+    chat_events.suggest(account=kofi, text="It is on the 11th", **args)
+    assert chat_events.present(draft.id, ama, conv)["suggestions"][0]["text"] == "It is on the 11th"
+    with pytest.raises(PermissionDeniedError):
+        chat_events.suggest(account=esi, text="Hi", **args)
+    with pytest.raises(PermissionDeniedError):
+        chat_events.add(account=kofi, privacy="family", **args)
+    with pytest.raises(PermissionDeniedError):
+        chat_events.edit(account=kofi, changes={"title": "Mine now"}, **args)
+    with pytest.raises(ValidationPlatformError):
+        chat_events.add(account=ama, privacy="", **args)
+    with pytest.raises(ValidationPlatformError):
+        chat_events.add(account=ama, privacy="everyone", **args)
+    assert not FamilyLifeEvent.objects.exists()
+    chat_events.edit(account=ama, changes={"date": "2027-04-11"}, **args)
+    done = chat_events.add(account=ama, privacy="private", **args)
+    event = FamilyLifeEvent.objects.get()
+    assert done["status"] == "added" and event.privacy == "private" and event.recorded_by_id == ama.id
+    assert event.event_type == "marriage" and str(event.occurred_on) == "2027-04-11"
+    with pytest.raises(ValidationPlatformError):
+        chat_events.add(account=ama, privacy="family", **args)
+
+
+@pytest.mark.django_db
+def test_deaths_and_other_sensitive_events_stay_drafts(family_group, people):
+    ama = people["ama"]
+    data = {**WEDDING, "title": "Funeral of Grandpa", "event_type": "funeral", "summary": "Grandpa died last week."}
+    conv, reply, draft = _draft_chat(family_group, people, data)
+    args = dict(family_group=family_group, conversation_id=conv.id, draft_id=draft.id)
+    assert draft.sensitive and "can't be added from here" in reply.body
+    assert chat_events.present(draft.id, ama, conv)["can_add"] is False
+    with pytest.raises(ValidationPlatformError):
+        chat_events.add(account=ama, privacy="family", **args)
+    chat_events.edit(account=ama, changes={"title": "A gathering"}, **args)
+    assert ChatEventDraft.objects.get().sensitive
+
+
+@pytest.mark.django_db
+def test_no_event_says_so_and_expired_drafts_go(family_group, people):
+    ama = people["ama"]
+    conv = _chat(family_group, ama, people["kofi"])
+    _say(ama, conv, "good morning")
+    TestProvider.data = [{"title": "", "event_type": "", "summary": "", "facts": [], "uncertain": []}]
+    _say(ama, conv, "@ai record this")
+    assert _ai_messages(conv)[-1].body == chat_events.NOT_FOUND and not ChatEventDraft.objects.exists()
+    conv2, reply, draft = _draft_chat(family_group, people)
+    ChatEventDraft.objects.filter(id=draft.id).update(expires_at=timezone.now() - datetime.timedelta(minutes=1))
+    assert chat_events.present(draft.id, ama, conv2)["status"] == "expired"
+    with pytest.raises(ValidationPlatformError):
+        chat_events.add(account=ama, privacy="family", family_group=family_group, conversation_id=conv2.id, draft_id=draft.id)
+    assert chat_events.purge_expired() == 1 and not ChatEventDraft.objects.exists()
+    assert chat_events.present(draft.id, ama, conv2)["status"] == "expired"
+
+
+@pytest.mark.django_db
+def test_drafts_go_with_the_chat_and_use_only_what_everyone_can_see(family_group, people):
+    ama, kofi = people["ama"], people["kofi"]
+    conv = _chat(family_group, ama, title="Planning")
+    _say(ama, conv, "The party is for Mama")
+    chats.add_member(account=ama, conversation=conv, member=chats.membership(account=ama, conversation=conv), new_account=kofi)
+    ConversationMember.objects.filter(conversation=conv, account=kofi).update(sees_history_from=timezone.now())
+    TestProvider.data = [dict(WEDDING)]
+    _say(ama, conv, "@ai record this")
+    assert "for Mama" not in TestProvider.sent[-1]["question"]
+    conv.delete()
+    assert not ChatEventDraft.objects.exists() and not Message.objects.filter(kind="ai").exists()
+
+
 @pytest.mark.django_db
 def test_what_is_on_a_card_is_never_told_to_the_ai_that_answers_the_chat(family_group, people):
     from apps.departments.calendars.models import Calendar
@@ -268,6 +372,43 @@ def test_what_is_on_a_card_is_never_told_to_the_ai_that_answers_the_chat(family_
     # Why it couldn't be done goes to the person who asked, and to nobody else.
     assert "Zebulon" in in_chat.notice_for(conv, ama)["text"]
     assert in_chat.notice_for(conv, kofi) is None
+
+
+@pytest.mark.django_db
+def test_an_event_is_linked_to_the_people_the_chat_names(family_group, people):
+    from apps.departments.families import services as families
+    from apps.departments.families.models import FamilyLifeEvent
+
+    ama, kofi, esi = people["ama"], people["kofi"], people["esi"]
+    name = kofi.person.display_name
+    conv, reply, draft = _draft_chat(family_group, people, {**WEDDING, "people": [name, "Nobody Known", name]})
+    args = dict(family_group=family_group, conversation_id=conv.id, draft_id=draft.id)
+    assert chat_events.present(draft.id, ama, conv)["people"] == [{"id": str(kofi.person_id), "name": name}]
+    assert chat_events.present(draft.id, kofi, conv)["people"] == []  # only the person who asked sees the match
+    chat_events.add(account=ama, privacy="restricted", **args)
+    event = FamilyLifeEvent.objects.get()
+    assert [p.id for p in event.associated_people.all()] == [kofi.person_id]
+    assert event in families.visible_life_events(kofi, family_group)
+    assert event not in families.visible_life_events(esi, family_group)
+
+
+@pytest.mark.django_db
+def test_who_an_event_is_about_can_be_changed_but_never_left_empty_for_them_only(family_group, people):
+    import uuid
+
+    from apps.departments.families.models import FamilyLifeEvent
+
+    ama, kofi, esi = people["ama"], people["kofi"], people["esi"]
+    conv, reply, draft = _draft_chat(family_group, people, {**WEDDING, "people": [kofi.person.display_name]})
+    args = dict(account=ama, privacy="restricted", family_group=family_group, conversation_id=conv.id, draft_id=draft.id)
+    for wrong in ([], "kofi", ["not-an-id"]):
+        with pytest.raises(ValidationPlatformError):
+            chat_events.add(people_ids=wrong, **args)
+    with pytest.raises(PermissionDeniedError):  # someone who isn't on this family's list
+        chat_events.add(people_ids=[str(uuid.uuid4())], **args)
+    assert not FamilyLifeEvent.objects.exists()
+    chat_events.add(people_ids=[str(esi.person_id)], **args)
+    assert [p.id for p in FamilyLifeEvent.objects.get().associated_people.all()] == [esi.person_id]
 
 
 @pytest.mark.django_db
