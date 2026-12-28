@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- A digital clock for every time box, in the console, the family app and FamilyAI: type the time, or choose the hour, the
+  minutes, and AM or PM. The daily briefing can come at any minute.
+
 ## [0.2.0] - 2026-12-28
 
 ### Added
