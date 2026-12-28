@@ -22,7 +22,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Lock, X, type LucideProps } from "lucide-react-native";
+import { ArrowLeft, Bell, Check, ChevronDown, ChevronRight, CircleAlert, Eye, EyeOff, Lock, X, type LucideProps } from "lucide-react-native";
 import { NO_ACCESS } from "@/lib/api";
 import { useTheme } from "./theme";
 import { FONT } from "./fonts";
@@ -688,6 +688,9 @@ export function TextField({ label, error, hint, style, autoFocus, ...input }: Te
   const { colors } = useTheme();
   const node = useTourPart(`field:${label}`);
   const [focused, setFocused] = useState(false);
+  // Every password box has an eye to show what was typed.
+  const secret = Boolean(input.secureTextEntry);
+  const [shown, setShown] = useState(false);
   // Focus a moment after mounting rather than with autoFocus: inside a sheet that is still
   // sliding in, Android focuses the field but doesn't raise the keyboard.
   const ref = useRef<TextInput>(null);
@@ -699,37 +702,48 @@ export function TextField({ label, error, hint, style, autoFocus, ...input }: Te
   return (
     <View ref={node} collapsable={false} style={{ marginBottom: 16 }}>
       <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 14, marginBottom: 6 }}>{label}</Text>
-      <TextInput
-        ref={ref}
-        accessibilityLabel={label}
-        placeholderTextColor={colors["text-muted"]}
-        selectionColor={colors.accent}
-        cursorColor={colors.text}
-        {...input}
-        onFocus={(e) => {
-          setFocused(true);
-          input.onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          input.onBlur?.(e);
-        }}
-        style={[
-          {
-            borderWidth: focused || error ? 2 : 0,
-            borderColor: error ? colors.danger : focused ? colors.accent : "transparent",
-            borderRadius: 18,
-            minHeight: 52,
-            paddingHorizontal: focused || error ? 14 : 16,
-            paddingVertical: 12,
-            fontSize: 16,
-            fontFamily: FONT.body,
-            color: colors.text,
-            backgroundColor: colors["surface-2"],
-          },
-          style,
-        ]}
-      />
+      <View style={{ justifyContent: "center" }}>
+        <TextInput
+          ref={ref}
+          accessibilityLabel={label}
+          placeholderTextColor={colors["text-muted"]}
+          selectionColor={colors.accent}
+          cursorColor={colors.text}
+          {...(secret ? { autoCapitalize: "none" as const, autoCorrect: false } : {})}
+          {...input}
+          secureTextEntry={secret && !shown}
+          onFocus={(e) => {
+            setFocused(true);
+            input.onFocus?.(e);
+          }}
+          onBlur={(e) => {
+            setFocused(false);
+            input.onBlur?.(e);
+          }}
+          style={[
+            {
+              borderWidth: focused || error ? 2 : 0,
+              borderColor: error ? colors.danger : focused ? colors.accent : "transparent",
+              borderRadius: 18,
+              minHeight: 52,
+              paddingHorizontal: focused || error ? 14 : 16,
+              paddingVertical: 12,
+              fontSize: 16,
+              fontFamily: FONT.body,
+              color: colors.text,
+              backgroundColor: colors["surface-2"],
+            },
+            secret ? { paddingRight: 52 } : null,
+            style,
+          ]}
+        />
+        {secret ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={shown ? "Hide password" : "Show password"} onPress={() => setShown((v) => !v)}
+            style={{ position: "absolute", right: 2, width: 48, height: 48, alignItems: "center", justifyContent: "center" }}>
+            {shown ? <EyeOff size={20} color={colors["text-muted"]} strokeWidth={1.75} /> : <Eye size={20} color={colors["text-muted"]} strokeWidth={1.75} />}
+          </Pressable>
+        ) : null}
+      </View>
       {error ? <Text style={{ color: colors.danger, fontFamily: FONT.body, fontSize: 14, marginTop: 4 }}>{error}</Text> : hint ? <Meta style={{ marginTop: 4 }}>{hint}</Meta> : null}
     </View>
   );
