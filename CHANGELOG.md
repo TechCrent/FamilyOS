@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-28
+
+### Added
+
+- The console's small FamilyAI chat lists your past chats.
+
+### Changed
+
+- It opens at its newest message, with the chat you last used on that page.
+- It knows which page and record you are looking at, checked again by the server.
+
 ## [0.28.0] - 2026-12-28
 
 ### Changed

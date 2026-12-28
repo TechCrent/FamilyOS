@@ -384,6 +384,10 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 .ai-pop-start img { animation: breathe 4s ease-in-out infinite; }
 .ai-pop-start p { margin: 0; font-family: var(--font-display); font-size: 22px; }
 .ai-pop-start .assistant-links { justify-content: center; }
+.ai-pop-chats { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ai-pop-chats button { width: 100%; display: grid; gap: 2px; padding: 10px 14px; border: 0; border-radius: 16px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ai-pop-chats button > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-pop-chats button:hover, .ai-pop-chats button[aria-current] { background: var(--surface-2); }
 .ai-pop .ask-box { margin: 0 14px 14px; }
 /* What FamilyAI prepared: a card to confirm, a plan, or background work. */
 .ask-answer { display: grid; gap: 14px; min-width: 0; }
