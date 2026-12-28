@@ -1512,7 +1512,7 @@ Requirements include:
 - Background application protection.
 - Restricted notification previews.
 
-The platform-wide minimum inactivity lock is 60 minutes.
+The platform-wide inactivity lock is 15 minutes by default. A server owner can change it.
 
 D12 may enforce shorter vault-specific lock periods.
 
@@ -1942,7 +1942,7 @@ D01 will be considered functionally complete when the following conditions are s
 - Sensitive metadata is protected.
 - Cached information respects permission changes.
 - Shared-device protection operates correctly.
-- The 60-minute inactivity lock is enforced.
+- The inactivity lock is enforced.
 - Password reauthentication is required after locking.
 - Emergency access is audited and reviewed.
 

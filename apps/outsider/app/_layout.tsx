@@ -10,6 +10,7 @@ import { Mark, ToastProvider } from "@/design/ui";
 import { SessionProvider, useSession } from "@/lib/session";
 import { UnreadProvider } from "@/lib/unread";
 import { lockPhonesUpright } from "@/lib/orientation";
+import { noteTouch } from "@/lib/touchActivity";
 import { useOtherAppInstalled } from "@/lib/otherApp";
 import { OtherAppBlock } from "@/design/OtherAppBlock";
 import { PushListener } from "@/design/PushListener";
@@ -105,18 +106,28 @@ export default function RootLayout() {
   // If fonts fail, carry on with the system fonts rather than a blank screen.
   if (!fontsLoaded && !fontError) return null;
   return (
-    <ThemeProvider>
-      <SessionProvider>
-        <UnreadProvider>
-          <ToastProvider>
-            <TourProvider>
-              <RootStack />
-            </TourProvider>
-          </ToastProvider>
-        </UnreadProvider>
-      </SessionProvider>
-      {/* Over everything, the lock and sign-in screens too. */}
-      <PausedScreen />
-    </ThemeProvider>
+    // Any touch anywhere is someone using the app (lib/touchActivity.ts); it never takes the touch itself.
+    <View style={styles.root} onStartShouldSetResponderCapture={touched} onMoveShouldSetResponderCapture={touched}>
+      <ThemeProvider>
+        <SessionProvider>
+          <UnreadProvider>
+            <ToastProvider>
+              <TourProvider>
+                <RootStack />
+              </TourProvider>
+            </ToastProvider>
+          </UnreadProvider>
+        </SessionProvider>
+        {/* Over everything, the lock and sign-in screens too. */}
+        <PausedScreen />
+      </ThemeProvider>
+    </View>
   );
 }
+
+function touched() {
+  noteTouch();
+  return false;
+}
+
+const styles = StyleSheet.create({ root: { flex: 1 } });

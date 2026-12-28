@@ -5,7 +5,7 @@ from django.utils import timezone
 
 
 class IdleLockMiddleware:
-    """Enforce 60-minute idle lock for API session tokens.
+    """Lock after a while without use (policy.idle_timeout) for API session tokens.
 
     Refresh/navigation cannot bypass lock: the session remains locked until
     explicit reauthentication.

@@ -11,7 +11,7 @@ tied to the family app).
 The FamilyAI Android app is installed privately and works only on a phone
 where the family app is installed and signed in. The family app's auto-lock does not count as signed out. Before this app:
 sessions are `AuthSession` rows tagged with a surface (console, family, outsider) on a `RegisteredDevice`; the
-server locks a session after 60 idle minutes (`IdleLockMiddleware`); sensitive operations re-check the password
+server locks a session after 15 idle minutes (60 before 0.8.0) (`IdleLockMiddleware`); sensitive operations re-check the password
 (`step_up`). The family app's release builds are currently signed with the **debug** key
 (`apps/family/android/app/build.gradle`).
 

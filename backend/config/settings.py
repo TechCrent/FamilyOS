@@ -473,7 +473,7 @@ CELERY_BEAT_SCHEDULE = {
 EMERGENCY_ACCESS_MAX_HOURS = int(env("EMERGENCY_ACCESS_MAX_HOURS", "24") or "24")
 
 # Security / session policy
-SESSION_IDLE_TIMEOUT_SECONDS = int(env("SESSION_IDLE_TIMEOUT_SECONDS", "3600") or "3600")
+SESSION_IDLE_TIMEOUT_SECONDS = int(env("SESSION_IDLE_TIMEOUT_SECONDS", "900") or "900")
 # The console is the most powerful account, so it locks sooner, and its
 # risky actions need the password and authenticator code again if the last check is older than this.
 CONSOLE_IDLE_TIMEOUT_SECONDS = int(env("CONSOLE_IDLE_TIMEOUT_SECONDS", "900") or "900")

@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-28
+
+### Changed
+
+- The family app and Family Circle lock after 15 minutes without use, instead of an hour. Touching the screen or typing counts as
+  use. Reading a screen that refreshes by itself doesn't.
+- An open screen locks on time, instead of at the next request.
+
+For server owners: `SESSION_IDLE_TIMEOUT_SECONDS` is now 900 when it isn't set. If your own settings file says 3600, the hour
+stays until you change it.
+
 ## [0.7.0] - 2026-12-28
 
 ### Added

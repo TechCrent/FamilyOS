@@ -361,7 +361,7 @@ Support:
 - Lock on security events.
 - Lock after configurable failed attempts.
 
-The existing platform-wide 60-minute idle protection remains a minimum outer security control. Vaults should support shorter, independently configurable locking periods.
+The existing platform-wide idle protection (15 minutes by default) remains a minimum outer security control. Vaults should support shorter, independently configurable locking periods.
 
 ### 7.3 Sensitive Operations
 
