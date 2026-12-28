@@ -1,19 +1,20 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { BellRing } from "lucide-react-native";
 import {
-  ActionSheet, CheckRow, Dropdown, Empty, ErrorNote, Group, Meta, Rows, Row, Screen, SecondaryButton, SectionHead, Skeleton,
+  ActionSheet, CheckRow, Empty, ErrorNote, Group, Meta, Rows, Row, Screen, SecondaryButton, SectionHead, Skeleton,
   useToast,
 } from "@/design/ui";
 import { Fact, Setting } from "@/design/SettingsKit";
+import { TimeField } from "@/design/TimeField";
 import { errorText } from "@/lib/api";
+import { TIME } from "@/lib/clock";
 import type { ProactiveSettings, Reminder } from "@/lib/assistant";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 
-const TIMES = ["05:30", "06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00"];
 const STATUS: Record<Reminder["status"], string> = { scheduled: "Waiting", sent: "Sent", cancelled: "Cancelled" };
 
 /** Briefing and reminders (stage 6): each off until you turn it on. Both come as notifications, and quiet hours apply. */
@@ -50,7 +51,6 @@ export default function ProactiveScreen() {
 
   const d = data.data;
   const b = d?.briefing;
-  const times = b && !TIMES.includes(b.time) ? [...TIMES, b.time].sort() : TIMES;
   return (
     <Screen back title="Briefing and reminders" onRefresh={() => void Promise.all([data.reload(), reminders.reload()])}
       refreshing={data.loading} lead="It only reaches out the ways you turn on.">
@@ -64,8 +64,7 @@ export default function ProactiveScreen() {
             onChange={(on) => void save({ briefing: { enabled: on } }, on ? `Your briefing comes at ${b.time}.` : "Briefing off.")} /></Group>
           {b.enabled ? (
             <View style={{ marginTop: 12, gap: 12 }}>
-              <Dropdown label="Time" value={b.time} options={times.map((t) => ({ id: t, label: t }))}
-                onChange={(t) => void save({ briefing: { time: t } })} />
+              <BriefingTime value={b.time} onSave={(time) => void save({ briefing: { time } })} />
               <SectionHead title="What it covers" />
               <Group>{d.sections.map((s) => {
                 const on = b.covers.includes(s.key);
@@ -106,4 +105,11 @@ export default function ProactiveScreen() {
         actions={[{ label: "Cancel this reminder", destructive: true, onPress: () => { if (cancelling) void cancel(cancelling); setCancelling(null); } }]} />
     </Screen>
   );
+}
+
+/** Saved once it is a whole time, so typing one doesn't save the halves. */
+function BriefingTime({ value, onSave }: { value: string; onSave: (time: string) => void }) {
+  const [time, setTime] = useState(value);
+  useEffect(() => setTime(value), [value]);
+  return <TimeField label="Time" value={time} onChange={(t) => { setTime(t); if (TIME.test(t) && t !== value) onSave(t); }} />;
 }

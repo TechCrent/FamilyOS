@@ -7,6 +7,7 @@ import { PersonPicker, type FamilyMember } from "./PersonPicker";
 import { errorMessage } from "@/lib/useApi";
 import { DATE_MIN, dateMax, dateProblem } from "@/lib/dates";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 type Base = {
   name: string; label: string; help?: string; required?: boolean; hidden?: boolean;
@@ -298,17 +299,25 @@ function Field({
           {extras}
         </label>
       );
-    case "date":
     case "time":
     case "datetime":
       return (
         <label className="ui-field" htmlFor={id}>
           {label}
+          <TimeInput {...common} type={field.type === "datetime" ? "datetime-local" : "time"} clockLabel={field.label} min={field.min} max={field.max}
+            value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} />
+          {extras}
+        </label>
+      );
+    case "date":
+      return (
+        <label className="ui-field" htmlFor={id}>
+          {label}
           <input
             {...common}
-            type={field.type === "datetime" ? "datetime-local" : field.type}
-            min={field.min ?? (field.type === "date" ? DATE_MIN : undefined)}
-            max={field.max ?? (field.type === "date" ? dateMax() : undefined)}
+            type="date"
+            min={field.min ?? DATE_MIN}
+            max={field.max ?? dateMax()}
             value={String(value ?? "")}
             onChange={(e) => onChange(e.target.value)}
           />

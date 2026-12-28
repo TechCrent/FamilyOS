@@ -2,6 +2,7 @@
 
 import { useState, type InputHTMLAttributes } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { TimeInput } from "./TimeInput";
 
 export function TextField({
   label,
@@ -15,7 +16,9 @@ export function TextField({
   const fieldId = id || props.name || label.replace(/\s+/g, "-").toLowerCase();
   const canReveal = Boolean(reveal && type === "password");
   const inputType = canReveal && shown ? "text" : type;
-  const input = (
+  const input = type === "time" || type === "datetime-local" ? (
+    <TimeInput id={fieldId} type={type === "time" ? "time" : "datetime-local"} clockLabel={label} aria-invalid={error ? true : undefined} aria-describedby={error ? `${fieldId}-error` : undefined} {...props} />
+  ) : (
     <input
       id={fieldId}
       type={inputType}

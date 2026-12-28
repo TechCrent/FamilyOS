@@ -15,6 +15,7 @@ import { insertMention, mentionAt, mentionParts, suggest } from "@/lib/mentions"
 import { formatDateTime, formatTime, labelFor, statusTone } from "@/lib/format";
 import { Status } from "@/components/ui/Status";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { TimeInput } from "@/components/ui/TimeInput";
 
 export type Msg = {
   id: string;
@@ -408,7 +409,7 @@ export function Composer({ convId, isAdmin, canPost, members = [], canMentionEve
       {mode === "announcement" ? (
         <div className="composer-extra cluster">
           <label className="check small"><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} /> Ask everyone to acknowledge</label>
-          <label className="check small">Publish at <input aria-label="Publish at" type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} /></label>
+          <label className="check small">Publish at <TimeInput aria-label="Publish at" clockLabel="Publish at" type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} /></label>
         </div>
       ) : null}
       <div className="composer-bar">
