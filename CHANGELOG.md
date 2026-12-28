@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-28
+
+### Security
+
+- The console tells the browser to run only its own scripts, with a new one-time value for each page, so anything slipped into
+  a page isn't run. It can't be shown inside another site, and links don't tell other sites where they came from.
+
 ## [0.1.8] - 2026-12-28
 
 ### Changed

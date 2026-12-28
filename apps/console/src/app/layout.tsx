@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import Script from "next/script";
 import { BLOCKING_THEME_SCRIPT } from "@/design/appearance";
 import { PausedGate } from "@/components/shell/PausedGate";
@@ -21,15 +22,16 @@ export const metadata: Metadata = {
   description: "Private multi-family command centre",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const nonce = (await headers()).get("x-nonce") || undefined; // src/proxy.ts
   return (
     <html lang="en-GB" suppressHydrationWarning>
       <body>
-        <Script id="fos-theme" strategy="beforeInteractive">
+        <Script id="fos-theme" strategy="beforeInteractive" nonce={nonce}>
           {BLOCKING_THEME_SCRIPT}
         </Script>
         {children}
