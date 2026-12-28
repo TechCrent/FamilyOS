@@ -117,7 +117,7 @@ device key (OS keystore, biometric-gated) ────wraps──┤
 - **Signing in to the app** (password + MFA, D13) opens a session. It does **not** unlock vaults.
 - **Unlocking** happens on the device, using either:
   - the vault passphrase (Argon2id unwraps the private key); or
-  - a device key held in the operating system's secure storage behind biometrics or the device PIN (Keychain on iOS, Keystore on Android via `expo-secure-store`; on the web, a non-exportable WebCrypto key in IndexedDB).
+  - a device key held in the operating system's secure storage behind biometrics or the device PIN (Keychain on iOS, Keystore on Android, §11a; on the web, a non-exportable WebCrypto key in IndexedDB).
   
   No biometric data is ever stored by D12 (§7.1).
 - **Locking:** the unlocked private key and vault keys are kept only in memory.
@@ -228,7 +228,7 @@ The mobile app is the higher-assurance client. **Recommended (§10 D5):** high-r
 
 - **Web and mobile share one cryptography core.** `apps/console/src/lib/vault/core.ts` and `apps/family/lib/vault/core.ts` are identical, and a test checks that. Each app supplies its own libsodium: `libsodium-wrappers-sumo` 0.8.4 on the web, `react-native-libsodium` 1.7.0 on phones. The phone binding has no `memzero`, so the core overwrites key bytes itself there, best effort.
 - **"Mobile only" is enforced against the device's recorded platform.** That platform is a header the app sends at sign-in (`X-Device-Platform`, from React Native's `Platform.OS`). It is stored when the device is registered, or once for older devices, and never changed after that. It is a claim, not proof: a modified client could claim to be a phone. The protection that holds is that the official web app never offers the reveal.
-- **Biometric unlock is mobile-only.** A random device key sits in the OS keystore behind biometrics (`expo-secure-store` with `requireAuthentication`). It wraps the private key, and the server stores that wrap per device and deletes it on revocation. The app deletes its local key when the server no longer has the wrap. Web unlock stays passphrase-only.
+- **Unlocking with the phone's own lock is mobile-only** (0.60.0): fingerprint, a strong face unlock, PIN, pattern or password. The phone makes an AES-256 key in its secure hardware that can't be taken out and works only after the lock is passed, each time. A key that would be kept in software is refused. It seals a random device key (`apps/family/modules/vault-lock`). Before Android 11 a key can't be tied to a PIN, so only a fingerprint or face works there. Phones that turned this on before 0.60.0 keep their fingerprint-only key (`expo-secure-store`) until they turn on the new one. The device key wraps the private key, and the server stores that wrap per device and deletes it on revocation. The app deletes its local key when the server no longer has the wrap. Web unlock stays passphrase-only.
 - **Mobile protections:** the vault locks when the app goes to the background, screen capture is blocked while a value or the recovery kit is shown, and the clipboard is cleared after 30 seconds.
 - **Unlock attempts are counted on the client.** Unlocking happens on the device, so the server can't count failed attempts itself. Failed unlocks are reported as client events, and the cooling-off delay is not yet implemented.
 - **Recovery-kit confirmation proves the kit was seen, not stored.** The user ticks a box and retypes the last group of the key. The server cannot verify that the kit was kept.
