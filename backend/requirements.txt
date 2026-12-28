@@ -10,6 +10,8 @@ python-dotenv>=1.0,<2
 Pillow>=10.4,<12
 gunicorn>=23.0,<24
 cryptography>=43,<47
+# Nightly backups, to any storage that speaks Amazon's S3 language (docs/backup-recovery.md).
+boto3>=1.40,<2
 # The assistant's first provider adapter (Claude). Imported only when ASSISTANT_PROVIDER=anthropic.
 anthropic>=2.17,<3
 # FamilyAI's engine. Pinned exactly: upgraded on purpose,

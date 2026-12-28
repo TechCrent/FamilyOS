@@ -17,8 +17,14 @@ export type Release = {
 };
 export type Backup = {
   id: string; kind: string; location: string; status: string; checksum: string; notes: string; started_at: string; finished_at: string | null;
+  automatic: boolean; kept: boolean | null;
 };
-export type BackupList = { recovery_not_demonstrated: boolean; results: Backup[] };
+export type NightlyState = "ok" | "unknown" | "none" | "late" | "failed" | "missing";
+export type NightlyPart = {
+  key: string; name: string; state: NightlyState; line: string; copied_at: string | null; restore_tested: boolean; size: number | null;
+};
+export type Nightly = { set_up: boolean; state: NightlyState | "off"; parts: NightlyPart[] };
+export type BackupList = { recovery_not_demonstrated: boolean; nightly?: Nightly; results: Backup[] };
 export type Incident = {
   id: string; reference: string; severity: string; status: string; summary: string; same_operator: boolean;
   timeline: { at: string; text: string; status: string }[];
@@ -62,15 +68,38 @@ export function jobLine(job: Job, now: Date = new Date()): string {
   return parts.join(" · ");
 }
 
-/** The words on one line of the list. */
+const NIGHTLY: Record<NightlyState, { word: string; tone: "success" | "warning" | "danger" }> = {
+  ok: { word: "Safe", tone: "success" }, unknown: { word: "Can't check", tone: "warning" }, none: { word: "None yet", tone: "warning" },
+  late: { word: "Late", tone: "warning" }, failed: { word: "Failed", tone: "danger" }, missing: { word: "Missing", tone: "danger" },
+};
+export const nightlyWord = (state: NightlyState) => NIGHTLY[state];
+
+/** "Last good copy 3 h ago · 4.5 MB · restore tested". */
+export function nightlyLine(part: NightlyPart, now: Date = new Date()): string {
+  if (!part.copied_at) return "";
+  const parts = [`Last good copy ${ago(part.copied_at, now)}`];
+  if (part.size != null) parts.push(part.size < 100_000 ? "under 0.1 MB" : `${(part.size / 1_000_000).toFixed(1)} MB`);
+  if (part.restore_tested) parts.push("restore tested");
+  return parts.join(" · ");
+}
+
+/** The words on one line of the list. A nightly copy that is no longer in the storage is never called checked. */
 export function backupWord(b: Backup): { word: string; tone: "success" | "warning" | "danger" | "neutral" } {
   if (b.status === "failed") return { word: "Failed", tone: "danger" };
+  if (b.automatic && b.kept === false) return { word: "No longer kept", tone: "neutral" };
   if (b.status === "restore_tested") return { word: "Restore tested", tone: "success" };
   return b.status === "verified" ? { word: "Checked", tone: "success" } : { word: "Not checked", tone: "neutral" };
 }
 
 function backupTile({ backups }: Records, now: Date): Omit<Tile, "tab"> {
-  const { results } = backups;
+  const { nightly, results } = backups;
+  if (nightly?.set_up && nightly.state !== "off") {
+    const worst = nightly.parts.find((p) => p.state === nightly.state);
+    const database = nightly.parts.find((p) => p.key === "database")?.copied_at;
+    if (nightly.state === "ok") return { tone: "ok", line: `Copied ${ago(database, now)}`, more: "Database and files are safe" };
+    const { word, tone } = NIGHTLY[nightly.state];
+    return { tone: tone === "danger" ? "danger" : "warning", line: word, more: worst?.name ?? "" };
+  }
   const checked = results.filter((b) => b.kind === "database" && (b.status === "verified" || b.status === "restore_tested"))
     .map(backupTime).sort().at(-1);
   return {

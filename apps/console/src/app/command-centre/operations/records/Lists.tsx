@@ -7,7 +7,7 @@ import { text } from "@/components/ui/FormDialog";
 import { Status } from "@/components/ui/Status";
 import { labelFor, statusTone } from "@/lib/format";
 import { ago } from "@/lib/opsOverview";
-import { backupTime, backupWord, isOpen, type Records } from "@/lib/opsRecords";
+import { backupTime, backupWord, isOpen, nightlyLine, nightlyWord, type Records } from "@/lib/opsRecords";
 import { List, Row, Section, type Actions } from "./shared";
 
 const NEXT: Record<string, { to: string; does: string }> = {
@@ -31,9 +31,9 @@ function Menu({ label, actions }: { label: string; actions: MenuAction[] }) {
 }
 
 export function Backups({ records, act }: { records: Records; act: Actions }) {
-  const { results, recovery_not_demonstrated: unproven } = records.backups;
+  const { results, nightly, recovery_not_demonstrated: unproven } = records.backups;
   return (
-    <Section title="Backups" intro="Copies of the family's data. The server's backup script lists its own here; write down any you make yourself."
+    <Section title="Backups" intro="Copies of the family's data. The nightly ones are listed here by themselves; write down any you make yourself."
       action={<Button type="button" variant="secondary" size="small" onClick={() => act.ask({
         title: "Write down a backup", submit: "Save", fields: [
           { name: "kind", label: "What was copied", type: "select", required: true, defaultValue: "database", options: [
@@ -47,18 +47,26 @@ export function Backups({ records, act }: { records: Records; act: Actions }) {
           return ["/ops/backups/", { kind: text(v, "kind"), location: text(v, "location"), notes: text(v, "notes"), started_at: made, finished_at: made }];
         },
       })}>Write down a backup</Button>}>
-      {unproven ? <p className="ops-callout">There is no checked database backup from the last 7 days.</p> : null}
+      {nightly?.set_up ? (
+        <ul className="plain-list" aria-label="Nightly backups">
+          {nightly.parts.map((p) => (
+            <Row key={p.key} title={p.name} lines={[p.line, nightlyLine(p)]}
+              side={<Status tone={nightlyWord(p.state).tone}>{nightlyWord(p.state).word}</Status>} />
+          ))}
+        </ul>
+      ) : unproven ? <p className="ops-callout">There is no checked database backup from the last 7 days.</p> : null}
+      <h3>Every run</h3>
       <List empty="No backups yet.">
         {results.map((b) => (
           <Row key={b.id} title={b.kind === "storage" ? "Uploaded files" : b.kind === "config" ? "Settings" : "Database"}
             lines={[`${b.status === "failed" ? "Tried" : "Made"} ${ago(backupTime(b))} · ${b.location}`, b.notes]}
             side={<><Status tone={backupWord(b).tone}>{backupWord(b).word}</Status>
               <Menu label={`Actions for the ${b.kind} backup`} actions={[
-                { label: "Mark checked", hidden: b.status !== "recorded" && b.status !== "verified", onSelect: () => act.ask({
+                { label: "Mark checked", hidden: b.automatic || (b.status !== "recorded" && b.status !== "verified"), onSelect: () => act.ask({
                   title: "Mark the backup checked", submit: "Mark checked",
                   fields: [{ name: "checksum", label: "Checksum", type: "text", required: true, help: "The file's SHA-256 code." }],
                   build: (v) => [`/ops/backups/${b.id}/verify/`, { checksum: text(v, "checksum") }] }) },
-                { label: "Mark restore tested", hidden: b.status === "failed" || b.status === "restore_tested", onSelect: () => act.ask({
+                { label: "Mark restore tested", hidden: b.automatic || b.status === "failed" || b.status === "restore_tested", onSelect: () => act.ask({
                   title: "Mark the backup restore tested", submit: "Mark restore tested",
                   fields: [{ name: "note", label: "What you restored and checked", type: "textarea", required: true }],
                   build: (v) => [`/ops/backups/${b.id}/restore-test/`, { note: text(v, "note") }] }) },

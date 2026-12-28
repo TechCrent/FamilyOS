@@ -7,11 +7,10 @@ import datetime
 
 from django.utils import timezone
 
-from . import jobs
-from .models import BackupRun, Status, TechnicalIncident
+from . import backup_state, jobs, records
+from .models import Status, TechnicalIncident
 
 DAY = datetime.timedelta(hours=24)
-BACKUP_WINDOW = datetime.timedelta(days=7)
 ORDER = {"down": 0, "attention": 1, "resolved": 2}
 OPEN_INCIDENT_EXCLUDED = (TechnicalIncident.Status.RESOLVED, TechnicalIncident.Status.REVIEWED)
 SERIOUS = (TechnicalIncident.Severity.HIGH, TechnicalIncident.Severity.CRITICAL)
@@ -123,12 +122,30 @@ def _costs(plan_rows: dict) -> list[dict]:
                    f"Write MONTHLY_COSTS like \"Server=6, Domain=1\". Not understood: {'; '.join(plan_rows['unread'])}.")]
 
 
+_BACKUP_TITLES = {
+    "missing": "The newest {} backup is gone from the storage", "failed": "The last {} backup failed",
+    "late": "Last night's {} backup wasn't made", "none": "No {} backup has been made yet",
+    "unknown": "The backup storage isn't answering, so the backups can't be checked",
+}
+
+
 def _backups() -> list[dict]:
-    good = (BackupRun.Status.VERIFIED, BackupRun.Status.RESTORE_TESTED)
-    if BackupRun.objects.filter(status__in=good, started_at__gte=timezone.now() - BACKUP_WINDOW).exists():
+    nightly = backup_state.current()
+    if nightly["set_up"]:
+        found, silent = [], False
+        for part in nightly["parts"]:
+            if part["state"] == "ok" or (part["state"] == "unknown" and silent):
+                continue
+            silent = silent or part["state"] == "unknown"
+            what = "uploaded files" if part["key"] == "storage" else "database"
+            since = f" Last good copy: {part['copied_at']:%d %b, %H:%M}." if part["copied_at"] else ""
+            found.append(_issue(f"backups:{part['key']}", "attention", _BACKUP_TITLES[part["state"]].format(what),
+                                f"{part['line']}{since}"))
+        return found
+    if not records.recovery_not_demonstrated():
         return []
-    return [_issue("backups", "attention", "No verified backup in the last 7 days",
-                   "Record and verify a backup in Records, Backups.")]
+    return [_issue("backups", "attention", "No checked database backup in the last 7 days",
+                   "See Records, Backups.")]
 
 
 def _incidents() -> list[dict]:

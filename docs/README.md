@@ -16,7 +16,7 @@
 | [setup/app-updates.md](setup/app-updates.md) | Publishing a new version of the phone apps |
 | [setup/operations.md](setup/operations.md) | The Operations page, costs and emergency shutdown |
 | [local-ai.md](local-ai.md) | FamilyAI with a model on your own machine, a cheaper model for easy steps, and checking how well it answers |
-| [backup-recovery.md](backup-recovery.md) | What to back up |
+| [backup-recovery.md](backup-recovery.md) | Nightly backups, two ways, and how to restore |
 | [logging-monitoring.md](logging-monitoring.md) | Logs, health checks and start-up safety checks |
 
 ## Work on it
