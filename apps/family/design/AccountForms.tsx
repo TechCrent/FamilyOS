@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { Body, Card, Chips, Dropdown, Meta, PrimaryButton, SecondaryButton, Sheet, TextField, useToast } from "./ui";
+import { Body, Card, CheckRow, Chips, Dropdown, Meta, PrimaryButton, SecondaryButton, Sheet, TextField, useToast } from "./ui";
 import { errorText } from "@/lib/api";
 import { ACCOUNT_KINDS, PLACE_KINDS, countCheck, draftBody, draftProblem, placeBody, type AccountDraft, type PlaceDraft } from "@/lib/accounts";
 import { CURRENCIES, withCurrent } from "@/lib/choices";
@@ -16,13 +16,14 @@ const PLACE: PlaceDraft = { type: "cash", name: "", opening: "" };
 function useCandidates(base: string, wanted: boolean) {
   const { call } = useSession();
   const [people, setPeople] = useState<Who[]>([]);
+  const [holders, setHolders] = useState<Who[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!wanted) return;
     setError(null);
-    call<{ candidates: Who[] }>(`${base}/roles/`).then((r) => setPeople(r.candidates), (e) => setError(errorText(e)));
+    call<{ candidates: Who[]; holder_candidates?: Who[] }>(`${base}/roles/`).then((r) => { setPeople(r.candidates); setHolders(r.holder_candidates || []); }, (e) => setError(errorText(e)));
   }, [base, call, wanted]);
-  return { people, error };
+  return { people, holders, error };
 }
 
 /** One sheet's saving: busy, the problem to show, and closing once it worked. */
@@ -67,11 +68,11 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
   open: boolean; base: string; personal: boolean; currency: string; onClose: () => void; onDone: () => void;
 }) {
   const { call } = useSession();
-  const [d, setD] = useState<AccountDraft>({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", places: [PLACE] });
-  const { people, error: peopleError } = useCandidates(base, open && !personal);
+  const [d, setD] = useState<AccountDraft>({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", how: "app", heldBy: "", recorders: [], places: [PLACE] });
+  const { people, holders, error: peopleError } = useCandidates(base, open && !personal);
   const { busy, error, setError, save } = useSaving(open, onClose, onDone);
   useEffect(() => {
-    if (open) setD({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", places: [PLACE] });
+    if (open) setD({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", how: "app", heldBy: "", recorders: [], places: [PLACE] });
   }, [open, currency]);
   const set = (part: Partial<AccountDraft>) => setD((x) => ({ ...x, ...part }));
   const multi = d.type === "multi";
@@ -80,8 +81,28 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
       <TextField label="Name" value={d.name} onChangeText={(name) => set({ name })} placeholder={multi ? "e.g. Ama's account" : "e.g. Current account"} />
       {!personal ? (
         <>
-          <Meta style={{ marginBottom: 6 }}>Who keeps this money</Meta>
-          <Dropdown label="Who keeps this money" value={d.keeper} onChange={(keeper) => set({ keeper })} options={people.map((p) => ({ id: p.id, label: p.name || p.id }))} />
+          <Meta style={{ marginBottom: 6 }}>Who has this money</Meta>
+          <Chips label="Who has this money" value={d.how || "app"} onChange={(how) => set({ how: how as "app" | "relative" })}
+            options={[{ id: "app", label: "Someone who uses the app" }, { id: "relative", label: "Someone who doesn't" }]} />
+          <View style={{ height: 12 }} />
+          {d.how === "relative" ? (
+            <>
+              <Meta style={{ marginBottom: 6 }}>Who holds it</Meta>
+              <Dropdown label="Who holds it" value={d.heldBy || ""} onChange={(heldBy) => set({ heldBy })} options={holders.map((p) => ({ id: p.id, label: p.name || p.id }))} />
+              <Meta style={{ marginTop: 16, marginBottom: 6 }}>Who records it</Meta>
+              {people.map((p) => {
+                const on = (d.recorders || []).includes(p.id);
+                return <CheckRow key={p.id} label={p.name || p.id} checked={on}
+                  onToggle={() => set({ recorders: on ? (d.recorders || []).filter((x) => x !== p.id) : [...(d.recorders || []), p.id] })} />;
+              })}
+              <Meta style={{ marginTop: 6 }}>Any one of them can record its money. The others are told when money goes out.</Meta>
+            </>
+          ) : (
+            <>
+              <Meta style={{ marginBottom: 6 }}>Who keeps it</Meta>
+              <Dropdown label="Who keeps it" value={d.keeper} onChange={(keeper) => set({ keeper })} options={people.map((p) => ({ id: p.id, label: p.name || p.id }))} />
+            </>
+          )}
           <View style={{ height: 16 }} />
         </>
       ) : null}

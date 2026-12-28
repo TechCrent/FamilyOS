@@ -15,12 +15,13 @@ import { TabStrip } from "@/components/ui/TabStrip";
 import { Notice } from "@/components/ui/Notice";
 import { formatDate } from "@/lib/format";
 import { changeKeeper, keeperFields } from "./accounts";
+import { keptWords, type FundAccount } from "@/lib/fundAccounts";
 import { send, type Who } from "./lib";
 
 type Person = Who & { grant_id?: string; expires_at?: string | null; reason?: string; row_id?: string };
 type Fund = {
   id: string; name: string; type: string; currency: string;
-  default_account: { id: string; name: string } | null; accounts: { id: string; name: string; currency: string; keeper: Who | null }[];
+  default_account: { id: string; name: string } | null; accounts: FundAccount[];
   approvers_from: "fund" | "family" | null; approvers: Who[]; own_approvers: Person[];
   managers: Person[]; members: Person[]; viewers: Person[]; summary_only: Person[];
   ending_soon: (Who & { level: string; expires_at: string })[];
@@ -31,7 +32,7 @@ type Child = {
   all_funds: { grant_id: string; ends_on: string | null } | null;
   funds: { id: string; name: string; sees_amounts: boolean; grant_id: string | null }[];
 };
-type Data = { funds: Fund[]; family_approvers: Person[]; candidates: Who[]; children: Child[]; outsiders: null };
+type Data = { funds: Fund[]; family_approvers: Person[]; candidates: Who[]; holder_candidates: Who[]; children: Child[]; outsiders: null };
 type View = "funds" | "people" | "approvers" | "children";
 
 export const LEVELS = [
@@ -87,7 +88,10 @@ export function PermissionsPage() {
       out.set(who.id, entry);
     };
     for (const f of data.funds) {
-      for (const a of f.accounts) add(a.keeper, f.name, `Keeps ${a.name}`);
+      for (const a of f.accounts) {
+        add(a.keeper || null, f.name, `${a.held_by ? "Holds" : "Keeps"} ${a.name}`);
+        for (const r of a.recorders || []) add(r, f.name, `Records ${a.name}`);
+      }
       for (const a of f.approvers) add(a, f.name, f.approvers_from === "family" ? "Approver (family-wide)" : "Approver (this fund)");
       for (const p of f.managers) add(p, f.name, "Manager");
       for (const p of f.members) add(p, f.name, "Linked member");
@@ -141,7 +145,7 @@ export function PermissionsPage() {
                     {f.ending_soon.length ? <div className="muted">Ending soon: {f.ending_soon.map((e) => `${e.name} (${formatDate(e.expires_at)})`).join(", ")}</div> : null}
                   </td>
                   <td>{names(f.managers, f)}</td>
-                  <td>{f.accounts.length ? f.accounts.map((a) => <div key={a.id}>{a.keeper?.name || <span className="muted">No keeper yet</span>} <span className="muted">{a.name}</span></div>) : <span className="muted">No accounts yet</span>}</td>
+                  <td>{f.accounts.length ? f.accounts.map((a) => <div key={a.id}>{a.held_by ? keptWords(a) : a.keeper?.name || <span className="muted">No keeper yet</span>} <span className="muted">{a.name}</span></div>) : <span className="muted">No accounts yet</span>}</td>
                   <td>
                     {f.approvers_from === "family" ? <span className="muted">Family-wide approvers</span> : names(f.own_approvers, f)}
                     {!f.approvers.length ? <span className="muted">Nobody</span> : null}
@@ -160,11 +164,11 @@ export function PermissionsPage() {
                       Give access
                     </Button>
                     {f.accounts.length ? (
-                      <Button type="button" variant="quiet" size="small" onClick={() => change(`Who keeps ${f.name}'s money`, "Change keeper", [
+                      <Button type="button" variant="quiet" size="small" onClick={() => change(`Who has ${f.name}'s money`, "Save", [
                         { name: "account", label: "Account", type: "select", required: true, defaultValue: f.accounts.length === 1 ? f.accounts[0].id : undefined,
-                          options: f.accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.keeper ? `kept by ${a.keeper.name}` : "no keeper yet"})` })) },
-                        ...keeperFields(data.candidates),
-                      ], (v) => changeKeeper(text(v, "account"), v), "Keeper changed")}>
+                          options: f.accounts.map((a) => ({ value: a.id, label: `${a.name} (${keptWords(a)})` })) },
+                        ...keeperFields(data, f.accounts.length === 1 ? f.accounts[0] : undefined),
+                      ], (v) => changeKeeper(text(v, "account"), v), "Saved")}>
                         Keepers
                       </Button>
                     ) : null}

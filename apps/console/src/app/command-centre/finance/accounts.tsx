@@ -11,7 +11,7 @@ import { MoneyInput } from "@/components/ui/MoneyInput";
 import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { formatDate } from "@/lib/format";
-import { PLACE_KINDS, placeBody, placesProblem, type FundAccount, type PlaceDraft } from "@/lib/fundAccounts";
+import { PLACE_KINDS, keptWords, placeBody, placesProblem, type FundAccount, type PlaceDraft } from "@/lib/fundAccounts";
 import { askChange, askEdit } from "./changes";
 import { type Act, type Entity, type Who, fmt, label, send } from "./lib";
 
@@ -25,16 +25,60 @@ const kindOf = (a: FundAccount) => (a.account_type === "other" || label(a.accoun
 const people = (rows: Who[]) => rows.map((c) => ({ value: c.id, label: c.name || c.id }));
 const readPlaces = (v: string): PlaceDraft[] => (v ? JSON.parse(v) as PlaceDraft[] : []);
 
-/** Changing who keeps an account: used here and on the Permissions page. */
-export function keeperFields(candidates: Who[], except?: string | null): FieldSpec[] {
+export type Adults = { candidates: Who[]; holder_candidates: Who[] };
+const byRelative = (v: FormValues) => v.how === "relative";
+const readIds = (v: unknown): string[] => (v ? JSON.parse(String(v)) as string[] : []);
+
+function RecordersField({ rows, value, onChange }: { rows: Who[]; value: string; onChange: (value: string) => void }) {
+  const chosen = readIds(value);
+  return (
+    <fieldset style={{ border: 0, margin: 0, padding: 0 }}>
+      <legend className="field-label" style={{ marginBottom: 6 }}>Who records it</legend>
+      <div style={{ maxHeight: 220, overflowY: "auto" }}>
+        {rows.map((r) => (
+          <label key={r.id} className="check" style={{ display: "flex" }}>
+            <input type="checkbox" checked={chosen.includes(r.id)}
+              onChange={(e) => onChange(JSON.stringify(e.target.checked ? [...chosen, r.id] : chosen.filter((x) => x !== r.id)))} />
+            <span>{r.name || r.id}</span>
+          </label>
+        ))}
+      </div>
+      <p className="muted small" style={{ margin: "6px 0 0" }}>Any one of them can record its money. The others are told when money goes out.</p>
+    </fieldset>
+  );
+}
+
+/** Who has an account's money: a keeper who uses the app, or a relative who doesn't and the people who record it for them. */
+function holdingFields(rows: Adults, keeper: { label: string; help: string; except?: string | null }, now?: FundAccount): FieldSpec[] {
   return [
-    { name: "to_id", label: "New keeper", type: "select", required: true, options: people(candidates.filter((c) => c.id !== except)),
-      help: "They become its keeper at once, and are asked to count the money." },
+    { name: "how", label: "Who has this money", type: "select", required: true, defaultValue: now?.held_by ? "relative" : "app",
+      options: [{ value: "app", label: "Someone who uses the app" }, { value: "relative", label: "Someone who doesn't use the app" }] },
+    { name: "keeper_id", label: keeper.label, type: "select", required: true, when: (v) => !byRelative(v),
+      options: people(rows.candidates.filter((c) => c.id !== keeper.except)), help: keeper.help },
+    { name: "held_by_id", label: "Who holds it", type: "select", required: true, when: byRelative, defaultValue: now?.held_by?.id, options: people(rows.holder_candidates) },
+    { name: "recorder_ids", label: "Who records it", type: "custom", when: byRelative, defaultValue: JSON.stringify((now?.recorders || []).map((r) => r.id)),
+      render: (value, onChange) => <RecordersField rows={rows.candidates} value={value} onChange={onChange} /> },
+  ];
+}
+
+function holdingBody(v: FormValues): { keeper_id?: string; held_by_id?: string; recorder_ids?: string[] } {
+  if (!byRelative(v)) return { keeper_id: text(v, "keeper_id") };
+  const recorder_ids = readIds(v.recorder_ids);
+  if (!recorder_ids.length) throw new Error("Choose at least one person to record it.");
+  return { held_by_id: text(v, "held_by_id"), recorder_ids };
+}
+
+/** Changing who has an account's money, or who records it: used here and on the Permissions page. */
+export function keeperFields(rows: Adults, now?: FundAccount): FieldSpec[] {
+  return [
+    ...holdingFields(rows, { label: "New keeper", help: "They become its keeper at once, and are asked to count the money.", except: now?.held_by ? null : now?.keeper?.id }, now),
     { name: "reason", label: "Why", type: "textarea", required: true },
   ];
 }
-export const changeKeeper = (accountId: string, v: FormValues) =>
-  send(`/accounts/${accountId}/keeper/`, "POST", { to_id: text(v, "to_id"), reason: text(v, "reason") });
+export async function changeKeeper(accountId: string, v: FormValues) {
+  const { keeper_id, ...held } = holdingBody(v);
+  return send(`/accounts/${accountId}/keeper/`, "POST", { to_id: keeper_id, ...held, reason: text(v, "reason") });
+}
 
 /** The places of a new multi-account, one line each. */
 function PlacesField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
@@ -68,16 +112,16 @@ const single = (v: FormValues) => v.account_type !== "multi";
 /** The accounts on a fund's Overview. `hide` masks a balance until the eye is pressed. */
 export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act; base: string; shown: boolean; hide: (v: string) => string }) {
   const refresh = (done: string) => void act(async () => undefined, done);
-  const candidates = () => send<{ candidates: Who[] }>(`${base}/roles/`, "GET").then((r) => r.candidates);
+  const nobody: Adults = { candidates: [], holder_candidates: [] };
 
   /** Opens a form that needs the family's adults; a failure is shown on the page. */
-  const withPeople = (open: (rows: Who[]) => void) => void act(async () => open(d.personal ? [] : await candidates()));
+  const withPeople = (open: (rows: Adults) => void) => void act(async () => open(d.personal ? nobody : await send<Adults>(`${base}/roles/`, "GET")));
 
   const add = () => withPeople((rows) => void askForm({
     title: "Add an account", submitLabel: "Add account",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
-      { name: "keeper_id", label: "Who keeps this money", type: "select", required: true, hidden: d.personal, options: people(rows), help: "The person who holds it. Only they can pay from it." },
+      ...(d.personal ? [] : holdingFields(rows, { label: "Who keeps this money", help: "The person who holds it. Only they can pay from it." })),
       { name: "account_type", label: "Kind", type: "select", required: true, defaultValue: "bank", options: KINDS },
       { name: "currency", label: "Currency", type: "select", required: true, defaultValue: d.primary_currency, options: withCurrent(CURRENCIES, d.primary_currency) },
       { name: "places", label: "Where it's kept", type: "custom", defaultValue: JSON.stringify([{ type: "cash", name: "", opening: "" }, { type: "bank", name: "", opening: "" }]),
@@ -92,7 +136,7 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
       const problem = multi ? placesProblem(drafts) : null;
       if (problem) throw new Error(problem);
       await send(`${base}/accounts/`, "POST", {
-        name: text(v, "name"), account_type: text(v, "account_type"), currency: text(v, "currency").toUpperCase(), keeper_id: d.personal ? undefined : text(v, "keeper_id"),
+        name: text(v, "name"), account_type: text(v, "account_type"), currency: text(v, "currency").toUpperCase(), ...(d.personal ? {} : holdingBody(v)),
         ...(multi ? { places: drafts.map(placeBody) } : {
           institution_name: text(v, "institution_name"), masked_reference: text(v, "masked_reference"), opening_balance: text(v, "opening_balance") }),
       });
@@ -101,9 +145,9 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
   }));
 
   const change = (a: FundAccount) => withPeople((rows) => void askForm({
-    title: `Who keeps ${a.name}?`, submitLabel: "Change keeper", fields: keeperFields(rows, a.keeper?.id),
-    intro: a.keeper ? `${a.keeper.name} keeps it now. They'll be told, and so will the approvers.` : undefined,
-    onSubmit: async (v) => { await changeKeeper(a.id, v); refresh("Keeper changed"); },
+    title: `Who has ${a.name}?`, submitLabel: "Save", fields: keeperFields(rows, a),
+    intro: a.keeper ? `${keptWords(a)}. Everyone this changes will be told, and so will the approvers.` : undefined,
+    onSubmit: async (v) => { await changeKeeper(a.id, v); refresh("Saved"); },
   }));
 
   const addPlace = (a: FundAccount) => void askForm({
@@ -140,11 +184,11 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
           a.institution_name && a.institution_name !== a.name ? a.institution_name : null, a.masked_reference || null].filter(Boolean).join(" · ")}</span>
         {a.handover ? <span className="muted small block">{a.handover.immediate ? "Balance not confirmed yet" : `Being handed to ${a.handover.to}`}</span> : null}
       </td>
-      <td className="muted">{parent || d.personal ? "" : a.keeper ? `Kept by ${a.keeper.name}` : "No keeper yet"}{a.status !== "active" ? ` ${label(a.status)}` : ""}</td>
+      <td className="muted">{parent || d.personal ? "" : keptWords(a)}{a.status !== "active" ? ` ${label(a.status)}` : ""}</td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}><strong aria-label={shown ? undefined : "Balance hidden"}>{hide(fmt(a.balance, a.currency))}</strong></td>
       <td>{parent ? null : (
         <ActionMenu label={`Actions for ${a.name}`} align="end" actions={[
-          { label: a.keeper ? "Change keeper" : "Choose a keeper", hidden: !mayAssign || a.status === "closed", onSelect: () => change(a) },
+          { label: a.held_by ? "Change who records it" : a.keeper ? "Change keeper" : "Choose a keeper", hidden: !mayAssign || a.status === "closed", onSelect: () => change(a) },
           { label: "Add a place", hidden: a.account_type !== "multi" || !a.may_move || a.status !== "active", onSelect: () => addPlace(a) },
           { label: "Keep it in more than one place", hidden: !a.may_move || a.status !== "active" || !PLACE_KINDS.some((k) => k.value === a.account_type), onSelect: () => makeMulti(a) },
           { label: "Who has kept it", hidden: d.personal, onSelect: () => history(a) },

@@ -31,16 +31,20 @@ from apps.platform.audit.services import record_audit
 from apps.platform.authz.authority import has_emergency_access, is_minor
 from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
+from apps.platform.common.text import money_text
 
 from . import ledger
 from .keepers import (
+    answers_for,
     check_closing,
+    check_held,
     check_keeper,
     check_kind,
-    confirmer_of,
+    confirmers_of,
     first_keeper,
     handover_dict,
     handovers_for,
+    holder,
     holds,
     holds_any,
     keeper_or_managers,
@@ -48,9 +52,12 @@ from .keepers import (
     kept_funds,
     make_place,
     may_move,
+    people_of,
     place_label,
     places_of,
     require_move,
+    tell_of_money_out,
+    tell_recorders,
     waiting_for,
 )
 from .keepers import name as name_of_keeper
@@ -129,7 +136,8 @@ def console_only(account, entity) -> dict | None:
 
     if entity.is_personal or not is_console_office(account):
         return None
-    if active_grants(entity).exclude(account=account).exists() or entity.accounts.filter(is_archived=False, keeper__isnull=False).exists():
+    if active_grants(entity).exclude(account=account).exists() or entity.accounts.filter(
+            Q(keeper__isnull=False) | Q(held_by__isnull=False), is_archived=False).exists():
         return None
     steward = steward_of(account)
     own = UserAccount.objects.filter(person=steward, is_active=True, is_console_holder=False).first() if steward else None
@@ -769,8 +777,8 @@ def mask_reference(value: str) -> str:
 
 def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountType.BANK, currency="",
                 institution_name="", masked_reference="", opening_balance=None, opened_on=None,
-                credit_limit=None, interest_rate=None, keeper=None, places=None) -> FinancialAccount:
-    """`keeper` holds this money. A multi-account takes `places` instead of a balance of its own."""
+                credit_limit=None, interest_rate=None, keeper=None, places=None, held_by=None, recorders=()) -> FinancialAccount:
+    """`keeper` holds this money, or `held_by` does and the `recorders` write it down for them. A multi-account takes `places` instead of a balance of its own."""
     require(actor, entity, "manage")
     name = (name or "").strip()
     if not name:
@@ -780,6 +788,10 @@ def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountTyp
     check_kind(account_type, institution_name)
     if keeper is not None:
         check_keeper(keeper, entity)
+    if held_by is not None:
+        if keeper is not None:
+            raise ValidationPlatformError("Choose a keeper, or who holds it and who records it, not both.")
+        recorders = check_held(held_by, recorders, entity)
     multi = account_type == FinancialAccount.AccountType.MULTI
     if multi and not places:
         raise ValidationPlatformError("Add at least one place where the money is kept.")
@@ -790,20 +802,24 @@ def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountTyp
     cur = ledger.currency(currency or entity.primary_currency)
     with transaction.atomic():
         fa = FinancialAccount.objects.create(
-            entity=entity, name=name, account_type=account_type, currency=cur, institution_name=institution_name, keeper=keeper,
+            entity=entity, name=name, account_type=account_type, currency=cur, institution_name=institution_name, keeper=keeper, held_by=held_by,
             masked_reference=mask_reference(masked_reference), opened_on=opened_on,
             credit_limit=positive(credit_limit, "credit limit") if credit_limit not in (None, "") else None,
             interest_rate=Decimal(str(interest_rate)) if interest_rate not in (None, "") else None,
         )
+        if held_by is not None:
+            fa.recorders.set(recorders)
         for place in places or []:
             make_place(actor=actor, parent=fa, d=place)
         if not multi:
             ledger.ledger_for(fa)
         if opening_balance not in (None, "") and money(opening_balance) != 0:
             set_opening_balance(actor=actor, fin_account=fa, amount=opening_balance, date=opened_on or timezone.localdate())
-        _event(entity, actor, "account_added", f"Added account {fa.name} ({cur})" + (f", kept by {keeper.username}" if keeper else ""), fa)
+        _event(entity, actor, "account_added", f"Added account {fa.name} ({cur})" + (f", kept by {keeper.username}" if keeper else f", held by {held_by.display_name}, recorded by {answers_for(fa)}" if held_by else ""), fa)
         if keeper is not None:
             first_keeper(actor=actor, fa=fa, to=keeper)
+        if held_by is not None:
+            tell_recorders(fa, recorders, exclude=[actor])
     return fa
 
 
@@ -986,7 +1002,7 @@ def record_transaction(*, actor, entity, kind, amount, date, description, accoun
     else:
         to_amount = None
         category = _category(entity, category_id, [LedgerAccount.Kind.INCOME] if kind == T.Kind.INCOME else [LedgerAccount.Kind.EXPENSE])
-    if status == T.Status.SETTLED and (theirs or (to is not None and to.keeper_id and not may_move(actor, to))):
+    if status == T.Status.SETTLED and (theirs or (to is not None and to.is_kept and not may_move(actor, to))):
         status = T.Status.AWAITING  # counts once that account's keeper says yes
     rate = ledger.rate_for(entity, fa.currency, date, exchange_rate)
     if not allow_duplicate:
@@ -1009,7 +1025,7 @@ def record_transaction(*, actor, entity, kind, amount, date, description, accoun
     if status == T.Status.SETTLED and kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
     if status == T.Status.AWAITING:
-        _notify([confirmer_of(tx)], entity, f"{name_of_keeper(actor)} {'moved' if to else 'recorded'} {tx.currency} {tx.amount} "
+        _notify(confirmers_of(tx), entity, f"{name_of_keeper(actor)} {'moved' if to else 'recorded'} {money_text(tx.currency, tx.amount)} "
                 f"{'to' if to else 'in'} {place_label(to or fa)}", f"{tx.description}. Confirm it if that's right.", tx)
     return tx
 
@@ -1056,8 +1072,8 @@ def refuse_waiting(*, actor, tx, reason: str) -> Transaction:
         _event(tx.entity, actor, "transaction_cancel" if taking_back else "transaction_refused",
                f"{tx.reference} {'cancelled' if taking_back else 'not confirmed'}" + (f": {reason}" if reason else ""), tx)
     if taking_back:
-        _notify([k for k in [confirmer_of(tx)] if k is not None and k.id != actor.id], tx.entity,
-                f"No need to confirm {tx.currency} {tx.amount}: it was cancelled", reason, tx)
+        _notify([k for k in confirmers_of(tx) if k.id != actor.id], tx.entity,
+                f"No need to confirm {money_text(tx.currency, tx.amount)}: it was cancelled", reason, tx)
     else:
         _notify([tx.created_by], tx.entity, f"{name_of_keeper(actor)} didn't confirm {tx.currency} {tx.amount}", reason, tx)
     return tx
@@ -1067,14 +1083,16 @@ def _post_tx(tx: Transaction, actor, approved_by=None):
     tx.journal = ledger.post(entity=tx.entity, date=tx.date, description=tx.description, lines=_lines_for(tx), actor=actor,
                              source_type="transaction", source_id=tx.id, approved_by=approved_by)
     tx.save(update_fields=["journal", "updated_at"])
+    tell_of_money_out(tx, actor)
     _check_large_payment(tx)  # every settled payment out, whenever it settles (D19 Phase 5)
 
 
 def _check_reversal(actor, tx) -> None:
     require_move(actor, tx.account, "change this")
     if tx.to_account_id and not may_move(actor, tx.to_account):
-        who = name_of_keeper(tx.to_account.keeper) if tx.to_account.keeper_id else "Another account"
-        raise ValidationPlatformError(f"{who} has this money now. Ask {'them' if tx.to_account.keeper_id else 'a manager'} to move it back.")
+        who = holder(tx.to_account) or "Another account"
+        ask = "them" if tx.to_account.keeper_id else answers_for(tx.to_account) or "a manager"
+        raise ValidationPlatformError(f"{who} has this money now. Ask {ask} to move it back.")
 
 
 def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=None) -> Transaction:
@@ -1528,8 +1546,8 @@ def _check_large_payment(tx: Transaction):
     if rule is None or base <= rule.threshold:
         return
     people = [g.account for g in active_grants(tx.entity).filter(access_level=G.MANAGE).select_related("account")]
-    people += [tx.account.keeper] if tx.account.keeper_id else []
-    shown = f"{tx.currency} {tx.amount}" + (f" ({tx.entity.primary_currency} {base})" if tx.currency != tx.entity.primary_currency else "")
+    people += people_of(tx.account)
+    shown = f"{money_text(tx.currency, tx.amount)}" + (f" ({money_text(tx.entity.primary_currency, base)})" if tx.currency != tx.entity.primary_currency else "")
     _notify(people, tx.entity, f"Large payment from {tx.entity.name}: {shown}",
             f"{tx.get_kind_display()}: {tx.description}. Over the {tx.entity.primary_currency} {rule.threshold} "
             "you asked to be told about.", tx)
@@ -1550,7 +1568,7 @@ def _check_budget_alert(tx: Transaction):
         if before < threshold <= actual:
             managers = [g.account for g in active_grants(tx.entity).filter(access_level=G.MANAGE).select_related("account")]
             managers += owner_side(tx.entity)
-            managers += [tx.account.keeper] if tx.account.keeper_id else []  # D19 Phase 5: keeper alerts
+            managers += people_of(tx.account)  # D19 Phase 5: keeper alerts
             word = "over budget" if mark == 1 else "at 90% of budget"
             _notify(managers, tx.entity, f"{tx.category.name} is {word} in {budget.name}",
                     f"{actual} of {line.amount} {tx.entity.primary_currency} used.", budget)
@@ -1727,8 +1745,8 @@ def due_notice_deciders(notice) -> list:
                 if p.id != notice.reported_by_id and (p.person_id is None or p.person_id != notice.due.contributor_id)]
 
     fa = notice.account
-    if fa is not None and fa.keeper_id:
-        found = others([fa.keeper])
+    if fa is not None and fa.is_kept:
+        found = others(people_of(fa))
     else:
         found = others([*keepers_of(entity), *(g.account for g in active_grants(entity).filter(access_level=G.MANAGE).select_related("account"))])
     return found or others(approvers(entity))
@@ -1739,7 +1757,7 @@ def may_decide_due_notice(actor, notice) -> bool:
     if a.minor or a.via_emergency:
         return False
     fa = notice.account
-    if (fa is None or not fa.keeper_id) and a.manage and notice.reported_by_id != actor.id and notice.due.contributor_id != actor.person_id:
+    if (fa is None or not fa.is_kept) and a.manage and notice.reported_by_id != actor.id and notice.due.contributor_id != actor.person_id:
         return True
     return actor.id in {d.id for d in due_notice_deciders(notice)}
 
@@ -2023,6 +2041,7 @@ def _settle_payment_tx(actor, payment: PaymentRequest, date) -> Transaction:
     _complete_source(payment, date)
     if kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
+    tell_of_money_out(tx, actor)
     _check_large_payment(tx)
     return tx
 
@@ -2250,7 +2269,7 @@ def release_request(*, actor, req, category_id=None, date=None, reference="", ac
         entity = req.entity
         payer = req.from_account
         if not holds(actor, payer) or access_of(actor, entity).minor:
-            if payer.keeper_id is None:
+            if not payer.is_kept:
                 raise PermissionDeniedError(f"Nobody keeps {payer.name} yet. Choose its keeper first.")
             require_move(actor, payer, "release its money")
             raise PermissionDeniedError("Only its keeper releases its money.")
@@ -2265,7 +2284,8 @@ def release_request(*, actor, req, category_id=None, date=None, reference="", ac
         # Someone other than the requester and the releaser who could approve or acknowledge it.
         nobody_else = not _other_approvers(req, actor)
         if early and requester_is_keeper:
-            raise ValidationPlatformError("A keeper's own request needs an approver's yes before it's released.")
+            raise ValidationPlatformError("A recorder's own request needs an approver's yes before it's released." if fa.held_by_id else
+                                          "A keeper's own request needs an approver's yes before it's released.")
         req.released_early = early and not nobody_else
         # Released without anyone independent in the loop: the requester released it, or
         # the requesting approver had no other approver to ask.
@@ -2510,7 +2530,7 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                     raise ValidationPlatformError("Say why only part is approved.")
             fa = _account(entity, pay_from_account_id, "account to pay from")
             if holds(actor, fa):  # only its keeper can pay it, and whoever approves a claim never does
-                raise ValidationPlatformError("You keep that account, so you'd be paying a claim you approved. Choose an account "
+                raise ValidationPlatformError(f"You {'record' if fa.held_by_id else 'keep'} that account, so you'd be paying a claim you approved. Choose an account "
                                               "someone else keeps, or ask another approver.")
             if fa.currency != claim.currency:
                 raise ValidationPlatformError(f"Pay it from a {claim.currency} account.")
@@ -2881,6 +2901,7 @@ def _loan_tx(actor, loan, fa, date, kind, amount, lines):
                                     created_by=actor, source_type="loan", source_id=str(loan.id))
     tx.journal = ledger.post(entity=entity, date=date, description=tx.description, lines=lines, actor=actor, source_type="loan", source_id=loan.id)
     tx.save(update_fields=["journal"])
+    tell_of_money_out(tx, actor)
     return tx
 
 
@@ -2898,7 +2919,7 @@ def my_finance(*, account, family_group) -> dict:
         if n is None or n.status in ("confirmed", "withdrawn"):
             return None
         return {"id": str(n.id), "status": n.status, "amount": str(n.amount), "paid_on": str(n.paid_on), "reason": n.decline_reason,
-                "keeper": name_of_keeper(n.account.keeper) if n.account_id and n.account.keeper_id else None}
+                "keeper": answers_for(n.account) if n.account_id else None}
 
     paid_into: dict = {}
 
@@ -2908,7 +2929,7 @@ def my_finance(*, account, family_group) -> dict:
         if key not in paid_into:
             open_ = d.plan.entity.accounts.filter(is_archived=False, parent__isnull=True, currency=d.plan.currency,
                                                   status=FinancialAccount.Status.ACTIVE).select_related("keeper__person").order_by("created_at")
-            paid_into[key] = [{"id": str(a.id), "name": a.name, "keeper": name_of_keeper(a.keeper) if a.keeper_id else None,
+            paid_into[key] = [{"id": str(a.id), "name": a.name, "keeper": answers_for(a), "held_by": holder(a) if a.held_by_id else None,
                                "default": a.id == d.plan.entity.default_account_id} for a in open_]
         return paid_into[key]
     claims = ExpenseClaim.objects.filter(claimant=account, entity__family_group=family_group, entity__is_archived=False).select_related("entity", "category")[:100]

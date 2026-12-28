@@ -1,5 +1,5 @@
 """A house that keeps its own money in Finance (rent, a deposit held for the tenant, a repair), a debt of the family,
-and debts between Ada and Kwame."""
+debts between Ada and Kwame, and a cash box that Abena holds and they record."""
 
 import datetime
 
@@ -7,8 +7,9 @@ from django.utils import timezone
 
 from apps.departments.finance import area_money, debts, debts_money, debts_split, family_debt
 from apps.departments.finance.area_money_records import record_payment as put_in_finance
-from apps.departments.finance.models import FinancialEntity, Loan
-from apps.departments.finance.services import add_account
+from apps.departments.finance.models import FinancialEntity, LedgerAccount, Loan
+from apps.departments.finance.services import add_account, record_transaction
+from apps.platform.identity.models import Person
 from apps.departments.properties import services as properties
 from apps.departments.properties.models import PropertyAccessGrant
 
@@ -17,6 +18,7 @@ def seed_money(world) -> None:
     _house_money(world.family, world.ada, world.kwame, world.house)
     _family_debt(world.family, world.ada)
     _people_debts(world.family, world.ada, world.kwame)
+    _cash_box(world.family, world.ada, world.kwame)
 
 
 def _house_money(family, ada, kwame, house) -> None:
@@ -74,3 +76,16 @@ def _people_debts(family, ada, kwame) -> None:
     debt(kwame, ada, "35.00", "Birthday cake (Dev)", 3)
     debts_split.split_cost(actor=ada, family_group=family, total="84.00", currency="USD", reason="Weekend groceries (Dev)",
                            sharers=[{"person_id": str(ada.person_id)}, {"person_id": str(kwame.person_id)}, {"outside_name": "Yaa (Dev)"}])
+
+
+def _cash_box(family, ada, kwame) -> None:
+    """Abena holds it but doesn't use the app, so Ada and Kwame record it for her."""
+    fund = FinancialEntity.objects.get(family_group=family, name="Appiah family fund (Dev)")
+    if fund.accounts.filter(name="Cash box (Dev)").exists():
+        return
+    abena = Person.objects.get(legal_name="Abena Appiah (Dev)", family_memberships__family_group=family)
+    box = add_account(actor=ada, entity=fund, name="Cash box (Dev)", account_type="cash", currency=fund.primary_currency, opening_balance="200.00",
+                      held_by=abena, recorders=[ada, kwame])
+    spent_on = LedgerAccount.objects.get(entity=fund, code="5000")
+    record_transaction(actor=ada, entity=fund, kind="expense", amount="25.00", date=timezone.localdate(), account_id=box.id,
+                       description="Drinks for visitors (Dev)", category_id=spent_on.id)

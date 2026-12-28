@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { countCheck, draftBody, draftProblem, movable, places, waitsFor } from "./accounts.ts";
+import { countCheck, draftBody, draftProblem, keptWords, movable, places, waitsFor } from "./accounts.ts";
 
 const isAmount = (v) => /^\d+(\.\d{1,2})?$/.test(v.trim()) && Number(v) > 0;
 const kofi = { id: "k", name: "Kofi" };
@@ -36,3 +36,10 @@ assert.deepEqual(countCheck(rows, { 1: "100" }), { differs: false, problem: null
 assert.equal(countCheck(rows, { 1: "90" }).differs, true);
 assert.ok(countCheck(rows, { 1: "ninety" }).problem);
 console.log("accounts ok");
+
+// Held by a relative who doesn't use the app, and recorded by others.
+const dads = { ...cash, keeper: { id: "p", name: "Dad" }, held_by: { id: "p", name: "Dad" }, recorders: [{ id: "a", name: "Ama" }, { id: "k", name: "Kofi" }], answers: "Ama or Kofi" };
+assert.equal(waitsFor(dads), "Ama or Kofi", "the recorders answer, not Dad");
+assert.equal(keptWords(dads), "Held by Dad · Recorded by Ama, Kofi");
+assert.match(draftProblem({ ...draft, keeper: "", how: "relative", heldBy: "p", recorders: [] }, false, isAmount), /at least one/);
+assert.deepEqual([draftBody({ ...draft, how: "relative", heldBy: "p", recorders: ["a"] }, "GHS")].map((x) => [x.held_by_id, x.recorder_ids, x.keeper_id])[0], ["p", ["a"], undefined]);

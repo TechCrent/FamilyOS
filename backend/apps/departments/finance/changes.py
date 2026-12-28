@@ -161,13 +161,14 @@ def may_ask(actor, entity, target_type: str, obj) -> None:
     if entity.is_personal:
         if not (a.owner or a.guardian):
             raise PermissionDeniedError("Only the owner, or whoever looks after their money, can ask for this.")
-    elif not a.manage and not (target_type in ("transaction", "opening_balance", "debt_repayment") and obj.account_id and obj.account.keeper_id
+    elif not a.manage and not (target_type in ("transaction", "opening_balance", "debt_repayment") and obj.account_id and obj.account.is_kept
                                and keepers.may_move(actor, obj.account)):
         # Whoever keeps an account asks to correct its records, managing the book or not: nobody else may. An adult still approves.
         raise PermissionDeniedError("You need manage access to ask for this.")
-    if target_type == "account" and obj.keeper_id and not keepers.may_move(actor, obj):
+    if target_type == "account" and obj.is_kept and not keepers.may_move(actor, obj):
         # They can see the account, so they are told who can ask (a refusal would only read "no access").
-        raise ValidationPlatformError(f"{keepers.name(obj.keeper)} keeps this account, so they ask.")
+        raise ValidationPlatformError(f"{keepers.name(obj.keeper)} keeps this account, so they ask." if obj.keeper_id else
+                                      f"{keepers.answers_for(obj) or 'Whoever records it'} has to ask: they record this account for {keepers.holder(obj)}.")
 
 
 def _label(target_type: str) -> str:
