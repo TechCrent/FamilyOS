@@ -16,7 +16,7 @@ type Details = Record<(typeof FIELDS)[number], string> & {
 
 /** Your own details. Opens by itself on the first sign-in, filled in with what the console entered; later it's in Me. */
 export default function MyDetailsScreen() {
-  const { call, renamed, firstTime, givenPassword, detailsSeen } = useSession();
+  const { call, renamed, status, firstTime, givenPassword, detailsSeen } = useSession();
   const toast = useToast();
   const [saved, setSaved] = useState<Details | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -50,9 +50,12 @@ export default function MyDetailsScreen() {
 
   const leave = () => {
     detailsSeen();
-    if (first) router.replace("/home");
-    else router.back();
+    if (!first) router.back();
   };
+  // Home opens only once the details count as seen. Going there sooner sends them straight back here.
+  useEffect(() => {
+    if (first && !firstTime && status === "signed-in") router.replace("/home");
+  }, [first, firstTime, status]);
 
   async function save() {
     if (!saved) return;

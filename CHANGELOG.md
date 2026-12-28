@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-28
+
+### Fixed
+
+- The Welcome page after a first sign-in opens Home after one save, in the family app and Family Circle.
+
 ## [0.1.11] - 2026-12-28
 
 ### Fixed
