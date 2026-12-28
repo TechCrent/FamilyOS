@@ -118,3 +118,30 @@ def test_the_api_starts_lists_and_completes(family_group, people):
     assert r.status_code == 200 and r.json()["done"] == 1
     assert [x["id"] for x in app.get("/api/v1/workflows/runs/").json()] == [wid]
     assert _client("yaw", family_group).get(f"/api/v1/workflows/runs/{wid}/").status_code in (403, 404)
+
+
+@pytest.mark.django_db
+def test_the_people_chosen_at_the_start_are_told_once_and_can_open_it(family_group, people):
+    kofi, esi, ama = people["kofi"], people["esi"], people["ama"]
+    w = wf.start(account=kofi, family_group=family_group, template="family_event", participants=["esi", "esi", "kofi"])
+    assert wf.may_see(esi, w) and w.metadata["participants"] == [str(esi.id)]  # once each, and never the starter
+    title = "added you to"
+    assert Notification.objects.filter(recipient=esi, title__contains=title).count() == 1
+    assert not Notification.objects.filter(recipient__in=[kofi, ama], title__contains=title).exists()
+    assert len(wf.present(esi, w)["people"]) == 1
+    assert wf.present(kofi, wf.start(account=kofi, family_group=family_group, template="family_event"))["people"] == []
+
+
+@pytest.mark.django_db
+def test_people_must_be_a_list_of_family_members(family_group, people):
+    for wrong in ("esi", ["nobody-here"], [{"id": 1}]):
+        with pytest.raises(ValidationPlatformError):
+            wf.start(account=people["kofi"], family_group=family_group, template="family_event", participants=wrong)
+    assert not WorkflowInstance.objects.filter(family_group=family_group).exists()
+
+
+@pytest.mark.django_db
+def test_the_console_is_never_added(family_group, people, monkeypatch):
+    monkeypatch.setattr("apps.surfaces.console.is_console_office", lambda a: a.username == "esi")
+    with pytest.raises(ValidationPlatformError):
+        wf.start(account=people["kofi"], family_group=family_group, template="family_event", participants=["esi"])

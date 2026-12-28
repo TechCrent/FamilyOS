@@ -5,6 +5,12 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-28
+
+### Added
+- When you start a workflow on the phone, **choose who takes part**. They are told, can see it and can do its steps. Or start on your own.
+- A workflow shows who is taking part.
+
 ## [0.62.2] - 2026-12-28
 
 ### Fixed
