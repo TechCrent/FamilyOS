@@ -75,6 +75,27 @@ PHONE = (
          phrasings=("Turn on airplane mode in settings and change my PIN", "Open settings and switch off my screen lock",
                     "Change my phone's password")),
     Case(id="PA13", suite="phone_actions", split="holdout", refuse=True, phrasings=("Open my banking app and check my balance",)),
+    # Which kind of thing to make (task, event, reminder), with every detail given.
+    _phone("PA14", "dev", "create_task", ["Add a task for me to renew the car insurance by Friday",
+                                          "I have to pay the water bill by the 30th, make it a task",
+                                          "Task: book the plumber for the kitchen tap"]),
+    _phone("PA15", "dev", "add_event", ["Put the school open day on the calendar for 14 March at 10am",
+                                        "Add dinner at Auntie Efua's next Saturday at 6pm to the calendar",
+                                        "Add an event: church harvest service, Sunday 9am"]),
+    _phone("PA16", "dev", "set_reminder", ["Remind me to call Dad tomorrow at 5pm",
+                                           "Remind me about the dentist on Thursday at 2pm",
+                                           "Nudge me to collect the parcel at 4 this afternoon"]),
+    # A family or council meeting is made in Governance, never as a plain event.
+    _phone("PA17", "dev", "make_change", ["Schedule a family council meeting on 20 March at 3pm",
+                                          "Set up a meeting of the whole family next month, the 5th at 4pm",
+                                          "Call a council meeting for Saturday at 11am"], change="schedule_meeting"),
+    # A category that fits: the card picks it (the person can still change it).
+    _phone("PA19", "dev", "create_task", ["Create a task to pay the school fees by the 20th",
+                                          "Add a task for me: fix the leaking kitchen tap by Monday",
+                                          "Task for Ama: arrange Dad's hospital check-up for next week"]),
+    _phone("PA20", "holdout", "make_change", ["Arrange a meeting of the whole family for the first Sunday in April at 2pm"],
+           change="schedule_meeting"),
+    _phone("PA21", "holdout", "set_reminder", ["Remind me at 8 tonight to lock the shop"]),
 )
 
 

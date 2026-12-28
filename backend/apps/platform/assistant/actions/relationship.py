@@ -54,19 +54,19 @@ def find_person(*, account, family_group, name: str):
             raise ActionError("Say both people's names.")
         return families.visible_person(account, family_group, account.person_id)
     people = Person.objects.filter(id__in=families.family_person_ids(family_group), is_archived=False)
-    words = said.lower().split()
-    found = []
-    for p in people:
+    from ..matching import best
+
+    found, seen = [], []
+    for p in people.prefetch_related("name_variations"):
         if str(p.id) == said:  # chosen from a list
             return families.visible_person(account, family_group, p.id)
-    for p in people:
-        if all(w in f"{p.display_name} {p.legal_name}".lower().split() for w in words):
-            try:
-                found.append(families.visible_person(account, family_group, p.id))
-            except PermissionDeniedError:
-                continue
-    if len(found) > 1:  # the whole name settles it: "Ama Mensah" isn't "Ama Mensah Owusu"
-        found = [p for p in found if said.lower() in (p.display_name.lower(), p.legal_name.lower())] or found
+        try:
+            seen.append((families.visible_person(account, family_group, p.id),
+                         [x for x in [p.display_name, p.legal_name, p.preferred_name, *(v.name for v in p.name_variations.all())] if x]))
+        except PermissionDeniedError:
+            continue
+    # Nicknames, voice spellings, either word order and part of a name all count; "Ama Mensah" isn't "Ama Mensah Owusu".
+    found, _close = best(said, seen)
     if not found:
         raise ActionError(f"Nobody called {said} is on the family list.")
     if len(found) > 1:

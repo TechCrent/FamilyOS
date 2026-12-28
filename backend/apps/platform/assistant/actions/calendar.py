@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import datetime
 
-from . import Action, ActionError, Field, Prepared, later_end, local, moment, text, when
+from . import Action, ActionError, Field, Prepared, later_end, local, moment, text, when_between
 
 
 def _calendars(account, family_group):
@@ -58,7 +58,7 @@ class AddEvent(Action):
             raise ActionError("Say which calendar: " + ", ".join(c.name for c, _ in options[:8]) + ".")
         cal, proposal = options[0]
         rows = [("Title", title), ("Calendar", cal.name),
-                ("When", f"{start:%a %d %b %Y} (all day)" if all_day else f"{when(start)} to {when(end)}")]
+                ("When", f"{start:%a %d %b %Y} (all day)" if all_day else when_between(start, end))]
         if location:
             rows.append(("Place", location))
         if description:

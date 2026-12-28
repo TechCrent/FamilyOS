@@ -62,6 +62,12 @@ except ImportError:  # the assistant's AI packages are optional
     pass
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _sign_in_limits_keep_the_real_clock():
+    """Loaded before any test: loaded first inside a test that stops the clock, it would keep the stopped clock for good."""
+    import rest_framework.throttling  # noqa: F401
+
+
 @pytest.fixture(autouse=True)
 def _platform_keys(settings):
     if not (settings.PLATFORM_KEYS or settings.PLATFORM_KEYS_FILE):

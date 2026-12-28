@@ -47,4 +47,4 @@ def my_past_chats(ctx, words: str = "") -> str:
             said.append(f"Asked: {asked[:200]} Answered{where}: {m['text'][:500]}")
         when = f"{timezone.localtime(c.updated_at):%d %B %Y}"
         rows.append(Row(type="Chat", id="", title=f"Your chat of {when}", text=f"{when}. " + " ".join(said)[:1400]))
-    return respond(ctx, tool="my_past_chats", area="Past chats", rows=rows, empty="No earlier chat about that.")
+    return respond(ctx, tool="my_past_chats", area="Past chats", rows=rows, paged=False, empty="No earlier chat about that.")

@@ -1,5 +1,4 @@
-"""A plan is shown only when every step can be done, and a started one stops at the first step that can't (owner,
-25 Dec 2026: "stop at a roadblock instead of finishing the whole plan either way"). Longer plans get limits to match."""
+"""A plan is shown only when every step can be done, and a started one stops at the first step that can't. Longer plans get limits to match."""
 
 import datetime
 from decimal import Decimal

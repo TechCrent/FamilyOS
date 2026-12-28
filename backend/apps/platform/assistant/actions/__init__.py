@@ -125,6 +125,12 @@ def when(d: datetime.datetime) -> str:
     return f"{timezone.localtime(d):%a %d %b %Y, %H:%M}"
 
 
+def when_between(start: datetime.datetime, end: datetime.datetime) -> str:
+    """From one moment to another, saying the day once when both are on it."""
+    first, last = timezone.localtime(start), timezone.localtime(end)
+    return f"{when(start)} to {last:%H:%M}" if first.date() == last.date() else f"{when(start)} to {when(end)}"
+
+
 def local(value) -> str:
     """A stored moment as an edit box holds it."""
     return f"{timezone.localtime(moment(value, what='time')):%Y-%m-%dT%H:%M}" if value else ""
@@ -171,18 +177,23 @@ def person(*, account, family_group, name: str):
     name = " ".join(str(name or "").split()).lower()
     if name in ("", "me", "myself", "i", str(account.id)):
         return account
-    people = members(family_group)
-    words = name.split()
+    from ..matching import best
+
+    people = members(family_group).prefetch_related("person__name_variations")
 
     def names(a):
         p = a.person
-        return " ".join(filter(None, [getattr(p, "display_name", ""), p.legal_name, a.username])).lower()
+        return [x for x in [getattr(p, "display_name", ""), p.legal_name, p.preferred_name, a.username,
+                            *(v.name for v in p.name_variations.all())] if x]
 
-    found = [a for a in people if str(a.id) == name] or [a for a in people if all(w in names(a) for w in words)]
+    found = [a for a in people if str(a.id) == name]
+    if not found:  # nicknames, voice spellings, either word order and part of a name all count (matching.py)
+        found, _close = best(name, [(a, names(a)) for a in people])
     if not found:
         raise ActionError(f"No family member called {name.title()} was found.")
     if len(found) > 1:
-        raise ActionError(f"More than one family member matches {name.title()}. Ask which one.")
+        raise ActionError(f"More than one family member matches {name.title()}: "
+                          f"{', '.join(display(a) for a in found[:6])}. Ask which one.")
     return found[0]
 
 

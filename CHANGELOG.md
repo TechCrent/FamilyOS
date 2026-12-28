@@ -5,6 +5,26 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-28
+
+### Added
+
+- FamilyAI finds people by nickname, by a name as it sounds, by either word order or part of it. If two people fit, it asks which one.
+- It counts for you: how many, who hasn't, who has the most, and splits by person, status, branch or month.
+- It knows whose birthday is next, by day and month only.
+- When you correct a card it just made, the new card takes the old one's place, so nothing is done twice.
+- `python manage.py assistant_question_bank` scores 60 questions on a made-up family, so you can see how well your own model answers.
+
+### Changed
+
+- When a list is long, FamilyAI says the real total and that it isn't showing everything.
+- It chooses more carefully between a task, an event, a reminder and a family meeting, and gives a new task the category that fits.
+- An event moved to another time keeps its length.
+
+### Fixed
+
+- "Today" and "overdue" follow the person's own time zone.
+
 ## [0.33.0] - 2026-12-28
 
 ### Added
