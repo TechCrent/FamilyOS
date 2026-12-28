@@ -548,7 +548,7 @@ function FinanceScreen() {
         open={Boolean(choosingWhere)}
         title="Where did you pay it?"
         onClose={() => setChoosingWhere(null)}
-        actions={(choosingWhere?.accounts || []).map((a) => ({ label: a.name, hint: a.keeper ? `Kept by ${a.keeper}` : undefined,
+        actions={(choosingWhere?.accounts || []).map((a) => ({ label: a.name, hint: a.held_by ? `Held by ${a.held_by}` : a.keeper ? `Kept by ${a.keeper}` : undefined,
           onPress: () => { setPaidInto(a.id); setPaying(choosingWhere); } }))}
       />
       <FormSheet

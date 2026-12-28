@@ -3,6 +3,8 @@ import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Body, Card, Empty, ErrorNote, Meta, PrimaryButton, Screen, SecondaryButton, SectionHead, Skeleton, StatusDot, Title, useToast } from "@/design/ui";
 import { PersonSheet, ReasonSheet } from "@/design/forms";
+import { PeopleSheet } from "@/design/PeopleSheet";
+import { addEach } from "@/lib/addMany";
 import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { ActionSheet, LinkButton } from "@/design/ui";
 import { FONT } from "@/design/fonts";
@@ -91,8 +93,6 @@ export default function ApprovalScreen() {
   const standIn = d.you.deciding_for;
   const canDecide = d.you.decide || standIn.length > 0;
   const forName = standIn.find((p) => p.username === forWhom)?.name;
-  const people = (members.data || []).filter((m) => m.username && m.username !== session?.username && !d.watchers.some((w) => w.username === m.username))
-    .map((m) => ({ username: m.username as string, name: m.display_name }));
 
   async function post(path: string, body: object, done?: string) {
     try {
@@ -149,7 +149,7 @@ export default function ApprovalScreen() {
           <>
             {!d.you.decide ? <Meta>{`You're standing in for ${standIn.map((p) => p.name).join(", ")}.`}</Meta> : null}
             <PrimaryButton label="Approve" onPress={() => startDecision("approve")} />
-            <SecondaryButton label="Approve with conditions" onPress={() => startDecision("conditional")} />
+            {d.finance_change ? null : <SecondaryButton label="Approve with conditions" onPress={() => startDecision("conditional")} />}
             <View style={{ flexDirection: "row", gap: 10 }}>
               <View style={{ flex: 1 }}><SecondaryButton label="Return" onPress={() => startDecision("return")} /></View>
               <View style={{ flex: 1 }}><SecondaryButton label="Reject" danger onPress={() => startDecision("reject")} /></View>
@@ -299,15 +299,15 @@ export default function ApprovalScreen() {
           setD(await call<Detail>(`/approvals/requests/${d.id}/change/`, { method: "POST", body: JSON.stringify(v) }));
           toast("Changed. The approvers decide again.");
         }} />
-      <PersonSheet open={addingWatcher} title="Who can watch it?" people={people} onClose={() => setAddingWatcher(false)}
-        onPick={async (u) => {
-          setAddingWatcher(false);
-          if (!u) return;
+      <PeopleSheet open={addingWatcher} title="Who can watch it?" submitLabel={(n) => (n > 1 ? `Add ${n} people` : "Add")} onClose={() => setAddingWatcher(false)}
+        people={(members.data || []).filter((m) => m.username && m.username !== session?.username).map((m) => ({ username: m.username as string, name: m.display_name }))}
+        taken={d.watchers.map((w) => w.username)}
+        onSubmit={async (usernames) => {
+          const names = new Map((members.data || []).map((m) => [m.username as string, m.display_name]));
           try {
-            await call(`/approvals/requests/${d.id}/watchers/`, { method: "POST", body: JSON.stringify({ username: u }) });
+            await addEach(usernames, (k) => names.get(k) || k, (username) => call(`/approvals/requests/${d.id}/watchers/`, { method: "POST", body: JSON.stringify({ username }) }), errorText);
+          } finally {
             void load();
-          } catch (err) {
-            toast(errorText(err));
           }
         }} />
       <ActionSheet open={reviewing === "menu"} title="Review this emergency approval" onClose={() => setReviewing(null)} actions={[

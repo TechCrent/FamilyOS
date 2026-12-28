@@ -561,7 +561,7 @@ export default function BookScreen() {
           {b.access.manage && !b.access.minor ? (
             <View style={{ marginTop: 18, gap: 10 }}>
               <SectionHead title="Remove" />
-              <SecondaryButton label="Rename an account" onPress={() => setRenaming(true)} />
+              <SecondaryButton label="Edit an account" onPress={() => setRenaming(true)} />
               <SecondaryButton label="Delete an account" danger onPress={() => setPickAccount(true)} />
               <SecondaryButton label="Delete this book" danger onPress={() => setRemoving({ type: "book", id: b.id, name: b.name })} />
             </View>
@@ -572,7 +572,7 @@ export default function BookScreen() {
         fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` })) }]}
         submitLabel="Next" onClose={() => setPickAccount(false)}
         onSubmit={async (v) => { const a = b.accounts.find((x) => x.id === v.account); if (a) setRemoving({ type: "account", id: a.id, name: a.name }); }} />
-      <ChoiceSheet open={renaming} title="Rename an account" intro="The name only. Nothing about the money changes."
+      <ChoiceSheet open={renaming} title="Edit an account" intro="The name only. Nothing about the money changes."
         fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: a.name })) },
           { name: "name", label: "New name", required: true }]}
         submitLabel="Save" onClose={() => setRenaming(false)}
