@@ -31,6 +31,7 @@ from .models import AssistantTask, AssistantTaskEvent, PendingAction
 
 log = logging.getLogger(__name__)
 
+MAX_STEP_TEXT = 200
 MAX_STEPS = 25
 MIN_STEPS = 2
 RUN_FOR = datetime.timedelta(minutes=30)  # of work, for up to 6 steps
@@ -89,8 +90,8 @@ def plan(deps, goal: str, steps: list, uses: list | None = None) -> str:
     if not MIN_STEPS <= len(cleaned) <= MAX_STEPS:
         return (f"<data><empty>A plan has {MIN_STEPS} to {MAX_STEPS} steps. For one step, prepare its card "
                 "directly; for more, ask the person to split the request.</empty></data>")
-    if any(len(s) > 200 for s in cleaned):
-        return "<data><empty>Keep each step under 200 characters.</empty></data>"
+    if any(len(s) > MAX_STEP_TEXT for s in cleaned):
+        return f"<data><empty>Keep each step under {MAX_STEP_TEXT} characters.</empty></data>"
     if len(uses) != len(cleaned):
         return "<data><empty>Say what each step uses: one entry in uses for each step, in the same order.</empty></data>"
     planned = [{"text": s, "uses": str(u or "").strip()} for s, u in zip(cleaned, uses, strict=True)]
@@ -196,6 +197,31 @@ def get(*, account, family_group, task_id) -> dict:
 
 
 # --- start, cancel, delete -----------------------------------------------------------------------------------
+
+
+def correct(*, account, family_group, task_id, goal, steps) -> dict:
+    """The person corrects the plan's words before it starts. What each step uses was checked and stays as it was, so a
+    step reworded into something else stops there, and a change still gets its own card."""
+    if not isinstance(goal, str) or not isinstance(steps, list) or not all(isinstance(s, str) for s in steps):
+        raise ValidationPlatformError("Say what each step does.")
+    goal, steps = " ".join(goal.split()), [" ".join(s.split()) for s in steps]
+    if not goal or not all(steps):
+        raise ValidationPlatformError("Say what each step does.")
+    if len(goal) > 300:
+        raise ValidationPlatformError("Keep the task under 300 characters.")
+    if any(len(s) > MAX_STEP_TEXT for s in steps):
+        raise ValidationPlatformError(f"Keep each step under {MAX_STEP_TEXT} characters.")
+    with transaction.atomic():
+        task = _mine(account, family_group, task_id, lock=True)
+        if task.status != S.PLANNED:
+            raise ValidationPlatformError("This task has already been started or ended.")
+        if len(steps) != len(task.steps):
+            raise ValidationPlatformError("This plan changed. Open it again.")
+        if goal != task.goal or steps != [s["text"] for s in task.steps]:
+            task.goal, task.steps = goal, [{**s, "text": t} for s, t in zip(task.steps, steps, strict=True)]
+            task.save(update_fields=["goal", "steps", "updated_at"])
+            _event(task, "You corrected the plan.")
+    return present(task, account)
 
 
 def start(*, account, family_group, task_id, session=None) -> dict:
@@ -313,7 +339,7 @@ def advance(task_id) -> None:
 def _claim(task_id) -> AssistantTask | None:
     """Under a row lock: check the limits, move past a step whose cards are all decided, and take the lease on a
     step that needs running. None when there's nothing to run now."""
-    from . import pending, plan_check
+    from . import editing, pending, plan_check
     from .services import status as assistant_status
 
     with transaction.atomic():
@@ -352,7 +378,7 @@ def _claim(task_id) -> AssistantTask | None:
             worked = (PendingAction.Status.DONE, PendingAction.Status.SENT_FOR_APPROVAL)
             if cards and all(pa.status in worked for pa in cards):
                 step["status"] = "done"
-                notes = "; ".join(f"{pending.present(pa)['label']}: {pending.present(pa)['status_label']}" for pa in cards)
+                notes = "; ".join(f"{pending.present(pa)['label']}: {pending.present(pa)['status_label']}{editing.note(pa)}" for pa in cards)
                 step["result"] = f"{step.get('result', '')} ({notes})".strip()[:800]
                 _event(task, f"Step {n} done.")
                 _give_back_wait(task, step, cards)

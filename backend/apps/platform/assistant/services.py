@@ -74,7 +74,7 @@ AREAS = {
 NO_ACTION_INSTRUCTIONS = """
 
 You can only help. You cannot create, change, approve, send or delete anything, and must not claim to have done so. \
-If the person asks you to do something, say they can turn on "Let FamilyAI do things" in Me, or do it themselves."""
+If the person asks you to do something, say they can turn on "Let FamilyAI do things" on the FamilyAI page in More, or do it themselves."""
 
 # In the console with "Let FamilyAI do things" off.
 CONSOLE_NO_ACTION_INSTRUCTIONS = """
@@ -269,7 +269,7 @@ def status(*, account, family_group) -> Status:
     if not _is_console(account) and allowance.is_blocked(account, family_group):
         return Status("blocked", "Not available", "Get authorization from Family Manager.")
     if not _is_console(account) and not personal_enabled(account, family_group):
-        return Status("off_for_you", "Off for you", "Turn it on in Me.")
+        return Status("off_for_you", "Off for you", "Turn it on in More, under FamilyAI.")
     if spent_this_month(family_group) >= setting.monthly_cap_usd:
         restart = _next_month()
         return Status("paused_cap", "Paused for this month",
@@ -849,7 +849,7 @@ def turns(shown: list[dict]) -> list[tuple[str, str]]:
         if m["role"] == AssistantMessage.Role.QUESTION:
             asked = m["text"]
             continue
-        notes = " ".join([f"[{c['label']}: {c['status_label']}]" for c in m.get("cards") or []]
+        notes = " ".join([f"[{c['label']}: {c['status_label']}{c.get('note', '')}]" for c in m.get("cards") or []]
                          + [t["note"] for t in m.get("tasks") or []])
         # Which web pages it drew on, so "open the first one" works later: sites and titles, never whole addresses.
         pages = "; ".join(f"{s['site']}: {s['title']}" for s in m.get("sources") or []
@@ -1252,11 +1252,11 @@ def present(account, conversation: AssistantConversation) -> dict:
 
     from . import pending as cards_of
 
-    from . import multistep
+    from . import editing, multistep
 
     by_message: dict = {}
     for pa in PendingAction.objects.filter(conversation=conversation, task__isnull=True).order_by("created_at"):
-        by_message.setdefault(pa.message_id, []).append(cards_of.present(pa, account))
+        by_message.setdefault(pa.message_id, []).append({**cards_of.present(pa, account), "note": editing.note(pa)})
     tasks_by_message: dict = {}
     for task in conversation.tasks.order_by("created_at").prefetch_related("events", "cards"):
         tasks_by_message.setdefault(task.message_id, []).append(

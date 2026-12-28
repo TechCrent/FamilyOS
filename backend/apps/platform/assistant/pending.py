@@ -95,6 +95,18 @@ def _runs_easily(deps, action) -> bool:
     return action.easy == "always" or not heard_outside(deps)
 
 
+def make(action, p, *, account, family_group) -> tuple[dict, str]:
+    """(what the card shows, its kind) of what an action prepared."""
+    approval = bool(action.needs_approval(account=account, family_group=family_group, values=p.values))
+    rows = [[label, value] for label, value in p.rows]
+    if approval:
+        rows.append(["Approval", "This will be sent for approval, not done straight away."])
+    card = {"title": p.title, "rows": rows, "label": p.label or action.label, "needs_approval": approval}
+    if p.done:
+        card["done"] = p.done
+    return card, PendingAction.Kind.SENSITIVE if p.sensitive else action.kind
+
+
 def prepare(deps, code: str, inputs: dict) -> str:
     """Called by an AI action tool. Makes a card, or says plainly why it can't. Never runs anything."""
     from xml.sax.saxutils import escape
@@ -113,25 +125,18 @@ def prepare(deps, code: str, inputs: dict) -> str:
         return "<data><empty>Those details don't fit this action.</empty></data>"
     except (ValidationPlatformError, PermissionDeniedError) as exc:
         return f"<data><empty>{escape(str(exc))}</empty></data>"
-    approval = bool(action.needs_approval(account=deps.account, family_group=deps.family_group, values=p.values))
-    rows = [[label, value] for label, value in p.rows]
-    if approval:
-        rows.append(["Approval", "This will be sent for approval, not done straight away."])
-    card = {"title": p.title, "rows": rows, "label": p.label or action.label, "needs_approval": approval}
-    if p.done:
-        card["done"] = p.done
-    kind = PendingAction.Kind.SENSITIVE if p.sensitive else action.kind
+    card, kind = make(action, p, account=deps.account, family_group=deps.family_group)
     easy = _runs_easily(deps, action)
     if easy and kind == PendingAction.Kind.SENSITIVE:
         easy, card["proof_only"] = False, True  # no card to read: the phone asks for its fingerprint straight away
     if easy:
         card["easy"] = True
     pa = PendingAction.objects.create(
-        account=deps.account, family_group=deps.family_group, action=code, kind=kind, values=p.values,
+        account=deps.account, family_group=deps.family_group, action=code, kind=kind, values=p.values, inputs=inputs,
         card=card, fingerprint=fingerprint(action=code, values=p.values, card=card),
         expires_at=timezone.now() + EXPIRES_AFTER)
     deps.cards.append(pa.id)
-    shown = "; ".join(f"{label}: {value}" for label, value in rows)
+    shown = "; ".join(f"{label}: {value}" for label, value in card["rows"])
     if card.get("proof_only"):
         return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone asks for their fingerprint and then "
                 "does it. Say in a few words what you're doing. Don't mention a card.</done></data>")
@@ -194,6 +199,8 @@ def present(pa: PendingAction, account=None) -> dict:
         "ask_now": bool(pa.card.get("proof_only")) and status == PendingAction.Status.WAITING
         and (bool(pa.task_id) or timezone.now() - pa.created_at < EASY_WITHIN),
         "can_undo": not undone and _can_undo(pa, action),
+        "can_edit": status == PendingAction.Status.WAITING and pa.inputs is not None and bool(action)
+        and type(action).fields is not actions.Action.fields,
         "fingerprint": pa.fingerprint, "expires_at": pa.expires_at, "result": result,
         "conversation": str(pa.conversation_id) if pa.conversation_id else None,
     }
@@ -248,6 +255,7 @@ def _audit(pa, account, family_group, what: str) -> None:
                  object_type=result.get("type", "") or "", object_id=result.get("id", "") or "",
                  metadata={"via": "familyai", "pending_action": str(pa.id), "action": pa.action,
                            "surface": "console" if _is_console(account) else "app",
+                           **({"corrected": pa.card["corrected"]} if pa.card.get("corrected") else {}),
                            **({"easy_mode": True} if pa.card.get("easy") else {})})
 
 

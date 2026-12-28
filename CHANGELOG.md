@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-28
+
+### Added
+
+- An Edit button on FamilyAI's cards: correct a name, a date, an amount or any other detail yourself, then confirm. In the family
+  app, FamilyAI's app and the console.
+- A plan's title and steps can be reworded before it starts.
+- FamilyAI is told what you corrected, so it doesn't repeat the mistake.
+
+### Fixed
+
+- Undoing an event that FamilyAI added didn't work.
+
 ## [0.32.0] - 2026-12-28
 
 ### Added

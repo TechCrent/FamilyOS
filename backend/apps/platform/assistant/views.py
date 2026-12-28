@@ -346,6 +346,27 @@ class ActionConfirmView(APIView):
                                         phone=_in_familyai(request)))
 
 
+class ActionEditView(APIView):
+    """Correct a detail on a waiting card (editing.py): what can be changed, then the card made again from it."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def _who(self, request, action_id):
+        return dict(account=request.user, family_group=resolve_family_group(request), action_id=action_id,
+                    session=getattr(request, "auth_session", None), phone=_in_familyai(request))
+
+    def get(self, request, action_id):
+        from . import editing
+
+        return Response(editing.fields(**self._who(request, action_id), chosen=request.query_params.dict()))
+
+    def post(self, request, action_id):
+        from . import editing
+
+        return Response(editing.correct(**self._who(request, action_id), shown_fingerprint=str(request.data.get("fingerprint") or ""),
+                                        given=request.data.get("values")))
+
+
 class ActionPhoneResultView(APIView):
     """The FamilyAI app says how a phone action went (stage 3F), so the card and later answers can say it."""
 
@@ -436,6 +457,18 @@ class TaskView(APIView):
 
         multistep.delete(account=request.user, family_group=resolve_family_group(request), task_id=task_id)
         return Response(status=http.HTTP_204_NO_CONTENT)
+
+
+class TaskEditView(APIView):
+    """Correct the words of a plan that hasn't started, such as a name the voice got wrong."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def post(self, request, task_id):
+        from . import multistep
+
+        return Response(multistep.correct(account=request.user, family_group=resolve_family_group(request), task_id=task_id,
+                                          goal=request.data.get("goal"), steps=request.data.get("steps")))
 
 
 class TaskStartView(APIView):
