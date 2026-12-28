@@ -169,6 +169,13 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
     }
   }
 
+  async function takeOff() {
+    const names = d!.assignees.map(nameOf).join(" and ");
+    if (await askConfirm("Nobody will be doing it until you choose someone again.", { title: `Take the task off ${names}?`, confirmLabel: "Take it off", destructive: true })) {
+      await write(() => apiPost(`${base}/assign/`, { assignee: null }), "Taken off them.");
+    }
+  }
+
   function addPerson() {
     void askForm({
       title: "Add someone to this task",
@@ -187,7 +194,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       intro: "They become the person doing it. Who owns it does not change.",
       submitLabel: "Hand over",
       fields: [
-        { name: "username", label: "Hand to", type: "person", valueKey: "username", required: true },
+        { name: "username", label: "Hand to", type: "person", valueKey: "username", required: true, taken: d!.assignees },
         { name: "reason", label: "Why", type: "textarea", required: true },
       ],
       onSubmit: (v: FormValues) => write(() => apiPost(`${base}/handover/`, { username: text(v, "username"), reason: text(v, "reason") }), "Handed over."),
@@ -275,6 +282,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
     ...rest.map((a) => ({ label: a.label, onSelect: () => onAct(subject, a) })),
     { label: "Edit details", onSelect: editTask, hidden: !can.edit },
     { label: d.assignee ? "Change who it's for" : "Assign", onSelect: assignTask, hidden: !can.assign },
+    { label: "Take it off them", onSelect: () => void takeOff(), hidden: !can.assign || !d.assignees.length, destructive: true },
     { label: "Hand over", onSelect: handOver, hidden: d.can ? !can.handover : !(d.is_mine && !FINISHED.includes(d.status)) },
     { label: "Add someone", onSelect: addPerson, hidden: !structure },
     { label: d.series ? "Stop repeating" : "Repeat", hidden: !structure || (!d.series && !d.due_date) || (d.series ? !d.series.active : false),

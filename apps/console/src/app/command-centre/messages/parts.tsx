@@ -495,11 +495,6 @@ export function usePinned(convId: string) {
 export function adminActions(convId: string, onChanged: () => void, onError: (e: string) => void) {
   const policy = (body: Record<string, unknown>) => call(`/conversations/${convId}/policy/`, "POST", body);
   return {
-    // The group's rule for people added later; members keep what they were given.
-    history: (on: boolean) =>
-      void call(`/conversations/${convId}/`, "PATCH", { history_visible_to_new_members: on }).then(onChanged).catch((err: Error) => onError(err.message)),
-    announcementOnly: () => void policy({ posting_policy: "admins" }).then(onChanged).catch((err: Error) => onError(err.message)),
-    everyone: () => void policy({ posting_policy: "everyone" }).then(onChanged).catch((err: Error) => onError(err.message)),
     pause: () =>
       void askForm({
         title: "Pause someone's posting",

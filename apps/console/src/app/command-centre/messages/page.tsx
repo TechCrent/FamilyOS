@@ -21,6 +21,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PersonPicker } from "@/components/ui/PersonPicker";
 import { DRAFT_EVENT } from "@/lib/draft";
 import { formatDateTime, formatRelative, labelFor } from "@/lib/format";
+import { GroupSettings, editGroupInfo } from "./GroupSettings";
 import { Composer, ConversationSearch, MessageItem, ReportsPanel, ScheduledPosts, adminActions, initials, usePinned, type Msg } from "./parts";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { TabStrip } from "@/components/ui/TabStrip";
@@ -45,6 +46,12 @@ type Conversation = {
   ai_available?: boolean;
   /** May use @everyone here (the group's setting). */
   can_mention_everyone?: boolean;
+  description?: string;
+  mention_everyone_policy?: string;
+  add_members_policy?: string;
+  edit_info_policy?: string;
+  can_add_members?: boolean;
+  can_edit_info?: boolean;
   /** May remove other people's messages (from the chat's details). */
   can_moderate?: boolean;
   last_message: { author: string | null; body: string; at: string } | null;
@@ -482,12 +489,10 @@ function Thread({
               void apiFetch<{ notice?: string }>(`/messages/conversations/${conv.id}/ai/record/`, { method: "POST", ...ctx(), body: "{}" })
                 .then((r) => { if (r.notice) onError(r.notice); else setAiWriting(true); }).catch((e) => onError(e instanceof Error ? e.message : "That didn't work."));
             } },
-            { label: "Add someone", hidden: !(conv.kind === "group" && isAdmin), onSelect: onAdd },
-            { label: "Make announcement-only", hidden: !isAdmin || conv.posting_policy === "admins", onSelect: admin.announcementOnly },
-            { label: "Let everyone post", hidden: !isAdmin || conv.posting_policy !== "admins", onSelect: admin.everyone },
+            { label: "Add someone", hidden: !(conv.kind === "group" && conv.can_add_members), onSelect: onAdd },
+            { label: "Change name and description", hidden: !conv.can_edit_info, onSelect: () => editGroupInfo(conv, onReload) },
+            { label: "Group settings", hidden: conv.kind !== "group" || Boolean(conv.observer), onSelect: () => setView("people") },
             { label: "Pause someone's posting", hidden: !isAdmin, onSelect: admin.pause },
-            { label: "Let new members see earlier messages", hidden: !isAdmin || conv.kind !== "group" || conv.history_visible_to_new_members !== false, onSelect: () => admin.history(true) },
-            { label: "Stop new members seeing earlier messages", hidden: !isAdmin || conv.kind !== "group" || !conv.history_visible_to_new_members, onSelect: () => admin.history(false) },
             { label: "Leave group", hidden: conv.kind !== "group" || Boolean(conv.observer), destructive: true, onSelect: onLeave },
           ]}
         />
@@ -525,7 +530,8 @@ function Thread({
           ) : (
             <p className="small"><strong>Members:</strong> {members.map((m) => memberLabel(m, conv)).join(", ") || "None"}</p>
           )}
-          {conv.kind === "group" ? <p className="small"><strong>New members see earlier messages:</strong> {conv.history_visible_to_new_members ? "Yes" : "No"}</p> : null}
+          {conv.kind === "group" && !conv.observer ? <GroupSettings group={conv} canChange={isAdmin} onChanged={onReload} onError={onError} /> : null}
+          {conv.kind === "group" && conv.observer ? <p className="small"><strong>New members see earlier messages:</strong> {conv.history_visible_to_new_members ? "Yes" : "No"}</p> : null}
         </div>
       ) : null}
       {view === "files" ? <div className="thread-info"><RecordDocuments recordType="Conversation" recordId={conv.id} heading="Photos and files" /></div> : null}
