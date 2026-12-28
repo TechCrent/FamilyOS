@@ -67,7 +67,6 @@ A technical operator is an account with `is_staff`, which is a technical flag on
 
 - controlled deployments and CI/CD;
 - database and migration operations;
-- automated, verified backups and restore tests;
 - incidents;
 - just-in-time privileged access;
 - dependency monitoring;

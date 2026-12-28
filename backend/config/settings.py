@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -195,6 +196,28 @@ def home_time_zone(name: str) -> str:
 
 # When the daily background jobs run. Records keep UTC times, and each person sees their own.
 HOME_TIME_ZONE = home_time_zone(env("HOME_TIME_ZONE", ""))
+def time_of_day(value: str) -> tuple[int, int]:
+    """"02:30" as (2, 30). A wrong one stops the start."""
+    try:
+        at = datetime.strptime((value or "").strip() or "02:30", "%H:%M")
+    except ValueError:
+        raise ImproperlyConfigured(f"BACKUP_TIME is not a time of day: {value!r}. Use a time such as 02:30.") from None
+    return at.hour, at.minute
+
+
+# The server's own nightly backup, to any storage with an S3 address (docs/backup-recovery.md). Off until the address,
+# bucket, both keys and the passphrase are set. Every file is encrypted with the passphrase before it leaves the server.
+BACKUP_S3_ENDPOINT = env("BACKUP_S3_ENDPOINT", "") or ""
+BACKUP_S3_REGION = env("BACKUP_S3_REGION", "") or "auto"
+BACKUP_S3_BUCKET = env("BACKUP_S3_BUCKET", "") or ""
+BACKUP_S3_KEY_ID = env("BACKUP_S3_KEY_ID", "") or ""
+BACKUP_S3_SECRET = env("BACKUP_S3_SECRET", "") or ""
+BACKUP_PASSPHRASE = env("BACKUP_PASSPHRASE", "") or ""
+BACKUP_KEEP_DAYS = max(7, int(env("BACKUP_KEEP_DAYS", "30") or "30"))
+BACKUP_TIME = time_of_day(env("BACKUP_TIME", ""))
+# Off where the worker can't see the uploaded files: then the web part must run "offsite_backup --if-due" itself.
+BACKUP_BY_WORKER = env_bool("BACKUP_BY_WORKER", True)
+
 HOME_DIAL_CODE = (env("HOME_DIAL_CODE", "") or "").strip().lstrip("+")
 USE_I18N = True
 USE_TZ = True
@@ -311,6 +334,11 @@ CELERY_TIMEZONE = HOME_TIME_ZONE
 # Jobs that run less than hourly have set times, in HOME_TIME_ZONE. A plain wait starts again whenever the worker
 # restarts, so with frequent updates a daily job might never run.
 CELERY_BEAT_SCHEDULE = {
+    # Asked every hour at the backup's minute; it copies only when nothing good was made since the last BACKUP_TIME.
+    "nightly-backup": {
+        "task": "apps.departments.ops.tasks.nightly_backup_task",
+        "schedule": crontab(minute=BACKUP_TIME[1]),
+    },
     # The optional two-way Google Calendar link: every few minutes, a small batch of people who are due.
     "sync-google-calendars": {
         "task": "apps.departments.calendars.tasks.sync_google_calendars_task",

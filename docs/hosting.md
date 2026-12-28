@@ -98,7 +98,8 @@ docker compose -f deploy/compose.prod.yml --env-file deploy/.env.production exec
 
 Then sign in at `https://<your domain>` and set up the authenticator when it asks.
 
-**7. Nightly backups** (`crontab -e`):
+**7. Nightly backups.** Steps 5 and 7 use a script on this server. The server can also make its own copies, with settings
+instead of `rclone` and `crontab`: compare the two in [backup-recovery.md](backup-recovery.md). For the script (`crontab -e`):
 
 ```cron
 15 2 * * *  cd /srv/familyos && deploy/backup.sh >> /var/log/fos-backup.log 2>&1
@@ -137,6 +138,8 @@ Then sign in at `https://<your domain>` and set up the authenticator when it ask
 - **Logs:** `docker compose -f deploy/compose.prod.yml --env-file deploy/.env.production logs -f backend`.
 
 ## Backups and restores
+
+This is the script's way. For the server's own way, see [backup-recovery.md](backup-recovery.md).
 
 - Every night: the database (`pg_dump`) and the uploaded files are encrypted with `BACKUP_PASSPHRASE`, copied
   to `BACKUP_REMOTE`, and recorded in Operations > Backups with their checksum. A failed run is recorded as

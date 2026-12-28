@@ -32,6 +32,7 @@ NAMES = {
     "households_daily_task": "Household routines",
     "publish_scheduled_announcements": "Scheduled announcements",
     "record_health_snapshot_task": "Service checks",
+    "nightly_backup_task": "Nightly backup",
     "property_daily_task": "Property reminders",
     "social_daily_task": "Birthdays and traditions",
     "tasks_daily_task": "Task reminders",

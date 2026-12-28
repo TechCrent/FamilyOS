@@ -5,6 +5,10 @@
 set -euo pipefail
 
 COMPOSE="docker compose -f deploy/compose.prod.yml --env-file deploy/.env.production"
+# One backup system at a time: if the server makes its own nightly copies (docs/backup-recovery.md), this gives way.
+if [ "$($COMPOSE exec -T backend python manage.py offsite_backup --is-set-up | tr -d '\r')" = "yes" ]; then
+  echo "The server makes its own nightly backups, so there is nothing to do here."; exit 0
+fi
 # Read single settings from the env files (they aren't shell scripts, so they aren't sourced).
 setting() { grep -E "^$2=" "$1" | tail -1 | cut -d= -f2- | tr -d '\r'; }
 BACKUP_REMOTE="$(setting deploy/backup.env BACKUP_REMOTE)"

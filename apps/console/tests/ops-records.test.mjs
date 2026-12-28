@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { backupWord, everyText, jobLine, tiles } from "../src/lib/opsRecords.ts";
+import { backupWord, everyText, jobLine, nightlyLine, tiles } from "../src/lib/opsRecords.ts";
 
 const now = new Date("2026-12-25T12:00:00Z");
 const job = (state, more = {}) => ({ task: state, name: state, every_seconds: 300, state, last_run_at: "2026-12-25T11:58:00Z", error: "",
@@ -45,8 +45,28 @@ test("the tiles name what needs attention", () => {
   assert.equal(t.equipment[2], "1 request to decide");
 });
 
-test("a backup's state in words", () => {
-  assert.equal(backupWord({ status: "verified" }).word, "Checked");
-  assert.equal(backupWord({ status: "failed" }).tone, "danger");
-  assert.equal(backupWord({ status: "recorded" }).word, "Not checked");
+const part = (key, state, more = {}) => ({ key, name: key === "storage" ? "Uploaded files" : "Database", state, line: "", copied_at: "2026-12-25T02:30:00Z", restore_tested: false, size: 4_545_144, ...more });
+const nightly = (state, ...parts) => ({ backups: { recovery_not_demonstrated: state !== "ok", nightly: { set_up: true, state, parts }, results: [
+  { id: "1", kind: "database", status: "verified", started_at: "2026-12-25T02:30:00Z", finished_at: null }] } });
+
+test("the backups tile goes by what is in the storage, not by the list", () => {
+  const tile = (...a) => line(records(nightly(...a))).backups;
+  assert.equal(tile("ok", part("database", "ok"), part("storage", "ok"))[0], "ok");
+  assert.deepEqual(tile("missing", part("database", "missing"), part("storage", "ok")), ["danger", "Missing", "Database"]);
+  assert.deepEqual(tile("failed", part("database", "ok"), part("storage", "failed")), ["danger", "Failed", "Uploaded files"]);
+  assert.deepEqual(tile("unknown", part("database", "unknown"), part("storage", "unknown")), ["warning", "Can't check", "Database"]);
+});
+
+test("a nightly copy that is gone is not called checked", () => {
+  const row = { status: "verified", automatic: true, kept: true };
+  assert.equal(backupWord(row).word, "Checked");
+  assert.equal(backupWord({ ...row, kept: false }).word, "No longer kept");
+  assert.equal(backupWord({ ...row, status: "restore_tested", kept: false }).word, "No longer kept");
+  assert.equal(backupWord({ status: "failed", automatic: true, kept: null }).tone, "danger");
+  assert.equal(backupWord({ status: "recorded", automatic: false, kept: null }).word, "Not checked");
+});
+
+test("the last good copy, in words", () => {
+  assert.match(nightlyLine(part("database", "ok", { restore_tested: true })), /^Last good copy .* · 4\.5 MB · restore tested$/);
+  assert.equal(nightlyLine(part("database", "none", { copied_at: null })), "");
 });

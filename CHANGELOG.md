@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.51.0] - 2026-12-28
+
+### Added
+- The server can back itself up every night, with settings only. The database and uploaded files go, encrypted, to any storage with an S3 address.
+- Each copy is downloaded again and opened before it counts. The console looks in the storage and says if a copy is safe, late, failed or missing.
+- `python manage.py offsite_backup --restore-test` loads the newest copy into a throwaway database, checks it and deletes it.
+- New settings: `BACKUP_S3_ENDPOINT`, `BACKUP_S3_REGION`, `BACKUP_S3_BUCKET`, `BACKUP_S3_KEY_ID`, `BACKUP_S3_SECRET`, `BACKUP_PASSPHRASE`, `BACKUP_TIME`, `BACKUP_KEEP_DAYS` and `BACKUP_BY_WORKER`. All are optional.
+
+### Changed
+- `deploy/backup.sh` still works as before, and gives way when the server makes its own copies.
+- The backend image now holds `gpg` and PostgreSQL 16's copying tools. Build with `POSTGRES_VERSION` for another version.
+
 ## [0.50.0] - 2026-12-28
 
 ### Added
