@@ -66,6 +66,22 @@ Its page then has a **Money** section: money in, money out and what is left, for
 - A property owned by a business uses that business's book until it has its own.
 - A book can't be changed or removed while it holds a tenant's deposit.
 
+## Money the family owes
+
+**Family debt** is money a fund has borrowed. It has a page of its own, with the total still owed in each currency.
+
+| You choose | Options |
+|---|---|
+| **Who lent it** | Someone in the family, or any name |
+| **Where it went** | Into one of the fund's accounts, or it is a debt the family already had |
+| **How it's paid back** | Monthly payments, one date, or no date |
+
+- Pay it back in parts. Interest is simple, by the day, and is taken first. Unpaid interest stays owed and never earns interest.
+- The lender can't record a repayment to themselves.
+- Reminders come 7 days before a payment, on the day, and each week it is late.
+- Letting a debt go, cancelling one recorded by mistake, and undoing the last repayment each need **another adult's yes**.
+- Borrowed money isn't income, and the debt is shown apart from the funds.
+
 ## Investments
 
 | Kind | What you give | What is worked out |

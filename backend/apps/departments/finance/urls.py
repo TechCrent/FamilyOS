@@ -1,10 +1,11 @@
 from django.urls import path
 
-from . import totals, urls_area_money, views, views_changes as vc, views_investments as vi, views_recurring as vr
+from . import totals, urls_area_money, urls_family_debt, views, views_changes as vc, views_investments as vi, views_recurring as vr
 
 E = "entities/<uuid:entity_id>/"
 
 urlpatterns = [
+    *urls_family_debt.urlpatterns,
     *urls_area_money.urlpatterns,
     path("entities/", views.FinancialEntityListCreateView.as_view(), name="finance-entities"),
     path(E, views.FinancialEntityDetailView.as_view(), name="finance-entity-detail"),

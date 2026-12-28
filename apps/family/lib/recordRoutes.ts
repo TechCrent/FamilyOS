@@ -5,7 +5,7 @@ const RECORD_ROUTES: Record<string, string> = {
   Investment: "/investment/", Person: "/person/", Property: "/property/", Task: "/task/", Conversation: "/conversation/",
   Incident: "/incident/", WorkflowInstance: "/workflow/", ReportDefinition: "/report/",
   AssistantBriefing: "/assistant-briefing?id=", AssistantReminder: "/assistant-proactive?reminder=",
-  ArchiveItem: "/archive-item/", SocialRelationship: "/relationship/",
+  ArchiveItem: "/archive-item/", FamilyDebt: "/family-debt?id=", SocialRelationship: "/relationship/",
   Meeting: "/meeting/", Election: "/election/", Instrument: "/rule/",
 };
 

@@ -171,6 +171,10 @@ export function hideAmount(text: string): string {
     .join(" · ");
 }
 
+/** Passes every amount inside a sentence through `mask`: "repaid GHS 1,500.00 (interest 449.75)" → "repaid GHS ***** (interest *****)". */
+export const maskFigures = (text: string, mask: (amount: string) => string): string =>
+  text.replace(/(?:[A-Z]{3} )?\d[\d,]*\.\d{2}(?![\d%])/g, (amount) => mask(amount));
+
 /** Sums per currency, e.g. ["GHS 300.00", "USD 20.00"]; null when there is nothing. */
 export function totals(rows: { amount: string; currency: string }[]): string[] | null {
   const sums = new Map<string, number>();

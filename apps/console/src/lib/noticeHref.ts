@@ -23,7 +23,7 @@ const OPENS: Record<string, string> = {
   Task: `${CC}/tasks?id=`, Project: `${CC}/tasks?section=projects&project=`, ApprovalRequest: `${CC}/approvals?id=`,
   PrivateAccessRequest: `${CC}/private-access?id=`, Conversation: `${CC}/messages?id=`, SocialRelationship: `${CC}/relationships?id=`,
   WelfareCase: `${CC}/welfare?section=cases&id=`, Meeting: `${CC}/governance?section=meetings&id=`, Election: `${CC}/governance?section=elections&id=`,
-  Proposal: `${CC}/governance?section=decisions&id=`,
+  Proposal: `${CC}/governance?section=decisions&id=`, FamilyDebt: `${CC}/finance?view=debt&debt=`,
 };
 const opens = (type: string, id?: string): string | null =>
   !id ? null : OPENS[type] ? `${OPENS[type]}${encodeURIComponent(id)}` : recordPage(type, id);

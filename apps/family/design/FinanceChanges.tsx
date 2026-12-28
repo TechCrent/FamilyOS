@@ -6,7 +6,7 @@ import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 
-export type TargetType = "account" | "book" | "investment" | "budget" | "plan" | "transaction" | "opening_balance";
+export type TargetType = "account" | "book" | "investment" | "budget" | "plan" | "transaction" | "opening_balance" | "debt" | "debt_repayment";
 
 export type FinanceChange = {
   target_id: string;
@@ -40,8 +40,10 @@ type Preview = {
 const TONE: Record<string, "warning" | "success" | "danger" | "neutral"> = { waiting: "warning", done: "success", failed: "danger", rejected: "danger" };
 
 /** Ask to delete or correct something. The server says what would go and who has to approve. */
-export function ChangeAsk({ open, kind, targetType, targetId, name, onClose, onDone }: {
+export function ChangeAsk({ open, kind, targetType, targetId, name, action, title, submitLabel, onClose, onDone }: {
   open: boolean; kind: "delete" | "correct"; targetType: TargetType; targetId: string; name: string; onClose: () => void; onDone: () => void;
+  /** Family debt: what is asked (let_go, cancel or undo). It is sent as the change; there are no figures to type. */
+  action?: string; title?: string; submitLabel?: string;
 }) {
   const { call } = useSession();
   const toast = useToast();
@@ -81,13 +83,14 @@ export function ChangeAsk({ open, kind, targetType, targetId, name, onClose, onD
     fields.push({ name: "approver", label: "Who else approves?", required: true, kind: "choice", options: p.approvers.map((a) => ({ id: a.id, label: a.name })) });
   }
   fields.push({ name: "reason", label: "Why?", required: true });
-  const intro = [kind === "delete" ? p.impact : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null,
+  const intro = [kind === "delete" ? p.impact : action ? "The approver sees what changes before they answer." : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null,
     p.notice].filter(Boolean).join(" ");
   return (
-    <ChoiceSheet open title={kind === "delete" ? `Delete ${name}?` : `Correct figures: ${name}`} intro={intro} fields={fields}
-      submitLabel={kind === "delete" ? "Ask to delete" : "Ask for the change"} destructive={kind === "delete"} onClose={onClose}
+    <ChoiceSheet open title={title || (kind === "delete" ? `Delete ${name}?` : `Correct figures: ${name}`)} intro={intro} fields={fields}
+      submitLabel={submitLabel || (kind === "delete" ? "Ask to delete" : "Ask for the change")} destructive={kind === "delete" || Boolean(action)} onClose={onClose}
       onSubmit={async (v) => {
-        const changes = Object.fromEntries((p.fields || []).filter((f) => v[f.key] !== undefined && v[f.key] !== (f.value ?? "")).map((f) => [f.key, v[f.key]]));
+        const changes: Record<string, string> = Object.fromEntries((p.fields || []).filter((f) => v[f.key] !== undefined && v[f.key] !== (f.value ?? "")).map((f) => [f.key, v[f.key]]));
+        if (action) changes.action = action;
         await call("/finance/changes/", { method: "POST", body: JSON.stringify({
           kind, target_type: targetType, target_id: targetId, reason: v.reason,
           approver_id: v.approver || p.approvers[0]?.id || undefined, changes: kind === "correct" ? changes : undefined }) });

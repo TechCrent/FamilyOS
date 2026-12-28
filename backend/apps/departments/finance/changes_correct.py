@@ -22,7 +22,7 @@ from . import services as fin
 from .models import FinancialAccount, Investment, InvestmentActivity, LedgerAccount, Transaction, TransactionRevision
 
 T = Transaction
-CORRECTABLE = ("investment", "transaction", "opening_balance")
+CORRECTABLE = ("investment", "transaction", "opening_balance", "debt", "debt_repayment")
 PLAIN = {"amount": "Amount", "date": "Date", "currency": "Currency", "account_id": "Account", "category_id": "Category",
          "to_amount": "Amount received", "to_account_id": "To account", "paid_from_id": "Paid from",
          "maturity_on": "Maturity date", "first_payout_on": "First interest date"}
@@ -80,6 +80,8 @@ def _signed_opening(tx) -> Decimal:
 
 def fields_of(target_type: str, obj) -> list[dict]:
     """The figures that can be corrected, with what they are now, for the form."""
+    if target_type in ("debt", "debt_repayment"):
+        return []  # family debt: what to do is chosen, not typed (family_debt_changes.py)
     if target_type == "investment":
         return [{"key": "amount", "label": "Amount", "kind": "money", "value": str(obj.amount_invested)},
                 {"key": "date", "label": "Date", "kind": "date", "value": str(obj.invested_on)},
@@ -117,6 +119,10 @@ def plan(actor, target_type: str, obj, entity, changes: dict) -> tuple[dict, dic
     """(before, after) for what was asked, or a plain reason it can't be corrected. Only what really changes is kept."""
     if not changes:
         raise ValidationPlatformError("Say what is wrong and what it should be.")
+    if target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.plan(actor, target_type, obj, entity, changes)
     if target_type == "investment":
         before, after = _plan_investment(actor, obj, entity, changes)
     elif target_type == "opening_balance":
@@ -371,6 +377,10 @@ def _plan_transfer_ends(actor, tx, entity, ch, new_from, new_all) -> None:
 
 def apply(change, requester, obj, entity, approver) -> dict:
     """Reverse the original and post the right entry, in one go. Raises, undoing all of it, if anything is no longer right."""
+    if change.target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.apply(change, requester, obj, entity, approver)
     before, after = plan(requester, change.target_type, obj, entity, _asked(change))
     if before != change.before or after != change.after:
         raise ValidationPlatformError("The books changed after it was asked. Ask again if you still want it.")
@@ -490,6 +500,10 @@ def _show(key: str, value, currency: str) -> str:
 
 def rows(change) -> list[dict]:
     """Old and new side by side, in words. Amounts with commas."""
+    if change.target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.rows(change)
     cur = ""
     if change.target_type == "investment":
         cur = change.after.get("currency") or change.before.get("currency") or ""

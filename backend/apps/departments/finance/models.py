@@ -871,6 +871,7 @@ class Loan(UUIDPrimaryKeyModel, TimeStampedModel):
         ACTIVE = "active", "Active"
         SETTLED = "settled", "Settled"
         WRITTEN_OFF = "written_off", "Written off"
+        CANCELLED = "cancelled", "Cancelled"  # a family debt recorded by mistake, nobody had repaid it
 
     entity = models.ForeignKey(FinancialEntity, on_delete=models.PROTECT, related_name="loans")
     reference = models.CharField(max_length=16, unique=True, editable=False)
@@ -893,9 +894,18 @@ class Loan(UUIDPrimaryKeyModel, TimeStampedModel):
     principal_outstanding = models.DecimalField(**MONEY, default=ZERO)
     interest_paid = models.DecimalField(**MONEY, default=ZERO)
     last_interest_date = models.DateField(null=True, blank=True)
+    # Interest up to last_interest_date that a payment didn't cover. It stays owed, and never earns interest itself.
+    interest_unpaid = models.DecimalField(**MONEY, default=ZERO)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     status_reason = models.TextField(blank=True)
+    # Family debt: a debt the family already had when it was recorded
+    # (it moved no money into any account), when it was owed from, what the lender let go, and the reminder last sent.
+    opening = models.BooleanField(default=False)
+    owed_since = models.DateField(null=True, blank=True)
+    forgiven = models.DecimalField(**MONEY, default=ZERO)
+    last_reminded_on = models.DateField(null=True, blank=True)
+    reminder_mark = models.CharField(max_length=40, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -1142,3 +1152,5 @@ class LargePaymentAlert(UUIDPrimaryKeyModel, TimeStampedModel):
     set_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
 
 from .models_changes import FinanceChange  # noqa: E402,F401  (kept in its own file)
+
+from .models_family_debt import LoanPayment  # noqa: E402,F401  (family debt, in its own file)

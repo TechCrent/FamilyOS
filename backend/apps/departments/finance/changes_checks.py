@@ -41,7 +41,7 @@ OPEN_LOANS = [Loan.Status.APPLICATION, Loan.Status.APPROVED, Loan.Status.ACTIVE]
 OPEN_DUES = [ContributionDue.Status.DUE, ContributionDue.Status.PARTIALLY_PAID, ContributionDue.Status.DISPUTED]
 WAITING_TX = [T.Status.AWAITING, T.Status.PENDING, T.Status.EXPECTED]
 LABELS = {"book": "book", "account": "account", "investment": "investment", "budget": "budget", "plan": "contribution plan",
-          "transaction": "record", "opening_balance": "opening balance"}
+          "transaction": "record", "opening_balance": "opening balance", "debt": "family debt", "debt_repayment": "repayment"}
 DELETABLE = ("book", "account", "investment", "budget", "plan")
 
 
@@ -52,6 +52,10 @@ def say(amount) -> str:
 
 def find(family_group, target_type: str, target_id):
     """(the record, its book), or None when it doesn't exist, is already deleted or isn't in this family."""
+    if target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.find(family_group, target_type, target_id)
     if target_type == "book":
         e = FinancialEntity.objects.filter(id=target_id, family_group=family_group).first()
         return (e, e) if e else None
@@ -89,6 +93,10 @@ def find_deleted(family_group, target_type: str, target_id):
 
 
 def name_of(target_type: str, obj) -> str:
+    if target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.name_of(target_type, obj)
     return (getattr(obj, "name", None) or getattr(obj, "description", None) or LABELS.get(target_type, "record"))[:255]
 
 
@@ -282,6 +290,10 @@ def _account_history(a) -> bool:
 
 def fingerprint(target_type: str, obj) -> str:
     """A short mark of what the record holds, so an approval for one state can't finish a different one."""
+    if target_type in ("debt", "debt_repayment"):
+        from . import family_debt_changes as fdc
+
+        return fdc.fingerprint(target_type, obj)
     if target_type in ("book", "account"):
         leaves = accounts_of(target_type, obj)
         qs = T.objects.filter(entity=obj) if target_type == "book" else _tx_of(leaves)

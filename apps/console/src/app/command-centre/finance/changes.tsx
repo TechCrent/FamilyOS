@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { text, type FieldSpec } from "@/components/ui/FormDialog";
 import { type Act, send } from "./lib";
 
-export type TargetType = "account" | "book" | "investment" | "budget" | "plan" | "transaction" | "opening_balance";
+export type TargetType = "account" | "book" | "investment" | "budget" | "plan" | "transaction" | "opening_balance" | "debt" | "debt_repayment";
 
 type Change = {
   id: string; kind: string; kind_label: string; target_label: string; name: string; reason: string; status: string; status_label: string;
@@ -23,7 +23,9 @@ type Preview = {
 };
 
 /** Ask to delete or correct. Shows what would go, or what must be settled first. */
-export async function askChange(kind: "delete" | "correct", targetType: TargetType, targetId: string, name: string, done: Act): Promise<void> {
+export async function askChange(kind: "delete" | "correct", targetType: TargetType, targetId: string, name: string, done: Act,
+  /** Family debt: what is asked (let_go, cancel or undo), with the words for its form. There are no figures to type. */
+  opts?: { action: string; title: string }): Promise<void> {
   let p: Preview;
   try {
     p = await send<Preview>(`/changes/preview/?kind=${kind}&target_type=${targetType}&target_id=${targetId}`, "GET");
@@ -47,15 +49,16 @@ export async function askChange(kind: "delete" | "correct", targetType: TargetTy
   fields.push({ name: "reason", label: "Why?", type: "textarea", required: true });
   const who = [p.console_approves ? "the console" : null, p.approvers.length === 1 ? p.approvers[0].name : null].filter(Boolean).join(" and ");
   await askForm({
-    title: kind === "delete" ? `Delete ${name}?` : `Correct figures: ${name}`,
-    intro: [kind === "delete" ? p.impact : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null, p.notice].filter(Boolean).join(" "),
-    submitLabel: kind === "delete" ? "Ask to delete" : "Ask for the change", destructive: kind === "delete", fields,
+    title: opts?.title || (kind === "delete" ? `Delete ${name}?` : `Correct figures: ${name}`),
+    intro: [kind === "delete" ? p.impact : opts ? "The approver sees what changes before they answer." : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null, p.notice].filter(Boolean).join(" "),
+    submitLabel: opts ? "Ask for approval" : kind === "delete" ? "Ask to delete" : "Ask for the change", destructive: kind === "delete" || Boolean(opts), fields,
     onSubmit: async (v) => {
       const changes: Record<string, string> = {};
       for (const f of p.fields || []) {
         const now = text(v, f.key);
         if (now && now !== (f.value ?? "")) changes[f.key] = now;
       }
+      if (opts) changes.action = opts.action;
       await send("/changes/", "POST", { kind, target_type: targetType, target_id: targetId, reason: text(v, "reason"),
         approver_id: text(v, "approver") || p.approvers[0]?.id, changes: kind === "correct" ? changes : undefined });
       await done(async () => undefined, "Asked. You'll be told when it's answered.");
