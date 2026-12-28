@@ -5,6 +5,14 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.0] - 2026-12-28
+
+### Added
+- Console: a group's rules in one place: who may send messages, use @everyone, add members and change its name and description.
+- Console: take a task off whoever is doing it, without choosing someone else.
+### Changed
+- Console: anyone the group's rules allow may add members or change its name there, not only admins.
+
 ## [0.71.0] - 2026-12-28
 
 ### Added
