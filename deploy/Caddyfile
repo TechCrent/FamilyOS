@@ -38,8 +38,8 @@
 		format filter {
 			wrap console
 			fields {
-				# A download link opens without signing in, so the log never shows it whole.
-				request>uri regexp "/get/[^/?]+" "/get/hidden"
+				# A download link and a calendar link open without signing in, so the log never shows them whole.
+				request>uri regexp "(/get/|/calendar/feed/)[^/?]+" "${1}hidden"
 			}
 		}
 	}

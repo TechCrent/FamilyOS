@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
-import { Cake, CalendarDays, CalendarRange, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout } from "lucide-react-native";
+import { Cake, CalendarDays, CalendarRange, CalendarSync, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout } from "lucide-react-native";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
 import { Body, Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
@@ -472,6 +472,7 @@ export default function CalendarScreen() {
           ) : <Empty icon={Layers}>No calendars you can see.</Empty>}
           <SectionHead title="On your phone's calendar" />
           <Rows>
+            <Row icon={CalendarSync} title="Calendar on other apps" meta="Google Calendar, Apple Calendar and more. Stays up to date." onPress={() => router.push("/calendar-links")} />
             <Row icon={CalendarDays} title="Add family events to my phone's calendar" meta="A one-time copy; it doesn't stay in sync." onPress={() => void exportIcs()} />
           </Rows>
         </>

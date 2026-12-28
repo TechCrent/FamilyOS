@@ -757,6 +757,10 @@ def update_event(*, account, event, changes: dict, reason: str = "") -> Event:
         _record(event, account, action, {k: [str(a), str(b)] for k, (a, b) in diff.items()}, reason)
     if "starts_at" in diff and event.status != S.DRAFT:
         _activity(event, account, "rescheduled")
+    if "starts_at" in diff or "location" in diff:
+        from .guest_mail import send_changed
+
+        send_changed(event)  # guests without an account get the new calendar file
     return event
 
 
@@ -789,6 +793,10 @@ def change_status(*, account, event, status: str, reason: str = "") -> Event:
         _activity(event, account, status)
     if status == S.CONFIRMED and old == S.PROPOSED:
         _tell_everyone(event, account)
+    if status == S.CONFIRMED and old == S.PENDING:
+        from .guest_mail import send_changed
+
+        send_changed(event)  # a change that waited for approval
     if status == S.CANCELLED:
         # Phase 2: tell the people who were invited (review finding).
         from .planning import _notify_invitees

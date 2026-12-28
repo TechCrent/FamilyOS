@@ -88,12 +88,14 @@ def _why(exc: Exception) -> str:
     return ", ".join(p for p in parts if p)
 
 
-def send_email(to: str, subject: str, text: str) -> dict:
+def send_email(to: str, subject: str, text: str, *, attachments: list | None = None) -> dict:
     from apps.departments.ops.pause import refuse_outgoing
 
     refuse_outgoing()  # nothing leaves while the service is paused (emergency shutdown)
     try:
         message = EmailMessage(subject=subject, body=text, from_email=settings.DEFAULT_FROM_EMAIL, to=[to])
+        for name, content, mimetype in attachments or []:  # (file name, content, type), e.g. a calendar invitation
+            message.attach(name, content, mimetype)
         sent = message.send(fail_silently=False)
     except Exception as exc:  # noqa: BLE001 - any transport error is a failed delivery
         logger.warning("Email not sent: %s", _why(exc))

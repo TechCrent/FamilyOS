@@ -290,3 +290,6 @@ class EventReminderLog(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["event", "account", "occurrence_start", "minutes"], name="uniq_event_reminder")]
+
+
+from .feed_models import CalendarFeed  # noqa: E402,F401  (calendar links for other apps)
