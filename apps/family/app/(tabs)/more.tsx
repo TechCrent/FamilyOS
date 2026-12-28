@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { BarChart3, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
+import { BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
 import { ShieldCheck, UserRoundPlus } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -56,6 +56,7 @@ export default function MoreScreen() {
       <Tiles>
         <Tile tour="more.family" icon={Users} title="Family" meta="Everyone in the family, and adding a person" onPress={() => router.push("/family")} />
         <Tile tour="more.contacts" icon={Contact} title="Contacts" meta="Who to call, text or email" onPress={() => router.push("/contacts")} />
+        <Tile tour="more.history" icon={BookOpen} title="Family history" meta="Stories and the archive of pictures and papers" onPress={() => router.push("/history")} />
         {adult ? <Tile tour="more.circle" icon={UserRoundPlus} title="Circle" meta="People you brought into the Circle, and inviting someone" onPress={() => router.push("/circle")} /> : null}
       </Tiles>
       <SectionHead title="Holdings" />

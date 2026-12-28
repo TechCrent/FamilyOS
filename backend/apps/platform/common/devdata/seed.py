@@ -7,6 +7,7 @@ from .catalogues import restore_system_catalogues
 from .family import seed_family
 from .holdings import seed_holdings
 from .people import seed_people
+from .stories import seed_stories
 from .system import seed_governance, seed_personal_and_system
 from .today import seed_today
 
@@ -29,6 +30,7 @@ def seed_all() -> World:
     restore_system_catalogues()
     world = World()
     seed_family(world)
+    seed_stories(world)
     seed_holdings(world)
     seed_care(world)
     seed_people(world)

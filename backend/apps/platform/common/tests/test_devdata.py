@@ -259,3 +259,13 @@ def test_reseed_updates_people_from_an_older_cast(settings, tmp_path):
     assert Person.objects.filter(legal_name="Kwame Ofori (Dev)").count() == 1
     births = FamilyLifeEvent.objects.filter(person=person, event_type="birth")
     assert [b.title for b in births] == ["Birth of Kwame Ofori"]
+
+
+@pytest.mark.django_db
+def test_the_dev_family_has_stories_and_archive_items_once():
+    from apps.departments.families.models import ArchiveItem, HistoricalAccount
+
+    seed_all()
+    before = HistoricalAccount.objects.count(), ArchiveItem.objects.count()
+    seed_all()
+    assert min(before) >= 3 and (HistoricalAccount.objects.count(), ArchiveItem.objects.count()) == before

@@ -202,6 +202,25 @@ class HistoricalAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel)
         ordering = ["created_at"]
 
 
+class RecordPhoto(UUIDPrimaryKeyModel, TimeStampedModel):
+    """A photo on an archive item or a family story. Seen by exactly those who may see that record; the
+    record's own checks run on every fetch (record_photos.py). Two stored copies: full size and a small preview."""
+
+    item = models.ForeignKey(ArchiveItem, null=True, blank=True, on_delete=models.CASCADE, related_name="photos")
+    story = models.ForeignKey(HistoricalAccount, null=True, blank=True, on_delete=models.CASCADE, related_name="photos")
+    file = models.ForeignKey("files.FileAsset", on_delete=models.PROTECT, related_name="+")
+    preview = models.ForeignKey("files.FileAsset", on_delete=models.PROTECT, related_name="+")
+    caption = models.CharField(max_length=200, blank=True)
+    position = models.PositiveSmallIntegerField(default=0)
+    added_by = models.ForeignKey(USER, null=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        ordering = ["position", "created_at"]
+        constraints = [models.CheckConstraint(
+            condition=(models.Q(item__isnull=False, story__isnull=True) | models.Q(item__isnull=True, story__isnull=False)),
+            name="record_photo_one_record")]
+
+
 class HistoricalAccountNote(UUIDPrimaryKeyModel, TimeStampedModel):
     """A correction or contextual note attached to an account, never replacing it."""
 

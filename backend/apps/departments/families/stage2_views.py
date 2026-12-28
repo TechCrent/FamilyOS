@@ -7,6 +7,7 @@ import io
 
 from django.db.models import Q
 from django.http import HttpResponse
+from rest_framework.exceptions import MethodNotAllowed
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -15,7 +16,7 @@ from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.identity.models import Person
 
-from . import confirmations, gedcom
+from . import confirmations, gedcom, record_photos
 from . import services as s
 from .models import (
     FamilyBranch,
@@ -174,7 +175,7 @@ class ArchiveView(APIView):
         fg, me = _ctx(request)
         if item_id:
             return Response(s.item_payload(me, fg, s.get_item(me, fg, item_id), full=True))
-        qs = s.visible_items(me, fg).select_related("collection", "branch", "contributor", "custodian").prefetch_related("people")
+        qs = s.visible_items(me, fg).select_related("collection", "branch", "contributor", "custodian").prefetch_related("people", "photos")
         p = request.query_params
         if p.get("q"):
             qs = qs.filter(Q(title__icontains=p["q"]) | Q(description__icontains=p["q"]) | Q(transcript__icontains=p["q"])
@@ -189,6 +190,37 @@ class ArchiveView(APIView):
         if p.get("tag"):
             items = [i for i in items if p["tag"].lower() in i["tags"]]
         return Response(items)
+
+
+class RecordPhotosView(APIView):
+    """Photos on an archive item (kind "item") or a family story (kind "story"): add one at a time (multipart
+    "photo", optional "caption"), fetch one ("?size=full"), remove one. Every call checks the record again."""
+
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+    kind = "item"
+
+    def _record(self, request, record_id):
+        fg, me = _ctx(request)
+        record = s.get_item(me, fg, record_id) if self.kind == "item" else s.get_account(me, fg, record_id)
+        return fg, me, record
+
+    def post(self, request, record_id):
+        fg, me, record = self._record(request, record_id)
+        photo = record_photos.add_photo(account=me, fg=fg, record=record, upload=request.FILES.get("photo"),
+                                        caption=request.data.get("caption") or "")
+        return Response({"id": str(photo.id), "caption": photo.caption, "position": photo.position}, status=201)
+
+    def get(self, request, record_id, photo_id=None):
+        if photo_id is None:
+            raise MethodNotAllowed("GET")
+        fg, me, record = self._record(request, record_id)
+        size = "full" if request.query_params.get("size") == "full" else "preview"
+        return record_photos.photo_response(account=me, fg=fg, record=record, photo_id=photo_id, size=size)
+
+    def delete(self, request, record_id, photo_id):
+        fg, me, record = self._record(request, record_id)
+        record_photos.remove_photo(account=me, fg=fg, record=record, photo_id=photo_id)
+        return Response({"ok": True})
 
 
 class AccountsView(APIView):

@@ -1503,7 +1503,8 @@ def item_payload(account, fg, i: ArchiveItem, *, full=False) -> dict:
             "interview_date": i.interview_date, "subjects": i.subjects,
             "has_file": bool(i.document_id), "downloads_allowed": i.downloads_allowed,
             "pending_restriction": i.restriction_requests.filter(status="pending").exists(),
-            "can_edit": i.contributor_id == account.id or can_curate(account, fg)}
+            "can_edit": i.contributor_id == account.id or can_curate(account, fg),
+            "photos": _photos(account, fg, i)}
     if i.document_id:
         data["file_available"] = i.downloads_allowed and can_view_record(account=account, family_group=fg, object_type="Document",
                                                                           object_id=i.document_id)
@@ -1516,6 +1517,12 @@ def item_payload(account, fg, i: ArchiveItem, *, full=False) -> dict:
                                          "requested_by": r.requested_by.username if r.requested_by else None}
                                         for r in i.restriction_requests.select_related("requested_by")]
     return data
+
+
+def _photos(account, fg, record) -> list:
+    from .record_photos import photos_payload
+
+    return photos_payload(account, fg, record)
 
 
 def _item_fields(account, fg, item: ArchiveItem, data: dict):
@@ -1667,8 +1674,20 @@ def add_account(*, account, fg, data) -> HistoricalAccount:
     return a
 
 
+def get_account(account, fg, aid) -> HistoricalAccount:
+    """One story the viewer may see: about a person they may see, or an event they may see."""
+    a = HistoricalAccount.objects.filter(id=aid, family_group=fg, is_archived=False).first() if _is_uuid(aid) else None
+    if a is None:
+        raise PermissionDeniedError("Story not found.")
+    if a.person_id:
+        visible_person(account, fg, a.person_id)
+    if a.life_event_id:
+        get_life_event(account, fg, a.life_event_id)
+    return a
+
+
 def accounts_for(account, fg, *, person_id=None, event_id=None) -> list:
-    qs = HistoricalAccount.objects.filter(family_group=fg, is_archived=False).select_related("contributor", "person", "life_event")
+    qs = HistoricalAccount.objects.filter(family_group=fg, is_archived=False).select_related("contributor", "person", "life_event").prefetch_related("photos")
     if person_id:
         visible_person(account, fg, person_id)
         qs = qs.filter(person_id=person_id)
@@ -1681,6 +1700,7 @@ def accounts_for(account, fg, *, person_id=None, event_id=None) -> list:
     return [{"id": str(a.id), "title": a.title, "text": a.text, "source": a.source, "narrator": a.narrator,
              "person": a.person.display_name if a.person else None, "life_event": a.life_event.title if a.life_event else None,
              "contributor": a.contributor.username if a.contributor else None, "at": a.created_at,
+             "can_edit": a.contributor_id == account.id, "photos": _photos(account, fg, a),
              "notes": [{"kind": n.kind, "text": n.text, "author": n.author.username if n.author else None, "at": n.created_at}
                        for n in a.notes.select_related("author")]} for a in qs[:200]]
 

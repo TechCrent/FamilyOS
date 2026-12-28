@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-28
+
+### Added
+
+- Family history in the family app: read and tell family stories, and look through the archive of pictures, letters and papers.
+  Open it from More, Search or the quick actions.
+- Up to 10 photos on a story or an archive item, with captions, on the phone and in the console.
+- Tutorials for telling a story and finding a picture.
+- The sample family has three stories and three archive items.
+
+### Security
+
+- A photo is shown only to people who can see the story or item it is on, checked every time it is opened. Its location and other
+  hidden details are removed. Where downloads are off, others get only the small copy.
+
 ## [0.19.0] - 2026-12-28
 
 ### Added

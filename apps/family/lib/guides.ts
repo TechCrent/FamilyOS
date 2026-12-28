@@ -602,4 +602,22 @@ export const GUIDE_AREAS: GuideArea[] = [
       ] },
     ],
   },
+  {
+    id: "history", label: "Family history", meta: "Stories and the archive",
+    guides: [
+      { id: "tell-story", title: "Tell a family story", words: "memory story write remember", steps: [
+        ...more("history", "Family history"),
+        tap("Tell a story", "Tap Tell a story, at the top."),
+        field("Who is it about", "Choose who the story is about."),
+        field("A title", "Give it a title."),
+        field("The story", "Write it as you would tell it."),
+        end("Save story"),
+      ] },
+      { id: "search-archive", title: "Find a picture or paper", words: "photo archive old pictures letters", steps: [
+        ...more("history", "Family history"),
+        tap("Pictures and papers", "Tap Pictures and papers."),
+        field("Search the archive", "Type a name or a word."),
+      ] },
+    ],
+  },
 ];
