@@ -311,6 +311,11 @@ CELERY_TIMEZONE = HOME_TIME_ZONE
 # Jobs that run less than hourly have set times, in HOME_TIME_ZONE. A plain wait starts again whenever the worker
 # restarts, so with frequent updates a daily job might never run.
 CELERY_BEAT_SCHEDULE = {
+    # The optional two-way Google Calendar link: every few minutes, a small batch of people who are due.
+    "sync-google-calendars": {
+        "task": "apps.departments.calendars.tasks.sync_google_calendars_task",
+        "schedule": 180.0,
+    },
     # FamilyAI multi-step tasks: move on those whose cards expired, worker stopped or time ran out (stage 4).
     "sweep-assistant-tasks": {
         "task": "apps.platform.assistant.tasks.sweep_assistant_tasks_task",
@@ -678,6 +683,13 @@ ASSISTANT_TASKS_INLINE = env_bool("ASSISTANT_TASKS_INLINE", CELERY_TASK_ALWAYS_E
 # app file the download page serves. Without the address, the one the family app's request came in on.
 CIRCLE_INVITE_BASE_URL = env("CIRCLE_INVITE_BASE_URL", "") or ""
 CIRCLE_APP_FILE = env("CIRCLE_APP_FILE", "") or ""
+
+# The optional Google Calendar link (calendars/google_connect.py). Blank client id or secret: the whole thing is off and no
+# app shows it. The redirect base is the public https address of this server (else CIRCLE_INVITE_BASE_URL, else the
+# address the request came in on); Google must be told the exact address: <base>/api/v1/calendar/google/callback/
+GOOGLE_CALENDAR_CLIENT_ID = env("GOOGLE_CALENDAR_CLIENT_ID", "") or ""
+GOOGLE_CALENDAR_CLIENT_SECRET = env("GOOGLE_CALENDAR_CLIENT_SECRET", "") or ""
+GOOGLE_CALENDAR_REDIRECT_BASE_URL = env("GOOGLE_CALENDAR_REDIRECT_BASE_URL", "") or ""
 CIRCLE_APP_NAME = "Family Circle"
 CIRCLE_APP_SCHEME = "familyos-outsider"  # apps/outsider/app.json "scheme"
 CIRCLE_APP_COLOUR = "#50B888"

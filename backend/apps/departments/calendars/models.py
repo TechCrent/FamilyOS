@@ -293,3 +293,5 @@ class EventReminderLog(UUIDPrimaryKeyModel, TimeStampedModel):
 
 
 from .feed_models import CalendarFeed  # noqa: E402,F401  (calendar links for other apps)
+
+from .google_models import GoogleAuthState, GoogleCalendarLink, GoogleEventMap  # noqa: E402,F401  (optional Google Calendar link)

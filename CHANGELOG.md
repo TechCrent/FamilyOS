@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-28
+
+### Added
+
+- An optional two-way link with Google Calendar. It is off, and no app shows it, until whoever runs the server sets up a
+  Google client ([guide](docs/setup/google-calendar.md)). Each person then chooses for themselves.
+  - Family events go to a calendar called "Family" in their Google account. It can't read their main calendar, email or profile.
+  - A change made in Google comes back only where the person could make it in FamilyOS. Deleting in Google never deletes a
+    family event.
+  - Disconnecting ends the permission at Google and removes the stored key.
+
 ## [0.15.0] - 2026-12-28
 
 ### Added
