@@ -39,9 +39,9 @@ your family's records.
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/calendar-light.png">
-        <img src="docs/assets/calendar-dark.png" alt="The calendar for a month, with the family's events and birthdays" width="100%">
+        <img src="docs/assets/calendar-dark.png" alt="The calendar for a month, with the family's events, birthdays, due tasks and meetings" width="100%">
       </picture>
-      <p align="center"><b>Calendar</b><br>Events, invitations and birthdays together, and in your own calendar app too</p>
+      <p align="center"><b>Calendar</b><br>Events, birthdays, due tasks and meetings together, and in your own calendar app too</p>
     </td>
     <td width="50%">
       <picture>
@@ -87,11 +87,14 @@ flowchart LR
 
 ### A few things it does
 
-- **Family:** members, relationships, a drawn family tree, households, welfare and emergencies.
-- **Everyday:** tasks, calendar, messages with photos and files, quiet hours. Add several people to anything at once.
+- **Family:** members, relationships, a drawn family tree, stories and an archive with photos, households, welfare and
+  emergencies.
+- **Together:** family meetings with an agenda, elections, offices and family rules, on the phone and in the console.
+- **Everyday:** tasks for one person or for any of several, messages with photos and files, quiet hours. Add several people to
+  anything at once.
 - **Reminders:** a day, hours or minutes before, in each person's own time zone. They can ring and fill the phone's screen, and
   show the way there ([phone permissions](docs/phone-permissions.md)).
-- **Calendar:** birthdays by day and month only, and private links that put the family calendar into any calendar app.
+- **Calendar:** events, due tasks, your reminders and meetings together, birthdays by day and month only, and private links that put the family calendar into any calendar app.
 - **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
 - **Money:** family funds, requests and approvals, loans, investments. It is a ledger: it never moves real money.
 - **Records:** documents, property, businesses, education, and reports you can export.
