@@ -23,6 +23,7 @@ import { formatDateTime, formatRelative, labelFor } from "@/lib/format";
 import { Composer, ConversationSearch, MessageItem, ReportsPanel, ScheduledPosts, adminActions, initials, usePinned, type Msg } from "./parts";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { TabStrip } from "@/components/ui/TabStrip";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Conversation = {
   id: string;
@@ -58,6 +59,7 @@ function ctx() {
 }
 
 export default function MessagesPage() {
+  const personName = usePersonNames("username");
   const [conversations, setConversations] = useState<Conversation[] | null>(null);
   // The administrator view's filters.
   const [people, setPeople] = usePeopleFilter();
@@ -188,7 +190,7 @@ export default function MessagesPage() {
       title: `Add someone to ${conv.title}`,
       submitLabel: "Add",
       fields: [
-        { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: members.map((m) => m.username) },
         // The group's admins allow the choice; Circle people usually start from now on.
         ...(conv.history_visible_to_new_members ? [{ name: "history", label: "Earlier messages", type: "select" as const, defaultValue: "usual",
           help: "Usual: family members see them; Circle people start from now on.", options: [
@@ -199,9 +201,13 @@ export default function MessagesPage() {
       ],
       onSubmit: async (v) => {
         const history = text(v, "history");
-        const body = { username: text(v, "username"), ...(history === "share" ? { share_history: true } : history === "fresh" ? { share_history: false } : {}) };
-        await apiFetch(`/messages/conversations/${conv.id}/members/`, { method: "POST", ...ctx(), body: JSON.stringify(body) });
-        await openConversation(conv);
+        const extra = history === "share" ? { share_history: true } : history === "fresh" ? { share_history: false } : {};
+        try {
+          await addEach("usernames", list(v, "usernames"), personName, (username) =>
+            apiFetch(`/messages/conversations/${conv.id}/members/`, { method: "POST", ...ctx(), body: JSON.stringify({ username, ...extra }) }));
+        } finally {
+          await openConversation(conv);
+        }
       },
     });
   }

@@ -28,10 +28,10 @@ export type FieldSpec =
   | (Base & { type: "date" | "time" | "datetime"; defaultValue?: string; min?: string; max?: string })
   | (Base & { type: "select"; options: { value: string; label: string }[]; defaultValue?: string; placeholder?: string })
   | (Base & { type: "checkbox"; defaultValue?: boolean })
-  | (Base & { type: "person"; defaultValue?: string; valueKey?: "username" | "person_id"; includeDeceased?: boolean })
+  | (Base & { type: "person"; defaultValue?: string; valueKey?: "username" | "person_id"; includeDeceased?: boolean; taken?: string[] })
   /** A control of the page's own, given its value, a way to change it, and the other answers. */
   | (Base & { type: "custom"; defaultValue?: string; render: (value: string, onChange: (value: string) => void, values: FormValues) => ReactNode })
-  | (Base & { type: "people"; defaultValue?: string[]; valueKey?: "username" | "person_id"; includeDeceased?: boolean; extra?: FamilyMember[] });
+  | (Base & { type: "people"; defaultValue?: string[]; valueKey?: "username" | "person_id"; includeDeceased?: boolean; extra?: FamilyMember[]; taken?: string[] });
 
 export type FormValues = Record<string, string | boolean | string[]>;
 
@@ -163,6 +163,9 @@ function FormDialogBody({ spec, onClose, onDone }: FormDialogProps) {
     } catch (failure) {
       setPending(false);
       setErrors(fieldErrors(failure, spec.fields));
+      // After a partly done "add several", only the people who failed stay chosen, so a retry never adds anyone twice.
+      const keep = (failure as { keepValues?: FormValues } | null)?.keepValues;
+      if (keep) setValues((current) => ({ ...current, ...keep }));
       setFormError(errorMessage(failure));
     }
   }
@@ -231,6 +234,7 @@ function Field({
           error={error}
           valueKey={field.valueKey}
           includeDeceased={field.includeDeceased}
+          taken={field.taken}
           value={String(value ?? "")}
           onChange={onChange}
         />
@@ -246,6 +250,7 @@ function Field({
           valueKey={field.valueKey}
           includeDeceased={field.includeDeceased}
           extra={field.extra}
+          taken={field.taken}
           value={Array.isArray(value) ? value : []}
           onChange={onChange}
         />

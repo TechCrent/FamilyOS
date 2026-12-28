@@ -158,7 +158,7 @@ class PropertyActionView(APIView):
                               expires_on=d.get("expires_on"))
         elif action == "occupancy":
             svc.add_occupancy(account=me, prop=prop, category=d.get("category") or "", starts_on=d.get("starts_on"),
-                              occupant_person=_person(d.get("occupant_person_id")), occupant_name=d.get("occupant_name") or "",
+                              occupant_person=_person(d.get("occupant_person_id"), prop.family_group), occupant_name=d.get("occupant_name") or "",
                               component_id=d.get("component_id"))
         elif action == "schedule":
             svc.add_schedule(account=me, prop=prop, name=d.get("name"), category=d.get("category") or "", every_months=d.get("every_months"),
@@ -174,7 +174,7 @@ class PropertyInterestCreateView(APIView):
         prop, _ = _get(request, property_id)
         d = request.data
         interest = svc.record_interest(account=request.user, prop=prop, interest_type=d.get("interest_type") or "",
-                                       holder_person=_person(d.get("holder_person_id")), holder_name=d.get("holder_name") or "",
+                                       holder_person=_person(d.get("holder_person_id"), prop.family_group), holder_name=d.get("holder_name") or "",
                                        share_percentage=d.get("share_percentage"), notes=d.get("notes") or "",
                                        evidence_document_id=d.get("evidence_document_id") or None, source=d.get("source") or "")
         return Response({"id": str(interest.id), "verification_status": interest.verification_status,

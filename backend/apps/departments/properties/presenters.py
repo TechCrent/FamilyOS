@@ -31,11 +31,14 @@ def _user(username):
     return UserAccount.objects.filter(username=username or "").select_related("person").first()
 
 
-def _person(person_id):
+def _person(person_id, family_group=None):
+    """A person by id. With a family given, only someone who belongs to that family is accepted."""
     if not person_id:
         return None
     p = Person.objects.filter(id=person_id).first() if svc._uuid(person_id) else None
     if p is None:
+        raise ValidationPlatformError("Person not found.")
+    if family_group is not None and not svc.has_active_membership(person=p, family_group=family_group):
         raise ValidationPlatformError("Person not found.")
     return p
 
@@ -98,7 +101,8 @@ def detail(p, acts, account) -> dict:
                        "recorded_by": e.recorded_by.username if e.recorded_by_id else None, "review_note": e.review_note}
                       for e in p.encumbrances.all()],
         occupancies=[{"id": str(o.id), "category": o.category, "category_label": o.get_category_display(),
-                      "occupant": _name(o.occupant_person) or o.occupant_name, "starts_on": o.starts_on, "ends_on": o.ends_on,
+                      "occupant": _name(o.occupant_person) or o.occupant_name,
+                      "occupant_person_id": str(o.occupant_person_id) if o.occupant_person_id else None, "component_id": str(o.component_id) if o.component_id else None, "starts_on": o.starts_on, "ends_on": o.ends_on,
                       "component": o.component.name if o.component_id else None} for o in p.occupancies.all()],
         events=[{"at": e.created_at, "by": e.actor.username if e.actor_id else None, "action": e.action, "from": e.from_status,
                  "to": e.to_status, "note": e.note} for e in p.events.select_related("actor").order_by("-created_at")[:100]],

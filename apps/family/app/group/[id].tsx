@@ -8,7 +8,9 @@ import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { Shield, UserPlus, UserRound } from "lucide-react-native";
 import { ActionSheet, Body, ErrorNote, LinkButton, Meta, Row, Rows, Screen, SecondaryButton, SectionHead, Segmented, Skeleton, useToast, type SheetAction } from "@/design/ui";
-import { FormSheet, PersonSheet } from "@/design/forms";
+import { FormSheet } from "@/design/forms";
+import { PeopleSheet } from "@/design/PeopleSheet";
+import { addEach } from "@/lib/addMany";
 import { errorText, loadError } from "@/lib/api";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -44,7 +46,7 @@ export default function GroupScreen() {
   const [addingByName, setAddingByName] = useState(false);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   // Someone picked to add, waiting for "earlier messages or not" when the group allows the choice.
-  const [pending, setPending] = useState<{ username: string; name: string; byName: boolean } | null>(null);
+  const [pending, setPending] = useState<{ usernames: string[]; name: string; byName: boolean } | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -80,17 +82,38 @@ export default function GroupScreen() {
     call(`${base}/members/`, { method: "POST", body: JSON.stringify(shareHistory === undefined ? { username } : { username, share_history: shareHistory }) });
 
   /** Adds straight away when the group doesn't share earlier messages; otherwise asks first. */
-  async function startAdding(username: string, name: string, byName: boolean) {
+  async function startAdding(usernames: string[], name: string, byName: boolean) {
     if (group?.history_visible_to_new_members) {
-      setPending({ username, name, byName });
+      setPending({ usernames, name, byName });
       return;
     }
-    await act(() => addMember(username), "Added");
+    await addAll(usernames);
+  }
+
+  async function addAfterChoice(usernames: string[], shareHistory: boolean) {
+    setPending(null);
+    try {
+      await addAll(usernames, shareHistory);
+    } catch (err) {
+      setError(errorText(err));
+    }
+  }
+
+  /** One request per person; the sheet keeps only the ones that failed (PartialAddError). */
+  async function addAll(usernames: string[], shareHistory?: boolean) {
+    const names = new Map([...addable, ...members].map((p) => [p.username, p.name]));
+    try {
+      await addEach(usernames, (k) => names.get(k) || k, (u) => addMember(u, shareHistory), errorText);
+    } finally {
+      await load();
+    }
+    toast("Added");
   }
 
   if (!group) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={4} />}</Screen>;
   const admin = group.my_role === "admin";
   const inGroup = new Set(members.map((m) => m.username));
+  const allPeople = (family.data || []).filter((p) => p.username && !p.is_deceased).map((p) => ({ username: p.username as string, name: p.display_name }));
   const addable = (family.data || []).filter((p) => p.username && !p.is_deceased && !inGroup.has(p.username)).map((p) => ({ username: p.username as string, name: p.display_name }));
 
   function memberMenu(m: Member) {
@@ -187,18 +210,21 @@ export default function GroupScreen() {
         open={Boolean(pending)}
         title={pending ? `Add ${pending.name}` : ""}
         actions={pending ? (() => {
-          const share: SheetAction = { label: "Share earlier messages", onPress: () => void act(() => addMember(pending.username, true), "Added") };
-          const fresh: SheetAction = { label: "Only from now on", onPress: () => void act(() => addMember(pending.username, false), "Added") };
+          const share: SheetAction = { label: "Share earlier messages", onPress: () => void addAfterChoice(pending.usernames, true) };
+          const fresh: SheetAction = { label: "Only from now on", onPress: () => void addAfterChoice(pending.usernames, false) };
           return pending.byName ? [fresh, share] : [share, fresh];
         })() : []}
         onClose={() => setPending(null)}
       />
-      <PersonSheet
+      <PeopleSheet
         open={adding}
         title="Add people"
-        people={addable}
-        onPick={(username) => {
-          if (username) void startAdding(username, addable.find((p) => p.username === username)?.name || username, false);
+        people={allPeople}
+        taken={[...inGroup]}
+        submitLabel={(n) => (n > 1 ? `Add ${n} people` : "Add")}
+        onSubmit={async (usernames) => {
+          const first = allPeople.find((p) => p.username === usernames[0])?.name || usernames[0];
+          await startAdding(usernames, usernames.length > 1 ? `${usernames.length} people` : first, false);
         }}
         onClose={() => setAdding(false)}
       />
@@ -211,7 +237,7 @@ export default function GroupScreen() {
         onSubmit={async (v) => {
           const username = String(v.username || "").trim();
           if (group.history_visible_to_new_members) {
-            setPending({ username, name: username, byName: true });
+            setPending({ usernames: [username], name: username, byName: true });
             return;
           }
           await addMember(username);

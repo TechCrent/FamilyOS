@@ -18,6 +18,7 @@ import { formatDate, labelFor, statusTone } from "@/lib/format";
 import { CURRENCIES, HOME_CURRENCY } from "@/lib/choices";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useToast } from "@/components/ui/Toast";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 export type PhaseSection = "reviews" | "requests" | "subscriptions" | "collections";
 
@@ -377,10 +378,11 @@ function RequestsSection() {
 }
 
 function shareField(): FieldSpec[] {
-  return [{ name: "username", label: "Share with", type: "person", required: true }];
+  return [{ name: "usernames", label: "Share with", type: "people", valueKey: "username", required: true }];
 }
 
 function SubscriptionsSection() {
+  const personName = usePersonNames("username");
   const [rows, setRows] = useState<Subscription[]>([]);
   const [error, setError] = useState<string | null>(null);
   // Every save says so.
@@ -440,7 +442,7 @@ function SubscriptionsSection() {
               <span className="cluster">
                 <Status tone={statusTone(s.status)}>{label(s.status)}</Status>
                 {s.can_edit ? <ActionMenu label={`Actions for ${s.name}`} actions={[
-                  { label: "Share", onSelect: () => writeForm(`Share ${s.name}`, "Share", shareField(), (v) => call(`/subscriptions/${s.id}/share/`, "POST", { username: text(v, "username") }), () => { toast(`${s.name} shared.`); return load(); }) },
+                  { label: "Share", onSelect: () => writeForm(`Share ${s.name}`, "Share", shareField(), (v) => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => call(`/subscriptions/${s.id}/share/`, "POST", { username })), () => { toast(`${s.name} shared.`); return load(); }) },
                 ]} /> : null}
               </span>
             </li>
@@ -452,6 +454,7 @@ function SubscriptionsSection() {
 }
 
 function CollectionsSection() {
+  const personName = usePersonNames("username");
   const [rows, setRows] = useState<Collection[]>([]);
   const [apps, setApps] = useState<Opt[]>([]);
   const [providers, setProviders] = useState<Opt[]>([]);
@@ -501,7 +504,7 @@ function CollectionsSection() {
                 {c.can_edit ? (
                   <ActionMenu label={`Actions for ${c.name}`} actions={[
                     { label: "Add an item", onSelect: () => addItem(c) },
-                    { label: "Share", hidden: c.kind !== "personal", onSelect: () => writeForm(`Share ${c.name}`, "Share", shareField(), (v) => call(`/collections/${c.id}/share/`, "POST", { username: text(v, "username") }), () => { toast(`${c.name} shared.`); return load(); }) },
+                    { label: "Share", hidden: c.kind !== "personal", onSelect: () => writeForm(`Share ${c.name}`, "Share", shareField(), (v) => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => call(`/collections/${c.id}/share/`, "POST", { username })), () => { toast(`${c.name} shared.`); return load(); }) },
                   ]} />
                 ) : null}
               </div>

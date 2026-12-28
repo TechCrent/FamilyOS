@@ -28,6 +28,7 @@ import { SectionNav } from "@/components/ui/SectionNav";
 import { RecordDocuments } from "@/components/RecordDocuments";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { addEach, usePersonNames } from "@/lib/addMany";
 import { useRecordOpened } from "@/lib/navigation";
 
 type Row = {
@@ -56,7 +57,7 @@ type Detail = Row & {
   interests?: { id: string; interest_label: string; holder_name: string; share_percentage: string | null; verification_status: string;
     verified_by: string | null; verification_basis: string; recorded_by: string | null }[];
   encumbrances?: { id: string; kind_label: string; description: string; status: string; holder_name?: string; amount?: string | null; currency?: string; recorded_by?: string | null; review_note?: string }[];
-  occupancies?: { id: string; category_label: string; occupant: string; starts_on: string; ends_on: string | null; component?: string | null }[];
+  occupancies?: { id: string; category_label: string; occupant: string; occupant_person_id?: string | null; component_id?: string | null; starts_on: string; ends_on: string | null; component?: string | null }[];
   tenancies?: Tenancy[];
   maintenance?: Maint[];
   schedules?: { id: string; name: string; next_due: string; overdue: boolean; responsible: string | null; every_months?: number; category?: string; last_done?: string | null }[];
@@ -336,6 +337,7 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
     router.replace(`${pathname}?${query.toString()}`, { scroll: false });
   };
   const me = getUsername();
+  const personName = usePersonNames("person_id");
   const can = (a: string) => p.my_access.includes(a) || p.my_access.includes("owner");
   const post = (path: string, body: object = {}) => call<Detail>(`/${p.id}/${path}`, "POST", body);
   const sections = [
@@ -453,18 +455,29 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
     });
   }
 
+  // People already living there as a whole; with parts, a person may still be added to another part.
+  const livingThere = (p.occupancies || [])
+    .filter((o) => !o.ends_on && o.occupant_person_id && (!p.components?.length || !o.component_id))
+    .map((o) => o.occupant_person_id as string);
+
   function recordOccupancy() {
     void askForm({
       title: "Record who occupies it",
       submitLabel: "Record",
       fields: [
         { name: "category", label: "Kind of occupancy", type: "select", required: true, defaultValue: "family", options: OCCUPANCY_KINDS.map(([value, label]) => ({ value, label })) },
-        { name: "occupant_name", label: "Who", type: "text", required: true },
+        { name: "people", label: "Family members", type: "people", valueKey: "person_id", taken: livingThere },
+        { name: "occupant_name", label: "Someone outside the family", type: "text", help: "Only for a person who is not a family member." },
         { name: "starts_on", label: "Since", type: "date", required: true, defaultValue: new Date().toISOString().slice(0, 10) },
         ...(p.components?.length ? [{ name: "component_id", label: "Part (optional)", type: "select" as const, options: [{ value: "", label: "The whole property" }, ...p.components.map((c) => ({ value: c.id, label: c.name }))] }] : []),
       ],
       onSubmit: async (v) => {
-        await post("actions/occupancy/", { category: text(v, "category"), occupant_name: text(v, "occupant_name"), starts_on: text(v, "starts_on"), component_id: text(v, "component_id") || null });
+        const ids = Array.isArray(v.people) ? v.people : [];
+        const outside = text(v, "occupant_name");
+        if (!ids.length && !outside) throw new Error("Choose who occupies it.");
+        const base = { category: text(v, "category"), starts_on: text(v, "starts_on"), component_id: text(v, "component_id") || null };
+        await addEach("people", ids, personName, (id) => post("actions/occupancy/", { ...base, occupant_person_id: id }));
+        if (outside) await post("actions/occupancy/", { ...base, occupant_name: outside });
         act(async () => undefined, "Occupancy recorded.");
       },
     });
@@ -1199,15 +1212,17 @@ function Farm({ p, act, post, can }: { p: Detail; act: Act; post: Post; can: (a:
 const ACCESS_ACTIONS = ["view", "edit", "tenants", "maintenance", "inspections", "finance", "documents"];
 
 function Access({ p, act, post }: { p: Detail; act: Act; post: Post }) {
+  const personName = usePersonNames("username");
   function grant() {
     moduleDialog(act, "Give someone access", "Grant access", [
-      { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+      { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: (p.grants || []).filter((g) => !g.revoked).map((g) => g.grantee) },
       { name: "purpose", label: "Purpose", type: "text", required: true },
       ...ACCESS_ACTIONS.map((a): FieldSpec => ({ name: `a_${a}`, label: `May ${a === "view" ? "view the record" : `work on ${a}`}`, type: "checkbox", defaultValue: a === "view" })),
     ], (v) => {
       const actions = ACCESS_ACTIONS.filter((a) => v[`a_${a}`] === true);
       if (!actions.length) throw new Error("Choose at least one thing they may do.");
-      return post("actions/grant/", { username: text(v, "username"), purpose: text(v, "purpose"), actions });
+      const names = Array.isArray(v.usernames) ? v.usernames : [];
+      return addEach("usernames", names, personName, (username) => post("actions/grant/", { username, purpose: text(v, "purpose"), actions }));
     }, "Access granted.");
   }
   const live = (p.grants || []).filter((g) => !g.revoked);

@@ -16,6 +16,7 @@ import { RecordList } from "@/components/ui/RecordList";
 import { formatDate } from "@/lib/format";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Power = { code: string; name: string; department: string; sensitive: boolean };
 type Holder = { id: string; username: string; name: string; since: string; until: string | null; reason: string; granted_by: string | null };
@@ -28,6 +29,7 @@ const confirmFields: FieldSpec[] = [
 ];
 
 export default function RolesPage() {
+  const personName = usePersonNames("username");
   const [data, setData] = useState<Payload | null>(null);
   const [openId, setOpenId] = useOpenRecord();
   const [error, setError] = useState<string | null>(null);
@@ -97,12 +99,18 @@ export default function RolesPage() {
       intro: role.sensitive.length ? "This role holds sensitive powers. It can't go to a child." : undefined,
       submitLabel: "Give role",
       fields: [
-        { name: "username", label: "Family member", type: "person", required: true, valueKey: "username" },
+        { name: "usernames", label: "Family members", type: "people", required: true, valueKey: "username", taken: role.holders.map((h) => h.username) },
         { name: "until", label: "Until", type: "date", help: "Optional. Leave empty to keep it until it's taken away." },
         ...confirmFields,
       ],
       onSubmit: async (v) => {
-        await apiPost(`/authz/roles/${role.id}/grant/`, { username: text(v, "username"), until: text(v, "until") || undefined, reason: text(v, "reason"), password: text(v, "password") });
+        try {
+          await addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) =>
+            apiPost(`/authz/roles/${role.id}/grant/`, { username, until: text(v, "until") || undefined, reason: text(v, "reason"), password: text(v, "password") }));
+        } catch (failure) {
+          await load();
+          throw failure;
+        }
         await done("Role given. They've been told.");
       },
     });

@@ -27,6 +27,7 @@ import { Status } from "@/components/ui/Status";
 import { formatDate, formatDateTime, formatDue, labelFor, statusTone } from "@/lib/format";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Rel = {
   id: string; scope: string; counterpart_name: string; counterpart_kind: string; relationship_category: string; description: string;
@@ -327,6 +328,7 @@ function newRelationship(ov: Overview, tab: Tab, run: Run) {
 }
 
 function RelDetail({ d, ov, run }: { d: Detail; ov: Overview; run: Run }) {
+  const personName = usePersonNames("username");
   // Name, category, importance and description can be corrected.
   function editDetails() {
     const cats = [...ov.categories.personal, ...ov.categories.business, ...ov.categories.family];
@@ -375,10 +377,10 @@ function RelDetail({ d, ov, run }: { d: Detail; ov: Overview; run: Run }) {
       intro: "Private notes are never shared.",
       submitLabel: "Share",
       fields: [
-        { name: "username", label: "Share with", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "Share with", type: "people", valueKey: "username", required: true, taken: (d.shares || []).map((s) => s.with) },
         { name: "include_interactions", label: "Include the interaction summaries", type: "checkbox" },
       ],
-      onSubmit: (v) => run(() => act("share", { id: d.id, username: text(v, "username"), include_interactions: v.include_interactions === true }), "Shared.", true),
+      onSubmit: (v) => run(() => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => act("share", { id: d.id, username, include_interactions: v.include_interactions === true })), "Shared.", true),
     });
   }
   function handover() {

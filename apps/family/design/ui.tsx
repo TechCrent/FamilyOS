@@ -781,8 +781,8 @@ function Slider<T extends string>({ value, options, onChange, label }: Segmented
 
 // ---------------------------------------------------------------- sheet
 
-/** A bottom sheet for short forms: a reason, a reply, a new task. */
-export function Sheet({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+/** A bottom sheet for short forms: a reason, a reply, a new task. `footer` stays in view under a long list. */
+export function Sheet({ open, title, onClose, children, footer }: { open: boolean; title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
   const still = useReducedMotion();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -800,7 +800,8 @@ export function Sheet({ open, title, onClose, children }: { open: boolean; title
             <View style={{ flexShrink: 1 }}><Title size={21}>{title}</Title></View>
             <IconButton icon={X} label="Close" onPress={onClose} />
           </View>
-          <TourScroll keyboardShouldPersistTaps="handled" style={{ marginTop: 8 }}><TourTarget id="sheet">{children}</TourTarget></TourScroll>
+          <TourScroll keyboardShouldPersistTaps="handled" style={{ marginTop: 8, flexShrink: 1 }}><TourTarget id="sheet">{children}</TourTarget></TourScroll>
+          {footer ? <View style={{ paddingTop: 12 }}>{footer}</View> : null}
         </Rise>
       </KeyboardAvoidingView>
       </TourSheet>

@@ -31,6 +31,7 @@ import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useRecordOpened } from "@/lib/navigation";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Row = {
   id: string; public_id: string; name: string; structure: string; structure_label: string; industry: string; status: string;
@@ -255,6 +256,7 @@ export default function BusinessPage() {
 const STRUCTURES = ["sole_proprietorship", "partnership", "llc", "private_company", "public_company", "joint_venture", "cooperative", "trust", "informal", "unincorporated", "other"];
 
 function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>, done?: string) => void }) {
+  const personName = usePersonNames("username");
   // The open tab lives in the address, so a reload keeps it.
   const params = useSearchParams();
   const router = useRouter();
@@ -325,16 +327,20 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
           <div className="section-head">
             <p className="muted small">Only these people can open this workspace&apos;s records.</p>
             {has("manage") ? <Button type="button" variant="secondary" size="small" onClick={() => dlg("Add someone to the workspace", "Add person", [
-              { name: "username", label: "Person", type: "person", valueKey: "username", required: true },
+              { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: (b.members || []).map((m) => m.username), help: "An outside professional is added on their own." },
               { name: "role", label: "Role", type: "select", required: true, defaultValue: "staff", options: ROLES.map((r) => ({ value: r, label: label(r) })) },
               { name: "profession", label: "Profession", type: "text", help: "Only for an outside professional." },
               { name: "purpose", label: "Purpose of access", type: "text", help: "Only for an outside professional." },
               { name: "expires_on", label: "Access expires", type: "date", help: "Only for an outside professional." },
               ...MODULES.map((m): FieldSpec => ({ name: `m_${m}`, label: `Professional may open ${m}`, type: "checkbox" })),
-            ], (v) => post("member", {
-              username: text(v, "username"), role: text(v, "role"), profession: text(v, "profession"), purpose: text(v, "purpose"), expires_on: text(v, "expires_on"),
-              modules: MODULES.filter((m) => v[`m_${m}`] === true),
-            }), "Added to the workspace.")}>Add someone</Button> : null}
+            ], (v) => {
+              const names = Array.isArray(v.usernames) ? v.usernames : [];
+              if (text(v, "role") === "professional" && names.length > 1) throw new Error("Add outside professionals one at a time, each with their own expiry.");
+              return addEach("usernames", names, personName, (username) => post("member", {
+                username, role: text(v, "role"), profession: text(v, "profession"), purpose: text(v, "purpose"), expires_on: text(v, "expires_on"),
+                modules: MODULES.filter((m) => v[`m_${m}`] === true),
+              }));
+            }, "Added to the workspace.")}>Add people</Button> : null}
           </div>
           <ul className="plain-list">
             {b.members.map((m) => (

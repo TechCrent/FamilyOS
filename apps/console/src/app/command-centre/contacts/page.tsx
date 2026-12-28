@@ -28,6 +28,7 @@ import { RELATIONS } from "@/lib/choices";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useRecordOpened } from "@/lib/navigation";
 import { Part, Split } from "@/components/ui/Split";
+import { addEach, usePersonNames } from "@/lib/addMany";
 
 type Channel = { id: string; channel_type: string; value: string; label: string; is_sensitive: boolean; verification_status: string; status: string;
   source: string; recorded_by: string | null; reason: string };
@@ -416,6 +417,7 @@ function Maintenance({ ov, run, open }: { ov: Overview; run: Run; open: (id: str
 }
 
 function ContactDetail({ d, ov, run }: { d: Detail; ov: Overview; run: Run }) {
+  const personName = usePersonNames("username");
   const editable = d.can_edit;
 
   function channelDecision(decision: "verify" | "outdated", c: Channel) {
@@ -568,13 +570,13 @@ function ContactDetail({ d, ov, run }: { d: Detail; ov: Overview; run: Run }) {
     void askForm({
       title: "Share this contact", submitLabel: "Share",
       fields: [
-        { name: "username", label: "Share with", type: "person", valueKey: "username", required: true },
+        { name: "usernames", label: "Share with", type: "people", valueKey: "username", required: true, taken: (d.shares || []).map((s) => s.with) },
         ...SHARE_SECTIONS.map((s): FieldSpec => ({ name: `s_${s}`, label: `Share ${labelFor(s).toLowerCase()}`, type: "checkbox", defaultValue: s === "channels" })),
       ],
       onSubmit: (v) => {
         const sections = SHARE_SECTIONS.filter((s) => v[`s_${s}`] === true);
         if (!sections.length) throw new Error("Choose at least one part to share.");
-        return run(() => act("share", { id: d.id, username: text(v, "username"), sections }), "Shared.", true);
+        return run(() => addEach("usernames", Array.isArray(v.usernames) ? v.usernames : [], personName, (username) => act("share", { id: d.id, username, sections })), "Shared.", true);
       },
     });
   }

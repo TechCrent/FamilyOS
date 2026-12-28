@@ -605,6 +605,13 @@ def add_occupancy(*, account, prop, category, starts_on, occupant_person=None, o
         raise ValidationPlatformError("Choose the kind of occupancy.")
     if occupant_person is None and not (occupant_name or "").strip():
         raise ValidationPlatformError("Say who occupies it.")
+    if occupant_person is not None:
+        if not has_active_membership(person=occupant_person, family_group=prop.family_group):
+            raise ValidationPlatformError("Person not found.")
+        today = timezone.localdate()
+        same_place = Occupancy.objects.filter(property=prop, occupant_person=occupant_person, component_id=component_id or None)
+        if same_place.filter(Q(ends_on__isnull=True) | Q(ends_on__gte=today)).exists():
+            raise ValidationPlatformError(f"{occupant_person.display_name} is already an occupant here.")
     o = Occupancy.objects.create(property=prop, component=_component(prop, component_id), category=category,
                                  starts_on=_date(starts_on, "start date"), occupant_person=occupant_person,
                                  occupant_name=(occupant_name or "").strip(), authorised_by=account,

@@ -99,6 +99,8 @@ type CommonProps = {
   help?: string;
   error?: string | null;
   exclude?: string[];
+  /** People who are already there (same keys as the value). Shown greyed, "Already added", and cannot be chosen. */
+  taken?: string[];
   name?: string;
   /** People outside the family list who may be chosen here too, e.g. Circle people linked to a fund. */
   extra?: FamilyMember[];
@@ -113,7 +115,7 @@ type MultiProps = CommonProps & { multiple: true; value: string[]; onChange: (va
  * If the family list fails, falls back to a labelled text field and says so (Part F.7).
  */
 export function PersonPicker(props: SingleProps | MultiProps) {
-  const { label, valueKey = "username", includeDeceased = false, required, help, error, exclude = [], name, extra } = props;
+  const { label, valueKey = "username", includeDeceased = false, required, help, error, exclude = [], taken = [], name, extra } = props;
   const { members, error: loadError, loading, reload } = useMembers();
   const id = useId();
   const listId = `${id}-list`;
@@ -148,6 +150,7 @@ export function PersonPicker(props: SingleProps | MultiProps) {
 
   function choose(member: FamilyMember) {
     const key = keyOf(member);
+    if (taken.includes(key)) return;
     if (props.multiple) props.onChange([...props.value, key]);
     else props.onChange(key);
     setQuery("");
@@ -275,6 +278,9 @@ export function PersonPicker(props: SingleProps | MultiProps) {
               id={`${id}-opt-${index}`}
               role="option"
               aria-selected={index === active}
+              aria-disabled={taken.includes(keyOf(member)) ? true : undefined}
+              className={taken.includes(keyOf(member)) ? "person-option-taken" : undefined}
+              style={taken.includes(keyOf(member)) ? { opacity: 0.55, cursor: "not-allowed", transition: "opacity var(--fast) var(--ease)" } : undefined}
               onMouseDown={(event) => {
                 event.preventDefault();
                 choose(member);
@@ -282,7 +288,7 @@ export function PersonPicker(props: SingleProps | MultiProps) {
               onMouseEnter={() => setActive(index)}
             >
               <span>{member.has_photo ? <PersonPhoto personId={member.person_id} size={22} /> : null}{member.display_name}</span>
-              {member.branch ? <span className="muted small">{member.branch}</span> : null}
+              {taken.includes(keyOf(member)) ? <span className="muted small">Already added</span> : member.branch ? <span className="muted small">{member.branch}</span> : null}
             </li>
           ))}
         </ul>

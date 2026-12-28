@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-28
+
+### Added
+
+- Add several people at once: to a chat, an event, a task, a household, a business, a role, a shared contact and more. Those
+  already there are greyed out. If one can't be added, the others are, and only that one stays chosen for another try.
+- The phone app can add the people who live in a household.
+
+### Changed
+
+- Someone living in a property can be linked to their family record, instead of a typed name. The server refuses a person from
+  outside the family, and the same person twice in one place.
+
 ## [0.5.0] - 2026-12-28
 
 ### Added
