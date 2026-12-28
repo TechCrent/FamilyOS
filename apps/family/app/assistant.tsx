@@ -32,6 +32,10 @@ export default function AssistantScreen() {
   const toast = useToast();
   const status = useAssistantStatus(params.area);
   const available = Boolean(status.data?.available);
+  // What the question is about, named by the server only while they can see it: then it's really used in the answer.
+  const [aboutOff, setAboutOff] = useState(false);
+  const about = useApi<{ title: string | null }>(available && params.about_id && !aboutOff
+    ? `/assistant/about/?type=${encodeURIComponent(params.about_type || "")}&id=${encodeURIComponent(params.about_id)}` : null);
   const past = useApi<ConversationSummary[]>(available ? "/assistant/conversations/" : null);
   const waitingCards = useApi<ActionCard[]>(available && status.data?.actions_enabled ? "/assistant/actions/" : null);
   const [question, setQuestion] = useState(params.q || "");
@@ -56,7 +60,7 @@ export default function AssistantScreen() {
     const q = (text ?? question).trim();
     if (q.length < (conversation ? 1 : 3)) return;
     setAsking(true);
-    const context = params.area || params.about_id
+    const context = !aboutOff && (params.area || params.about_id)
       ? { area: params.area, type: params.about_type, id: params.about_id } : undefined;
     try {
       const res = await call<Conversation>("/assistant/ask/", {
@@ -127,6 +131,12 @@ export default function AssistantScreen() {
       ) : null}
 
       {conversation || !only ? <View style={{ marginTop: 16 }}>
+        {!aboutOff && about.data?.title ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 }}>
+            <View style={{ flex: 1 }}><Meta>{`About ${about.data.title}`}</Meta></View>
+            <LinkButton label="Ask about anything" onPress={() => setAboutOff(true)} />
+          </View>
+        ) : null}
         <TextField label={conversation ? "Ask a follow-up" : "Your question"} value={question} onChangeText={setQuestion}
           placeholder="Where is the land title for the beach house?" multiline maxLength={1000} autoFocus={!conversation} />
         <View style={{ marginTop: 10 }}><PrimaryButton label="Ask" onPress={() => void ask()} busy={asking} disabled={question.trim().length < (conversation ? 1 : 3)} /></View>

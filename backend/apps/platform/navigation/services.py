@@ -84,6 +84,11 @@ def _titles(family_group, pairs) -> dict:
     return titles
 
 
+def title_of(family_group, object_type: str, object_id: str) -> str:
+    """A record's own name, or "". The caller has already checked that whoever asks may see it."""
+    return _titles(family_group, [(object_type, object_id)]).get((object_type, object_id), "")
+
+
 OWN_TITLES = {
     "Property": ("properties", "Property", "name"), "Business": ("businesses", "Business", "name"),
     "Household": ("households", "Household", "name"), "Conversation": ("messaging", "Conversation", "title"),

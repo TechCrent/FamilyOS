@@ -7,6 +7,7 @@ urlpatterns = [
     path("me/", views.PersonalSettingView.as_view(), name="assistant-me"),
     path("push/", push.PushView.as_view(), name="assistant-push"),
     path("ask/", views.AskView.as_view(), name="assistant-ask"),
+    path("about/", views.AboutView.as_view(), name="assistant-about"),
     path("explain/report-runs/<uuid:run_id>/", views.ExplainReportView.as_view(), name="assistant-explain-run"),
     path("conversations/last/", views.LastConversationView.as_view(), name="assistant-conversation-last"),
     path("conversations/", views.ConversationListView.as_view(), name="assistant-conversations"),

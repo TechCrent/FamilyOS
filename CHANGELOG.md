@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-28
+
+### Added
+
+- A question opened from a record says what it is about, with a way to ask about anything instead.
+
+### Fixed
+
+- "Ask about this" now works on funds, properties, households, businesses and contacts, which it silently left out of the answer.
+- FamilyAI in the console says when something belongs to someone's own account, which it can't see, instead of guessing.
+
 ## [0.30.0] - 2026-12-28
 
 ### Added
