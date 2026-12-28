@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.50.0] - 2026-12-28
+
+### Added
+- The Records tab opens on five short answers: background jobs, backups, problems, versions and equipment.
+- Background jobs have plain names, how often they run, and which are late or never ran. Press one for its latest runs.
+
+### Changed
+- A job counts as a problem only while its newest run failed, or when it is late.
+- Records of jobs that worked are kept 2 days, and failed ones 14. The newest success of each job always stays. The database stays smaller.
+- The health list on the Records tab is gone, because Overview shows it.
+
 ## [0.49.0] - 2026-12-28
 
 ### Added

@@ -14,6 +14,7 @@ import logging
 from django.conf import settings
 from django.core.cache import cache
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.platform.audit.services import record_audit
@@ -25,6 +26,9 @@ from .models import HealthSnapshot, InfrastructureComponent, JobRun, Status
 
 logger = logging.getLogger(__name__)
 WEB_SERVER_EVERY_SECONDS = 4 * 60  # a little under the worker's 5 minutes
+JOB_KEEP_DAYS = 2  # runs that worked or were cut off: the jobs list only needs recent ones
+JOB_FAILED_KEEP_DAYS = 14  # failures are kept longer, so a problem can still be looked into
+JOB_DELETE_BATCH = 500  # deleted in small pieces so a small database is never locked for long
 
 
 def is_technical_operator(account) -> bool:
@@ -76,6 +80,24 @@ def record(results: list[checks.CheckResult]) -> None:
             },
         )
     HealthSnapshot.objects.filter(created_at__lt=now - datetime.timedelta(days=history_days())).delete()
+    trim_job_history(now)
+
+
+def trim_job_history(now=None) -> int:
+    """Delete old job records in batches. Worked runs go after 2 days and failed ones after 14, but the newest
+    successful run of every job is always kept: the Overview shows when each job last worked. Returns how many went."""
+    now = now or timezone.now()
+    worked = JobRun.objects.filter(status=JobRun.Status.SUCCEEDED)
+    keep = [worked.filter(task_name=name).order_by("-started_at").values_list("id", flat=True).first()
+            for name in worked.order_by().values_list("task_name", flat=True).distinct()]
+    old = Q(status=JobRun.Status.FAILED, started_at__lt=now - datetime.timedelta(days=JOB_FAILED_KEEP_DAYS)) | (
+        ~Q(status=JobRun.Status.FAILED) & Q(started_at__lt=now - datetime.timedelta(days=JOB_KEEP_DAYS)))
+    removed = 0
+    while True:
+        ids = list(JobRun.objects.filter(old).exclude(id__in=keep).values_list("id", flat=True)[:JOB_DELETE_BATCH])
+        if not ids:
+            return removed
+        removed += JobRun.objects.filter(id__in=ids).delete()[0]
 
 
 def run_and_record(keys=None) -> list[checks.CheckResult]:
