@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_investments as vi, views_recurring as vr
+from . import totals, views, views_investments as vi, views_recurring as vr
 
 E = "entities/<uuid:entity_id>/"
 
@@ -78,4 +78,5 @@ urlpatterns = [
     path("investments/<uuid:investment_id>/records/", vi.InvestmentRecordView.as_view()),
     path("investments/<uuid:investment_id>/confirm/", vi.InvestmentConfirmView.as_view()),
     path("investments/<uuid:investment_id>/history/", vi.InvestmentHistoryView.as_view()),
+    path("totals/", totals.TotalsView.as_view()),
 ]

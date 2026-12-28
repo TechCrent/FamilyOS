@@ -22,6 +22,7 @@ import { type Access, type Entity, send } from "./lib";
 import { EntityWorkspace } from "./workspace";
 import { InvestmentsOverview } from "./investments";
 import { PermissionsPage } from "./permissions";
+import { FinanceTotals } from "./totals";
 import { useRecordOpened } from "@/lib/navigation";
 import { SectionNav } from "@/components/ui/SectionNav";
 
@@ -165,6 +166,8 @@ export default function FinancePage() {
       {view === "workspaces" ? <>
       {/* The console has no finances of its own: each fund's
           Contributions, Claims and Loans tabs show everyone's, with a person filter. */}
+
+      <FinanceTotals onOpenInvestments={() => setView("investments")} />
 
       <section aria-label="Financial workspaces" className="finance-workspaces">
         <div className="section-head"><h2>Workspaces</h2></div>
