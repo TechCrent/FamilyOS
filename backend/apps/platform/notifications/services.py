@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.platform.common.text import shortened
@@ -28,7 +29,8 @@ def get_or_create_preferences(*, account) -> NotificationPreference:
             "channels_enabled": {
                 "in_app": True,
                 "email": False,
-                "push": False,
+                # On from the start only where the server sends phone notices; the phone still asks each person first.
+                "push": bool(getattr(settings, "PUSH_PROVIDER", "")),
                 "sms": False,
             }
         },
@@ -84,8 +86,10 @@ def create_notification(
     tag: str = "",
     app: str = "",
     dedupe: bool = False,
+    opens: tuple | None = None,
 ) -> Notification:
-    """`app` is "circle" for a notice about a Family Circle account; anything sent to a Circle
+    """`opens` is the (type, id) of a record a tap should open when the notice isn't itself about that record: it is
+    only offered to someone who can open it, and never hides the notice. `app` is "circle" for a notice about a Family Circle account; anything sent to a Circle
     account is always "circle"."""
     from apps.platform.audit.context import note_told
 
@@ -129,7 +133,7 @@ def create_notification(
         activity_event=activity_event,
         source_object_type=source_object_type,
         source_object_id=str(source_object_id) if source_object_id else "",
-        metadata=metadata or {},
+        metadata={**(metadata or {}), **({"opens": {"type": opens[0], "id": str(opens[1])}} if opens and opens[1] else {})},
         status=Notification.Status.PENDING,
     )
     note_told(notification)

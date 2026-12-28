@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-28
+
+### Added
+
+- Phone notices say what kind of news it is ("You've been given a task"), and who sent a message. Never a title, a name in a
+  record or an amount. Each person chooses more or less under Me, Notifications.
+- A sound of its own for messages, tasks, the calendar, security, app updates and everything else, each with its own switch in
+  the phone's settings, and FamilyOS's own small icon.
+- A phone that is locked shows only the plain words, such as "Task update".
+
+### Changed
+
+- A notice opens the record it is about: a case, a meeting, a Circle request, a chat. If the connection is slow it tries again
+  and then says so.
+- No pop-up for the chat that is already on the screen.
+- Where the server sends phone notices, they are on for a new account. The phone still asks before showing any.
+
 ## [0.17.0] - 2026-12-28
 
 ### Added

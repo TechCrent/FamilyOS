@@ -126,6 +126,13 @@ export default function WelfarePage() {
     }
   }
 
+  // A notice about a case opens that case.
+  const asked = params.get("id");
+  useEffect(() => {
+    if (asked) void openCase(asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked]);
+
   async function act(fn: () => Promise<unknown>) {
     setError(null);
     try {

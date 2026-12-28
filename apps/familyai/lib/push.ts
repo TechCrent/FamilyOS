@@ -13,6 +13,9 @@ import { useSession } from "./session";
  * has nowhere to get an address from, and every step here just ends. The notices FamilyAI makes on the phone
  * itself carry on regardless.
  */
+/** Goes up whenever the kinds made below change: the server uses them only once told (notifications/channels.py). */
+const CHANNEL_SET = 1;
+
 /** Mounted once. `ready`: linked and open. */
 export function usePushKeeper(ready: boolean) {
   const { call } = useSession();
@@ -54,7 +57,9 @@ export function usePushKeeper(ready: boolean) {
           },
         });
         if (Platform.OS === "android") {
-          await Notifications.setNotificationChannelAsync("familyai-push", { name: "Answers and reminders", importance: Notifications.AndroidImportance.HIGH });
+          const importance = Notifications.AndroidImportance.HIGH;
+          await Notifications.setNotificationChannelAsync("familyos-answers", { name: "Answers and reminders", sound: "familyos_answer.wav", importance });
+          await Notifications.setNotificationChannelAsync("familyos-updates", { name: "App updates", sound: "familyos_notice.wav", importance });
         }
         const opened = (data: unknown) => {
           waiting.current = data ?? {};
@@ -89,7 +94,9 @@ export function usePushKeeper(ready: boolean) {
         // Asking for permission is the notification bar's job (lib/statusBar.ts); this only follows what was answered.
         if (!(await Notifications.getPermissionsAsync()).granted) return;
         const { data: token } = await Notifications.getExpoPushTokenAsync({ projectId });
-        await live.current.call("/assistant/push/", { method: "POST", body: JSON.stringify({ token, label: "FamilyAI" }) });
+        await live.current.call("/assistant/push/", { method: "POST", body: JSON.stringify({ token, label: "FamilyAI", channel_set: CHANNEL_SET }) });
+        // The one kind there was before 0.18.0: nothing is sent to it any more.
+        if (Platform.OS === "android") await Notifications.deleteNotificationChannelAsync("familyai-push").catch(() => undefined);
         await SecureStore.setItemAsync(TOKEN, token).catch(() => undefined);
       } catch {
         // Tried again next time FamilyAI opens.

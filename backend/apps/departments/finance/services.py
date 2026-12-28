@@ -329,7 +329,7 @@ def grant_child_money(*, actor, family_group, child, entity=None, reason: str, e
 
     for acct in _child_people_to_tell(child, family_group, actor):
         create_notification(recipient=acct, department="D07", family_group=family_group, title=f"{child} can now see amounts in {where}",
-                            body=reason, locked_preview="Money access changed")
+                            body=reason, locked_preview="Money access changed", opens=("FinancialEntity", grant.entity_id))
     return grant
 
 
@@ -351,7 +351,8 @@ def end_child_money(*, actor, grant, reason: str):
 
         for acct in _child_people_to_tell(grant.child, grant.family_group, actor):
             create_notification(recipient=acct, department="D07", family_group=grant.family_group,
-                                title=f"{grant.child} no longer sees amounts in {where}", body=reason, locked_preview="Money access changed")
+                                title=f"{grant.child} no longer sees amounts in {where}", body=reason, locked_preview="Money access changed",
+                                opens=("FinancialEntity", grant.entity_id))
     return grant
 
 

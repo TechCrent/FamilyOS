@@ -120,8 +120,8 @@ def test_lock_screen_shows_details_only_when_switched_on(family_group, people):
     from apps.platform.notifications.services import create_notification
 
     n = create_notification(recipient=people["ama"], department="D09", title="Task due: pay school fees",
-                            body="Due tomorrow", family_group=family_group)
-    assert channels.push_content(n) == ("FamilyOS", "New notification")
+                            body="Due tomorrow", family_group=family_group, locked_preview="Task update")
+    assert channels.push_content(n) == ("FamilyOS", "One of your tasks changed")  # its safe line, never the title
     app = _client("ama", family_group)
     assert app.get("/api/v1/notifications/preferences/").json()["lock_screen_details"] is False
     assert app.patch("/api/v1/notifications/preferences/", {"lock_screen_details": True}, format="json").status_code == 200

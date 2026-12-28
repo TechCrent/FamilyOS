@@ -1,10 +1,11 @@
 """Outbound channels: email and push. The only code that sends anything out
 of the platform.
 
-Privacy rule: an email never carries a notification's title or body - only its
-locked preview ("Finance update") and a link back in. A phone notice carries them
-only for family news and changes the console announced to everyone, or for people who switched details on; and never for a record they may not
-see. Security messages (password reset, sign-in alerts) are written for external
+Privacy rule: an email never carries a notification's title or body - only a fixed
+hint of what it is about (hints.py) and a link back in. A phone notice says that same
+hint, and for a message who sent it; one that arrives while the phone is locked says only
+the locked preview ("New message"). It carries the title and
+body only for family news and changes the console announced to everyone or for people who switched details on; and never for a record they may not see. Security messages (password reset, sign-in alerts) are written for external
 delivery on purpose and go through send_security_email.
 """
 
@@ -20,8 +21,10 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 
 from . import email_design
+from .hints import hint
 
 logger = logging.getLogger(__name__)
+
 
 PUSH_TOKEN_RE = re.compile(r"^Expo(nent)?PushToken\[[A-Za-z0-9_-]{10,200}\]$")
 EXPO_URL = "https://exp.host/--/api/v2/push/send"
@@ -51,36 +54,59 @@ def safe_content(notification) -> tuple[str, str]:
     return f"{email_design.brand(mail.brand).name}: {mail.heading}", email_design.render_text(mail)
 
 
-def safe_mail(notification) -> email_design.Mail:
-    """The notice as an email: its locked preview and a way back in, never its title or body."""
-    circle = getattr(notification.recipient, "realm", "") == "outside"
-    name = email_design.brand("circle" if circle else "family").name
-    mail = email_design.Mail(
-        heading=(notification.locked_preview or "New notification").strip(), brand="circle" if circle else "family",
-        preheader=f"The details are in {name}.",
-        after=["For your privacy, details are never included in emails.", "You can change how you're notified under Security in the app."])
-    if url := reading_url(notification.recipient):
-        mail.paragraphs = ["The details are waiting for you in the app."]
-        mail.button_label, mail.button_url = f"Open {name}", url
-    else:
-        mail.paragraphs = [f"Open {name} on your phone to read the details."]
-    return mail
+def _restricted(notification) -> bool:
+    from .services import restricted_ids
+
+    return notification.id in restricted_ids([notification], account=notification.recipient)
 
 
-def push_content(notification) -> tuple[str, str]:
+def outside_words(notification) -> str:
+    """The hint, or for a record they may not see (any more) only the locked preview."""
+    return locked_words(notification) if _restricted(notification) else hint(notification)
+
+
+def locked_words(notification) -> str:
+    return (notification.locked_preview or "New notification").strip()
+
+
+APP_NAMES = {"familyai": "FamilyAI"}
+
+
+def push_content(notification, app: str = "main") -> tuple[str, str]:
     """(title, text) for a phone notice. Family news always says what happened; anything else does only for people who
-    switched details on (Batch 12.4), and otherwise says "New notification". A record the person may not see is never
-    described, whatever their switch says: they get the same words as in the app's list."""
+    switched details on. Otherwise it is a hint of what it is about, and for a message who sent it and in
+    which group, unless they hide that. A record the person may not see is never described, whatever their switches say: they
+    get the same words as in the app's list."""
     from .models import Notification, NotificationPreference
-    from .services import present, restricted_ids
+    from .services import present
 
     # Set only by the family news and the console's own notices: other family notices can be about something sad.
     news = notification.tag == Notification.Tag.FAMILY and bool((notification.metadata or {}).get("family_news"))
     prefs = NotificationPreference.objects.filter(account_id=notification.recipient_id).first()
+    name = push_name(notification, app)
     if news or (prefs is not None and prefs.lock_screen_details):
-        shown = present(notification, restricted=notification.id in restricted_ids([notification], account=notification.recipient))
-        return (shown["title"] or "FamilyOS")[:120], (shown["body"] or "")[:180]
-    return "FamilyOS", "New notification"
+        shown = present(notification, restricted=_restricted(notification))
+        return (shown["title"] or name)[:120], (shown["body"] or "")[:180]
+    message = (notification.metadata or {}).get("message") or {}
+    if message.get("sender") and (prefs is None or prefs.show_sender) and not _restricted(notification):
+        where = f" in {message['group']}" if message.get("group") else ""
+        return str(message["sender"])[:120], f"{message.get('says') or locked_words(notification)}{where}"[:180]
+    return name, outside_words(notification)[:180]
+
+
+def push_name(notification, app: str = "main") -> str:
+    return APP_NAMES.get(app) or ("Family Circle" if getattr(notification.recipient, "realm", "") == "outside" else "FamilyOS")
+
+
+def locked_push(notification, app: str = "main") -> dict:
+    """What the phone shows instead while it is locked (the app swaps the words). Nothing for someone who switched
+    details on, or for news everyone may read: those say the same either way."""
+    from .models import NotificationPreference
+
+    if (notification.metadata or {}).get("family_news") or NotificationPreference.objects.filter(
+            account_id=notification.recipient_id, lock_screen_details=True).exists():
+        return {}
+    return {"locked_title": push_name(notification, app), "locked_text": locked_words(notification)[:180]}
 
 
 def _why(exc: Exception) -> str:
@@ -106,6 +132,22 @@ _ADDRESS_RE = re.compile(r"^[^\s<>,;\"']+@[^\s<>,;\"']+$")
 def clean_subject(subject: str) -> str:
     """One line, always: a line break in a subject is how a message gets a forged header added."""
     return re.sub(r"\s+", " ", str(subject or "")).strip()[:200] or "FamilyOS"
+
+
+def safe_mail(notification) -> email_design.Mail:
+    """The notice as an email: a hint of what it is about and a way back in, never its title or body."""
+    circle = getattr(notification.recipient, "realm", "") == "outside"
+    name = email_design.brand("circle" if circle else "family").name
+    mail = email_design.Mail(
+        heading=outside_words(notification), brand="circle" if circle else "family", preheader=f"The details are in {name}.",
+        after=["For your privacy, emails only give a hint of what a notification is about.",
+               "You can change how you're notified under Security in the app."])
+    if url := reading_url(notification.recipient):
+        mail.paragraphs = ["The details are waiting for you in the app."]
+        mail.button_label, mail.button_url = f"Open {name}", url
+    else:
+        mail.paragraphs = [f"Open {name} on your phone to read the details."]
+    return mail
 
 
 def send_email(to: str, subject: str, text: str = "", *, mail: email_design.Mail | dict | None = None,
@@ -147,9 +189,27 @@ def send_security_email(to: str, subject: str, text: str = "", *, mail: email_de
 # The kind of notice each app sets up on Android, which is what lets it pop up. Without one, Android files the notice
 # under "Miscellaneous", which only ever sits in the tray. Same names as in the apps' push listeners.
 ANDROID_CHANNEL = {"main": "default", "familyai": "familyai-push"}
+# From 0.18.0 each kind has its own sound and its own switch in the phone's settings. An app that
+# hasn't said it made these gets the old one: Android drops a notice sent to a kind the app never made.
+CHANNEL_SET = 1
+ANDROID_KINDS = {"D10": "familyos-messages", "D09": "familyos-tasks", "D08": "familyos-calendar"}
 
 
-def send_push(token: str, title: str, body: str, data: dict | None = None, *, app: str = "main") -> dict:
+def android_channel(notification, contact) -> str:
+    if contact.channel_set < CHANNEL_SET:
+        return ANDROID_CHANNEL.get(contact.app, "default")
+    if notification.source_object_type == "AppUpdate":
+        return "familyos-updates"
+    if contact.app == "familyai":
+        return "familyos-answers"
+    if notification.tag == "security":
+        return "familyos-security"
+    if notification.source_object_type == "AssistantReminder":
+        return "familyos-calendar"
+    return ANDROID_KINDS.get(notification.department, "familyos-notices")
+
+
+def send_push(token: str, title: str, body: str, data: dict | None = None, *, app: str = "main", channel: str = "") -> dict:
     from apps.departments.ops.pause import refuse_outgoing
 
     refuse_outgoing()  # nothing leaves while the service is paused (emergency shutdown)
@@ -157,7 +217,7 @@ def send_push(token: str, title: str, body: str, data: dict | None = None, *, ap
     if provider != "expo":
         raise ChannelError("push_not_configured", permanent=True)
     payload = json.dumps({"to": token, "title": title, "body": body, "data": data or {}, "sound": "default", "priority": "high",
-                          "channelId": ANDROID_CHANNEL.get(app, "default")}).encode()
+                          "channelId": channel or ANDROID_CHANNEL.get(app, "default")}).encode()
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if getattr(settings, "EXPO_ACCESS_TOKEN", ""):
         headers["Authorization"] = f"Bearer {settings.EXPO_ACCESS_TOKEN}"

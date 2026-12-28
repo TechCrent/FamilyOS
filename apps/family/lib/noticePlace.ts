@@ -11,7 +11,8 @@ const PLACE: Record<string, string> = {
 const BY_SOURCE: Record<string, string> = {
   ConsoleOffice: "/console-office", AuthSession: "/me", UserAccount: "/me", RegisteredDevice: "/me", SuccessionRelease: "/vault",
   AdminEditDispute: "/family-log", FullLogRequest: "/family-log", LifeStatusReport: "/family",
-  FamilyTree: "/family?page=review", FamilyNews: "/family", ApprovalRequest: "/approvals", ApprovalDelegation: "/approvals-away",
+  FamilyTree: "/family?page=review", FamilyNews: "/family", Dashboard: "/boards", CircleRequest: "/circle",
+  ApprovalRequest: "/approvals", ApprovalDelegation: "/approvals-away",
   AssistantJob: "/assistant", PrivateAccessRequest: "/private-access", MessageReport: "/messages", SocialRelationship: "/contacts",
 };
 

@@ -20,7 +20,7 @@ class PushView(APIView):
         from apps.platform.notifications import contacts
 
         contacts.register_push(account=request.user, token=request.data.get("token") or "",
-                               label=request.data.get("label") or "", app=APP,
+                               label=request.data.get("label") or "", app=APP, channel_set=request.data.get("channel_set"),
                                device=getattr(getattr(request, "auth_session", None), "device", None))
         return Response({"registered": True}, status=http.HTTP_201_CREATED)
 

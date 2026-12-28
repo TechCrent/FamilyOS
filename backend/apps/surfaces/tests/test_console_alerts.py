@@ -197,7 +197,7 @@ def test_a_sad_family_notice_from_the_console_keeps_its_details_off_the_phone(fa
         return {}
 
     _act(console, family_group, f"/api/v1/families/people/{kofi.person_id}/", doing=report)
-    assert _pushed(kofi) == [("FamilyOS", "New notification")]
+    assert _pushed(kofi) == [("FamilyOS", "Something new is waiting for you")]
     assert Notification.objects.get(recipient=kofi).metadata["console_change"] is True  # its log entry still opens to him
 
 

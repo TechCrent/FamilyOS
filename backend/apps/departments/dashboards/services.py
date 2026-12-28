@@ -88,6 +88,8 @@ def share_board(*, dashboard: Dashboard, actor, username: str) -> DashboardShare
             body="It shows figures from what you can see. Find it under More > Boards.",
             family_group=dashboard.family_context,
             locked_preview="A board was shared with you",
+            source_object_type="Dashboard",
+            source_object_id=str(dashboard.id),
         )
     return share
 

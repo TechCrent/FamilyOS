@@ -16,4 +16,5 @@ assert.equal(go("Loan", { department: "D07", opens: { type: "FinancialEntity", i
 assert.equal(go("ContributionDue", { department: "D07" }), "/finance", "a fund they can't open: their own money");
 assert.equal(go("Incident", { department: "D15" }), "/incident/7");
 assert.equal(go("AssistantJob", { metadata: { conversation: "c1" } }), "/assistant?id=c1");
+assert.equal(go("CircleRequest", { department: "D10" }), "/circle", "a Circle request opens the Circle page");
 console.log("notice places ok");

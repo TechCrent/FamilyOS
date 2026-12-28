@@ -82,9 +82,13 @@ def _check_can_post(conversation, member):
         raise PermissionDeniedError("Only administrators post in this announcement channel.")
 
 
-def _notify_members(conversation, sender, title, *, preview="New message", ack=False, exclude_muted=True, only=None, tag="", metadata=None):
+def _notify_members(conversation, sender, title, *, preview="New message", ack=False, exclude_muted=True, only=None, tag="", metadata=None,
+                    says="", sender_name=""):
+    """`says` is what a phone notice says beside the sender's name ("Mentioned you"), never the message itself."""
     from apps.platform.notifications.services import create_notification
 
+    group = conversation.title if conversation.kind == Conversation.Kind.GROUP else ""
+    metadata = {**(metadata or {}), "message": {"sender": sender_name or _name(sender), "group": group, "says": says or preview}}
     qs = conversation.members.filter(left_at__isnull=True).exclude(account=sender).select_related("account")
     if exclude_muted:
         qs = qs.filter(muted=False)
@@ -191,17 +195,17 @@ def post_message(*, account, conversation, member, body: str, client_id="", repl
         if everyone:
             # The tag is set, not guessed from the title (a group called "Elders vote" isn't a vote).
             _notify_members(conversation, account, f"{_name(account)} mentioned you (@everyone) in {where}", exclude_muted=False,
-                            only=told - {a.id for a in mentioned}, tag="mentions", metadata={"message_id": str(msg.id)})
+                            only=told - {a.id for a in mentioned}, tag="mentions", says="Mentioned everyone", metadata={"message_id": str(msg.id)})
         if mentioned:
             _notify_members(conversation, account, f"{_name(account)} mentioned you in {where}", exclude_muted=False,
-                            only={a.id for a in mentioned}, tag="mentions", metadata={"message_id": str(msg.id)})
+                            only={a.id for a in mentioned}, tag="mentions", says="Mentioned you", metadata={"message_id": str(msg.id)})
         if reply_to and reply_to.author_id in told:
             reply_to = None  # already told
         if reply_to and reply_to.author_id and reply_to.author_id != account.id:
             muted = conversation.members.filter(account_id=reply_to.author_id, muted=True).exists()
             if muted:  # a direct reply still reaches you in a muted conversation
                 _notify_members(conversation, account, f"{_name(account)} replied to you in {where}", exclude_muted=False,
-                                only={reply_to.author_id})
+                                only={reply_to.author_id}, says="Replied to you")
     return msg
 
 
@@ -267,7 +271,7 @@ def edit_message(*, account, conversation, member, message: Message, body: str) 
     if added:
         where = conversation.title or "a one-to-one conversation"
         _notify_members(conversation, account, f"{_name(account)} mentioned you in {where}", exclude_muted=False, only=added,
-                        tag="mentions", metadata={"message_id": str(message.id)})
+                        tag="mentions", says="Mentioned you", metadata={"message_id": str(message.id)})
     return message
 
 
@@ -487,10 +491,10 @@ def decide_report(*, account, report_obj: MessageReport, remove: bool, decision:
     if remove and msg.author_id:
         create_notification(recipient=msg.author, department="D10", family_group=conversation.family_group,
                             title="One of your messages was removed by a moderator", body=f"Reason: {decision}",
-                            locked_preview="Moderation notice")
+                            locked_preview="Moderation notice", opens=("Conversation", conversation.id))
     create_notification(recipient=report_obj.reporter, department="D10", family_group=conversation.family_group,
                         title="Your report was reviewed", body="The message was removed." if remove else "No action was taken.",
-                        locked_preview="Moderation notice")
+                        locked_preview="Moderation notice", opens=("Conversation", conversation.id))
     return report_obj
 
 

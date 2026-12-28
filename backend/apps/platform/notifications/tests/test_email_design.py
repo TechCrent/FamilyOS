@@ -86,17 +86,19 @@ def test_the_emergency_notice_cannot_be_missed():
     assert text.startswith("EMERGENCY NOTICE") and html.count("EMERGENCY NOTICE") == 1
 
 
-def test_a_locked_notice_email_never_carries_its_title_or_body():
+def test_a_locked_notice_email_never_carries_its_title_or_body(monkeypatch):
+    monkeypatch.setattr(channels, "_restricted", lambda n: False)
     notification = SimpleNamespace(locked_preview="Finance update", department="D07", title="Loan to approve: KES 500 to Kofi",
                                    body="Kofi's medical bills", recipient=SimpleNamespace(realm="family", is_console_holder=True))
     send_email("a@example.com", "FamilyOS: Finance update", mail=channels.safe_mail(notification))
     message, html = _sent()
     for private in ("Kofi", "500", "medical"):
         assert private not in message.body + html
-    assert "Finance update" in html and "/command-centre/notifications" in html
+    assert "A money request is waiting for your decision" in html and "/command-centre/notifications" in html
 
 
-def test_circle_people_get_no_link_to_the_console():
+def test_circle_people_get_no_link_to_the_console(monkeypatch):
+    monkeypatch.setattr(channels, "_restricted", lambda n: False)
     notification = SimpleNamespace(locked_preview="Family news", department="D01", title="x", recipient=SimpleNamespace(realm="outside"))
     built = channels.safe_mail(notification)
     assert built.brand == "circle" and not built.button_url

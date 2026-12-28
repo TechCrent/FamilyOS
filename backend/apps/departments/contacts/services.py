@@ -578,7 +578,8 @@ def _notify_editors(record, actor, title, body):
         accounts.add(record.responsible_account)
     for a in accounts:
         if a.id != actor.id and "edit" in access(a, record):
-            create_notification(recipient=a, department="D04", title=title, body=body, family_group=fg, locked_preview="Contacts update")
+            create_notification(recipient=a, department="D04", title=title, body=body, family_group=fg, locked_preview="Contacts update",
+                                opens=("ContactRecord", record.id))
 
 
 @transaction.atomic
@@ -1179,7 +1180,7 @@ def contacts_daily(today: datetime.date | None = None) -> int:
         who = r.owner_account if r.ownership_type == "personal" else r.responsible_account
         if who is not None and access(who, r):
             create_notification(recipient=who, department="D04", title="A contact is due for review", body=r.identity.display_name,
-                                family_group=r.family_group, locked_preview="Contacts reminder")
+                                family_group=r.family_group, locked_preview="Contacts reminder", opens=("ContactRecord", r.id))
             n += 1
         r.next_review_on = today + datetime.timedelta(days=r.review_every_days or 30)
         r.save(update_fields=["next_review_on", "updated_at"])

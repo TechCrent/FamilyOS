@@ -4,8 +4,9 @@ Rules:
   - An email address is used only after the person proves they receive it
     (a 6-digit code, 15 minutes, 5 tries). Push tokens come from a signed-in
     device and are trusted as that person's.
-  - Email and push are off until the person turns them on; in-app is always on.
-  - External messages carry only the locked preview (channels.safe_content).
+  - Email is off until the person turns it on. Push is on for new accounts, but nothing is sent until their phone
+    allows it and registers itself; in-app is always on.
+  - External messages carry only a hint of what they are about (hints.py), never the notice's own words.
 """
 
 from __future__ import annotations
@@ -128,8 +129,9 @@ def verify_email(*, account, contact_id, code: str) -> ContactMethod:
     return contact
 
 
-def register_push(*, account, token: str, label: str = "", app: str = "main", device=None) -> ContactMethod:
+def register_push(*, account, token: str, label: str = "", app: str = "main", device=None, channel_set=0) -> ContactMethod:
     token = (token or "").strip()
+    known = channel_set if isinstance(channel_set, int) and 0 <= channel_set <= 1000 else 0
     if not channels.PUSH_TOKEN_RE.match(token):
         raise ValidationPlatformError("That isn't a valid push token.")
     # A token belongs to one device; if it was registered to someone else (a
@@ -138,7 +140,7 @@ def register_push(*, account, token: str, label: str = "", app: str = "main", de
         is_active=False, disabled_reason="Registered by another account on this device")
     contact, _ = ContactMethod.objects.update_or_create(
         account=account, kind=ContactMethod.Kind.PUSH, address=token,
-        defaults={"label": label[:120], "app": app, "device": device, "verified_at": timezone.now(), "is_active": True, "disabled_reason": ""})
+        defaults={"label": label[:120], "app": app, "device": device, "channel_set": known, "verified_at": timezone.now(), "is_active": True, "disabled_reason": ""})
     return contact
 
 
@@ -252,8 +254,10 @@ def send_delivery(delivery: NotificationDelivery) -> NotificationDelivery:
             if delivery.channel == "email":
                 result = channels.send_email(contact.address, subject, text, mail=channels.safe_mail(notification))
             else:
-                title, preview = channels.push_content(notification)
-                result = channels.send_push(contact.address, title, preview, _push_data(notification, contact), app=contact.app)
+                title, preview = channels.push_content(notification, contact.app)
+                result = channels.send_push(contact.address, title, preview,
+                                            {**_push_data(notification, contact), **channels.locked_push(notification, contact.app)}, app=contact.app,
+                                            channel=channels.android_channel(notification, contact))
             sent.append({"contact": str(contact.id), **result})
             ContactMethod.objects.filter(id=contact.id).update(last_used_at=timezone.now())
         except channels.ChannelError as exc:

@@ -504,7 +504,8 @@ def move_membership(*, account, fg, membership: FamilyMembership, status: str, r
 
         create_notification(recipient=membership.requested_by, department="D02", family_group=fg,
                             title="Your submission was " + ("approved" if status != MS.ARCHIVED else "not accepted"),
-                            body=f"{person.display_name}: {reason or status}", locked_preview="Family records update")
+                            body=f"{person.display_name}: {reason or status}", locked_preview="Family records update",
+                            opens=("Person", person.id))
     return membership
 
 
@@ -1645,7 +1646,8 @@ def decide_restriction(*, account, fg, req: RestrictionRequest, uphold: bool, no
         from apps.platform.notifications.services import create_notification
 
         create_notification(recipient=req.requested_by, department="D02", family_group=fg,
-                            title="Your restriction request was " + req.status, body=note, locked_preview="Family archive update")
+                            title="Your restriction request was " + req.status, body=note, locked_preview="Family archive update",
+                            opens=("ArchiveItem", req.item_id))
     return req
 
 

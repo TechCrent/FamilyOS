@@ -227,7 +227,7 @@ def _tell_people(build: AppBuild) -> int:
             with transaction.atomic():
                 create_notification(recipient=session.account, department="D20", family_group=family,
                                     title=f"{_label(build.app)} update: version {build.version_name}".strip(), body=Truncator(build.notes).chars(NOTICE_NOTES),
-                                    locked_preview="App update", source_object_type="AppUpdate", source_object_id=build.app,
+                                    locked_preview=f"{_label(build.app)} {build.version_name}".strip() + " is ready", source_object_type="AppUpdate", source_object_id=build.app,
                                     tag=Notification.Tag.PRIVATE, dedupe=True)
         except Exception:  # noqa: BLE001 - one person's notice must not undo a published update
             logger.exception("An update notice couldn't be made")
