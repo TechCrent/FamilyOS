@@ -40,6 +40,7 @@ export function NotificationSettings() {
       more={<>
         <Fact>Notifications from the apps you pick are kept on this phone for 24 hours and used only when you ask.</Fact>
         <Fact>Codes and passwords are never kept.</Fact>
+        <Fact>Allowing it here also lets FamilyAI answer a message from its notification when you ask.</Fact>
       </>}>
       <View style={{ gap: 8 }}>
           <SectionHead title="Apps it may read" aside={picked.length} />

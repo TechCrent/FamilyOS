@@ -7,8 +7,10 @@
   <uses-permission android:name="android.permission.READ_SMS" />
   <!-- Stage 7b: reading call history, only for a question that needs it and when allowed (off by default). -->
   <uses-permission android:name="android.permission.READ_CALL_LOG" />
-  <!-- The only named apps FamilyAI may open (Android 11+ hides all others). Nothing here makes calls or sends
-       messages: the dialer and message apps open with the details, and the person presses Call or Send. -->
+  <!-- Easy mode only: placing a call without pressing Call, only when the person allows it when asked. -->
+  <uses-permission android:name="android.permission.CALL_PHONE" />
+  <!-- The only named apps FamilyAI may open (Android 11+ hides all others). The dialer and message
+       apps open with the details and the person presses Call or Send, except in Easy mode. -->
   <queries>
     <package android:name="com.whatsapp" />
     <package android:name="com.whatsapp.w4b" />

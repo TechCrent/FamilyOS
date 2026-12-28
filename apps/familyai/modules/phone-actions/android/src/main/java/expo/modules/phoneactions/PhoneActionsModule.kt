@@ -2,8 +2,10 @@ package expo.modules.phoneactions
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.SearchManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -110,6 +112,25 @@ class PhoneActionsModule : Module() {
     "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
   }.getOrDefault("")
 
+  /** None of these act while the phone is locked. */
+  private fun needUnlocked() {
+    if ((context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) {
+      throw PhoneError("Unlock your phone first.")
+    }
+  }
+
+  /** The apps a kind of message notice may come from. */
+  private fun messagePackages(app: String): Set<String> = when (app) {
+    "whatsapp" -> setOf("com.whatsapp", "com.whatsapp.w4b")
+    "sms" -> setOfNotNull(Telephony.Sms.getDefaultSmsPackage(context), "com.google.android.apps.messaging",
+      "com.samsung.android.messaging", "com.android.mms")
+    else -> emptySet()
+  }
+
+  private val phoneDigits = Regex("^\\+?[0-9]{3,20}$")
+  private val emailPattern = Regex("^[^@\\s<>,;\"'\\\\()\\[\\]]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,188}[A-Za-z0-9])?\\.[A-Za-z]{2,24}$")
+  private fun words(s: String, limit: Int) = s.filter { it == '\n' || it == '\t' || it.code >= 32 }.take(limit)
+
   private fun twoDigits(n: Int) = n.toString().padStart(2, '0')
 
   /** When an alarm at hour:minute next rings: today if that time is still ahead, else tomorrow. */
@@ -120,10 +141,6 @@ class PhoneActionsModule : Module() {
     if (c.timeInMillis <= now) c.add(Calendar.DAY_OF_YEAR, 1)
     return c.timeInMillis
   }
-
-  private val phoneDigits = Regex("^\\+?[0-9]{3,20}$")
-  private val emailPattern = Regex("^[^@\\s<>,;\"'\\\\()\\[\\]]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,188}[A-Za-z0-9])?\\.[A-Za-z]{2,24}$")
-  private fun words(s: String, limit: Int) = s.filter { it == '\n' || it == '\t' || it.code >= 32 }.take(limit)
 
   override fun definition() = ModuleDefinition {
     Name("PhoneActions")
@@ -302,6 +319,42 @@ class PhoneActionsModule : Module() {
       if (email.isNotEmpty()) intent.putExtra(ContactsContract.Intents.Insert.EMAIL, email)
       start(intent, "This phone has no contacts app.")
       "Contact ready to save"
+    }
+
+    // Easy mode: the last move too. Never while the phone is locked.
+    AsyncFunction("callNow") { number: String ->
+      needUnlocked()
+      if (!phoneDigits.matches(number)) throw PhoneError("That isn't a phone number.")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+        throw PhoneError("FamilyAI may not place calls.")
+      }
+      start(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)), "This phone has no app for calls.")
+      "Calling"
+    }
+
+    // `app`: whatsapp, sms, email or contact, the one just opened. `proof`: words of it that must be on the screen.
+    AsyncFunction("pressOnce") { button: String, app: String, proof: String, off: List<String>? ->
+      needUnlocked()
+      val inApps = when (app) {
+        "email" -> setOfNotNull(pick(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))))
+        "contact" -> setOfNotNull(pick(Intent(ContactsContract.Intents.Insert.ACTION).setType(ContactsContract.RawContacts.CONTENT_TYPE)))
+        else -> messagePackages(app)
+      }
+      agent().pressOnce(button, inApps, proof, off ?: emptyList())
+    }
+
+    // Replying from a message notice's own reply box. Needs Android's notification access, which the person turns on.
+    AsyncFunction("noticeChats") { app: String ->
+      needUnlocked()
+      val service = FamilyNotificationService.instance ?: throw PhoneError("FamilyAI may not read your notifications.")
+      service.replyChats(messagePackages(app))
+    }
+
+    AsyncFunction("noticeReply") { key: String, text: String ->
+      needUnlocked()
+      val service = FamilyNotificationService.instance ?: throw PhoneError("FamilyAI may not read your notifications.")
+      if (text.isBlank() || text.length > 1000) throw PhoneError("There is no message to send.")
+      service.sendReply(key, text)
     }
 
     Function("appVersion") { pkg: String ->

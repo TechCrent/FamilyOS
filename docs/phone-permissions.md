@@ -13,6 +13,9 @@ without it. The apps work without the ones you can refuse.
 | Camera | Family app, Family Circle | Taking a photo to send or keep | You choose a photo you already have |
 | Microphone | FamilyAI, and voice notes in the family app and Family Circle | Talking to FamilyAI, and recording voice notes | You type instead |
 | Contacts, call log and texts | FamilyAI | Finding a person or a message when you ask. Each has its own switch in Settings, off until you turn it on | FamilyAI says it can't look there |
+| Place calls | FamilyAI, in Easy mode only | Starting a call you asked for without you pressing Call | The dialer opens with the number, and you press Call |
+| Read notifications | FamilyAI | Answering a message from its own notification when you ask. You turn it on in Android's settings, for the apps you choose | The message app opens with the text, and you press Send |
+| Use other apps (accessibility) | FamilyAI | Working in another app when you ask, and in Easy mode pressing Send or Save once. You turn it on in Android's settings. Never bank or password apps | You press the last button yourself |
 | Ignore battery saving | FamilyAI | Listening for its name while the phone rests | It listens only while the phone is awake |
 
 ## Permissions Android gives without asking

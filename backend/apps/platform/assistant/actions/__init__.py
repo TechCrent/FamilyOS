@@ -77,6 +77,14 @@ class Action:
     # "asked" unless words from outside the family's records were read, so a message or web page can't set it off.
     easy = "asked"
 
+    def in_easy_mode(self, prepared: Prepared) -> Prepared:
+        """What it says when it runs by itself, if that differs from the card."""
+        return prepared
+
+    # An action that goes one step further by itself (sending the message, not only filling it in) names it here:
+    # called as `run` is, with `key`, the same for every try of the same card.
+    finish = None
+
     def undo(self, *, account, family_group, result) -> None:
         """Take back what `run` made, with the department's own cancel, as the person."""
         raise ActionError("This can't be undone here.")

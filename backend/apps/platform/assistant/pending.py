@@ -139,6 +139,8 @@ def prepare(deps, code: str, inputs: dict) -> str:
     if easy and kind == PendingAction.Kind.SENSITIVE:
         easy, card["proof_only"] = False, True  # no card to read: the phone asks for its fingerprint straight away
     if easy:
+        p = action.in_easy_mode(p)
+        card, kind = make(action, p, account=deps.account, family_group=deps.family_group)
         card["easy"] = True
     pa = PendingAction.objects.create(
         account=deps.account, family_group=deps.family_group, action=code, kind=kind, values=p.values, inputs=inputs,
@@ -150,7 +152,7 @@ def prepare(deps, code: str, inputs: dict) -> str:
         return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone asks for their fingerprint and then "
                 "does it. Say in a few words what you're doing. Don't mention a card.</done></data>")
     if easy:
-        return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone does this by itself as soon as "
+        return (f"<data tool=\"{code}\"><doing>{escape(p.title.rstrip('?'))}. {escape(shown)}</doing><done>The phone does this by itself as soon as "
                 "you answer. Say in a few words what you're doing. Don't mention a card or Confirm.</done></data>")
     if p.missing:
         return (f"<data tool=\"{code}\"><card>{escape(p.title)} {escape(shown)}</card><done>A card is shown with these left blank: "
@@ -362,7 +364,16 @@ def _run(pa, account, family_group, now, shown_fingerprint, request, password, c
                 pa.status = PendingAction.Status.SENT_FOR_APPROVAL
             else:
                 more = {"session": getattr(request, "auth_session", None)} if action.in_session else {}
-                pa.result = action.run(account=account, family_group=family_group, values=pa.values, **more)
+                if action.finish and pa.card.get("easy"):
+                    if not easy_mode(account, family_group):  # turned off since: it was never agreed to by hand
+                        raise ValidationPlatformError("Easy mode is off now. Ask again.")
+                    pa.result = action.finish(account=account, family_group=family_group, values=pa.values, key=str(pa.id))
+                else:
+                    pa.result = action.run(account=account, family_group=family_group, values=pa.values, **more)
+                if action.phone:  # Easy mode: the phone makes the last move too (actions/phone.py)
+                    from .actions.phone import finish_in_easy_mode
+
+                    finish_in_easy_mode(pa.result, card=pa.card, account=account, family_group=family_group)
                 pa.status = PendingAction.Status.DONE
     except (PermissionDeniedError, ValidationPlatformError) as exc:
         pa.result = {"reason": str(exc) or "It couldn't be done."}

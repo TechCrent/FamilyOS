@@ -46,6 +46,7 @@ def prepare_event(ctx, title: str, starts_at: str, ends_at: str = "", calendar: 
         location: Optional place.
         description: Optional details.
         all_day: True for an all-day event.
+        leave_blank: True only when they don't know the time yet and said to go ahead: the card leaves it for them.
     """
     return prepare(ctx.deps, "add_event", dict(title=title, starts_at=starts_at, ends_at=ends_at, calendar=calendar,
                                                location=location, description=description, all_day=all_day,
@@ -71,7 +72,7 @@ def prepare_maintenance_report(ctx, property: str, category: str, description: s
 
 def prepare_message(ctx, to: str, text: str) -> str:
     """Prepare a message to a family member. Nothing is sent: if the person taps Confirm, the conversation opens with
-    the text filled in and they press Send themselves.
+    the text filled in and they press Send themselves. Only when the result says "Send this message" is it being sent.
 
     Args:
         to: The family member's name.

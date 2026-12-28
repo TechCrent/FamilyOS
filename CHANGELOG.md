@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-28
+
+### Added
+
+- In Easy mode, FamilyAI sends a family message straight away, with Undo.
+- In Easy mode it also places the call and presses Send or Save in the app it opened, if you allowed those permissions.
+- FamilyAI can answer a message from its own notification, without opening the app, if you allowed it to read notifications.
+
+### Changed
+
+- Outside Easy mode nothing changes: you still press Send and Call yourself.
+
 ## [0.37.0] - 2026-12-28
 
 ### Added
