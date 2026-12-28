@@ -2,7 +2,7 @@
   "expo": {
     "name": "Family Circle",
     "slug": "familyos-outsider",
-    "version": "0.56.0",
+    "version": "0.72.1",
     "orientation": "default",
     "scheme": "familyos-outsider",
     "userInterfaceStyle": "automatic",
@@ -16,12 +16,13 @@
         "backgroundColor": "#000000"
       },
       "package": "com.familyos.outsider",
-      "versionCode": 69
+      "versionCode": 88
     },
     "plugins": [
       "./plugins/withTextSize",
       "./plugins/withOtherApp",
       "./plugins/withReleaseSigning",
+      "./plugins/withPhoneKinds",
       "expo-router",
       "expo-secure-store",
       "expo-asset",

@@ -5,6 +5,168 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.1] - 2026-12-28
+
+### Added
+- Family app: a slow shine on the **Next up** card, still when your phone asks for less movement.
+- Family app: choose several people at once to watch a request or read a report.
+### Changed
+- Amounts have commas and two decimals everywhere, also while you type them.
+- The middle priority of a task or repair is called **Medium**. Nothing stored changes.
+- In a group, **@all** is for everyone. The older @everyone still works. Names stand out in colour once a message is sent.
+- Each calendar says who can really see it: Family, Only me or Some people.
+- A date more than a week away shows its month instead of the weekday.
+- Console: the finance permissions page is laid out again, by fund, by person, approvers and children.
+### Fixed
+- An error in technical words is shown in plain ones, and a dropped connection says so.
+- Analytics no longer shows internal codes such as "D09".
+- Family app and Circle: links in the light theme are green, not brown.
+- Console: photos on stories and the archive, and the drawer of calendar links, have their proper look.
+
+## [0.72.0] - 2026-12-28
+
+### Added
+- Console: a group's rules in one place: who may send messages, use @everyone, add members and change its name and description.
+- Console: take a task off whoever is doing it, without choosing someone else.
+### Changed
+- Console: anyone the group's rules allow may add members or change its name there, not only admins.
+
+## [0.71.0] - 2026-12-28
+
+### Added
+- Console: a request to delete or correct money shows **before and after**, why, and who still has to answer.
+- Console: **approve with conditions**. The person who asked marks each one as met, with proof.
+- Console: review an emergency approval, and see who you are standing in for.
+### Changed
+- Console: the Approve buttons show only when the decision is yours to make.
+
+## [0.70.0] - 2026-12-28
+
+### Added
+- Console: **Money history** across every book you can read, with search and filters by period, kind of book, book, account and direction.
+- Console: a book's "started with" figures can use any two dates and chosen accounts.
+- Console: a deleted book can be restored from the Finance page, and waiting requests show there too.
+- Console: a link or notice about an investment opens that investment.
+
+## [0.69.0] - 2026-12-28
+
+### Added
+- **Accounts held by a relative who doesn't use the app**, such as a grandparent with the cash box. One or more people record the money for them.
+- When money leaves such an account, its other recorders and the approvers are told.
+### Changed
+- The console's Permissions page also shows who holds an account and who records it.
+
+## [0.68.0] - 2026-12-28
+
+### Added
+- **Split a shared cost** between several people, in equal parts or exact amounts. Each part becomes a debt that its sharer agrees to.
+- A sharer sees the total, their own part and who paid, and nothing about the others.
+
+## [0.67.0] - 2026-12-28
+
+### Added
+- **Debts between people**: money one person lent another. Only those two can see it. The console, the family manager and FamilyAI can't.
+- The other person agrees first, and it can be paid back in parts, changed, forgiven or marked as wrong.
+- A debt with someone outside the family is private to whoever wrote it.
+- Reminders 3 days before the date, on the day, and each week after.
+- "Add to my book" records a debt as a loan in your own book.
+
+## [0.66.0] - 2026-12-28
+
+### Added
+- **Family debt**: money a fund has borrowed, on a page of its own on the phone and in the console. It shows what was borrowed, repaid and is still owed, with the interest due today and the next payment.
+- Record a new loan into one of the fund's accounts, or a debt the family already had. Pay it back monthly, by one date, or with no date.
+- Reminders 7 days before a payment, on the day, and each week it is late.
+- Letting a debt go, cancelling one recorded by mistake, and undoing the last repayment each need another adult's approval.
+### Changed
+- Interest on a loan the family borrowed that a payment didn't cover now stays owed. Before, it was dropped.
+
+## [0.65.0] - 2026-12-28
+
+### Added
+- A business or a property can have **its own book** in Finance, with a **Money** section on its page: money in, money out and what is left, for any period.
+- **Verified rent, tenants' deposits and finished repairs** can be put in that book, once each, when someone chooses to. A deposit is kept as money owed back, never as income. Paying it back can keep a part, with a reason.
+- The money page groups books into **Funds, Businesses, Properties and Personal**, each with its own total. Money history can be filtered the same way on the phone.
+- Rent can be recorded in the console with the day it was received.
+### Changed
+- Seeing a business no longer tells you which book it uses unless you can open that book.
+- A book used by a business or property can't be deleted until it is taken off it.
+
+## [0.64.0] - 2026-12-28
+
+### Added
+- A workflow step that may not be needed can be marked **Not needed**, so the workflow can still finish. An example is asking a fund for money when an event costs nothing.
+- Steps that matter can't be left out, and neither can one whose request is waiting for a decision.
+
+## [0.63.0] - 2026-12-28
+
+### Added
+- When you start a workflow on the phone, **choose who takes part**. They are told, can see it and can do its steps. Or start on your own.
+- A workflow shows who is taking part.
+
+## [0.62.2] - 2026-12-28
+
+### Fixed
+- The message box **grows as you type**, up to about six lines, then scrolls inside itself. The last message stays in sight. It works the same on the phone, in a browser and in the console.
+- @names turn green while you type them on the phone too, as they already did in the console.
+
+## [0.62.1] - 2026-12-28
+
+### Fixed
+- Task colours mean the same everywhere, on the phone and in the console: **gray** until accepted, **yellow** until finished, **red** when late, **green** when done.
+- "For you" on Home says where a task stands ("Accepted, due tomorrow"), and one you finish stays there in green until the end of the day.
+
+## [0.62.0] - 2026-12-28
+
+### Added
+- **Subtasks while creating a task**, each with its own person and date. They are made together with the task, or not at all if one is wrong.
+- A task always shows its subtasks and how many are done, and a subtask says which task it belongs to. Lists say "2 of 3 subtasks done".
+
+### Fixed
+- Undoing a new task takes its subtasks and their notices away too.
+
+## [0.61.0] - 2026-12-28
+
+### Added
+- A task can have a **description**, written when you create it and shown on its page, on the phone and in the console.
+
+## [0.60.0] - 2026-12-28
+
+### Added
+- The vault opens with **the phone's own lock**: fingerprint, PIN, pattern or password, and face where the phone allows it for apps. Turn it on inside the vault. Your passphrase always works too.
+
+### Fixed
+- When the phone's lock doesn't open the vault, the app says why in plain words and what to do. A saved key that stopped working is forgotten instead of offered again.
+
+### Security
+- The key is made in the phone's secure hardware, can't be taken out, and works only after the lock is passed, each time. A phone that can't do that isn't offered it.
+
+## [0.59.0] - 2026-12-28
+
+### Added
+- In `MONTHLY_COSTS`, a bill can name its plan and a monthly minimum: `Server (Pro)=20+, Domain=1`. The `+` means at least that much, and the total then says "from".
+
+### Fixed
+- One cost that can't be read or counted no longer spoils the rest: it keeps its row in Operations and says why.
+
+## [0.58.0] - 2026-12-28
+
+### Added
+- The family app can open FamilyAI, or download it if it isn't on the phone: **FamilyAI → The app**.
+- The download page it opens is for FamilyAI alone. Its link gives no other app, and works for 30 days.
+
+## [0.57.0] - 2026-12-28
+
+### Added
+- **Two files for each phone app**: one for 64-bit phones and one for 32-bit phones. Each phone gets its own, and nobody is told until both are uploaded.
+- Operations → Phone apps shows how much room the server has, measured live, and what the next update will need. A file that won't fit is refused before it is sent.
+- **Older phone?** on the download pages gives the 32-bit file.
+
+### Fixed
+- An app file missing a part it needs to open, a test-only file, or one for computer emulators is refused with the reason.
+
+Files already published stay out as the 64-bit ones. The next version of each app needs two files: [how to build them](docs/setup/app-updates.md).
+
 ## [0.56.0] - 2026-12-28
 
 ### Added

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch } from "./api";
+import { plainError } from "./plainError";
 import { getFamilyGroupId, getToken } from "./session";
 
 export type ApiFailure = Error & { code?: string; status?: number; details?: unknown };
@@ -21,7 +22,7 @@ export function apiPost<T>(path: string, body?: unknown, method: "POST" | "PATCH
 }
 
 export function errorMessage(error: unknown, fallback = "Something went wrong"): string {
-  return error instanceof Error && error.message ? error.message : fallback;
+  return plainError(error, fallback);
 }
 
 /** True when the server refused the caller, as opposed to failing. Sections may hide on this. */

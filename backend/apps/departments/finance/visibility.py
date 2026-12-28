@@ -32,7 +32,7 @@ def _book_reason(a) -> str:
     elif a.guardian:
         reason = "Looks after their money"
     elif a.keeper:
-        reason = "Keeps some of its money"
+        reason = "Keeps or records some of its money"
     elif a.approve:
         reason = "Approves releases"
     elif a.manage:

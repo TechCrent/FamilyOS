@@ -72,14 +72,14 @@ def test_your_late_task_is_suggested_with_why_and_stays_dismissed_until_the_date
     tasks.create_task(account=kofi, family_group=family_group, title="Kofi's own", assignee=kofi, due_date=today)
     found = [s for s in home.suggestions(account=ama, family_group=family_group) if s["kind"] == "deadline"]
     assert [s["title"] for s in found] == ["Renew the car tax"]  # never someone else's task
-    assert found[0]["why"] == "Assigned to you, was due yesterday." and found[0]["open"] == {"kind": "task", "id": str(t.id)}
+    assert found[0]["why"] == "Accepted, was due yesterday." and found[0]["open"] == {"kind": "task", "id": str(t.id)}
     c = _client("ama", family_group)
     assert c.post("/api/v1/dashboards/home/suggestions/dismiss/", {"key": found[0]["key"]}, format="json").status_code == 204
     assert found[0]["key"] not in _keys(ama, family_group)
     t.due_date = today + datetime.timedelta(days=1)  # a new due date is a new reminder
     t.save(update_fields=["due_date"])
     again = [s for s in c.get("/api/v1/dashboards/home/suggestions/").json() if s["kind"] == "deadline"]
-    assert again and again[0]["why"] == "Assigned to you, due tomorrow."
+    assert again and again[0]["why"] == "Accepted, due tomorrow."
 
 
 @pytest.mark.django_db
@@ -118,6 +118,38 @@ def test_home_is_for_family_members_only(family_group, people):
         home.suggestions(account=stranger, family_group=family_group)
     with pytest.raises(PermissionDeniedError):
         home.home_widgets(account=stranger, family_group=family_group)
+
+
+def _shown(account, family_group, task):
+    row = next((s for s in home.suggestions(account=account, family_group=family_group) if s["open"].get("id") == str(task.id)), None)
+    return (row["tone"], row["why"]) if row else None
+
+
+@pytest.mark.django_db
+def test_a_tasks_colour_and_words_follow_its_status(family_group, people):
+    from apps.departments.tasks.models import Task
+
+    ama, kofi = people["ama"], people["kofi"]
+    today = timezone.localdate()
+    tomorrow = today + datetime.timedelta(days=1)
+    t = tasks.create_task(account=kofi, family_group=family_group, title="Paint the gate", assignee=ama, due_date=tomorrow)
+    see = lambda: _shown(ama, family_group, t)  # noqa: E731
+    assert see() == ("neutral", "Waiting for you to accept, due tomorrow.")
+    tasks.perform_action(account=ama, task=t, action="accept")
+    assert see() == ("warning", "Accepted, due tomorrow.")
+    for status, words in (("in_progress", "In progress"), ("on_hold", "On hold"), ("blocked", "Blocked"), ("under_review", "Waiting for review")):
+        Task.objects.filter(id=t.id).update(status=status)
+        assert see() == ("warning", f"{words}, due tomorrow.")
+    # Overdue is red whatever the status.
+    yesterday = today - datetime.timedelta(days=1)
+    for status in ("assigned", "on_hold", "under_review"):
+        Task.objects.filter(id=t.id).update(status=status, due_date=yesterday)
+        assert see()[0] == "danger" and see()[1].endswith(", was due yesterday.")
+    # Finished: green until the end of that day.
+    Task.objects.filter(id=t.id).update(status="completed", completed_at=timezone.now())
+    assert see() == ("success", "Finished today.")
+    Task.objects.filter(id=t.id).update(completed_at=timezone.now() - datetime.timedelta(days=1))
+    assert see() is None
 
 
 @pytest.mark.django_db

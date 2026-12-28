@@ -365,7 +365,7 @@ def test_recording_a_payment_is_sensitive_and_needs_manage_access(family_group, 
     deps = Ctx(account=ama, family_group=family_group)
     out = pending.prepare(deps, "record_due_payment", {"contributor": "kofi", "fund": "welfare", "amount": "30"})
     pa = PendingAction.objects.get(id=deps.cards[0])
-    assert pa.kind == "sensitive" and ["Amount received", "30 GHS"] in pa.card["rows"], out
+    assert pa.kind == "sensitive" and ["Amount received", "GHS 30.00"] in pa.card["rows"], out
     assert ["Into", "Fund bank account"] in pa.card["rows"]
     # A tap alone isn't enough: it needs the password (or, in FamilyAI, the phone's lock).
     with pytest.raises(PermissionDeniedError):
@@ -378,7 +378,7 @@ def test_recording_a_payment_is_sensitive_and_needs_manage_access(family_group, 
     assert done["status"] == "done" and due.amount_paid == Decimal("30") and due.status == "partially_paid"
     assert done["result"]["type"] == "FinancialEntity" and done["result"]["id"] == str(entity.id)
     # More than is owed is refused when the card is made.
-    assert "more than the 20" in pending.prepare(Ctx(account=ama, family_group=family_group), "record_due_payment",
+    assert "more than the GHS 20.00" in pending.prepare(Ctx(account=ama, family_group=family_group), "record_due_payment",
                                                  {"contributor": "Kofi", "amount": "25"})
 
 

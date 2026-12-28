@@ -56,7 +56,7 @@ class Task(UUIDPrimaryKeyModel, TimeStampedModel):
     class Priority(models.TextChoices):  # §5.3
         CRITICAL = "critical", "Critical"
         HIGH = "high", "High"
-        NORMAL = "normal", "Normal"
+        NORMAL = "normal", "Medium"
         LOW = "low", "Low"
         OPTIONAL = "optional", "Optional"
 

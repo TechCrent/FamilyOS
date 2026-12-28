@@ -4,6 +4,7 @@ import { errorText } from "@/lib/api";
 import type { ActionCard, AssistantTask, CardField } from "@/lib/assistant";
 import { useSession } from "@/lib/session";
 import { DateField } from "./DateField";
+import { MoneyField } from "./MoneyField";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
 import { TimeField } from "./TimeField";
@@ -105,6 +106,7 @@ function OneField({ f, value, onChange }: { f: CardField; value: string | string
       </>
     );
   }
+  if (f.kind === "number" && f.money) return <MoneyField label={f.label} value={text} onChangeText={onChange} />;
   const long = f.kind === "long" || f.kind === "lines";
   return (
     <TextField label={f.label} value={text} multiline={long} hint={f.kind === "lines" ? "One on each line" : undefined}

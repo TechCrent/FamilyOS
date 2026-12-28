@@ -29,7 +29,7 @@ export type Msg = {
   removed?: boolean;
   removed_reason?: string;
   edited?: boolean;
-  /** Usernames the server recorded as @mentioned, and whether @everyone counted. */
+  /** Usernames the server recorded as @mentioned, and whether @all counted. */
   mentions?: string[];
   mentions_everyone?: boolean;
   reply_to?: { id: string; author: string | null; snippet: string; hidden: boolean } | null;
@@ -268,7 +268,7 @@ export function Composer({ convId, isAdmin, canPost, members = [], canMentionEve
   const at = mentionAt(draft, cursor);
   const suggestions = at
     ? suggest([
-        ...(canMentionEveryone ? [{ username: "everyone", name: "Everyone in this group" }] : []),
+        ...(canMentionEveryone ? [{ username: "all", name: "Everyone in this group" }] : []),
         ...(aiAvailable ? [{ username: "ai", name: "FamilyAI" }] : []),
         ...members.filter((m) => m.username !== me),
       ], at.query)
@@ -495,11 +495,6 @@ export function usePinned(convId: string) {
 export function adminActions(convId: string, onChanged: () => void, onError: (e: string) => void) {
   const policy = (body: Record<string, unknown>) => call(`/conversations/${convId}/policy/`, "POST", body);
   return {
-    // The group's rule for people added later; members keep what they were given.
-    history: (on: boolean) =>
-      void call(`/conversations/${convId}/`, "PATCH", { history_visible_to_new_members: on }).then(onChanged).catch((err: Error) => onError(err.message)),
-    announcementOnly: () => void policy({ posting_policy: "admins" }).then(onChanged).catch((err: Error) => onError(err.message)),
-    everyone: () => void policy({ posting_policy: "everyone" }).then(onChanged).catch((err: Error) => onError(err.message)),
     pause: () =>
       void askForm({
         title: "Pause someone's posting",

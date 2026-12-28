@@ -11,7 +11,8 @@ reversed, and the reversal stays in the history.
 
 ## Books, and who may do what
 
-A book is a set of accounts: a family fund, a welfare fund, or one person's own money.
+A book is a set of accounts: a family fund, a welfare fund, the money of a business or property, or one person's own money. The money
+page groups them: Funds, Businesses, Properties and Personal, each with its own total.
 
 | Who | What they may do |
 |---|---|
@@ -27,6 +28,18 @@ allows it.
 
 Every account of a fund has one keeper: the person who really holds that money. Only they move it. What a manager or the
 console records in someone else's account waits for its keeper's yes, and counts in no total until then.
+
+### Money held by a relative who doesn't use the app
+
+An account can be held by a relative instead, such as a grandparent with the cash box. One or more people record it for them.
+
+- Any one recorder does what a keeper does: records money in and out, and confirms what others recorded.
+- When money leaves the account, the other recorders and the approvers are told.
+- A recorder can't approve and pay their own request.
+- The holder must be a living adult of the family. The console or a family finance administrator changes the holder and recorders,
+  and must say why. A living relative who starts using the app can be made its keeper.
+
+### Handing over
 
 A keeper can hand an account over. The new keeper counts the money first, and a different amount is written down beside the books.
 
@@ -47,6 +60,59 @@ balance, such as an exchange difference, it has a line of its own.
 
 The money page shows two totals that never overlap: money in funds, and money invested. Different currencies are listed next to each
 other, never added together.
+
+## Businesses and properties
+
+A business or a property can have **one book of its own**. Someone who manages it creates the book, or picks one they already manage.
+Its page then has a **Money** section: money in, money out and what is left, for any period.
+
+| Money | In the book |
+|---|---|
+| Rent someone has verified | Rental income |
+| A tenant's deposit | Money you owe back. It is never counted as income |
+| A deposit paid back | Clears what was held. Any part you keep becomes income, with the reason |
+| A finished repair | Property and maintenance |
+
+- **Nothing is recorded by itself.** Each item says "Not in Finance yet" until someone puts it there, once.
+- Seeing a property doesn't show you its money, and seeing the book doesn't open the property.
+- A property owned by a business uses that business's book until it has its own.
+- A book can't be changed or removed while it holds a tenant's deposit.
+
+## Money the family owes
+
+**Family debt** is money a fund has borrowed. It has a page of its own, with the total still owed in each currency.
+
+| You choose | Options |
+|---|---|
+| **Who lent it** | Someone in the family, or any name |
+| **Where it went** | Into one of the fund's accounts, or it is a debt the family already had |
+| **How it's paid back** | Monthly payments, one date, or no date |
+
+- Pay it back in parts. Interest is simple, by the day, and is taken first. Unpaid interest stays owed and never earns interest.
+- The lender can't record a repayment to themselves.
+- Reminders come 7 days before a payment, on the day, and each week it is late.
+- Letting a debt go, cancelling one recorded by mistake, and undoing the last repayment each need **another adult's yes**.
+- Borrowed money isn't income, and the debt is shown apart from the funds.
+
+## Debts between people
+
+Money one person lent another, such as a bus fare. **Only the two people on a debt can see it, or that it exists.** That includes
+the console, the family manager and FamilyAI. A locked phone shows only "A debt needs your answer".
+
+- The other person is asked to agree. The debt counts once they do. A no needs a reason.
+- Pay back in parts. When the person who owes records a payment, the lender confirms it.
+- The lender can forgive all or part of it. Changing an agreed debt needs the other person's yes.
+- Either can say something is wrong. It stays marked until both close it.
+- A debt with someone outside the family is private to whoever wrote it, and nobody is told.
+- **Add to my book** records it as a loan in your own book. It is never income, and never automatic.
+
+### Split a shared cost
+
+Who paid, the total, and who shares it: in equal parts, or exact amounts that must add up. In equal parts, any cents left over are
+the payer's. Each part becomes a debt of its own that its sharer agrees to. A sharer sees the total, their own part and who paid,
+never the others' parts or answers.
+
+Debts are for family members aged 18 and over. Nothing about these debts is written in the activity log.
 
 ## Investments
 

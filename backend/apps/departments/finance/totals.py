@@ -22,6 +22,7 @@ from rest_framework.views import APIView
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.home import home_currency
 
+from . import area_money
 from . import investments as inv_s
 from . import services
 from .ledger import money
@@ -83,6 +84,17 @@ def _invested(account, family, books) -> dict:
             "currencies": [{"currency": c, "principal": str(v)} for c, v in sorted(principal.items())]}
 
 
+def _debts(account, books) -> dict:
+    """What the family still owes on money it borrowed, per currency: only debts of books this person may see the records of
+    (family_debt.may_see). Apart from the funds and the investments, which it never reduces."""
+    from . import family_debt as fd
+    from .models import Loan
+
+    seen = [e for e in books if fd.may_see(account, e)]
+    loans = list(Loan.objects.filter(entity__in=seen, direction=Loan.Direction.BORROWED, status=Loan.Status.ACTIVE))
+    return {"count": len(loans), "currencies": fd.totals(loans)}
+
+
 def _main_first(rows: list[dict], books) -> list[dict]:
     """The currency most of the books use comes first (the server's own when nothing says otherwise)."""
     used = Counter(e.primary_currency for e in books)
@@ -96,7 +108,10 @@ def totals_for(account, family) -> dict:
     funds = _main_first(_held(counted), counted)
     invested = _invested(account, family, visible)
     invested["currencies"] = _main_first([{**r, "currency": r["currency"]} for r in invested["currencies"]], counted)
-    return {"funds": {"books": len(counted), "currencies": funds}, "invested": invested,
+    debts = _debts(account, counted)
+    debts["currencies"] = _main_first(debts["currencies"], counted)
+    groups = [{**g, "currencies": _main_first(g["currencies"], counted)} for g in area_money.group_totals(counted)]
+    return {"funds": {"books": len(counted), "currencies": funds, "groups": groups}, "invested": invested, "debts": debts,
             "note": "Money in investments is not in the funds' balances: the two are never added together."}
 
 

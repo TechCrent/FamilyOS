@@ -74,6 +74,13 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("tap:Start|tap:Mark as done|tap:Mark done|tap:Submit for review", "Tap this button as you go: start it, then finish it."),
         field("Write to everyone on this task", "Ask a question or give an update here."),
       ] },
+      { id: "subtasks", title: "Split a task into smaller ones", words: "subtask part break down share steps", steps: [
+        tab("tasks", "Tasks"),
+        page("Mine"),
+        first("Tap the task.", "You have no tasks yet. When you do, tap one here."),
+        see("tap:Add subtask", "Add each part here, with who does it and when it's due."),
+        see("tap:Mark as done|tap:Mark done|tap:Submit for review|tap:More actions", "Finish every part first, then the task itself."),
+      ] },
       { id: "change-task", title: "Change, repeat or hand over a task", words: "edit due date subtask unassign", steps: [
         tab("tasks", "Tasks"),
         page("Mine"),
@@ -162,7 +169,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         { target: "book.first", text: "Tap the book.", press: true, none: "You have no books yet." },
         tap("Add", "Tap Add, beside Accounts.", { none: "Only a book's managers can add accounts." }),
         field("Name", "Name it, such as your bank."),
-        field("Who keeps this money", "Choose the person who holds it. Your own books don't ask."),
+        field("Who has this money", "Choose their keeper, or a relative and who records it. Your own books don't ask."),
         field("Kind", "Bank, mobile money, cash or another place. Choose Multi-account if it's kept in more than one."),
       ] },
       { id: "invest", title: "Add an investment", words: "t-bill crypto shares mine own", steps: [
@@ -495,7 +502,7 @@ export const GUIDE_AREAS: GuideArea[] = [
       { id: "workflow", title: "Start a step-by-step checklist", words: "workflow process", steps: [
         ...more("workflows", "Workflows"),
         tap("Start a workflow", "Tap Start a workflow, at the top."),
-        see("row", "Choose one. Its steps are made for you."),
+        see("row", "Choose one, then who takes part, or start on your own."),
       ] },
       { id: "family-log", title: "See or dispute what an admin changed", words: "log history", steps: [
         ...more("family-log", "Family log"),

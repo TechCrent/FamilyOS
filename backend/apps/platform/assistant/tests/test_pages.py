@@ -92,7 +92,8 @@ def test_secrets_and_closed_records_are_taken_out():
     cleaned = pages._clean({
         "name": "Ama", "setup_code": "123456", "access_token": "x", "photo_url": "http://x", "blood_group": "O",
         "currency_code": "GHS", "rows": [
-            {"title": "Emergency", "source_object_type": "Incident"}, {"title": "Case", "department": "D12"},
+            {"title": "Emergency", "source_object_type": "Incident"}, {"title": "Ama says you owe them GHS 500", "source_object_type": "PersonDebt"},
+             {"title": "Case", "department": "D12"},
             {"title": "Vault item", "department": "D15"}, {"title": "Report", "classification": "highly_confidential"},
             {"title": "Scan", "category": {"code": "health-welfare"}}, {"title": "Rift", "sensitivity": "restricted"},
             {"title": "Lunch", "department": "D08"}]})

@@ -8,6 +8,7 @@
  */
 import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { RecordDocuments } from "@/components/RecordDocuments";
+import { AreaMoney } from "../finance/areaMoney";
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
@@ -294,6 +295,7 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
     ...(listed("compliance", !!b.licences) ? [{ id: "compliance", label: "Compliance" }] : []),
     ...(listed("contracts", !!b.parties || !!b.contracts) ? [{ id: "contracts", label: "Contracts" }] : []),
     ...(listed("projects", !!b.projects) ? [{ id: "projects", label: "Projects" }] : []),
+    ...(has("manage") || has("read:finance") ? [{ id: "money", label: "Money" }] : []),
     ...(has("read:documents") ? [{ id: "documents", label: "Documents" }] : []),
     ...(has("manage") ? [{ id: "settings", label: "Settings" }] : []),
     ...(b.events?.length ? [{ id: "history", label: "History" }] : []),
@@ -321,6 +323,7 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
       </p>
       <SectionNav label="Workspace sections" kind="line" sections={sections} value={current || ""} onChange={setSection} />
       <div className="property-module">
+      {current === "money" ? <AreaMoney kind="business" id={b.id} /> : null}
       {current === "people" && b.members ? (
         <section aria-label="Workspace">
           <h3>Workspace people</h3>

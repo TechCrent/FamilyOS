@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ago, cardLine, detailRows, money, overallLine, size, statusTone, uptimeRuns } from "../src/lib/opsOverview.ts";
+import { ago, cardLine, detailRows, money, overallLine, size, statusTone, uptimeRuns, countedHow } from "../src/lib/opsOverview.ts";
 
 const card = (key, status, detail = {}) => ({ key, name: key, parts: [key], status, latency_ms: 3, detail, checked_at: null,
   uptime: { hours: [], percent: null } });
@@ -65,4 +65,12 @@ test("details are in plain words and leave out what is technical or empty", () =
   assert.deepEqual(detailRows({ sender: "resend", address_refused: true }),
     [["Sent through", "Resend"], ["This server's address", "Refused by the email service"]]);
   assert.equal(size(1024), "1.0 GB");
+});
+
+test("a cost says how it is counted, or why it is missing", () => {
+  const row = { key: "a", name: "Server", kind: "fixed", plan: "Pro", at_least: false, why: "", spent_usd: 20, spent_local: null, month_end_estimate_usd: 20, month_end_estimate_local: null };
+  assert.equal(countedHow(row), "Set by you");
+  assert.equal(countedHow({ ...row, at_least: true }), "Set by you: at least this, more with use");
+  assert.equal(countedHow({ ...row, kind: "metered", questions: 3 }), "3 questions this month");
+  assert.equal(countedHow({ ...row, why: "It couldn't be counted." }), "It couldn't be counted.");
 });

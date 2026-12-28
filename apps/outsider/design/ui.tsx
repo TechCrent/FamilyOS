@@ -54,7 +54,7 @@ export const BRAND = "#52B788";
 
 /** Green for words and line icons: the brand's green on dark, a deeper one on light pages so it stays readable. */
 export function greenText(colors: ThemeTokens) {
-  return colors.bg === "#090909" ? colors.accent : colors.warning;
+  return colors.bg === "#090909" ? colors.accent : colors.success;
 }
 
 const LOGO = require("../assets/brand/logo-mark.png");

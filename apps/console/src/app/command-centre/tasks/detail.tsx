@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/Button";
 import { DetailHeader, DetailSection, Facts } from "@/components/ui/Detail";
 import { list, optional, text, type FormValues } from "@/components/ui/FormDialog";
 import { addEach, usePersonNames } from "@/lib/addMany";
-import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
 import { NewButton } from "@/components/ui/NewButton";
@@ -16,7 +15,9 @@ import { Notice } from "@/components/ui/Notice";
 import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
-import { formatDate, formatDateTime, formatDue, labelFor, statusTone } from "@/lib/format";
+import { taskTone } from "@/lib/taskTone";
+import { formatDate, formatDateTime, formatDue, labelFor, priorityLabel, statusTone } from "@/lib/format";
+import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Part, Split } from "@/components/ui/Split";
 
@@ -42,7 +43,9 @@ type Detail = {
   accountable: string[];
   participants: Participant[];
   checklist: { id: string; text: string; done: boolean; done_by: string | null }[];
-  subtasks: { id: string; title: string; status: string; assignee: string | null; due_date: string | null }[];
+  subtasks: { id: string; title: string; status: string; assignee: string | null; due_date: string | null; overdue?: boolean }[];
+  hidden_subtasks?: number;
+  parent?: { id: string; title: string } | null;
   dependencies: { id: string; title: string; status: string; done: boolean }[];
   blockers: string[];
   comments: { id: string; author: string; kind: string; body: string; at: string }[];
@@ -92,7 +95,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 }) {
   const [d, setD] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [draft, setDraft] = useState({ item: "", sub: "", comment: "" });
+  const [draft, setDraft] = useState({ item: "", comment: "" });
   const [commentKind, setCommentKind] = useState("comment");
   const personName = usePersonNames("username");
 
@@ -120,6 +123,8 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 
   const base = `/tasks/${d.id}`;
   const done = d.checklist.filter((c) => c.done).length;
+  const counted = d.subtasks.filter((s) => s.status !== "cancelled");
+  const finished = counted.filter((s) => s.status === "completed" || s.status === "verified").length;
   const working = d.is_mine || d.can_manage;
   const pending = d.participants.find((p) => p.is_me && p.response === "pending");
   const actions = actionsFor(d);
@@ -135,9 +140,9 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       submitLabel: "Save",
       fields: [
         { name: "title", label: "Title", type: "text", required: true, defaultValue: d!.title },
-        { name: "description", label: "Details", type: "textarea", defaultValue: d!.description || "" },
+        { name: "description", label: "Description", type: "textarea", defaultValue: d!.description || "" },
         { name: "priority", label: "Priority", type: "select", defaultValue: d!.priority || "normal",
-          options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ value: x, label: labelFor(x) })) },
+          options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ value: x, label: priorityLabel(x) })) },
         { name: "due_date", label: "Due", type: "date", defaultValue: d!.due_date || "" },
         { name: "requires_verification", label: "Checked before it counts as done", type: "checkbox", defaultValue: d!.requires_verification },
       ],
@@ -164,6 +169,13 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
     }
   }
 
+  async function takeOff() {
+    const names = d!.assignees.map(nameOf).join(" and ");
+    if (await askConfirm("Nobody will be doing it until you choose someone again.", { title: `Take the task off ${names}?`, confirmLabel: "Take it off", destructive: true })) {
+      await write(() => apiPost(`${base}/assign/`, { assignee: null }), "Taken off them.");
+    }
+  }
+
   function addPerson() {
     void askForm({
       title: "Add someone to this task",
@@ -182,10 +194,25 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       intro: "They become the person doing it. Who owns it does not change.",
       submitLabel: "Hand over",
       fields: [
-        { name: "username", label: "Hand to", type: "person", valueKey: "username", required: true },
+        { name: "username", label: "Hand to", type: "person", valueKey: "username", required: true, taken: d!.assignees },
         { name: "reason", label: "Why", type: "textarea", required: true },
       ],
       onSubmit: (v: FormValues) => write(() => apiPost(`${base}/handover/`, { username: text(v, "username"), reason: text(v, "reason") }), "Handed over."),
+    });
+  }
+
+  function addSubtask() {
+    void askForm({
+      title: "Add a subtask",
+      submitLabel: "Add",
+      fields: [
+        { name: "title", label: "Title", type: "text", required: true },
+        { name: "assignee", label: "Who does it (optional)", type: "person", valueKey: "username" },
+        { name: "due_date", label: "Due (optional)", type: "date" },
+      ],
+      onSubmit: (v: FormValues) => write(() => apiPost(`${base}/subtasks/`, {
+        title: text(v, "title"), assignee: text(v, "assignee") || null, due_date: text(v, "due_date") || null,
+      }), "Subtask added."),
     });
   }
 
@@ -255,6 +282,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
     ...rest.map((a) => ({ label: a.label, onSelect: () => onAct(subject, a) })),
     { label: "Edit details", onSelect: editTask, hidden: !can.edit },
     { label: d.assignee ? "Change who it's for" : "Assign", onSelect: assignTask, hidden: !can.assign },
+    { label: "Take it off them", onSelect: () => void takeOff(), hidden: !can.assign || !d.assignees.length, destructive: true },
     { label: "Hand over", onSelect: handOver, hidden: d.can ? !can.handover : !(d.is_mine && !FINISHED.includes(d.status)) },
     { label: "Add someone", onSelect: addPerson, hidden: !structure },
     { label: d.series ? "Stop repeating" : "Repeat", hidden: !structure || (!d.series && !d.due_date) || (d.series ? !d.series.active : false),
@@ -270,6 +298,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
         title={d.title}
         subtitle={d.due_date ? `${formatDue(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : "No due date"}
         status={d.status}
+        tone={taskTone(d)}
         primary={primary ? <Button type="button" onClick={() => onAct(subject, primary)}>{primary.label}</Button> : null}
         menu={<ActionMenu actions={menu} />}
       />
@@ -288,6 +317,11 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
 
       <Split label="Task">
         <Part label="Details">
+          {d.description ? (
+            <DetailSection title="Description" isEmpty={false} empty="">
+              <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{d.description}</p>
+            </DetailSection>
+          ) : null}
           <Facts
             items={[
               ["Accountable", d.accountable.map(nameOf).join(", ") || "Nobody named"],
@@ -295,6 +329,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
               ["Done by", nameOf(d.completed_by) || null],
               ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
               ["Project", d.project?.name],
+              ["Part of", d.parent ? <button key="parent" type="button" className="link" onClick={() => onOpen(d.parent!.id)}>{d.parent.title}</button> : null],
               ["Repeats", d.series ? `${d.series.interval > 1 ? `Every ${d.series.interval} ` : ""}${labelFor(d.series.frequency).toLowerCase()}${d.series.until ? ` until ${formatDate(d.series.until)}` : ""}${d.series.active ? "" : " (stopped)"}` : null],
               ["Reminders", d.can_manage || d.is_mine ? (said(d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440), !d.due_time)) : null],
               ["Snoozed until", d.reminders_snoozed_until ? formatDate(d.reminders_snoozed_until) : null],
@@ -364,7 +399,12 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
         </Part>
 
         <Part label="Subtasks" count={d.subtasks.length}>
-          <DetailSection title="Subtasks" isEmpty={!d.subtasks.length && !d.can_manage} empty="No subtasks.">
+          <DetailSection
+            title={counted.length ? `Subtasks · ${finished} of ${counted.length} done` : "Subtasks"}
+            isEmpty={!d.subtasks.length && !d.hidden_subtasks}
+            empty="No subtasks."
+            action={structure && !FINISHED.includes(d.status) ? <Button type="button" variant="quiet" size="small" onClick={addSubtask}>Add</Button> : null}
+          >
             {d.subtasks.length ? (
               <ul className="plain-list">
                 {d.subtasks.map((s) => (
@@ -372,18 +412,13 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
                     <button type="button" className="link" onClick={() => onOpen(s.id)}>{s.title}</button>
                     <span className="cluster">
                       <span className="muted small">{s.assignee ? nameOf(s.assignee) : "Unassigned"}{s.due_date ? ` · ${formatDue(s.due_date)}` : ""}</span>
-                      <Status tone={statusTone(s.status)}>{labelFor(s.status)}</Status>
+                      <Status tone={taskTone(s)} asOnHome>{labelFor(s.status)}</Status>
                     </span>
                   </li>
                 ))}
               </ul>
             ) : null}
-            {d.can_manage ? (
-              <form className="inline-add" onSubmit={(e) => { e.preventDefault(); void write(() => apiPost(`${base}/subtasks/`, { title: draft.sub }), undefined, { sub: "" }); }}>
-                <input aria-label="New subtask" value={draft.sub} onChange={(e) => setDraft({ ...draft, sub: e.target.value })} placeholder="Break it down into a subtask" required />
-                <Button type="submit" variant="secondary" size="small">Add</Button>
-              </form>
-            ) : null}
+            {d.hidden_subtasks ? <p className="muted small">{d.hidden_subtasks} more you can&apos;t see.</p> : null}
           </DetailSection>
 
           <DetailSection
@@ -397,7 +432,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
                 <li key={x.id}>
                   <span>{x.title}</span>
                   <span className="cluster">
-                    <Status tone={x.done ? "success" : statusTone(x.status)}>{x.done ? "Done" : labelFor(x.status)}</Status>
+                    <Status tone={x.done ? "success" : taskTone(x)} asOnHome>{x.done ? "Done" : labelFor(x.status)}</Status>
                     {structure ? (
                       <Button type="button" size="small" variant="quiet" onClick={() => void removeDependency(x.id, x.title)}>Remove</Button>
                     ) : null}

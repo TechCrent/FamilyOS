@@ -24,6 +24,7 @@ OG_SIZE = (1200, 630)
 # What each kind of link says about itself in a chat or social preview. Fixed words only.
 PREVIEWS = {
     "apps": ("family", "Get the apps", "Download the family apps for Android."),
+    "familyai-app": ("ai", "Get FamilyAI", "Download FamilyAI for Android."),
     "circle-app": ("circle", "Get the app", "Download the app and join."),
     "rsvp": ("family", "You're invited", "Reply to your invitation."),
     "reset": ("family", "Choose a new password", "Reset your password."),

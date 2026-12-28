@@ -68,7 +68,9 @@ def _serialize(task: Task, account) -> dict:
 def _detail(task: Task, account) -> dict:
     """Everything about one task, for people who can see it."""
     data = _serialize(task, account)
+    parent = task.parent if task.parent_id and services.can_view(account=account, task=task.parent) else None
     data.update({
+        "parent": {"id": str(parent.id), "title": parent.title} if parent else None,
         "rings": rings.is_on(account=account, kind="Task", object_id=task.id),
         "accountable": [a.username for a in work.accountable_accounts(task)],
         "participants": [{"id": str(p.id), "username": p.account.username, "role": p.role, "response": p.response,
@@ -77,7 +79,7 @@ def _detail(task: Task, account) -> dict:
         "checklist": [{"id": str(c.id), "text": c.text, "done": c.done_at is not None,
                        "done_by": c.done_by.username if c.done_by_id else None} for c in task.checklist.select_related("done_by")],
         "subtasks": [{"id": str(t.id), "title": t.title, "status": t.status, "assignee": t.assignee.username if t.assignee_id else None,
-                      "due_date": t.due_date} for t in task.subtasks.select_related("assignee").exclude(status=Task.Status.ARCHIVED)
+                      "due_date": t.due_date, "overdue": work.is_overdue(t)} for t in task.subtasks.select_related("assignee").exclude(status=Task.Status.ARCHIVED).order_by("created_at")
                      if services.can_view(account=account, task=t)],
         "hidden_subtasks": sum(1 for t in task.subtasks.exclude(status=Task.Status.ARCHIVED) if not services.can_view(account=account, task=t)),
         "dependencies": [{"id": str(d.id), "depends_on_id": str(d.depends_on_id),
@@ -116,6 +118,16 @@ def _accounts(usernames):
     if not isinstance(usernames, list) or not all(isinstance(u, str) for u in usernames):
         raise ValidationPlatformError("assignees is a list of usernames.")
     return [_account(u) for u in usernames if u.strip()]
+
+
+def _new_subtasks(rows) -> list[dict]:
+    """The subtasks written in the New task form: a title each, with an optional person and due date."""
+    if rows in (None, ""):
+        return []
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise ValidationPlatformError("subtasks is a list, each with a title.")
+    return [{"title": str(r.get("title") or "").strip(), "assignee": _account(r.get("assignee")),
+             "due_date": _date(r.get("due_date"))} for r in rows]
 
 
 def _account(username):
@@ -177,6 +189,17 @@ def _admin_filters(tasks, params):
     return tasks
 
 
+def _row(account, tasks):
+    """How a task shows in a list: its own fields, and how far its subtasks have got."""
+    counts = work.subtask_counts(tasks)
+
+    def row(task) -> dict:
+        finished, total = counts.get(task.id, (0, 0))
+        return {**_serialize(task, account), "subtasks_done": finished, "subtasks_total": total}
+
+    return row
+
+
 class TaskListCreateView(APIView):
     def get(self, request):
         family = resolve_family_group(request)
@@ -200,8 +223,10 @@ class TaskListCreateView(APIView):
             tasks = sorted(tasks, key=lambda t: (
                 not (t.status in OPEN_STATUSES and work.is_overdue(t)),
                 t.due_date or datetime.date.max, t.title.lower(), str(t.id)))
-            return paged(request, tasks, lambda t: _serialize(t, request.user))
-        return Response([_serialize(t, request.user) for t in tasks[:500]])
+            return paged(request, tasks, _row(request.user, tasks))
+        shown = tasks[:500]
+        row = _row(request.user, shown)
+        return Response([row(t) for t in shown])
 
     def post(self, request):
         family = resolve_family_group(request)
@@ -216,8 +241,9 @@ class TaskListCreateView(APIView):
             responsibility = services.get_task(
                 account=request.user, task_id=data["responsibility_id"], family_group=family
             )
-        task = services.create_task(
+        task = work.create_with_subtasks(
             account=request.user,
+            subtasks=_new_subtasks(data.get("subtasks")),
             family_group=family,
             title=data.get("title") or "",
             owner_type=data.get("owner_type") or Task.OwnerType.PERSONAL,

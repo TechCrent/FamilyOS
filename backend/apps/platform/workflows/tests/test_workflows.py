@@ -73,6 +73,49 @@ def test_an_approved_request_completes_its_step(family_group, people, fund):
 
 
 @pytest.mark.django_db
+def test_an_event_that_needs_no_money_can_finish(family_group, people):
+    kofi = people["kofi"]
+    w = wf.start(account=kofi, family_group=family_group, template="family_event")
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")  # earlier steps first
+    wf.complete(account=kofi, w=w, key="event")
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="tasks")  # only a step that may not be needed
+    r = _client("kofi", family_group).post(f"/api/v1/workflows/runs/{w.id}/steps/money/skip/", {}, format="json")
+    step = next(s for s in r.json()["steps"] if s["key"] == "money")
+    assert step["status"] == "skipped" and step["status_label"] == "Not needed" and step["optional"] and r.json()["done"] == 2
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")
+    wf.complete(account=kofi, w=w, key="tasks")
+    wf.complete(account=kofi, w=w, key="announce")
+    w.refresh_from_db()
+    assert w.status == WorkflowInstance.Status.DONE
+
+
+@pytest.mark.django_db
+def test_where_the_money_is_the_point_it_cant_be_left_out(family_group, people):
+    kofi = people["kofi"]
+    w = wf.start(account=kofi, family_group=family_group, template="property_maintenance")
+    for key in ("report", "quote"):
+        wf.complete(account=kofi, w=w, key=key)
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")
+
+
+@pytest.mark.django_db
+def test_a_step_waiting_for_its_request_cant_be_left_out(family_group, people, fund):
+    entity, _ = fund
+    kofi = people["kofi"]
+    w = wf.start(account=kofi, family_group=family_group, template="family_event")
+    wf.complete(account=kofi, w=w, key="event")
+    _linked(people, entity)
+    req = fin.request_money(actor=kofi, entity=entity, amount="300", description="Food")
+    wf.link(account=kofi, w=w, key="money", linked_id=str(req.id))
+    with pytest.raises(ValidationPlatformError):
+        wf.skip(account=kofi, w=w, key="money")
+
+
+@pytest.mark.django_db
 def test_cancelling_needs_a_reason_and_lists_what_was_done(family_group, people):
     kofi = people["kofi"]
     w = wf.start(account=kofi, family_group=family_group, template="welcome_household")
@@ -118,3 +161,30 @@ def test_the_api_starts_lists_and_completes(family_group, people):
     assert r.status_code == 200 and r.json()["done"] == 1
     assert [x["id"] for x in app.get("/api/v1/workflows/runs/").json()] == [wid]
     assert _client("yaw", family_group).get(f"/api/v1/workflows/runs/{wid}/").status_code in (403, 404)
+
+
+@pytest.mark.django_db
+def test_the_people_chosen_at_the_start_are_told_once_and_can_open_it(family_group, people):
+    kofi, esi, ama = people["kofi"], people["esi"], people["ama"]
+    w = wf.start(account=kofi, family_group=family_group, template="family_event", participants=["esi", "esi", "kofi"])
+    assert wf.may_see(esi, w) and w.metadata["participants"] == [str(esi.id)]  # once each, and never the starter
+    title = "added you to"
+    assert Notification.objects.filter(recipient=esi, title__contains=title).count() == 1
+    assert not Notification.objects.filter(recipient__in=[kofi, ama], title__contains=title).exists()
+    assert len(wf.present(esi, w)["people"]) == 1
+    assert wf.present(kofi, wf.start(account=kofi, family_group=family_group, template="family_event"))["people"] == []
+
+
+@pytest.mark.django_db
+def test_people_must_be_a_list_of_family_members(family_group, people):
+    for wrong in ("esi", ["nobody-here"], [{"id": 1}]):
+        with pytest.raises(ValidationPlatformError):
+            wf.start(account=people["kofi"], family_group=family_group, template="family_event", participants=wrong)
+    assert not WorkflowInstance.objects.filter(family_group=family_group).exists()
+
+
+@pytest.mark.django_db
+def test_the_console_is_never_added(family_group, people, monkeypatch):
+    monkeypatch.setattr("apps.surfaces.console.is_console_office", lambda a: a.username == "esi")
+    with pytest.raises(ValidationPlatformError):
+        wf.start(account=people["kofi"], family_group=family_group, template="family_event", participants=["esi"])

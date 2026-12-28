@@ -17,6 +17,9 @@ import { DATE_MIN, dateMax } from "@/lib/dates";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { PeriodPicker, periodQuery, THIS_MONTH, type Period as PickedPeriod } from "./PeriodPicker";
 import { accountOption, inPlaces, waitsFor, type FundAccount } from "@/lib/fundAccounts";
 import { FundAccounts } from "./accounts";
 import { BookInvestments } from "./investments";
@@ -88,12 +91,28 @@ const GROUPS = [
 ];
 
 export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChanged: () => Promise<void> }) {
-  const [tab, setTab] = useState<string>("overview");
+  const params = useSearchParams();
+  const wanted = params.get("record");
+  const [tab, setTab] = useState<string>(wanted === "income" || wanted === "expense" ? "transactions" : "overview");
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const base = `/entities/${entity.id}`;
+  // "Money in" / "Money out" from a business or property open this book on its record form. Read once, then taken off the address.
+  const router = useRouter();
+  const pathname = usePathname();
+  const [startKind] = useState<"income" | "expense" | null>(() => {
+    const r = params.get("record");
+    return r === "income" || r === "expense" ? r : null;
+  });
+  useEffect(() => {
+    if (!params.has("record")) return;
+    const query = new URLSearchParams(params.toString());
+    query.delete("record");
+    const next = query.toString();
+    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+  }, [params, pathname, router]);
 
   const load = useCallback(async () => {
     try {
@@ -154,7 +173,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
       {notice ? <p role="status" className="notice notice-done">{notice}</p> : null}
       <div key={version} className="property-module ws-body">
         {tab === "overview" ? <Overview d={detail} act={safeAct} base={base} /> : null}
-        {tab === "transactions" ? <Transactions d={money} act={act} safeAct={safeAct} base={base} /> : null}
+        {tab === "transactions" ? <Transactions d={money} act={act} safeAct={safeAct} base={base} startKind={a.manage ? startKind : null} /> : null}
         {tab === "budgets" ? <Budgets d={detail} act={safeAct} base={base} /> : null}
         {tab === "contributions" ? <Contributions d={money} act={safeAct} base={base} /> : null}
         {tab === "requests" ? <Requests act={safeAct} base={base} /> : null}
@@ -251,7 +270,8 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
         <Stat label="Expected in (not counted yet)" value={hide(fmt(m.expected_income, d.primary_currency))} tone={shown ? "expected" : undefined} />
         {Number(m.expected_out) ? <Stat label="Still to pay this month" value={hide(fmt(m.expected_out, d.primary_currency))} tone={shown ? "expected" : undefined} /> : null}
       </div>
-      <StartedNow base={base} hide={hide} shown={shown} />
+      <AreaLink id={d.id} />
+      <StartedNow base={base} hide={hide} shown={shown} accounts={d.accounts} />
       {d.counts ? (() => {
         const waiting = [
           [d.counts.payments_awaiting_approval, "payment awaiting approval", "payments awaiting approval"],
@@ -276,19 +296,42 @@ type MoneyTone = "in" | "out" | "expected";
 
 type Balance = { currency: string; started_with: string; in: string; out: string; other: string; ended_with: string };
 
-const PERIODS = [["this_month", "This month"], ["last_month", "Last month"], ["last_3_months", "The last 3 months"], ["this_year", "This year"],
-  ["last_year", "Last year"], ["all", "All time"]] as const;
+/** A book that keeps the money of a business or property says so, and links to it. */
+function AreaLink({ id }: { id: string }) {
+  const [a] = useData<{ linked: boolean; kind?: "business" | "property"; id?: string; name?: string } | null>(`/area-money/book/${id}/`, null);
+  if (!a?.linked) return null;
+  const what = `Money of a ${a.kind}`;
+  return (
+    <p className="muted">
+      {a.id && a.kind ? <>{what}: <Link href={`/command-centre/${a.kind}?id=${a.id}&tab=money`}>{a.name || `Open the ${a.kind}`}</Link></> : `${what}. Its details are not shown to you.`}
+    </p>
+  );
+}
 
 /** Started with + money in - money out + other changes = now, so opening balances show without counting as income. */
-function StartedNow({ base, hide, shown }: { base: string; hide: (v: string) => string; shown: boolean }) {
-  const [period, setPeriod] = useState("this_month");
-  const [s] = useData<{ period: { current: boolean }; balances: Balance[] } | null>(`${base}/summary/?period=${period}`, null);
+function StartedNow({ base, hide, shown, accounts }: { base: string; hide: (v: string) => string; shown: boolean; accounts: Account[] }) {
+  const [period, setPeriod] = useState<PickedPeriod>(THIS_MONTH);
+  const [picked, setPicked] = useState<string[]>([]);
+  const filter = picked.length ? `&accounts=${picked.join(",")}` : "";
+  const [s] = useData<{ period: { current: boolean }; balances: Balance[] } | null>(`${base}/summary/?${periodQuery(period)}${filter}`, null);
   if (!s) return null;
   return (
     <>
-      <SearchSelect className="ui-input" aria-label="Period" value={period} onChange={(e) => setPeriod(e.target.value)} style={{ maxWidth: 220, marginBottom: 8 }}>
-        {PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-      </SearchSelect>
+      <div style={{ marginBottom: 8, display: "grid", gap: 8 }}>
+        <PeriodPicker value={period} onChange={setPeriod} />
+        {accounts.length > 1 ? (
+          <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+            <legend className="muted small">Accounts {picked.length ? "" : "(all)"}</legend>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
+              {accounts.map((x) => (
+                <label key={x.id} className="small" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
+                  <input type="checkbox" checked={picked.includes(x.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, x.id] : picked.filter((v) => v !== x.id))} /> {x.name}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ) : null}
+      </div>
       {!s.balances?.length ? <p className="muted">No money in this period.</p> : null}
       {(s.balances || []).map((b) => (
         <div className="figures four" key={b.currency}>
@@ -314,7 +357,7 @@ function Stat({ label: l, value, tone }: { label: string; value: string; tone?: 
 
 // --- transactions ----------------------------------------------------------------------
 
-function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct: Act; base: string }) {
+function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Act; safeAct: Act; base: string; startKind?: "income" | "expense" | null }) {
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [appliedQ, setAppliedQ] = useState("");
@@ -334,7 +377,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
   const [txData, reload] = useData<Page<Tx> | Tx[]>(withPage(txPath, txPage), []);
   const txView = asPage(txData, txPage);
   const txs = txView.results;
-  const blank = { kind: "expense", account_id: d.accounts[0]?.id ?? "", to_account_id: "", category_id: "", amount: "", to_amount: "", date: today(), description: "", counterparty: "", status: "settled", exchange_rate: "" };
+  const blank = { kind: (startKind || "expense") as string, account_id: d.accounts[0]?.id ?? "", to_account_id: "", category_id: "", amount: "", to_amount: "", date: today(), description: "", counterparty: "", status: "settled", exchange_rate: "" };
   const [f, setF] = useState(blank);
   // Money leaves an account, and is checked against a statement, only by whoever may move it: its keeper, or the managers while it has none.
   const own = d.accounts.filter((x) => x.may_move);
@@ -1040,6 +1083,7 @@ function Loans({ d, act, base }: { d: Detail; act: Act; base: string }) {
           borrower reports); an approver can forgive what&apos;s left.
         </p>
       ) : null}
+      {!d.personal ? <p className="muted small">Money the family has borrowed has its own page in Finance, Family debt, with totals, repayments and reminders.</p> : null}
       <table style={table}>
         <tbody>
           {loanPages.results.map((l) => (

@@ -1,11 +1,12 @@
 import { ChangeAsk, ChangeList } from "@/design/FinanceChanges";
 import { ChoiceSheet } from "@/design/ChoiceSheet";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
 import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { ArrowLeftRight, ArrowUpRight, Banknote, BarChart3, CircleCheck, HandCoins, History, Inbox, LayoutDashboard, Plus, Receipt, Scale, X } from "lucide-react-native";
+import { ArrowLeftRight, ArrowUpRight, Banknote, BarChart3, CircleCheck, HandCoins, History, Inbox, LayoutDashboard, Plus, Receipt, Scale, Wallet, X } from "lucide-react-native";
 import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, Title, TextField, moneyColor, useToast, type MoneyTone } from "@/design/ui";
+import { MoneyField } from "@/design/MoneyField";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { RecordSheet } from "@/design/RecordSheet";
 import { ReasonSheet } from "@/design/forms";
@@ -50,6 +51,10 @@ type Page = (typeof ALL_PAGES)[number];
  */
 export default function BookScreen() {
   const { id } = useDetailParams<{ id: string }>();
+  // Opened from a business or property's Money section: start recording money in or out at once.
+  const { record: wanted } = useLocalSearchParams<{ record?: string }>();
+  const startRef = useRef<((as: "expense" | "income") => void) | null>(null);
+  const started = useRef(false);
   const nav = useRecordNav("FinancialEntity", id);
   const { call, session } = useSession();
   const { colors } = useTheme();
@@ -121,6 +126,8 @@ export default function BookScreen() {
   const [openTx, setOpenTx] = useState<Tx | null>(null);
   const hidden = useHiddenAmounts();
   // The fund's investments, for people who may see the fund.
+  // Whether a business or property keeps its money here (only its name if this person may see it).
+  const belongs = useApi<{ linked: boolean; kind?: "business" | "property"; id?: string; name?: string }>(`/finance/area-money/book/${id}/`);
   const investments = useApi<InvestmentRow[]>(`/finance/entities/${id}/investments/?status=active`);
   const [oPeriod, setOPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const [oAccounts, setOAccounts] = useState<string[]>([]);
@@ -143,6 +150,12 @@ export default function BookScreen() {
   const [rejecting, setRejecting] = useState<Payment | null>(null);
   const [claimMenu, setClaimMenu] = useState<ClaimRow | null>(null);
   const [rejectingClaim, setRejectingClaim] = useState<ClaimRow | null>(null);
+
+  useEffect(() => {
+    if (!book || started.current || (wanted !== "income" && wanted !== "expense")) return;
+    started.current = true;
+    startRef.current?.(wanted);
+  }, [book, wanted]);
 
   if (!book) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={4} />}</Screen>;
 
@@ -186,6 +199,8 @@ export default function BookScreen() {
     setFormError(null);
     setRecording(true);
   }
+
+  startRef.current = startRecord;
 
   async function record(allowDuplicate = false) {
     const moving = kind === "transfer";
@@ -322,6 +337,14 @@ export default function BookScreen() {
             </Card>
           ) : null}
           <View style={{ marginTop: 12 }}><WhoCanSee type="FinancialEntity" id={b.id} /></View>
+          {belongs.data?.linked ? (
+            <View style={{ marginTop: 12 }}>
+              <Rows>
+                <Row icon={Wallet} title={`Money of a ${belongs.data.kind}`} meta={belongs.data.name || "Its details are not shown to you."}
+                  onPress={belongs.data.id ? () => router.push({ pathname: belongs.data!.kind === "business" ? "/business/[id]" : "/property/[id]", params: { id: belongs.data!.id! } }) : undefined} />
+              </Rows>
+            </View>
+          ) : null}
 
           {decides && !b.personal && waitingCount ? (
             <View style={{ marginTop: 12 }}>
@@ -538,7 +561,7 @@ export default function BookScreen() {
           {b.access.manage && !b.access.minor ? (
             <View style={{ marginTop: 18, gap: 10 }}>
               <SectionHead title="Remove" />
-              <SecondaryButton label="Rename an account" onPress={() => setRenaming(true)} />
+              <SecondaryButton label="Edit an account" onPress={() => setRenaming(true)} />
               <SecondaryButton label="Delete an account" danger onPress={() => setPickAccount(true)} />
               <SecondaryButton label="Delete this book" danger onPress={() => setRemoving({ type: "book", id: b.id, name: b.name })} />
             </View>
@@ -549,7 +572,7 @@ export default function BookScreen() {
         fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` })) }]}
         submitLabel="Next" onClose={() => setPickAccount(false)}
         onSubmit={async (v) => { const a = b.accounts.find((x) => x.id === v.account); if (a) setRemoving({ type: "account", id: a.id, name: a.name }); }} />
-      <ChoiceSheet open={renaming} title="Rename an account" intro="The name only. Nothing about the money changes."
+      <ChoiceSheet open={renaming} title="Edit an account" intro="The name only. Nothing about the money changes."
         fields={[{ name: "account", label: "Account", required: true, kind: "choice", options: b.accounts.map((a) => ({ id: a.id, label: a.name })) },
           { name: "name", label: "New name", required: true }]}
         submitLabel="Save" onClose={() => setRenaming(false)}
@@ -596,9 +619,9 @@ export default function BookScreen() {
           </>
         )}
         <View style={{ height: 12 }} />
-        <TextField label={`Amount (${spots.find((a) => a.id === accountId)?.currency || b.primary_currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={formError} />
+        <MoneyField label={`Amount (${spots.find((a) => a.id === accountId)?.currency || b.primary_currency})`} value={amount} onChangeText={setAmount} placeholder="0.00" error={formError} />
         {kind === "transfer" && spots.find((a) => a.id === toAccountId)?.currency !== spots.find((a) => a.id === accountId)?.currency ? (
-          <TextField label={`Amount that arrived (${spots.find((a) => a.id === toAccountId)?.currency || ""})`} value={toAmount} onChangeText={setToAmount} keyboardType="decimal-pad" placeholder="0.00" />
+          <MoneyField label={`Amount that arrived (${spots.find((a) => a.id === toAccountId)?.currency || ""})`} value={toAmount} onChangeText={setToAmount} placeholder="0.00" />
         ) : null}
         <DateField label="Date" value={date} onChange={setDate} max={state === "settled" ? toDateParam(new Date()) : undefined} />
         <TextField label={kind === "transfer" ? "Why it moved" : "What for?"} value={what} onChangeText={setWhat} />

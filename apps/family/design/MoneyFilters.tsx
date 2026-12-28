@@ -75,3 +75,16 @@ export function MultiPick({ label, allLabel, options, value, onChange }: {
     </View>
   );
 }
+
+/** Money history by kind of book: all, Funds, Businesses, Properties or Personal. "" means all. */
+export function GroupFilter({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Chips inlineLabel label="Kind of book" value={value} onChange={onChange}
+      options={[{ id: "", label: "All books" }, { id: "funds", label: "Funds" }, { id: "businesses", label: "Businesses" }, { id: "properties", label: "Properties" }, { id: "personal", label: "Personal" }]} />
+  );
+}
+
+/** "&group=funds" for the history and summary requests; nothing for all books. */
+export function groupQuery(group: string): string {
+  return group ? `group=${group}` : "";
+}

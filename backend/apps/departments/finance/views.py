@@ -15,6 +15,7 @@ from apps.platform.common.home import home_currency
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.paging import paged, wants_page
+from apps.platform.authz.authority import is_minor
 from apps.platform.identity.models import Person, UserAccount
 
 from . import history_investments, keepers, ledger, services
@@ -99,10 +100,13 @@ def _get(model_or_qs, **kwargs):
 
 
 def entity_dict(e, access=None) -> dict:
+    from .area_money import group_of
+
     return {"id": str(e.id), "public_id": e.public_id, "name": e.name, "entity_type": e.entity_type,
             "entity_type_label": e.get_entity_type_display(), "status": e.status, "primary_currency": e.primary_currency,
             "description": e.description, "purpose": e.purpose, "restricted": e.restricted, "personal": e.is_personal,
             "access": access.as_dict() if access else None,
+            "group": group_of(e),  # funds, businesses, properties or personal, for the overview
             # Whose books these are, for personal workspaces.
             "owner": _owner_name(e), "owner_id": str(e.owner_person_id) if e.owner_person_id else None, **roles_dict(e)}
 
@@ -113,6 +117,18 @@ def _who(account):
     return {"id": str(account.id), "name": name_of(account)} if account is not None else None
 
 
+def _kept_by(a) -> dict | None:
+    """Whoever has this account's money. A relative who doesn't use the app is named too, so older phone apps don't
+    say "No keeper yet"."""
+    return _who(a.keeper) if a.keeper_id else {"id": str(a.held_by_id), "name": keepers.holder(a)} if a.held_by_id else None
+
+
+def _held(a) -> dict:
+    """For an account held by a relative and recorded by others; `answers` is who a waiting record waits for."""
+    return {"held_by": _kept_by(a) if a.held_by_id else None, "recorders": [_who(r) for r in keepers.recorders_of(a)],
+            "answers": keepers.answers_for(a)}
+
+
 def roles_dict(e) -> dict:
     """Who holds the money and who approves."""
     if e.is_personal:
@@ -120,8 +136,8 @@ def roles_dict(e) -> dict:
     own = [g.account for g in services.active_grants(e).filter(access_level=FinancialAccessGrant.AccessLevel.APPROVE).select_related("account__person")]
     people = own or (services.family_approvers(e.family_group) if e.entity_type in services.FAMILY_APPROVER_TYPES else [])
     # keeper and second_keeper are for phones from before each account had its own (2.2.0 and older).
-    held = keepers.keepers_of(e)
-    return {"keeper": _who(held[0]) if len(held) == 1 else None, "second_keeper": None, "keepers": [_who(k) for k in held],
+    held = list({k["id"]: k for a in keepers.main_accounts(e).exclude(status__in=keepers.GONE) if (k := _kept_by(a))}.values())
+    return {"keeper": held[0] if len(held) == 1 else None, "second_keeper": None, "keepers": held,
             "default_account_id": str(e.default_account_id) if e.default_account_id else None,
             "approvers": [_who(a) for a in people], "approvers_from": "fund" if own else ("family" if people else None)}
 
@@ -139,7 +155,7 @@ def account_dict(a, account=None) -> dict:
            "institution_name": a.institution_name, "masked_reference": a.masked_reference, "is_active": a.is_active,
            "balance": str(keepers.balance(a)), "opened_on": str(a.opened_on) if a.opened_on else None,
            "credit_limit": str(a.credit_limit) if a.credit_limit is not None else None,
-           "keeper": _who(a.keeper) if a.keeper_id else None, "parent_id": str(a.parent_id) if a.parent_id else None,
+           "keeper": _kept_by(a), **_held(a), "parent_id": str(a.parent_id) if a.parent_id else None,
            "places": [account_dict(p, account) for p in keepers.places_of(a)]}
     if account is not None:
         out["may_move"] = keepers.may_move(account, a)
@@ -182,7 +198,7 @@ def tx_dict(t) -> dict:
             "external_reference": t.external_reference, "journal": t.journal.reference if t.journal_id else None,
             "status_reason": t.status_reason, "created_by": t.created_by.username if t.created_by_id else None,
             "workflow": t.source_type in ("payment", "loan"),
-            "waiting_for": _name(keepers.confirmer_of(t)) if t.status == Transaction.Status.AWAITING else None,
+            "waiting_for": keepers.waits_on(t) if t.status == Transaction.Status.AWAITING else None,
             # Every change to expected money (phase 3).
             "revisions": [{"at": r.created_at, "by": _name(r.actor), "action": r.action, "reason": r.reason, "changes": r.changes}
                           for r in t.revisions.all()]}
@@ -316,7 +332,8 @@ class FinancialAccountCreateView(APIView):
         keeper = _account_in(family, d.get("keeper_id"), "who keeps it")
         if keeper is None and d.get("keeper"):  # FamilyAI names people by username
             keeper = UserAccount.objects.filter(username=d["keeper"]).select_related("person").first()
-        if keeper is None and not entity.is_personal:
+        person, recorders = _held_in(family, d)
+        if keeper is None and person is None and not entity.is_personal:
             raise ValidationPlatformError("Choose who keeps this money.")
         places = d.get("places") or []
         if not isinstance(places, list) or not all(isinstance(p, dict) for p in places):
@@ -326,7 +343,7 @@ class FinancialAccountCreateView(APIView):
             currency=d.get("currency") or "", institution_name=d.get("institution_name") or "",
             masked_reference=d.get("masked_reference") or "", opening_balance=d.get("opening_balance"),
             opened_on=_date(d.get("opened_on")), credit_limit=d.get("credit_limit"), interest_rate=d.get("interest_rate"),
-            keeper=keeper, places=places,
+            keeper=keeper, places=places, held_by=person, recorders=recorders,
         )
         return Response(account_dict(account, request.user), status=status.HTTP_201_CREATED)
 
@@ -615,6 +632,32 @@ def _account_in(family, account_id, what):
     return acct
 
 
+def _held_in(family, d) -> tuple:
+    """(who holds the money, who records it) from {held_by_id, recorder_ids}. (None, []) when it isn't held that way."""
+    ids = d.get("recorder_ids") or []
+    if not d.get("held_by_id"):
+        if ids:
+            raise ValidationPlatformError("Choose who holds this money.")
+        return None, []
+    if not isinstance(ids, list):
+        raise ValidationPlatformError("Choose who records it as a list of people.")
+    person = Person.objects.filter(id=d["held_by_id"], family_memberships__family_group=family).distinct().first()
+    if person is None:
+        raise ValidationPlatformError("Choose who holds it from the family.")
+    return person, [_account_in(family, i, "who records it") for i in ids]
+
+
+def holder_candidates(family) -> list:
+    """Living adults of the family, whether or not they have an account: who can hold money others record."""
+    from apps.departments.families.models import FamilyMembership
+    from apps.surfaces.console import is_console_person
+
+    people = Person.objects.filter(family_memberships__family_group=family, is_deceased=False, is_archived=False,
+                                   family_memberships__status=FamilyMembership.MembershipStatus.ACTIVE).distinct()
+    return sorted(({"id": str(p.id), "name": p.display_name} for p in people
+                   if not (p.date_of_birth and is_minor(p)) and not is_console_person(p)), key=lambda x: x["name"].lower())
+
+
 def role_candidates(family) -> list:
     """Active adult members with an account: who can hold or approve money."""
     from apps.departments.families.models import FamilyMembership
@@ -632,7 +675,7 @@ class RolesView(APIView):
     def get(self, request, entity_id):
         family, entity, _ = _ctx(request, entity_id)
         return Response({**roles_dict(entity), "can_assign": services.can_assign_roles(request.user, family),
-                         "candidates": role_candidates(family)})
+                         "candidates": role_candidates(family), "holder_candidates": holder_candidates(family)})
 
     def put(self, request, entity_id):
         family, entity, _ = _ctx(request, entity_id)
@@ -643,7 +686,7 @@ class RolesView(APIView):
             entity = services.set_default_account(actor=request.user, entity=entity, account_id=d["default_account_id"] or None,
                                                   reason=d.get("reason") or "")
         return Response({**roles_dict(entity), "can_assign": services.can_assign_roles(request.user, family),
-                         "candidates": role_candidates(family)})
+                         "candidates": role_candidates(family), "holder_candidates": holder_candidates(family)})
 
 
 class HandOverView(APIView):
@@ -663,7 +706,8 @@ def _family_account(request, account_id):
 
 
 class AccountKeeperView(APIView):
-    """Change who keeps an account: {to_id, reason}. The console confirms it's really them first."""
+    """Change who keeps an account: {to_id, reason}, or {held_by_id, recorder_ids, reason} for a relative who doesn't use
+    the app. The console confirms it's really them first."""
 
     def post(self, request, account_id):
         from apps.platform.authn.policy import require_console_step_up
@@ -671,9 +715,13 @@ class AccountKeeperView(APIView):
         family, fa = _family_account(request, account_id)
         d = _data(request)
         to = _account_in(family, d.get("to_id"), "who keeps it")
-        if to is None:
+        person, recorders = _held_in(family, d)
+        if to is None and person is None:
             raise ValidationPlatformError("Choose who keeps it.")
         require_console_step_up(request, "change who holds this fund's money")
+        if d.get("held_by_id"):
+            fa = keepers.set_held(actor=request.user, fa=fa, person=person, recorders=recorders, reason=d.get("reason") or "")
+            return Response(account_dict(fa, request.user))
         keepers.change_keeper(actor=request.user, fa=fa, to=to, reason=d.get("reason") or "")
         fa.refresh_from_db()
         return Response(account_dict(fa, request.user))
@@ -803,7 +851,7 @@ class PermissionsView(APIView):
             funds.append({
                 "id": str(e.id), "name": e.name, "type": e.get_entity_type_display(), "currency": e.primary_currency,
                 "default_account": {"id": str(e.default_account_id), "name": e.default_account.name} if e.default_account_id else None,
-                "accounts": [{"id": str(a.id), "name": a.name, "currency": a.currency, "keeper": _who(a.keeper) if a.keeper_id else None}
+                "accounts": [{"id": str(a.id), "name": a.name, "currency": a.currency, "keeper": _kept_by(a), **_held(a)}
                              for a in keepers.main_accounts(e).exclude(status="closed")],
                 "approvers_from": roles["approvers_from"], "approvers": roles["approvers"],
                 "own_approvers": people(FinancialAccessGrant.AccessLevel.APPROVE),
@@ -820,7 +868,7 @@ class PermissionsView(APIView):
         return Response({
             "funds": funds,
             "family_approvers": [{**_who(r.account), "row_id": str(r.id), "since": r.created_at} for r in approvers],
-            "candidates": role_candidates(family),
+            "candidates": role_candidates(family), "holder_candidates": holder_candidates(family),
             "children": [_child_dict(c, family, request.user) for c in kids],
             "outsiders": None,  # not available yet
         })
@@ -1365,7 +1413,9 @@ def _readable_books(request):
         a = services.access_of(request.user, e)
         if a.view:
             out.append((e, a))
-    return family, out
+    from .area_money import group_filter
+
+    return family, group_filter(out, request.query_params.get("group"))  # ?group=funds|businesses|properties|personal
 
 
 class AllSummaryView(APIView):

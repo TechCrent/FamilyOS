@@ -58,7 +58,7 @@ def test_everyone_follows_the_group_setting(family_group, people):
     p = people
     conv = _group(p, family_group)
     # Default: admins only. Kofi is a member, so his @everyone is plain text.
-    msg = _send(p["kofi"], conv, "@everyone dinner at 7")
+    msg = _send(p["kofi"], conv, "@all dinner at 7")
     msg.refresh_from_db()
     assert not msg.mentions_everyone
     # Ada (the creator, an admin) may.
@@ -66,7 +66,7 @@ def test_everyone_follows_the_group_setting(family_group, people):
     msg = _send(p["ada"], conv, "@everyone dinner at 7")
     msg.refresh_from_db()
     assert msg.mentions_everyone
-    assert _titles(p["esi"])[before:] == ["Ada mentioned you (@everyone) in Reunion"]
+    assert _titles(p["esi"])[before:] == ["Ada mentioned you (@all) in Reunion"]
     # Opened to everyone, Kofi may too; set to no one, nobody may.
     features.update_policy(account=p["ada"], conversation=conv, member=_member_of(p["ada"], conv), mention_everyone_policy="everyone")
     assert features.can_mention_everyone(conv, _member_of(p["kofi"], conv))

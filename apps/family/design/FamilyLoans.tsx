@@ -11,6 +11,7 @@ import { DocumentsSheet } from "./DocumentsSheet";
 import { View } from "react-native";
 import { Landmark } from "lucide-react-native";
 import { ActionSheet, Chips, Meta, PrimaryButton, Row, Rows, Sheet, TextField, useToast, type SheetAction } from "./ui";
+import { MoneyField } from "./MoneyField";
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
@@ -104,7 +105,7 @@ function PaidBackSheet({ loan, onClose, onDone }: { loan: LoanRow | null; onClos
       <Meta style={{ marginBottom: 12 }}>
         {money(loan.outstanding, loan.currency)} is left. The keeper confirms it once the money is in; until then it doesn&apos;t count.
       </Meta>
-      <TextField label={`How much (${loan.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={error} />
+      <MoneyField label={`How much (${loan.currency})`} value={amount} onChangeText={setAmount} placeholder="0.00" error={error} />
       <DateField label="When" value={date} onChange={setDate} max={toDateParam(new Date())} />
       <TextField label="How you paid (optional)" value={note} onChangeText={setNote} placeholder="e.g. Bank transfer to Kwame" />
       <PrimaryButton
@@ -251,7 +252,7 @@ function RepaySheet({ value, base, accounts, onClose, onDone }: { value: { loan:
       ) : null}
       {!reported ? (
         <>
-          <TextField label={`How much (${value.loan.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" placeholder="0.00" error={error} />
+          <MoneyField label={`How much (${value.loan.currency})`} value={amount} onChangeText={setAmount} placeholder="0.00" error={error} />
           <DateField label="When" value={date} onChange={setDate} max={toDateParam(new Date())} />
         </>
       ) : error ? <Meta style={{ marginBottom: 8 }}>{error}</Meta> : null}

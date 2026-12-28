@@ -5,6 +5,11 @@
     android:label="Link FamilyAI to the family app"
     android:protectionLevel="signature" />
 
+  <!-- Lets this app see whether FamilyAI is on the phone, and open it. -->
+  <queries>
+    <package android:name="com.familyos.ai" />
+  </queries>
+
   <application>
     <provider
       android:name="expo.modules.familyailink.LinkProvider"

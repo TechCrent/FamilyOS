@@ -2,7 +2,8 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert } from "lucide-react-native";
+import { FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert, Wallet } from "lucide-react-native";
+import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
 import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Facts, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, StatusDot, TextField, Title, useToast, type SheetAction } from "@/design/ui";
@@ -11,7 +12,7 @@ import { useTheme } from "@/design/theme";
 import { FormSheet, type FormField } from "@/design/forms";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { errorText, loadError } from "@/lib/api";
-import { formatDate, formatPercent, labelFor, statusTone, toDateParam } from "@/lib/format";
+import { formatDate, formatMoney, formatPercent, labelFor, priorityLabel, statusTone, toDateParam } from "@/lib/format";
 import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, PRIORITIES, PROBLEMS, shareProblem, workSteps, type Property } from "@/lib/property";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -19,7 +20,7 @@ import { useRecordNav } from "@/lib/navigation";
 import { useRefocus } from "@/lib/useRefocus";
 import { dateProblem } from "@/lib/households";
 
-type Section = "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents";
+type Section = "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
 
 /** One property: its record, upkeep and tenancies, with only the actions the server allows this person. */
@@ -32,7 +33,7 @@ export default function PropertyScreen() {
   const [p, setP] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("property", ["about", "maintenance", "tenancies", "ownership", "parts", "documents"]);
+  const [section, setSection] = useAreaPage<Section>("property", ["about", "maintenance", "tenancies", "ownership", "parts", "documents", "money"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -75,6 +76,8 @@ export default function PropertyScreen() {
     ...(p.interests ? [{ id: "ownership" as const, label: "Ownership", icon: Scale }] : []),
     // Titles, plans, permits and the rest: for people
     // who may see more than the basic details, as the server decides.
+    // Its money in Finance: the server shows nothing to people who couldn't know about it.
+    ...(["view", "finance", "owner"].some((a) => p.my_access.includes(a)) ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
   ];
   const current = sections.some((s) => s.id === section) ? section : "about";
@@ -99,10 +102,10 @@ export default function PropertyScreen() {
             onPress: () =>
               setForm({
                 title: "Price the work",
-                intro: p!.maintenance_limit ? `Managers approve up to ${cur} ${p!.maintenance_limit}; above that needs the owner's authority.` : undefined,
+                intro: p!.maintenance_limit ? `Managers approve up to ${formatMoney(p!.maintenance_limit, cur)}; above that needs the owner's authority.` : undefined,
                 submitLabel: "Send for approval",
                 fields: [
-                  { name: "cost", label: `Estimated cost${cur ? ` (${cur})` : ""}`, required: true, keyboard: "decimal-pad", check: (v) => moneyProblem(v) },
+                  { name: "cost", label: `Estimated cost${cur ? ` (${cur})` : ""}`, required: true, money: true, check: (v) => moneyProblem(v) },
                   { name: "contractor", label: "Contractor", hint: "Optional." },
                 ],
                 run: (v) => send(`maintenance/${r.id}/plan/`, { estimated_cost: v.cost, contractor_name: v.contractor }, "Sent for approval."),
@@ -119,7 +122,7 @@ export default function PropertyScreen() {
                   submitLabel: "Mark complete",
                   fields: [
                     { name: "note", label: "What was done?", required: true, multiline: true },
-                    { name: "cost", label: `Actual cost${cur ? ` (${cur})` : ""}`, required: true, keyboard: "decimal-pad", check: (v) => moneyProblem(v) },
+                    { name: "cost", label: `Actual cost${cur ? ` (${cur})` : ""}`, required: true, money: true, check: (v) => moneyProblem(v) },
                   ],
                   run: (v) => send(`maintenance/${r.id}/complete/`, { note: v.note, actual_cost: v.cost }, "Marked complete; someone else verifies it."),
                 }),
@@ -189,7 +192,7 @@ export default function PropertyScreen() {
               ["Title reference", p.title_reference || null],
               ["Registered by", p.proposed_by ? nameOf(p.proposed_by) : null],
               ["Registration", `${labelFor(p.review_status)}${p.review_note ? ` (${p.review_note})` : ""}`],
-              ["Maintenance limit", p.maintenance_limit ? `${cur} ${p.maintenance_limit}`.trim() : null],
+              ["Maintenance limit", p.maintenance_limit ? formatMoney(p.maintenance_limit, cur) : null],
             ]}
           />
         </>
@@ -208,10 +211,10 @@ export default function PropertyScreen() {
                   title={r.description}
                   meta={[
                     r.category_label || labelFor(r.category),
-                    labelFor(r.priority),
-                    r.estimated_cost ? `estimate ${r.currency || cur} ${r.estimated_cost}` : null,
-                    r.approved_cost ? `approved ${r.currency || cur} ${r.approved_cost}` : null,
-                    r.actual_cost ? `actual ${r.currency || cur} ${r.actual_cost}` : null,
+                    priorityLabel(r.priority),
+                    r.estimated_cost ? `estimate ${formatMoney(r.estimated_cost, r.currency || cur)}` : null,
+                    r.approved_cost ? `approved ${formatMoney(r.approved_cost, r.currency || cur)}` : null,
+                    r.actual_cost ? `actual ${formatMoney(r.actual_cost, r.currency || cur)}` : null,
                     r.contractor || null,
                   ].filter(Boolean).join(" · ")}
                   status={{ label: r.status_label || labelFor(r.status), tone: statusTone(r.status) }}
@@ -237,12 +240,12 @@ export default function PropertyScreen() {
                     <Body style={{ flex: 1, fontFamily: FONT.bold }}>{t.tenant_name}</Body>
                     <StatusDot label={labelFor(t.status)} tone={statusTone(t.status)} />
                   </View>
-                  <Meta>{`${t.currency} ${t.rent_amount} ${labelFor(t.frequency).toLowerCase()} · from ${formatDate(t.starts_on)}${t.ends_on ? ` to ${formatDate(t.ends_on)}` : ""}`}</Meta>
+                  <Meta>{`${formatMoney(t.rent_amount, t.currency)} ${labelFor(t.frequency).toLowerCase()} · from ${formatDate(t.starts_on)}${t.ends_on ? ` to ${formatDate(t.ends_on)}` : ""}`}</Meta>
                   <Statement t={t} />
                   {t.payments.length ? (
                     <View style={{ marginTop: 6, gap: 2 }}>
                       {t.payments.slice(-3).map((pay) => (
-                        <Meta key={pay.id}>{`${formatDate(pay.paid_on)} · ${t.currency} ${pay.amount} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
+                        <Meta key={pay.id}>{`${formatDate(pay.paid_on)} · ${formatMoney(pay.amount, t.currency)} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
                       ))}
                     </View>
                   ) : null}
@@ -256,7 +259,7 @@ export default function PropertyScreen() {
                             intro: "Someone else verifies it before it counts as paid.",
                             submitLabel: "Record payment",
                             fields: [
-                              { name: "amount", label: `Amount received (${t.currency})`, required: true, keyboard: "decimal-pad", check: (v) => moneyProblem(v) },
+                              { name: "amount", label: `Amount received (${t.currency})`, required: true, money: true, check: (v) => moneyProblem(v) },
                               { name: "reference", label: "Reference", hint: "Receipt or transaction number." },
                               // A payment received earlier can be dated.
                               { name: "paid_on", label: "Received on", initial: toDateParam(new Date()), required: true, date: true, check: dateProblem },
@@ -309,6 +312,8 @@ export default function PropertyScreen() {
         </>
       ) : null}
 
+      {current === "money" ? <AreaMoney kind="property" id={p.id} /> : null}
+
       {current === "documents" ? <RecordDocuments recordType="Property" recordId={p.id} /> : null}
 
 
@@ -344,7 +349,7 @@ function Statement({ t }: { t: NonNullable<Property["tenancies"]>[number] }) {
       {cells.map(([label, value, warn]) => (
         <View key={label}>
           <Meta>{label}</Meta>
-          <Text style={{ color: warn ? colors.danger : colors.text, fontFamily: FONT.bold, fontSize: 15 }}>{`${t.currency} ${value}`}</Text>
+          <Text style={{ color: warn ? colors.danger : colors.text, fontFamily: FONT.bold, fontSize: 15 }}>{formatMoney(value, t.currency)}</Text>
         </View>
       ))}
     </View>
@@ -377,7 +382,7 @@ function ProblemSheet({ open, onClose, onSend }: { open: boolean; onClose: () =>
       <Chips label="Problem" value={category} options={PROBLEMS.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setCategory} />
       <View style={{ height: 16 }} />
       <Label>Priority</Label>
-      <Chips label="Priority" value={priority} options={PRIORITIES.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setPriority} />
+      <Chips label="Priority" value={priority} options={PRIORITIES.map((c) => ({ id: c, label: priorityLabel(c) }))} onChange={setPriority} />
       <View style={{ height: 16 }} />
       <TextField label="What's wrong" value={what} onChangeText={setWhat} multiline style={{ minHeight: 80, textAlignVertical: "top" }} error={error} />
       <PrimaryButton

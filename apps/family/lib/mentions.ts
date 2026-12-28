@@ -24,7 +24,7 @@ export type Part = { text: string; kind: "plain" | "mention" | "me" };
 
 /**
  * A message split into plain text and mentions. Only names the server recorded as mentioned
- * (and @everyone when it counted) are highlighted; `me` marks the reader's own mentions.
+ * (and @all, or its older name @everyone, when it counted) are highlighted; `me` marks the reader's own mentions.
  */
 export function mentionParts(body: string, mentions: string[], everyone: boolean, me: string | null | undefined): Part[] {
   const names = new Set(mentions.map((m) => m.toLowerCase()));
@@ -34,11 +34,12 @@ export function mentionParts(body: string, mentions: string[], everyone: boolean
   for (let m = re.exec(body); m; m = re.exec(body)) {
     const name = m[2].replace(/[.-]+$/, "");
     const lower = name.toLowerCase();
-    const hit = names.has(lower) || (everyone && lower === "everyone");
+    const all = everyone && (lower === "all" || lower === "everyone");
+    const hit = names.has(lower) || all;
     if (!hit) continue;
     const at = m.index + m[1].length;
     if (at > last) parts.push({ text: body.slice(last, at), kind: "plain" });
-    const mine = lower === "everyone" || (me ? lower === me.toLowerCase() : false);
+    const mine = all || (me ? lower === me.toLowerCase() : false);
     parts.push({ text: `@${name}`, kind: mine ? "me" : "mention" });
     last = at + 1 + name.length;
   }

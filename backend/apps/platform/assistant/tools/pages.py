@@ -147,11 +147,13 @@ _TYPE_KEYS = ("object_type", "source_object_type", "record_type", "source_type",
               "resource_type", "subject_type")
 # Welfare and the vault, as departments are named on activity, approvals, notifications and figures.
 _CLOSED_DEPARTMENTS = frozenset({"d12", "d15", "welfare", "vault"})
+# Debts between two people are only theirs: a notice about one names the other person and the amount, so it isn't passed on.
+_CLOSED_TYPES = frozenset({"persondebt", "costsplit", "debtrepayment", "debtchange", "debtevent"})
 
 
 def _closed(d: dict) -> bool:
     """Something from the never-read list, mentioned on another page."""
-    if any(str(d.get(k) or "").lower().replace("_", "") in _EXCLUDED_LOWER for k in _TYPE_KEYS):
+    if any(str(d.get(k) or "").lower().replace("_", "") in _EXCLUDED_LOWER | _CLOSED_TYPES for k in _TYPE_KEYS):
         return True
     department = d.get("department")
     if isinstance(department, dict):

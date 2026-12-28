@@ -8,7 +8,7 @@ import { HandHeart } from "lucide-react-native";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
-import { formatDateTime, labelFor, statusTone } from "@/lib/format";
+import { formatDateTime, formatMoney, labelFor, statusTone } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { ASSIST_NEXT, CASE_NEEDS_REASON, CASE_NEXT, type Case, type CaseAssistance } from "@/lib/welfare";
@@ -177,7 +177,7 @@ export default function CaseScreen() {
           <Rows>
             {assistance.map((a) => (
               <Row key={a.id} icon={HandHeart} title={a.description}
-                meta={[labelFor(a.kind), a.amount ? `${a.currency} ${a.amount}` : null, a.decision_reason || null].filter(Boolean).join(" · ")}
+                meta={[labelFor(a.kind), a.amount ? formatMoney(a.amount, a.currency) : null, a.decision_reason || null].filter(Boolean).join(" · ")}
                 status={{ label: labelFor(a.status), tone: statusTone(a.status) }}
                 onPress={() => assistanceMenu(a)} />
             ))}

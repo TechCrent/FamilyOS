@@ -1,21 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams, type Href } from "expo-router";
-import { CircleCheck, CircleDashed, Clock, Hourglass, Link2, Lock, XCircle } from "lucide-react-native";
+import { CircleCheck, CircleDashed, CircleMinus, Clock, Hourglass, Link2, Lock, XCircle } from "lucide-react-native";
 import { ReasonSheet } from "@/design/forms";
 import { ActionSheet, Body, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, Title, useToast, type SheetAction } from "@/design/ui";
 import { errorText, loadError } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useRefocus } from "@/lib/useRefocus";
 
 type Step = {
-  key: string; title: string; restricted: boolean; status: string; status_label?: string; area?: string; gate?: boolean;
+  key: string; title: string; restricted: boolean; status: string; status_label?: string; area?: string; gate?: boolean; optional?: boolean;
   done_by?: string | null; done_at?: string | null; note?: string; linked?: { reference: string; status: string } | null;
 };
 type Run = {
   id: string; title: string; status: string; status_label: string; started_by: string | null; started_at: string;
   stopped_because?: string | null; cancelled_because?: string | null; steps: Step[]; done: number; total: number;
+  /** Who takes part besides whoever started it. */
+  people?: string[];
 };
 type Candidate = { id: string; reference: string; description: string; amount: string; currency: string; fund: string; status: string };
 
@@ -25,7 +27,7 @@ const AREA: Record<string, Href> = {
   messages: "/messages", education: "/education", documents: "/documents", properties: "/properties",
 };
 
-const ICON = { done: CircleCheck, ready: CircleDashed, waiting: Clock, waiting_approval: Hourglass, refused: XCircle, cancelled: XCircle };
+const ICON = { done: CircleCheck, skipped: CircleMinus, ready: CircleDashed, waiting: Clock, waiting_approval: Hourglass, refused: XCircle, cancelled: XCircle };
 
 /** One workflow: its steps, who did what, and the step you can do next. */
 export default function WorkflowScreen() {
@@ -49,7 +51,7 @@ export default function WorkflowScreen() {
   useEffect(() => void load(), [load]);
   useRefocus(() => void load());
 
-  async function act(step: Step, action: "done" | "link", body: object = {}) {
+  async function act(step: Step, action: "done" | "link" | "skip", body: object = {}) {
     try {
       setRun(await call<Run>(`/workflows/runs/${id}/steps/${step.key}/${action}/`, { method: "POST", body: JSON.stringify(body) }));
     } catch (err) {
@@ -73,12 +75,14 @@ export default function WorkflowScreen() {
     ...(s.area ? [{ label: "Open where it's done", onPress: () => router.push(AREA[s.area!] || "/home") }] : []),
     ...(running && s.status === "ready" && !s.gate ? [{ label: "Mark as done", onPress: () => void act(s, "done") }] : []),
     ...(running && s.status === "ready" && s.gate ? [{ label: "Link my money request", onPress: () => void startLink(s) }] : []),
+    ...(running && s.status === "ready" && s.optional ? [{ label: "Not needed", onPress: () => void act(s, "skip") }] : []),
   ];
 
   return (
     <Screen back onRefresh={() => void load()}>
       <Title size={25}>{run.title}</Title>
       <Meta style={{ marginTop: 6 }}>{`${run.status_label} · ${run.done} of ${run.total} steps done · started by ${run.started_by || "someone"} ${formatDateTime(run.started_at)}`}</Meta>
+      {run.people?.length ? <Meta style={{ marginTop: 4 }}>{`Taking part: ${run.people.join(", ")}`}</Meta> : null}
       {run.stopped_because ? <View style={{ marginTop: 12 }}><ErrorNote message={`Stopped: ${run.stopped_because}.`} /></View> : null}
       {run.cancelled_because ? <Meta style={{ marginTop: 12 }}>{`Cancelled: ${run.cancelled_because}`}</Meta> : null}
 
@@ -110,7 +114,7 @@ export default function WorkflowScreen() {
         {linking?.options.length ? (
           <Rows>
             {linking.options.map((c) => (
-              <Row key={c.id} icon={Link2} title={`${c.description} · ${c.currency} ${c.amount}`} meta={`${c.fund} · ${c.reference} · ${c.status}`}
+              <Row key={c.id} icon={Link2} title={`${c.description} · ${formatMoney(c.amount, c.currency)}`} meta={`${c.fund} · ${c.reference} · ${c.status}`}
                 onPress={() => { const step = linking.step; setLinking(null); void act(step, "link", { id: c.id }); }} />
             ))}
           </Rows>

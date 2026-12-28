@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { ActionSheet, Chips, Meta, PrimaryButton, Segmented, Sheet, TextField, useToast, type SheetAction } from "./ui";
+import { MoneyField } from "./MoneyField";
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { toDateParam } from "@/lib/format";
@@ -101,7 +102,7 @@ function ArriveSheet({ tx, onClose, post }: { tx: Tx; onClose: () => void; post:
         {money(tx.amount, tx.currency)} was expected{tx.counterparty ? ` from ${tx.counterparty}` : ""}. Once it&apos;s marked, it counts as {incoming ? "money received" : "money spent"}.
       </Meta>
       <DateField label="Date it arrived" value={date} onChange={setDate} max={toDateParam(new Date())} error={error} />
-      {incoming ? <TextField label={`How much arrived (${tx.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" /> : null}
+      {incoming ? <MoneyField label={`How much arrived (${tx.currency})`} value={amount} onChangeText={setAmount} /> : null}
       {less ? (
         <>
           <Segmented label="The rest" value={rest} onChange={setRest} options={[{ id: "keep", label: "Still expected" }, { id: "close", label: "Won't come" }]} />
@@ -145,7 +146,7 @@ function EditSheet({ tx, accounts, onClose, post }: { tx: Tx; accounts: Account[
   return (
     <Sheet open title="Change the expected money" onClose={onClose}>
       <Meta style={{ marginBottom: 12 }}>Every change is kept with your reason.</Meta>
-      <TextField label={`Amount (${tx.currency})`} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" error={error} />
+      <MoneyField label={`Amount (${tx.currency})`} value={amount} onChangeText={setAmount} error={error} />
       <DateField label="Expected on" value={date} onChange={setDate} />
       {accounts.length > 1 ? (
         <>

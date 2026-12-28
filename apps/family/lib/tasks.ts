@@ -19,8 +19,18 @@ export type Task = {
   is_mine: boolean;
   overdue: boolean;
   parent_id: string | null;
+  /** How far its subtasks have got; an older server doesn't say. */
+  subtasks_done?: number;
+  subtasks_total?: number;
   project: { id: string; name: string } | null;
 };
+
+/** One set of colours for tasks, as in "For you" (dashboards/home.py): red when late, gray until accepted, yellow until finished, then green. */
+export function taskTone(task: { status: string; overdue?: boolean }): "danger" | "neutral" | "warning" | "success" {
+  if (["completed", "verified"].includes(task.status)) return "success";
+  if (task.overdue) return "danger";
+  return ["accepted", "in_progress", "on_hold", "blocked", "under_review"].includes(task.status) ? "warning" : "neutral";
+}
 
 export type Participant = { id: string; username: string; role: string; response: string; response_reason: string; is_me: boolean };
 
@@ -46,7 +56,11 @@ export type TaskDetail = {
   accountable: string[];
   participants: Participant[];
   checklist: { id: string; text: string; done: boolean; done_by: string | null }[];
-  subtasks: { id: string; title: string; status: string; assignee: string | null; due_date: string | null }[];
+  subtasks: Subtask[];
+  /** Subtasks this person can't open. */
+  hidden_subtasks?: number;
+  /** The task this one is a part of, when they may see it. */
+  parent?: { id: string; title: string } | null;
   dependencies: { id: string; title: string; status: string; done: boolean }[];
   blockers: string[];
   comments: { id: string; author: string; kind: string; body: string; at: string }[];
@@ -87,6 +101,22 @@ export const STATUS_GROUPS = {
   cancelled: "cancelled",
 } as const;
 export type StatusGroup = keyof typeof STATUS_GROUPS;
+
+export type Subtask = { id: string; title: string; status: string; assignee: string | null; due_date: string | null; overdue?: boolean };
+
+/** "1 of 3 done", counting every subtask but the cancelled ones. */
+export function subtaskProgress(subtasks: { status: string }[]): string | null {
+  const counted = subtasks.filter((s) => s.status !== "cancelled");
+  if (!counted.length) return null;
+  return `${counted.filter((s) => s.status === "completed" || s.status === "verified").length} of ${counted.length} done`;
+}
+
+/** A subtask written in the New task form, before the task exists. */
+export type NewSubtask = { title: string; assignee: string; due_date: string };
+
+/** What the server is sent for them: blanks left out. */
+export const newSubtaskBody = (rows: NewSubtask[]) =>
+  rows.map((r) => ({ title: r.title, ...(r.assignee ? { assignee: r.assignee } : {}), ...(r.due_date ? { due_date: r.due_date } : {}) }));
 
 /** The people a task is for; an older server only names one. */
 export const doers = (t: { assignee: string | null; assignees?: string[] }): string[] => t.assignees || (t.assignee ? [t.assignee] : []);

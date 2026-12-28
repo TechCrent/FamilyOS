@@ -40,6 +40,8 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
         PURPOSE_FUND = "purpose_fund", "Purpose-specific fund"
         TRUST = "trust", "Trust"
         OTHER = "other", "Other authorised entity"
+        BUSINESS = "business", "Business"
+        PROPERTY = "property", "Property"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -178,6 +180,10 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     # Who physically holds this money. Null: nobody yet, or a personal book.
     # A place always has its multi-account's keeper; keepers.py changes them together.
     keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_accounts")
+    # Held by a relative who doesn't use the app, and recorded by people who do.
+    # Never together with a keeper. A place has its multi-account's `held_by`; the recorders are only on the multi-account.
+    held_by = models.ForeignKey("identity.Person", null=True, blank=True, on_delete=models.PROTECT, related_name="held_accounts")
+    recorders = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="recorded_accounts")
     # The multi-account this is a place of. One level only: a multi-account has no parent and no ledger account.
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="places")
     name = models.CharField(max_length=255)
@@ -208,10 +214,18 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
 
     class Meta:
         ordering = ["name"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(keeper__isnull=True) | models.Q(held_by__isnull=True), name="kept_or_held_not_both"),
+        ]
 
     @property
     def is_multi(self) -> bool:
         return self.account_type == self.AccountType.MULTI
+
+    @property
+    def is_kept(self) -> bool:
+        """Someone has this money: a keeper, or a relative whose recorders write it down."""
+        return self.keeper_id is not None or self.held_by_id is not None
 
 
 class AccountHandover(UUIDPrimaryKeyModel, TimeStampedModel):
@@ -869,6 +883,7 @@ class Loan(UUIDPrimaryKeyModel, TimeStampedModel):
         ACTIVE = "active", "Active"
         SETTLED = "settled", "Settled"
         WRITTEN_OFF = "written_off", "Written off"
+        CANCELLED = "cancelled", "Cancelled"  # a family debt recorded by mistake, nobody had repaid it
 
     entity = models.ForeignKey(FinancialEntity, on_delete=models.PROTECT, related_name="loans")
     reference = models.CharField(max_length=16, unique=True, editable=False)
@@ -891,9 +906,18 @@ class Loan(UUIDPrimaryKeyModel, TimeStampedModel):
     principal_outstanding = models.DecimalField(**MONEY, default=ZERO)
     interest_paid = models.DecimalField(**MONEY, default=ZERO)
     last_interest_date = models.DateField(null=True, blank=True)
+    # Interest up to last_interest_date that a payment didn't cover. It stays owed, and never earns interest itself.
+    interest_unpaid = models.DecimalField(**MONEY, default=ZERO)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     status_reason = models.TextField(blank=True)
+    # Family debt: a debt the family already had when it was recorded
+    # (it moved no money into any account), when it was owed from, what the lender let go, and the reminder last sent.
+    opening = models.BooleanField(default=False)
+    owed_since = models.DateField(null=True, blank=True)
+    forgiven = models.DecimalField(**MONEY, default=ZERO)
+    last_reminded_on = models.DateField(null=True, blank=True)
+    reminder_mark = models.CharField(max_length=40, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -1140,3 +1164,6 @@ class LargePaymentAlert(UUIDPrimaryKeyModel, TimeStampedModel):
     set_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
 
 from .models_changes import FinanceChange  # noqa: E402,F401  (kept in its own file)
+
+from .models_debts import CostSplit, DebtChange, DebtEvent, DebtRepayment, PersonDebt  # noqa: E402,F401  (debts between people, in their own file)
+from .models_family_debt import LoanPayment  # noqa: E402,F401  (family debt, in its own file)

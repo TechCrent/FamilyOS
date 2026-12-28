@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { apiFetch } from "@/lib/api";
 import { askConfirm } from "@/components/ui/ask";
+import { MoneyInput } from "@/components/ui/MoneyInput";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { formatDate } from "@/lib/format";
 import { People } from "./People";
@@ -301,13 +302,13 @@ function ProviderCard({ p, busy, onSave }: {
           style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "end" }}>
           <label style={{ display: "grid", gap: 4 }}>
             <span>In, $ per million</span>
-            <input type="number" min="0" max="1000" step="0.01" value={priceIn} placeholder="Default"
-              onChange={(e) => setPriceIn(e.target.value)} style={{ width: 120 }} />
+            <MoneyInput decimals={4} value={priceIn} placeholder="Default"
+              onChange={setPriceIn} style={{ width: 120 }} />
           </label>
           <label style={{ display: "grid", gap: 4 }}>
             <span>Out, $ per million</span>
-            <input type="number" min="0" max="1000" step="0.01" value={priceOut} placeholder="Default"
-              onChange={(e) => setPriceOut(e.target.value)} style={{ width: 120 }} />
+            <MoneyInput decimals={4} value={priceOut} placeholder="Default"
+              onChange={setPriceOut} style={{ width: 120 }} />
           </label>
           <button className="ui-btn secondary" type="submit" disabled={busy || !changed}>Save prices</button>
         </form>

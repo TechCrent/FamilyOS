@@ -13,7 +13,7 @@ import { list, text, type FieldSpec, type FormValues } from "@/components/ui/For
 import { Notice } from "@/components/ui/Notice";
 import { Status } from "@/components/ui/Status";
 import { getFamilyGroupId, getToken } from "@/lib/session";
-import { formatDateTime, formatTime, labelFor, statusTone } from "@/lib/format";
+import { formatDateTime, formatMoney, formatTime, labelFor, statusTone } from "@/lib/format";
 import { RELATIONS, HOME_CURRENCY } from "@/lib/choices";
 import { addEach, usePersonNames } from "@/lib/addMany";
 
@@ -141,7 +141,7 @@ export function AssistancePanel({ caseId, canManage, emergency, onChange }: { ca
         if (!accounts.length) throw new Error("That fund has no active account.");
         // Open the second step once this dialog has closed.
         setTimeout(() => dialog("Choose the account", "Send to Finance", [
-          { name: "account", label: "Account to pay from", type: "select", required: true, placeholder: "Choose an account", options: accounts.map((x) => ({ value: x.id, label: `${x.name} (${x.currency} ${x.balance})` })) },
+          { name: "account", label: "Account to pay from", type: "select", required: true, placeholder: "Choose an account", options: accounts.map((x) => ({ value: x.id, label: `${x.name} (${formatMoney(x.balance, x.currency)})` })) },
         ], (w) => call(`/assistance/${a.id}/pay/`, "POST", { entity_id: fund, from_account_id: text(w, "account") }),
         "Payment requested in Finance. It needs a fund approver before the money moves."), 0);
       },
@@ -185,7 +185,7 @@ export function AssistancePanel({ caseId, canManage, emergency, onChange }: { ca
             return (
               <li key={a.id} aria-label={`Assistance ${a.description}`}>
                 <span>
-                  <strong>{a.description}</strong> <span className="muted small">{KIND_LABEL[a.kind] || label(a.kind)}{a.amount ? ` · ${a.currency} ${a.amount}` : ""}</span>
+                  <strong>{a.description}</strong> <span className="muted small">{KIND_LABEL[a.kind] || label(a.kind)}{a.amount ? ` · ${formatMoney(a.amount, a.currency)}` : ""}</span>
                   <span className="muted small block">{meta}</span>
                 </span>
                 <span className="cluster">

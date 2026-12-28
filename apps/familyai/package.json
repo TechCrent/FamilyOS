@@ -1,6 +1,6 @@
 {
   "name": "familyos-familyai",
-  "version": "0.56.0",
+  "version": "0.72.1",
   "license": "Apache-2.0",
   "private": true,
   "main": "expo-router/entry",

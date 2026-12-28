@@ -6,6 +6,7 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation
 
 from . import Action, ActionError, Field, Prepared, options, text
+from apps.platform.common.text import money_text
 
 
 def _properties(account, family_group) -> list:
@@ -52,7 +53,7 @@ class ReportMaintenance(Action):
         rows = [("Property", prop.name), ("Problem", description),
                 ("Category", MaintenanceRequest.Category(category).label),
                 ("Urgency", MaintenanceRequest.Priority(priority).label),
-                ("Estimated cost", f"{cost} {prop.currency}" if cost is not None else "Not given")]
+                ("Estimated cost", money_text(prop.currency, cost) if cost is not None else "Not given")]
         return Prepared(title="Report this problem?", rows=rows, values={
             "property_id": str(prop.id), "category": category, "description": description, "priority": priority,
             "estimated_cost": str(cost) if cost is not None else None})
@@ -65,7 +66,7 @@ class ReportMaintenance(Action):
                 Field("description", "Problem", values["description"], "long", required=True),
                 Field("category", "Category", values["category"], "choice", options(MaintenanceRequest.Category.choices), required=True),
                 Field("priority", "Urgency", values["priority"], "choice", options(MaintenanceRequest.Priority.choices), required=True),
-                Field("estimated_cost", "Estimated cost", values["estimated_cost"] or "", "number")]
+                Field("estimated_cost", "Estimated cost", values["estimated_cost"] or "", "number", money=True)]
 
     def run(self, *, account, family_group, values) -> dict:
         from apps.departments.properties.models import Property

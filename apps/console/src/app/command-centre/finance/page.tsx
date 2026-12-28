@@ -23,10 +23,17 @@ import { EntityWorkspace } from "./workspace";
 import { InvestmentsOverview } from "./investments";
 import { PermissionsPage } from "./permissions";
 import { FinanceTotals } from "./totals";
+import { ChangesPanel } from "./changes";
+import { MoneyHistory } from "./MoneyHistory";
+import { FamilyDebtPage } from "./familyDebt";
+import { groupOfBook } from "./areaMoney";
 import { useRecordOpened } from "@/lib/navigation";
 import { SectionNav } from "@/components/ui/SectionNav";
 
 type Run = (fn: () => Promise<unknown>, done?: string, fromDialog?: boolean) => Promise<void>;
+
+const GROUPS = [["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
+const VIEWS = ["workspaces", "investments", "history", "debt", "permissions"] as const;
 
 const ENTITY_TYPES = [
   { value: "household", label: "Household" },
@@ -118,11 +125,13 @@ export default function FinancePage() {
   const current = entities?.find((e) => e.id === open) || null;
   // Workspaces, or every investment across them.
   // ...and who can do what in each fund (finance plan, Part B).
-  const view = params.get("view") === "investments" ? "investments" : params.get("view") === "permissions" ? "permissions" : "workspaces";
+  const view = VIEWS.find((v) => v === params.get("view")) || "workspaces";
   function setView(next: string) {
     const query = new URLSearchParams(params.toString());
-    if (next === "investments" || next === "permissions") query.set("view", next);
-    else query.delete("view");
+    if (next === "workspaces") query.delete("view");
+    else query.set("view", next);
+    query.delete("debt");
+    query.delete("investment");
     const qs = query.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
@@ -157,8 +166,12 @@ export default function FinancePage() {
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
 
       <SectionNav label="Finance views" value={view} onChange={(id) => setView(id as typeof view)}
-        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "permissions", label: "Permissions" }]} />
+        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "history", label: "Money history" }, { id: "debt", label: "Family debt" }, { id: "permissions", label: "Permissions" }]} />
       {view === "permissions" ? <PermissionsPage /> : null}
+      {view === "debt" ? <FamilyDebtPage /> : null}
+      {view === "history" ? (
+        entities ? <MoneyHistory books={entities.filter((e) => e.access.view)} /> : <LoadState label="Loading money history" />
+      ) : null}
       {view === "investments" ? (
         entities ? <InvestmentsOverview books={entities.filter((e) => e.access.view).map((e) => ({ id: e.id, name: e.name, primary_currency: e.primary_currency }))} /> : <LoadState label="Loading investments" />
       ) : null}
@@ -167,24 +180,32 @@ export default function FinancePage() {
       {/* The console has no finances of its own: each fund's
           Contributions, Claims and Loans tabs show everyone's, with a person filter. */}
 
-      <FinanceTotals onOpenInvestments={() => setView("investments")} />
+      <FinanceTotals onOpenInvestments={() => setView("investments")} onOpenDebt={() => setView("debt")} onOpenHistory={() => setView("history")} />
+
+      {/* Nothing shows here unless something is waiting, or a book was deleted in the last few days. */}
+      <ChangesPanel onChanged={() => void load()} />
 
       <section aria-label="Financial workspaces" className="finance-workspaces">
-        <div className="section-head"><h2>Workspaces</h2></div>
-        {!entities ? <LoadState label="Loading workspaces" /> : (
+        {!entities ? <LoadState label="Loading workspaces" /> : (entities.length ? GROUPS : GROUPS.slice(0, 1)).map(([group, label]) => {
+          const books = entities.filter((e) => groupOfBook(e) === group);
+          if (entities.length && !books.length) return null;
+          return <div key={group}>
+          <div className="section-head"><h2>{label}</h2></div>
           <RecordList
-            label="Financial workspaces"
+            label={label}
             onOpen={setOpen}
             empty="No family funds yet."
-            items={entities.map((e) => ({
+            items={books.map((e) => ({
               id: e.id,
               title: e.name,
               facts: [e.owner ? `${e.owner}'s` : e.entity_type_label, e.primary_currency, accessLabel(e.access), e.restricted ? "Restricted fund" : null],
               status: e.status !== "active" ? e.status : null,
             }))}
           />
-        )}
+          </div>;
+        })}
       </section>
+      <ChangesPanel deleted onChanged={() => void load()} />
       </> : null}
     </div>
   );

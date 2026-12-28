@@ -18,7 +18,7 @@ export const STROKE = 1.75; // thin outline icons, like Gemini's
 export const LIVE_IDLE_MS = 60_000; // Gemini Live gave up after about a minute of quiet
 export const TOAST_BG = "#F3EBDD"; // Gemini's is white; FamilyAI's cream
 export const TOAST_TEXT = "#1A1712";
-export const TOAST_ACTION = "#8A5A10"; // a deep green that reads on cream
+export const TOAST_ACTION = "#1F6B47"; // a deep green that reads on cream
 const WAVE = "#FFF3D2"; // the brightest part of a wave
 
 /** The microphone level (0..1, decibels) as speech only: the room's own sound is about 0.15-0.3. */

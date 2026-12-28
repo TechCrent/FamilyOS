@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { text, type FieldSpec } from "@/components/ui/FormDialog";
 import { Status } from "@/components/ui/Status";
 import { getFamilyGroupId, getToken } from "@/lib/session";
-import { formatDate, labelFor, statusTone } from "@/lib/format";
+import { formatDate, formatMoney, labelFor, statusTone } from "@/lib/format";
 import { CURRENCIES, METER_UNITS, HOME_CURRENCY } from "@/lib/choices";
 import type { Dialog } from "./operations";
 
@@ -67,7 +67,7 @@ export function Stage3({
       { name: "name", label: "Budget name", type: "text", required: true },
       { name: "period_start", label: "From", type: "date", required: true, defaultValue: today() },
       { name: "period_end", label: "To", type: "date", required: true, defaultValue: today() },
-      { name: "planned_amount", label: "Planned amount", type: "number", required: true, min: 0, step: 0.01 },
+      { name: "planned_amount", label: "Planned amount", type: "money", required: true, min: 0, step: 0.01 },
       { name: "currency", label: "Currency", type: "select", required: true, defaultValue: HOME_CURRENCY, options: CURRENCIES },
       finance,
     ], (v) => ["budget", {
@@ -242,7 +242,7 @@ export function Stage3({
                     <span className="ledger-title">{b.name}</span>
                     <span className="ledger-meta">{formatDate(b.period_start)} to {formatDate(b.period_end)}{b.finance_entity_id ? " · Linked to Finance" : ""} · {b.figures}</span>
                   </span>
-                  <span className="ledger-amount num">{b.currency} {b.planned_amount}</span>
+                  <span className="ledger-amount num">{formatMoney(b.planned_amount, b.currency)}</span>
                   <span />
                 </li>
               ))}

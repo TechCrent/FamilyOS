@@ -21,6 +21,8 @@ export type Entity = {
   entity_type_label: string;
   primary_currency: string;
   personal: boolean;
+  /** funds, businesses, properties or personal. */
+  group?: string;
   purpose: string;
   restricted: boolean;
   status: string;

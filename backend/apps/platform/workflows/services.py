@@ -20,6 +20,7 @@ from .templates import TEMPLATES
 S = WorkflowStep.Status
 I = WorkflowInstance.Status
 OPEN = (I.ACTIVE,)
+FINISHED = (S.DONE, S.SKIPPED)  # nothing more to do on the step
 # Money requests (and other payments) as a gate: still waiting, approved, or turned down.
 WAITING_DECISION = ("requested", "pending_approval")
 APPROVED = ("approved", "initiated", "settled", "released", "acknowledged")
@@ -61,15 +62,21 @@ def get(*, account, family_group, workflow_id) -> WorkflowInstance:
 def start(*, account, family_group, template: str, title: str = "", participants=()) -> WorkflowInstance:
     """Anyone in the family may start one: the first steps are things any member can do in their area."""
     from apps.platform.identity.models import UserAccount
+    from apps.surfaces.console import is_console_office
 
     _member(account, family_group)
     definition, t = _definition(template)
+    if not isinstance(participants or [], list | tuple) or not all(isinstance(u, str) for u in participants or []):
+        raise ValidationPlatformError("Choose who takes part as a list of people.")
     people = []
-    for username in participants or []:
+    for username in dict.fromkeys(participants or []):
         who = UserAccount.objects.filter(username=username, is_active=True).first()
         if who is None or not has_active_membership(person=who.person, family_group=family_group):
             raise ValidationPlatformError(f"{username} isn't in this family.")
-        people.append(str(who.id))
+        if is_console_office(who):
+            raise ValidationPlatformError("The console can't take part. Choose a family member.")
+        if who.id != account.id:  # whoever starts it is in it already
+            people.append(str(who.id))
     with transaction.atomic():
         w = WorkflowInstance.objects.create(family_group=family_group, definition=definition, created_by=account,
                                             title=(title or t["title"]).strip()[:255], status=I.ACTIVE,
@@ -95,10 +102,10 @@ def _release(w):
     """Steps whose earlier steps are all done become ready; the workflow is done when every step is."""
     steps = {s.key: s for s in w.steps.all()}
     for s in steps.values():
-        if s.status == S.WAITING and all(steps[a].status == S.DONE for a in _template_step(w, s.key).get("after", [])):
+        if s.status == S.WAITING and all(steps[a].status in FINISHED for a in _template_step(w, s.key).get("after", [])):
             s.status = S.READY
             s.save(update_fields=["status", "updated_at"])
-    if all(s.status == S.DONE for s in steps.values()):
+    if all(s.status in FINISHED for s in steps.values()):
         w.status = I.DONE
         w.save(update_fields=["status", "updated_at"])
 
@@ -176,6 +183,25 @@ def complete(*, account, w, key, note: str = "") -> WorkflowStep:
     return step
 
 
+def skip(*, account, w, key) -> WorkflowStep:
+    """Mark an optional step as not needed, so the workflow can finish without it."""
+    with transaction.atomic():
+        w = WorkflowInstance.objects.select_for_update().get(id=w.id)
+        _check_open(w, account)
+        step = _step(w, key)
+        if not _template_step(w, key).get("optional"):
+            raise ValidationPlatformError("This step can't be left out.")
+        if step.status != S.READY:
+            raise ValidationPlatformError({S.WAITING: "Earlier steps come first.",
+                                           S.WAITING_APPROVAL: "This step is waiting for its request to be decided."}
+                                          .get(step.status, "This step is already done."))
+        step.status, step.done_by, step.done_at = S.SKIPPED, account, timezone.now()
+        step.save()
+        _join(w, account)
+        _release(w)
+    return step
+
+
 def _join(w, account):
     people = set((w.metadata or {}).get("participants", []))
     if str(account.id) != str(w.created_by_id) and str(account.id) not in people:
@@ -232,7 +258,7 @@ def cancel(*, account, w, reason: str) -> list[str]:
         w = WorkflowInstance.objects.select_for_update().get(id=w.id)
         _check_open(w, account)
         done = [_template_step(w, s.key)["title"] for s in w.steps.filter(status=S.DONE)]
-        w.steps.exclude(status=S.DONE).update(status=S.CANCELLED)
+        w.steps.exclude(status__in=FINISHED).update(status=S.CANCELLED)
         w.status = I.CANCELLED
         w.metadata = {**(w.metadata or {}), "cancelled_because": reason, "cancelled_by": str(account.id)}
         w.save(update_fields=["status", "metadata", "updated_at"])
@@ -258,6 +284,15 @@ def _link_view(account, w, step) -> dict | None:
             "fund_id": str(pr.entity_id)}
 
 
+def _people_names(w) -> list[str]:
+    """Everyone taking part besides whoever started it."""
+    from apps.platform.identity.models import UserAccount
+    from apps.surfaces.console import name_of
+
+    ids = [i for i in (w.metadata or {}).get("participants", []) if i != str(w.created_by_id)]
+    return sorted((name_of(a) for a in UserAccount.objects.filter(id__in=ids).select_related("person")), key=str.lower)
+
+
 def present(account, w, refresh: bool = True) -> dict:
     from apps.surfaces.console import name_of
 
@@ -272,6 +307,7 @@ def present(account, w, refresh: bool = True) -> dict:
             steps.append({"key": s.key, "title": "Restricted step", "restricted": True, "status": s.status})
             continue
         steps.append({"key": s.key, "title": t["title"], "area": t["area"], "gate": bool(t.get("gate")),
+                      "optional": bool(t.get("optional")),
                       "after": t.get("after", []), "status": s.status, "status_label": s.get_status_display(),
                       "done_by": name_of(s.done_by) if s.done_by_id else None, "done_at": s.done_at, "note": s.note,
                       "linked": link_view or None, "restricted": False})
@@ -279,8 +315,8 @@ def present(account, w, refresh: bool = True) -> dict:
     return {"id": str(w.id), "title": w.title, "template": meta.get("template"), "status": w.status,
             "status_label": w.get_status_display(), "started_by": name_of(w.created_by) if w.created_by_id else None,
             "started_at": w.created_at, "stopped_because": meta.get("stopped_because"),
-            "cancelled_because": meta.get("cancelled_because"), "steps": steps,
-            "done": sum(1 for s in steps if s["status"] == S.DONE), "total": len(steps)}
+            "cancelled_because": meta.get("cancelled_because"), "steps": steps, "people": _people_names(w),
+            "done": sum(1 for s in steps if s["status"] in FINISHED), "total": len(steps)}
 
 
 def mine(*, account, family_group) -> list[dict]:
@@ -293,6 +329,6 @@ def mine(*, account, family_group) -> list[dict]:
             continue
         steps = list(w.steps.all())
         out.append({"id": str(w.id), "title": w.title, "status": w.status, "status_label": w.get_status_display(),
-                    "done": sum(1 for x in steps if x.status == S.DONE), "total": len(steps),
+                    "done": sum(1 for x in steps if x.status in FINISHED), "total": len(steps),
                     "started_by": None})
     return out

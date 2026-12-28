@@ -2328,7 +2328,7 @@ a.search-row:hover {
 /* The box and the words behind it must share every measure, or the green drifts off the letters. */
 .mention-field { position: relative; font-size: var(--fs-body); }
 .composer .mention-field textarea, .mention-behind { margin: 0; padding: 10px 14px; font: inherit; line-height: 1.45; letter-spacing: normal; }
-.mention-field textarea { position: relative; color: transparent; caret-color: var(--text); scrollbar-gutter: stable; }
+.mention-field textarea { position: relative; box-sizing: border-box; color: transparent; caret-color: var(--text); scrollbar-gutter: stable; resize: none; overflow-y: hidden; }
 .mention-field textarea::selection { color: transparent; background: color-mix(in srgb, var(--accent) 38%, transparent); }
 .mention-behind {
   position: absolute;
@@ -2543,3 +2543,6 @@ a.search-row:hover {
   padding: 6px 0;
   border-bottom: 1px solid var(--border);
 }
+
+/* The rules sit under the list of people. */
+.group-settings { margin-top: 20px; }

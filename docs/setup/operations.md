@@ -8,12 +8,14 @@ anything that needs you. It works on any host. These backend settings are option
 | `HOSTING_NAME` | `our VPS` | The status line says "Running on our VPS" |
 | `HOSTING_REGION` | `Nairobi` | Added after the name |
 | `RELEASE` | a commit id | Shows the version. `deploy/deploy.sh` sets it for you |
-| `MONTHLY_COSTS` | `Server=6, Domain=1` | Your fixed monthly bills, in US dollars |
+| `MONTHLY_COSTS` | `Server (Pro)=20+, Domain=1` | Your monthly bills, in US dollars. The plan's name goes in brackets. A `+` means at least that much: a plan with a monthly minimum that goes up with use |
 | `LOCAL_CURRENCY_RATE` | `130` | Units of `HOME_CURRENCY` to one US dollar. Shows both |
 
 FamilyAI's spending is counted by the server itself and needs no setting. Everything else is what you write in
 `MONTHLY_COSTS`: FamilyOS doesn't ask your hosting company for figures, so it needs no access to your account there. For
 bills that go by use, set a spending limit with the company as well.
+
+A figure that can't be read or counted keeps its row and says why. The other figures still show, and the total says "from".
 
 ## Emergency shutdown
 

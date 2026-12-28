@@ -15,6 +15,8 @@ export type RecordItem = {
   status?: string | null;
   /** Use when the payload already carries a label for the status. */
   statusLabel?: string | null;
+  /** When the colour depends on more than the status, such as a late task. */
+  statusTone?: "danger" | "neutral" | "warning" | "success";
   /** A flag that changes what the person should do: past due, emergency, legal hold. */
   flag?: { label: string; tone?: "warning" | "danger" | "info" } | null;
   /** Small trailing text, e.g. a relative time. */
@@ -71,7 +73,7 @@ export function RecordList({
               </span>
               <span className="record-side">
                 {item.flag ? <Status tone={item.flag.tone || "warning"}>{item.flag.label}</Status> : null}
-                {item.status ? <Status tone={statusTone(item.status)}>{item.statusLabel || labelFor(item.status)}</Status> : null}
+                {item.status ? <Status tone={item.statusTone ?? statusTone(item.status)} asOnHome={Boolean(item.statusTone)}>{item.statusLabel || labelFor(item.status)}</Status> : null}
                 {item.aside ? <span className="record-aside">{item.aside}</span> : null}
                 <ChevronRight size={16} aria-hidden="true" className="record-chevron" />
               </span>

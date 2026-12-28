@@ -52,7 +52,7 @@ export default function WhatIfScreen() {
         <Card style={{ marginTop: 12 }}>
           <View style={{ padding: 16, gap: 8 }}>
             <Title size={20}>{shown.title}</Title>
-            <Meta>{`${shown.book} · ${shown.currency} · ${shown.months} months · usual month: ${shown.provenance.baseline.monthly_in.toLocaleString()} in, ${shown.provenance.baseline.monthly_out.toLocaleString()} out`}</Meta>
+            <Meta>{`${shown.book} · ${shown.currency} · ${shown.months} months · usual month: ${shown.provenance.baseline.monthly_in.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} in, ${shown.provenance.baseline.monthly_out.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} out`}</Meta>
             <ReportRows rows={shown.rows} unit="amount" chart="area" summable={false} title={shown.title} provenance={shown.provenance} />
           </View>
         </Card>

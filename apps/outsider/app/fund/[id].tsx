@@ -3,6 +3,7 @@ import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { ArrowDownLeft, ArrowUpRight, CalendarClock, HandCoins, Landmark } from "lucide-react-native";
 import { Dropdown, ErrorNote, Facts, Meta, moneyColor, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
+import { MoneyField } from "@/design/MoneyField";
 import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
 import { accessLabel, money, type Fund, type Mine } from "@/lib/money";
@@ -153,14 +154,14 @@ export default function FundScreen() {
       ) : null}
 
       <Sheet open={asking} title="Ask for money" onClose={() => setAsking(false)}>
-        <TextField label={`Amount (${d?.primary_currency || ""})`} value={form.amount} onChangeText={(v) => setForm((f) => ({ ...f, amount: v }))} keyboardType="decimal-pad" />
+        <MoneyField label={`Amount (${d?.primary_currency || ""})`} value={form.amount} onChangeText={(v) => setForm((f) => ({ ...f, amount: v }))} />
         <TextField label="What it's for" value={form.what} onChangeText={(v) => setForm((f) => ({ ...f, what: v }))} />
         {error ? <View style={{ marginBottom: 12 }}><ErrorNote message={error} /></View> : null}
         <PrimaryButton label="Send" onPress={() => void ask()} busy={busy} disabled={!form.amount || !form.what.trim()} />
       </Sheet>
 
       <Sheet open={Boolean(paying)} title="I've paid" onClose={() => setPaying(null)}>
-        <TextField label={`Amount paid (${paying?.currency || ""})`} value={payForm.amount} onChangeText={(v) => setPayForm((f) => ({ ...f, amount: v }))} keyboardType="decimal-pad" />
+        <MoneyField label={`Amount paid (${paying?.currency || ""})`} value={payForm.amount} onChangeText={(v) => setPayForm((f) => ({ ...f, amount: v }))} />
         <Meta style={{ marginBottom: 6 }}>Date paid</Meta>
         <Dropdown label="Date paid" value={payForm.date} onChange={(v) => setPayForm((f) => ({ ...f, date: v }))} options={recentDays()} />
         <View style={{ height: 16 }} />

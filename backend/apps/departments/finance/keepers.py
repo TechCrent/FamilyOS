@@ -3,7 +3,10 @@
 Each account of a fund has one keeper: the person who physically has the money. `may_move` decides every movement of
 money in or out of an account. Managers run the fund and see everything; what they record in someone else's account waits
 for its keeper's yes (services.record_transaction), as does money moved to another keeper's account. A multi-account
-holds nothing itself: its places do, and they always have its keeper."""
+holds nothing itself: its places do, and they always have its keeper.
+
+An account can instead be held by a relative who doesn't use the app. Its
+recorders, one or more, do for it what a keeper does; the others and the approvers hear when money leaves it."""
 
 from __future__ import annotations
 
@@ -14,6 +17,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
+from apps.platform.common.text import money_text
 
 from . import ledger
 from .models import AccountHandover, FinancialAccount, FinancialEntity, Transaction
@@ -23,17 +27,28 @@ FA = FinancialAccount
 GONE = (FA.Status.CLOSED,)
 REMIND_AGAIN = datetime.timedelta(days=7)
 MAX_PLACES = 20
+MAX_RECORDERS = 10
 
 
 # --- who may move money -----------------------------------------------------------------------------
 
 
-def kept_funds(account) -> set:
-    """The funds where this person holds at least one open account."""
+def recorded(account) -> set:
+    """The accounts this person records for a relative. A multi-account stands for its places."""
     from apps.platform.common.request_cache import remembered
 
-    return set(remembered(("kept_funds", getattr(account, "pk", None)), lambda: set(
-        FA.objects.filter(keeper_id=getattr(account, "pk", None), keeper__isnull=False, is_archived=False)
+    pk = getattr(account, "pk", None)
+    return set() if pk is None else set(remembered(("recorded_accounts", pk), lambda: set(
+        FA.objects.filter(recorders=pk, held_by__isnull=False).values_list("id", flat=True))))
+
+
+def kept_funds(account) -> set:
+    """The funds where this person keeps, or records for a relative, at least one open account."""
+    from apps.platform.common.request_cache import remembered
+
+    pk = getattr(account, "pk", None)
+    return set() if pk is None else set(remembered(("kept_funds", pk), lambda: set(
+        FA.objects.filter(Q(keeper_id=pk) | Q(id__in=recorded(account)), is_archived=False)
         .exclude(status__in=GONE).values_list("entity_id", flat=True))))
 
 
@@ -42,8 +57,40 @@ def holds_any(account, entity) -> bool:
 
 
 def holds(account, fa: FinancialAccount) -> bool:
-    """This account is theirs to keep. Never true of one nobody keeps yet."""
-    return account is not None and fa.keeper_id is not None and fa.keeper_id == account.id
+    """This account is theirs to keep, or to record for the relative who has it. Never true of one nobody keeps yet."""
+    if account is None:
+        return False
+    if fa.held_by_id is not None:
+        return (fa.parent_id or fa.id) in recorded(account)
+    return fa.keeper_id is not None and fa.keeper_id == account.id
+
+
+def recorders_of(fa: FinancialAccount) -> list:
+    if fa.held_by_id is None:
+        return []
+    top = fa.parent if fa.parent_id else fa
+    return sorted((r for r in top.recorders.all() if r.is_active), key=lambda r: name(r).lower())
+
+
+def people_of(fa: FinancialAccount) -> list:
+    """Whose yes this account's money needs: its keeper, or any one of its recorders."""
+    return [fa.keeper] if fa.keeper_id else recorders_of(fa)
+
+
+def any_of(names: list[str]) -> str:
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} or {names[-1]}" if names else ""
+
+
+def answers_for(fa: FinancialAccount) -> str | None:
+    """The same people, named: "Ama or Kofi". None while there's nobody."""
+    return any_of([name(p) for p in people_of(fa)]) or None
+
+
+def holder(fa: FinancialAccount) -> str | None:
+    """Who physically has the money."""
+    from apps.surfaces.console import name_of_person
+
+    return name(fa.keeper) if fa.keeper_id else name_of_person(fa.held_by) if fa.held_by_id else None
 
 
 def may_move(account, fa: FinancialAccount) -> bool:
@@ -56,7 +103,7 @@ def may_move(account, fa: FinancialAccount) -> bool:
         return False
     if fa.entity.is_personal:
         return a.owner or a.manage
-    return holds(account, fa) if fa.keeper_id else a.manage
+    return holds(account, fa) if fa.is_kept else a.manage
 
 
 def require_move(actor, fa: FinancialAccount, what: str = "move its money") -> None:
@@ -64,6 +111,10 @@ def require_move(actor, fa: FinancialAccount, what: str = "move its money") -> N
         return
     if fa.keeper_id:
         raise PermissionDeniedError(f"Only {name(fa.keeper)}, who keeps {fa.name}, can {what}.")
+    if fa.held_by_id:
+        who = answers_for(fa)
+        raise PermissionDeniedError(f"{holder(fa)} holds {fa.name}. Only {who} can {what}." if who
+                                    else f"Nobody records for {holder(fa)} any more. The family affairs manager chooses who does.")
     raise PermissionDeniedError(f"You need manage access to {what}.")
 
 
@@ -74,19 +125,21 @@ def name(account) -> str:
 
 
 def keepers_of(entity) -> list:
-    """Everyone who holds some of this fund's money."""
+    """Everyone who keeps some of this fund's money, or records it for a relative."""
     from apps.platform.identity.models import UserAccount
 
-    ids = entity.accounts.filter(is_archived=False, keeper__isnull=False).exclude(status__in=GONE).values("keeper_id")
-    return list(UserAccount.objects.filter(id__in=ids, is_active=True).select_related("person"))
+    open_ = entity.accounts.filter(is_archived=False).exclude(status__in=GONE)
+    return list(UserAccount.objects.filter(
+        Q(id__in=open_.filter(keeper__isnull=False).values("keeper_id"))
+        | Q(id__in=open_.filter(held_by__isnull=False, recorders__isnull=False).values("recorders")), is_active=True).select_related("person"))
 
 
 def keeper_or_managers(fa: FinancialAccount) -> list:
-    """Who hears about this account's money: its keeper, or while nobody keeps it, the fund's managers."""
+    """Who hears about this account's money: its keeper or recorders, or while there's nobody, the fund's managers."""
     from .services import G, active_grants
 
-    if fa.keeper_id:
-        return [fa.keeper]
+    if found := people_of(fa):
+        return found
     return [g.account for g in active_grants(fa.entity).filter(access_level=G.MANAGE).select_related("account")]
 
 
@@ -108,7 +161,8 @@ def balance(fa: FinancialAccount):
 
 def main_accounts(entity):
     """The accounts a fund lists: places are shown inside their multi-account."""
-    return entity.accounts.filter(is_archived=False, parent__isnull=True).select_related("keeper__person").prefetch_related("places")
+    return entity.accounts.filter(is_archived=False, parent__isnull=True).select_related("keeper__person", "held_by").prefetch_related(
+        "recorders__person", "places__held_by", "places__parent__recorders__person")
 
 
 def place_label(fa: FinancialAccount) -> str:
@@ -139,7 +193,7 @@ def make_place(*, actor, parent: FinancialAccount, d: dict) -> FinancialAccount:
         raise ValidationPlatformError(f"A multi-account has at most {MAX_PLACES} places.")
     if any(p.name.lower() == label.lower() and p.status not in GONE for p in now):
         raise ValidationPlatformError(f"There's already a place called {label}. Give this one another name.")
-    place = FA.objects.create(entity=parent.entity, parent=parent, keeper=parent.keeper, name=label, currency=parent.currency,
+    place = FA.objects.create(entity=parent.entity, parent=parent, keeper=parent.keeper, held_by=parent.held_by, name=label, currency=parent.currency,
                               account_type=d["account_type"], institution_name=(d.get("institution_name") or "").strip()[:255],
                               masked_reference=mask_reference(d.get("masked_reference") or ""))
     ledger.ledger_for(place)
@@ -180,7 +234,9 @@ def make_multi(*, actor, fa: FinancialAccount, place_name: str = "") -> Financia
         if fa.handovers.filter(status=H.WAITING).exists():
             raise ValidationPlatformError("Finish handing it over first.")
         parent = FA.objects.create(entity=fa.entity, name=fa.name, account_type=FA.AccountType.MULTI, currency=fa.currency,
-                                   keeper=fa.keeper, opened_on=fa.opened_on)
+                                   keeper=fa.keeper, held_by=fa.held_by, opened_on=fa.opened_on)
+        parent.recorders.set(fa.recorders.all())
+        fa.recorders.clear()
         fa.parent = parent
         fa.name = ((place_name or "").strip() or fa.institution_name or fa.get_account_type_display())[:255]
         fa.save(update_fields=["parent", "name", "updated_at"])
@@ -204,7 +260,7 @@ def check_closing(fa: FinancialAccount) -> None:
 # --- changing the keeper ----------------------------------------------------------------------------
 
 
-def check_keeper(who, entity) -> None:
+def check_keeper(who, entity, what: str = "The keeper") -> None:
     from apps.surfaces.console import is_console_office
 
     from .services import _adult_member
@@ -213,7 +269,7 @@ def check_keeper(who, entity) -> None:
         raise ValidationPlatformError("A personal book has no keepers: it's its owner's.")
     if is_console_office(who):
         raise ValidationPlatformError("The console can't keep money. Choose the person who holds it.")
-    _adult_member(who, entity.family_group, "The keeper")
+    _adult_member(who, entity.family_group, what)
 
 
 def _figures(fa, counted=None) -> tuple[list, bool]:
@@ -233,9 +289,10 @@ def _figures(fa, counted=None) -> tuple[list, bool]:
 
 def _set_keeper(fa, keeper) -> None:
     # Saved one by one, not updated together: saving is what clears the request's remembered access.
+    fa.recorders.clear()
     for x in [fa, *fa.places.all()]:
-        x.keeper = keeper
-        x.save(update_fields=["keeper", "updated_at"])
+        x.keeper, x.held_by = keeper, None
+        x.save(update_fields=["keeper", "held_by", "updated_at"])
 
 
 def _locked(fa) -> FinancialAccount:
@@ -276,7 +333,7 @@ def change_keeper(*, actor, fa, to, reason: str) -> AccountHandover:
     check_keeper(to, fa.entity)
     with transaction.atomic():
         fa = _locked(fa)
-        old = fa.keeper
+        old, before, recorders = fa.keeper, holder(fa), recorders_of(fa)
         if old is not None and old.id == to.id:
             raise ValidationPlatformError(f"{name(to)} already keeps it.")
         row = _start(actor=actor, fa=fa, to=to, reason=reason, immediate=True)
@@ -284,14 +341,99 @@ def change_keeper(*, actor, fa, to, reason: str) -> AccountHandover:
         if to.id == actor.id:  # they counted it themselves
             row.status, row.decided_at = H.CONFIRMED, timezone.now()
             row.save(update_fields=["status", "decided_at", "updated_at"])
-        _event(fa.entity, actor, "keeper_changed", f"{name(to)} now keeps {fa.name}" + (f" instead of {name(old)}" if old else "")
+        _event(fa.entity, actor, "keeper_changed", f"{name(to)} now keeps {fa.name}" + (f" instead of {before}" if before else "")
                + f": {reason}", fa)
     e = fa.entity
     if to.id != actor.id:
         _notify([to], e, f"You now keep {fa.name} in {e.name}", f"{reason} Check how much is in it and confirm.", e)
-    _notify([old] if old is not None and old.id != actor.id else [], e, f"{name(to)} now keeps {fa.name}", reason)
-    _notify(approvers(e, exclude=[x for x in (actor, to, old) if x is not None]), e, f"{name(to)} now keeps {fa.name} in {e.name}", reason, e)
+    were = [p for p in (old, *recorders) if p is not None and p.id not in (actor.id, to.id)]
+    _notify(were, e, f"{name(to)} now keeps {fa.name}", reason)
+    _notify(approvers(e, exclude=[actor, to, *were]), e, f"{name(to)} now keeps {fa.name} in {e.name}", reason, e)
     return row
+
+
+def check_held(person, recorders, entity) -> list:
+    """A relative who has the money but doesn't use the app, and the people who record it for them."""
+    from apps.platform.authz.authority import is_minor
+    from apps.platform.authz.services import has_active_membership
+    from apps.surfaces.console import is_console_person
+
+    if entity.is_personal:
+        raise ValidationPlatformError("A personal book is its owner's.")
+    if person.is_deceased or person.is_archived or is_console_person(person) or not has_active_membership(person=person, family_group=entity.family_group):
+        raise ValidationPlatformError("Choose a living member of this family who holds the money.")
+    if person.date_of_birth and is_minor(person):
+        raise ValidationPlatformError("Whoever holds the money must be 18 or older.")
+    recorders = list({r.id: r for r in recorders}.values())
+    if not recorders:
+        raise ValidationPlatformError("Choose at least one person to record this account's money.")
+    if len(recorders) > MAX_RECORDERS:
+        raise ValidationPlatformError(f"Choose at most {MAX_RECORDERS} people to record it.")
+    for r in recorders:
+        if r.person_id == person.id:
+            raise ValidationPlatformError(f"{name(r)} can't record for themselves. Make them the account's keeper instead.")
+        check_keeper(r, entity, "Whoever records it")
+    return recorders
+
+
+def tell_recorders(fa, people, *, exclude=()) -> None:
+    from .services import _notify
+
+    skip = {getattr(x, "id", x) for x in exclude}
+    _notify([p for p in people if p.id not in skip], fa.entity, f"You now record {fa.name} in {fa.entity.name}",
+            f"{holder(fa)} holds the money. Record what comes in and goes out for them.", fa.entity)
+
+
+def set_held(*, actor, fa, person, recorders, reason: str) -> FinancialAccount:
+    """The console, or a family finance administrator: who holds this money, and who records it. Not a handover: when
+    only the recorders change, the money hasn't moved."""
+    from .services import _event, _notify, approvers, can_assign_roles
+
+    reason = (reason or "").strip()
+    if not can_assign_roles(actor, fa.entity.family_group):
+        raise PermissionDeniedError("Only the family affairs manager or a family finance administrator changes who records an account.")
+    if not reason:
+        raise ValidationPlatformError("Say why.")
+    recorders = check_held(person, recorders, fa.entity)
+    with transaction.atomic():
+        fa = _locked(fa)
+        before, were, moved = holder(fa), people_of(fa), fa.held_by_id != person.id
+        if not moved and {p.id for p in were} == {r.id for r in recorders}:
+            raise ValidationPlatformError("Nothing has changed.")
+        fa.handovers.filter(status=H.WAITING).update(status=H.CANCELLED, decided_at=timezone.now())
+        fa.recorders.set(recorders)
+        for x in [fa, *fa.places.all()]:
+            x.keeper, x.held_by = None, person
+            x.save(update_fields=["keeper", "held_by", "updated_at"])
+        fa._prefetched_objects_cache = {}
+        said = any_of([name(r) for r in recorders])
+        summary = f"{holder(fa)} holds {fa.name}" + (f" instead of {before}" if moved and before else "") + f", recorded by {said}"
+        _event(fa.entity, actor, "recorders_changed", f"{summary}: {reason}", fa)
+    now, old = {r.id for r in recorders}, {p.id for p in were}
+    tell_recorders(fa, [r for r in recorders if moved or r.id not in old], exclude=[actor])
+    gone = [p for p in were if p.id not in now and p.id != actor.id]
+    _notify(gone, fa.entity, f"You no longer {'record' if not moved else 'look after'} {fa.name}", reason)
+    _notify(approvers(fa.entity, exclude=[actor, *recorders, *gone]), fa.entity, f"{fa.name}: {summary}"[:255], reason, fa.entity)
+    return fa
+
+
+def tell_of_money_out(tx: Transaction, actor=None) -> None:
+    """Money left an account someone holds for the family: its other recorders and the approvers hear of it."""
+    from .services import _notify, approvers
+
+    fa = tx.account
+    if fa.held_by_id is None or tx.journal_id is None:
+        return
+    if tx.to_account_id and (tx.to_account.parent_id or tx.to_account_id) == (fa.parent_id or fa.id):
+        return  # between its own places
+    if not tx.journal.lines.filter(ledger_account_id=fa.ledger_account_id, credit__gt=0).exists():
+        return
+    actor = actor or tx.created_by
+    # Whoever decides on requests and payments has been told of those already.
+    others = [*recorders_of(fa), *([] if tx.source_type == "payment" else approvers(tx.entity))]
+    _notify([p for p in others if p.id != getattr(actor, "id", None)], tx.entity,
+            f"{money_text(tx.currency, tx.amount)} left {place_label(fa)}, held by {holder(fa)}",
+            f"{tx.description}. Recorded by {name(actor)}." if actor is not None else tx.description, tx)
 
 
 def hand_over(*, actor, fa, to, reason: str) -> AccountHandover:
@@ -299,6 +441,8 @@ def hand_over(*, actor, fa, to, reason: str) -> AccountHandover:
     from .services import _event, _notify
 
     reason = (reason or "").strip()
+    if fa.held_by_id:
+        raise ValidationPlatformError(f"{holder(fa)} holds this money. The family affairs manager changes who records it.")
     if not holds(actor, fa):
         raise PermissionDeniedError("Only its keeper can hand it over.")
     if not reason:
@@ -308,7 +452,7 @@ def hand_over(*, actor, fa, to, reason: str) -> AccountHandover:
     check_keeper(to, fa.entity)
     with transaction.atomic():
         fa = _locked(fa)
-        if not holds(actor, fa):
+        if fa.keeper_id != actor.id:
             raise PermissionDeniedError("Only its keeper can hand it over.")
         if fa.handovers.filter(status=H.WAITING, immediate=False).exists():
             raise ValidationPlatformError("It's already being handed over. Cancel that first.")
@@ -388,14 +532,21 @@ def end_handover(*, actor, row, reason: str = "") -> AccountHandover:
 # --- what waits, and who holds what -----------------------------------------------------------------
 
 
-def confirmer_of(tx: Transaction):
-    """Whose yes a waiting entry needs: the keeper of the account the money goes to, or of the one it was recorded in."""
-    return (tx.to_account if tx.to_account_id else tx.account).keeper
+def confirmers_of(tx: Transaction) -> list:
+    """Whose yes a waiting entry needs: the keeper, or any recorder, of the account the money goes to, or of the one it was
+    recorded in."""
+    return people_of(tx.to_account if tx.to_account_id else tx.account)
+
+
+def waits_on(tx: Transaction) -> str | None:
+    return answers_for(tx.to_account if tx.to_account_id else tx.account)
 
 
 def waiting_for(account, family_group) -> list:
+    tops = recorded(account)
+    mine = FA.objects.filter(Q(keeper=account) | Q(id__in=tops) | Q(parent__in=tops), entity__family_group=family_group).values("id")
     rows = Transaction.objects.filter(status=Transaction.Status.AWAITING, entity__family_group=family_group).filter(
-        Q(to_account__keeper=account) | Q(to_account__isnull=True, account__keeper=account))
+        Q(to_account__in=mine) | Q(to_account__isnull=True, account__in=mine))
     return list(rows.select_related("entity", "account__parent", "to_account__parent", "category", "created_by__person", "journal"))
 
 
@@ -420,13 +571,11 @@ def handover_dict(row, account) -> dict:
 
 
 def who_holds_what(entity) -> list[dict]:
-    """Each keeper, their accounts and their total in each currency. Accounts nobody keeps come last."""
-    from apps.surfaces.console import name_of
-
+    """Each person with the fund's money, their accounts and their total in each currency. Accounts nobody keeps come last."""
     out: dict = {}
     for fa in main_accounts(entity).exclude(status__in=GONE):
-        row = out.setdefault(fa.keeper_id, {"id": str(fa.keeper_id) if fa.keeper_id else None,
-                                            "name": name_of(fa.keeper) if fa.keeper_id else None, "accounts": [], "totals": {}})
+        key = fa.keeper_id or fa.held_by_id
+        row = out.setdefault(key, {"id": str(key) if key else None, "name": holder(fa), "accounts": [], "totals": {}})
         row["accounts"].append({"id": str(fa.id), "name": fa.name})
         row["totals"][fa.currency] = row["totals"].get(fa.currency, ledger.ZERO) + balance(fa)
     rows = [{**r, "totals": [{"currency": c, "amount": str(v)} for c, v in r["totals"].items()]} for r in out.values()]
@@ -440,9 +589,9 @@ def remind() -> int:
     now, sent = timezone.now(), 0
     due = Q(reminded_at__isnull=True, created_at__lt=now - REMIND_AGAIN) | Q(reminded_at__lt=now - REMIND_AGAIN)
     for tx in Transaction.objects.filter(due, status=Transaction.Status.AWAITING).select_related("entity", "account__keeper", "to_account__keeper"):
-        who = confirmer_of(tx)
-        if who is not None:
-            _notify([who], tx.entity, f"Still to confirm: {tx.currency} {tx.amount}", tx.description, tx)
+        who = confirmers_of(tx)
+        if who:
+            _notify(who, tx.entity, f"Still to confirm: {money_text(tx.currency, tx.amount)}", tx.description, tx)
             sent += 1
         Transaction.objects.filter(pk=tx.pk).update(reminded_at=now)
     for row in AccountHandover.objects.filter(due, status=H.WAITING).select_related("account__entity", "to_keeper"):

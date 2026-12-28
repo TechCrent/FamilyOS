@@ -7,6 +7,8 @@ export type Calendar = {
   colour: string;
   visibility: string;
   my_access: "busy" | "view" | "edit" | "manage";
+  /** Who can really see it: "Family", "Only me" or "Some people". */
+  who_sees?: string;
   /** The Birthdays calendar: worked out by the server, nobody adds to it. */
   read_only?: boolean;
 };
