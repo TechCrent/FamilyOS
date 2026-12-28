@@ -142,9 +142,9 @@ export const GUIDES: Record<string, Guide[]> = {
     { id: "check", title: "Check everything is running", words: "health server cost", steps: [...at("/operations", "Operations", tap("Overview")), see("tap:Run checks now", "Check again now.")] },
     { id: "apps", title: "Send out an app update", words: "phone version publish upload apk", steps: [
       ...at("/operations", "Operations", tap("Phone apps")),
-      tap("Publish an update of FamilyOS", "Click Publish an update beside the app."),
+      tap("Upload the 64-bit file of FamilyOS", "Click Upload 64-bit beside the app, then do the same for the 32-bit file."),
       field("App file", "Choose the new app file."), field("What's new (optional)", "Say what changed. People see it before they update."),
-      end("Publish", "Then click Publish. Everyone who uses the app is told."),
+      end("Upload", "Then click Upload. Once both files are up, everyone who uses the app is told."),
     ] },
     { id: "shutdown", title: "Shut everything down in an emergency", words: "stop pause turn off kill", steps: [
       ...at("/operations", "Operations", tap("Shut down", "The emergency shutdown is at the bottom. Click it.")),

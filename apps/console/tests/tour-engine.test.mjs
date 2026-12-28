@@ -115,7 +115,7 @@ test("the caption never covers the part, whatever its size", () => {
 
 test("guides: real menu areas, short captions, and nothing pressed that saves, sends or shuts down", () => {
   const changes = /^(save|send|create|submit|upload|approve|reject|revoke|start conversation|start project|add person|add event|add contact|give role|record$|draft)/i;
-  const opensForm = new Set(["Record", "Give access", "Appoint"]);
+  const opensForm = new Set(["Record", "Give access", "Appoint", "Upload the 64-bit file of FamilyOS"]);
   for (const [href, guides] of Object.entries({ ...GUIDES, ...CIRCLE_GUIDES })) {
     assert.ok(AREA_TOURS[href], href);
     assert.equal(new Set(guides.map((g) => g.id)).size, guides.length, href);

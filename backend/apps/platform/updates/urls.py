@@ -8,6 +8,7 @@ urlpatterns = [
     path("get/<str:token>/", views.GetAppsView.as_view(), name="get-apps"),
     path("get/<str:token>/<str:app>/", views.GetAppFileView.as_view(), name="get-app-file"),
     path("builds/link/", views.LinkView.as_view(), name="app-link"),
+    path("builds/room/", views.RoomView.as_view(), name="app-build-room"),
     path("builds/", views.BuildsView.as_view(), name="app-builds"),
     path("builds/upload/", views.UploadStartView.as_view(), name="app-build-upload"),
     path("builds/upload/<str:upload_id>/", views.UploadPieceView.as_view(), name="app-build-piece"),
