@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-28
+
+### Added
+
+- When FamilyAI changes something in the console, the page behind it loads again and shows it. If you are still typing there, it asks
+  first, so nothing you wrote is lost.
+
 ## [0.29.0] - 2026-12-28
 
 ### Added

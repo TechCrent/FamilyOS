@@ -16,6 +16,7 @@ import { AskHost } from "./ui/ask";
 import { StepUpDialog } from "./StepUpDialog";
 import { ToastProvider } from "./ui/Toast";
 import { AppearanceSwitch } from "./shell/AppearanceSwitch";
+import { FreshPage } from "./shell/FreshPage";
 import { Mark } from "./brand/Mark";
 import { AskPopup } from "./assistant/AskPopup";
 import { TourProvider } from "./tour/TourProvider";
@@ -403,9 +404,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </header>
-          <main className="main" id="content">
-            {familyReady ? children : null}
-          </main>
+          <FreshPage page={pathname} skip={pathname.startsWith(ASK)}>{familyReady ? children : null}</FreshPage>
         </div>
         {sheetOpen ? (
           <div
