@@ -15,6 +15,7 @@ import { installedVersion, updatesAvailable } from "@/lib/updates";
 import { getQuietKey } from "@/lib/vault/quiet";
 import * as vc from "@/lib/vault/sodium";
 import { LockScreenToggle } from "@/design/LockScreenToggle";
+import { PhoneLockSetting } from "@/design/PhoneLockSetting";
 import { PushToggle } from "@/design/PushToggle";
 import { ExportSheet } from "@/design/ExportSheet";
 import { MutedList } from "@/design/MutedList";
@@ -277,6 +278,7 @@ export default function MeScreen() {
               onPress={usernameFrom ? undefined : () => setChangingUsername(true)} />
             <Row icon={KeyRound} title="Change password" meta="Signs you out everywhere else" onPress={() => setChangingPassword(true)} />
           </Rows>
+          <PhoneLockSetting />
         </>
       ) : null}
 

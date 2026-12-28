@@ -147,6 +147,19 @@ def login_with_password(
             raise PermissionDeniedError("Invalid authenticator or recovery code.")
         methods.append(method)
 
+    return open_session(
+        request=request, account=account, methods=methods, device_fingerprint=device_fingerprint,
+        device_label=device_label, family_group_id=family_group_id, surface=session_surface,
+        proof_key=proof_key, ip=ip, ua=ua,
+    )
+
+
+def open_session(
+    *, request, account, methods: list[str], device_fingerprint: str, device_label: str, family_group_id,
+    surface: str, proof_key: str, ip, ua: str, how: str = "password",
+) -> tuple[AuthSession, str]:
+    """The part of a sign-in after the person has proved who they are, whichever way (password or phone lock):
+    the device check, the family, the session, and the records and notices that follow."""
     device = _trust_device(
         request=request,
         account=account,
@@ -156,6 +169,10 @@ def login_with_password(
         ip=ip,
         ua=ua,
     )
+    if how == "password":
+        from . import phone_lock
+
+        phone_lock.password_proved(account, device)
 
     family_group = None
     if family_group_id:
@@ -193,7 +210,7 @@ def login_with_password(
         user_agent=ua,
         ip_address=ip,
         auth_methods=methods,
-        surface=session_surface,
+        surface=surface,
         proof_key=proof_key,
     )
     AuthenticationEvent.objects.create(
@@ -204,14 +221,15 @@ def login_with_password(
         session=session,
         ip_address=ip,
         user_agent=ua,
+        details={} if how == "password" else {"how": how},
     )
     # The console's Circle directory shows when each person last signed in.
     type(account).objects.filter(pk=account.pk).update(last_login=session.created_at)
     account.last_login = session.created_at
     record_audit(
         department="D13",
-        action="auth.login",
-        summary=f"User {account.username} signed in.",
+        action="auth.login" if how == "password" else f"auth.login_{how}",
+        summary=f"User {account.username} signed in." if how == "password" else f"User {account.username} signed in with the phone's lock.",
         actor=account,
         family_group=family_group,
         object_type="AuthSession",
@@ -249,6 +267,9 @@ def reauthenticate(*, request, password: str) -> AuthSession:
         )
         raise PermissionDeniedError("Reauthentication failed.")
     session.unlock_after_reauth()
+    from . import phone_lock
+
+    phone_lock.password_proved(account, session.device)
     if session.surface == AuthSession.Surface.FAMILYAI:  # the password fallback for the phone's lock (C79)
         session.step_up_at = timezone.now()
         session.save(update_fields=["step_up_at", "updated_at"])
@@ -331,6 +352,9 @@ def revoke_device(*, account, device_id, reason: str = "", password: str = "", r
         guard_device_revoke(account, device)
     was_waiting = device.status == RegisteredDevice.Status.PENDING
     device.revoke(reason=reason or "Revoked by account holder.")
+    from . import phone_lock
+
+    phone_lock.end_for_device(device, "phone removed")
     if was_waiting and owner.id != account.id:
         _tell_owner_decision(device, False, account)
     elif owner.id != account.id:
@@ -857,6 +881,9 @@ def change_password(*, request, account, current_password: str, new_password: st
     account.set_password(new_password)
     account.must_change_password = False
     account.save(update_fields=["password", "must_change_password"])
+    from . import phone_lock
+
+    phone_lock.end_for_account(account, "password changed")  # every phone asks for the new password once
     current = getattr(request, "auth_session", None)
     others = AuthSession.objects.filter(account=account, is_active=True)
     if current is not None:
@@ -903,8 +930,11 @@ def end_other_sessions(*, account, password: str, request) -> int:
     if current is not None:
         others = others.exclude(id=current.id)
     ended = 0
+    from . import phone_lock
+
     for session in others:
         session.revoke()
+        phone_lock.end_for_sessions([session])
         ended += 1
     if ended:
         AuthenticationEvent.objects.create(account=account, event_type="session_revoked", success=True, session=current)
@@ -922,6 +952,9 @@ def revoke_session(*, account, session_id) -> AuthSession:
         raise ValidationPlatformError("Session not found.") from exc
     if session.is_active:
         session.revoke()
+        from . import phone_lock
+
+        phone_lock.end_for_sessions([session])
         AuthenticationEvent.objects.create(
             account=account, event_type="session_revoked", success=True, session=session
         )

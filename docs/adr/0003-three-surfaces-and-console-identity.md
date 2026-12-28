@@ -32,6 +32,13 @@ At first the web app was the whole product: any family member could sign in to i
 | S14 | The **successor is never told** they are in the line until the conditions are met. Hand-over creates a new console account; the successor's family account is never promoted. |
 | S15 | The **outsider app** is Android only for now. The surface lock is built now behind `SURFACE_LOCK_ENABLED` and switched on once the family app has every everyday feature. |
 
+### Signing in on a phone
+
+| # | Decision |
+|---|---|
+| S16 | A person may sign in and unlock with **the phone's own lock** (fingerprint, face, PIN, pattern or password). The phone makes a key in its secure hardware that works only after its lock is passed, for each use. The server keeps the public half, tied to one person, one approved phone and one app, and checks a fresh signature every time. |
+| S17 | The phone's lock is **never weaker than the password**. Two-step sign-in is still asked for. A changed or reset password, a removed phone or an ended session switches it off. The password is asked for again every 30 days, and is still the only way to change a password or email, or to turn two-step off. |
+
 ## Consequences
 
 - Sign-in to the web app is for the console holder only, enforced by the server, not only by hiding pages.

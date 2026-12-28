@@ -18,6 +18,7 @@ import { PausedScreen } from "@/design/PausedScreen";
 import { TourProvider } from "@/design/Tour";
 import { UpdateAsk } from "@/design/UpdateAsk";
 import { TourOffer } from "@/design/TourOffer";
+import { PhoneLockOffer } from "@/design/PhoneLockOffer";
 import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
 
 lockPhonesUpright();
@@ -99,6 +100,7 @@ function RootStack() {
       </PageStack>
       <PushListener />
       <TourOffer homePath="/home" />
+      <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />
       {/* C82: the screens stay mounted (navigation needs them); the notice covers them while the other app is here. */}
       {otherApp !== false && (

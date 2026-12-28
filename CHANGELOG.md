@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- Sign in and unlock with the phone's own lock (fingerprint, face, PIN, pattern or password), in the family app and Family Circle.
+  It is offered once after a password sign-in and can be switched on or off in Me, or Security in Family Circle.
+- The console shows which phones use it.
+
+### Security
+
+- The key is made in the phone's secure hardware and never leaves it. The server checks a new signature each time.
+- Two-step sign-in is still asked for. Changing or resetting a password, removing a phone or ending its session switches the
+  phone's lock off, and the password is asked for again every 30 days.
+
 ## [0.6.0] - 2026-12-28
 
 ### Added
