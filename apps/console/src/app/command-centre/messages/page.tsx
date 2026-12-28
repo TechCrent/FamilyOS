@@ -478,6 +478,10 @@ function Thread({
           label="Conversation actions"
           actions={[
             { label: "Chat info", onSelect: () => setView("people") },
+            { label: "Record an event", hidden: !conv.ai_available || Boolean(conv.observer) || conv.status !== "active", onSelect: () => {
+              void apiFetch<{ notice?: string }>(`/messages/conversations/${conv.id}/ai/record/`, { method: "POST", ...ctx(), body: "{}" })
+                .then((r) => { if (r.notice) onError(r.notice); else setAiWriting(true); }).catch((e) => onError(e instanceof Error ? e.message : "That didn't work."));
+            } },
             { label: "Add someone", hidden: !(conv.kind === "group" && isAdmin), onSelect: onAdd },
             { label: "Make announcement-only", hidden: !isAdmin || conv.posting_policy === "admins", onSelect: admin.announcementOnly },
             { label: "Let everyone post", hidden: !isAdmin || conv.posting_policy !== "admins", onSelect: admin.everyone },
@@ -557,8 +561,8 @@ function Thread({
                 <Fragment key={m.id}>
                   {divider}
                   {m.kind === "ai" ? (
-                    <AiMessage m={m} askedByName={m.ai?.mine ? "you" : (members.find((x) => x.username === m.ai?.asked_by)?.name ?? "")}
-                      onChanged={changed} />
+                    <AiMessage m={m} convId={conv.id} askedByName={m.ai?.mine ? "you" : (members.find((x) => x.username === m.ai?.asked_by)?.name ?? "")}
+                      onChanged={changed} onError={onError} />
                   ) : m.kind === "system" ? (
                     <li className="msg-system">{m.body}</li>
                   ) : (

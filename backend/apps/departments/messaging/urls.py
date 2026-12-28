@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import ai_views, views
 
 urlpatterns = [
     path("conversations/", views.ConversationListCreateView.as_view(), name="conversations"),
@@ -33,5 +33,7 @@ urlpatterns = [
     path("reports/<uuid:report_id>/", views.ReportDecisionView.as_view(), name="message-report-decide"),
     path("conversations/<uuid:conversation_id>/read/", views.MarkReadView.as_view(), name="conversation-read"),
     path("conversations/<uuid:conversation_id>/mute/", views.MuteView.as_view(), name="conversation-mute"),
+    path("conversations/<uuid:conversation_id>/ai/record/", ai_views.RecordEventView.as_view(), name="conversation-ai-record"),
+    path("conversations/<uuid:conversation_id>/drafts/<uuid:draft_id>/<slug:action>/", ai_views.DraftView.as_view(), name="conversation-draft"),
     path("conversations/<uuid:conversation_id>/history/", views.MembershipHistoryView.as_view(), name="conversation-history"),
 ]

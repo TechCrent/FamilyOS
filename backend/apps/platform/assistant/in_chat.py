@@ -15,7 +15,8 @@ on the server:
 - It costs the caller's allowance and follows the family and personal switches, blocks, limits and the pauses.
 
 Messages are stored as plain text on the server (they are not end-to-end encrypted), so what is sent to the AI is read
-by the provider the family chose, like any other question."""
+by the provider the family chose, like any other question. There is no auto-delete of chat messages (only announcements
+can expire); drafts of events expire after a few days."""
 
 from __future__ import annotations
 
@@ -38,6 +39,7 @@ from .rules import QUESTIONS_PER_DAY
 log = logging.getLogger(__name__)
 
 CALL = re.compile(r"(?<![\w@.])@ai\b", re.IGNORECASE)
+RECORD = re.compile(r"(?<![\w@.])@ai\b[\s,:;.\-]*(?:please\s+)?record\b", re.IGNORECASE)
 ANSWER_MESSAGES = 30  # earlier messages that go with a question
 MAX_MESSAGE_CHARS = 500  # of each of them
 STALE = datetime.timedelta(minutes=10)  # a call nobody finished stops showing "writing"
@@ -177,21 +179,23 @@ def on_message(*, message, conversation, member, account) -> dict | None:
 
     if message.kind != Message.Kind.TEXT or not CALL.search(message.body or ""):
         return None
+    record = bool(RECORD.search(message.body))
     return start(conversation=conversation, member=member, account=account, message=message,
-                 question=instruction_of(message.body))
+                 kind="record" if record else "answer", question=instruction_of(message.body))
 
 
-def start(*, conversation, member, account, message=None, question: str = "") -> dict:
+def start(*, conversation, member, account, message=None, kind: str = "answer", question: str = "") -> dict:
     from apps.departments.messaging.models import ChatAIRun
 
-    if not question:
+    if kind == "answer" and not question:
         return {"notice": "Ask me something after @ai."}
     notice = why_not(conversation, member, account)
     if notice:
         return {"notice": notice}
     if working(conversation, account):
         return {"notice": "FamilyAI is still writing."}
-    run = ChatAIRun.objects.create(conversation=conversation, account=account, message=message, question=question)
+    run = ChatAIRun.objects.create(conversation=conversation, account=account, message=message, kind=kind,
+                                   question=question)
     enqueue(run.id)
     return {"writing": True, "run": str(run.id)}
 
@@ -273,6 +277,11 @@ def _work(row) -> None:
     notice = why_not(conv, member, account)
     if notice:
         _end(row, ChatAIRun.Status.REFUSED, notice)
+        return
+    if row.kind == ChatAIRun.Kind.RECORD:
+        from . import chat_events
+
+        chat_events.work(row)
         return
     _answer(row)
 
@@ -379,7 +388,7 @@ def _stop_cards(card_ids) -> None:
 
 def present_message(message, account) -> dict:
     """What a FamilyAI message carries for this reader: who called it, the cards it made (in full for the person who
-    asked, only their name and state for everyone else)."""
+    asked, only their name and state for everyone else) and any event draft."""
     from apps.departments.messaging.services import _name
 
     from .models import PendingAction
@@ -395,4 +404,9 @@ def present_message(message, account) -> dict:
             waiting = full["status"] == PendingAction.Status.WAITING
             cards.append({"id": full["id"], "label": full["label"], "status": full["status"],
                           "status_label": f"Waiting for {_name(asker)}" if waiting else full["status_label"]})
-    return {"asked_by": asker.username if asker else None, "mine": mine, "cards": cards}
+    draft = None
+    if message.ai_draft_id:
+        from . import chat_events
+
+        draft = chat_events.present(message.ai_draft_id, account, message.conversation)
+    return {"asked_by": asker.username if asker else None, "mine": mine, "cards": cards, "draft": draft}
