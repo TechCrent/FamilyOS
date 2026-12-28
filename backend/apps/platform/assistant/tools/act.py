@@ -13,7 +13,8 @@ from ..pending import prepare
 def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
                  priority: Literal["critical", "high", "normal", "low", "optional"] = "normal",
                  description: str = "", category: str = "") -> str:
-    """Prepare a card to create a task. Nothing happens unless the person taps Confirm.
+    """Prepare a card to create a task: work someone has to finish. Never for something people attend (prepare_event) or
+    a family or council meeting. Nothing happens unless the person taps Confirm.
 
     Args:
         title: The task, in a few words.
@@ -22,7 +23,10 @@ def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
         due_date: The due date as YYYY-MM-DD, or empty for none.
         priority: How important it is.
         description: Optional details.
-        category: Optional existing task category name.
+        category: Always the one that fits best: Finance (anything about money), Welfare (health, wellbeing, care),
+            Family (family matters, relatives, ceremonies), Household (chores, shopping), Maintenance (repairs),
+            Property, Educational (school, courses), Business, Administrative (papers, IDs, forms), Emergency, Project,
+            Personal (only when nothing else fits).
     """
     return prepare(ctx.deps, "create_task", dict(title=title, assignee=assignee, due_date=due_date,
                                                  priority=priority, description=description, category=category))
@@ -30,7 +34,9 @@ def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
 
 def prepare_event(ctx, title: str, starts_at: str, ends_at: str = "", calendar: str = "", location: str = "",
                   description: str = "", all_day: bool = False) -> str:
-    """Prepare a card to add a calendar event. Nothing happens unless the person taps Confirm.
+    """Prepare a card to add a calendar event: something that happens at a time and people attend. Not for work to
+    finish (prepare_task), nor for a family, council or committee meeting (schedule_meeting in prepare_change). Nothing
+    happens unless the person taps Confirm.
 
     Args:
         title: The event's title.
@@ -176,7 +182,20 @@ def _with_areas(fn):
     return fn
 
 
-ACTION_TOOLS = [prepare_task, prepare_tasks, prepare_event, prepare_maintenance_report, prepare_message,
+def replace_earlier_card(ctx, words: str) -> str:
+    """Take back a card you made earlier in this conversation, because a new one corrects it ("no, make it Monday",
+    "give it to Yaw instead"). Call it in the same step as the tool that prepares the new card, so the same thing can't
+    be done twice. Never when they want something as well as the earlier card.
+
+    Args:
+        words: Words shown on the earlier card, enough to tell it from the others: its title and who it was for.
+    """
+    from ..pending import replace_earlier
+
+    return replace_earlier(ctx.deps, words)
+
+
+ACTION_TOOLS = [replace_earlier_card, prepare_task, prepare_tasks, prepare_event, prepare_maintenance_report, prepare_message,
                 prepare_payment_record, prepare_document_share, prepare_relationship,
                 _with_areas(changes_i_can_prepare), prepare_change]
 

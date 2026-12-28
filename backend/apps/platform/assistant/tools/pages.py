@@ -362,7 +362,9 @@ def _rows(page: Page, data, *, words: list[str], one: bool, keep_ids: bool) -> t
     records, rest = _records(data)
     rows: list[Row] = []
     def row(d, title, part=""):
-        rid = _id(d) if keep_ids and page.type and not part and not (one and records) else ""
+        # The Birthdays calendar is worked out, not stored, so it has no record to check: the page is checked instead.
+        stored = d.get("kind") != "birthdays"
+        rid = _id(d) if keep_ids and page.type and stored and not part and not (one and records) else ""
         text = _line(_narrow(d, words) if words else d)
         if text:
             rows.append(Row(type=page.type if rid else "Page", id=rid, title=title, text=f"{part}{text}"))
@@ -428,7 +430,7 @@ def _open(ctx, pages: dict[str, Page], tool: str, page: str, id: str, words: str
             note += " Open one with its id for its details."
     chars = max(ROW_CHARS, min(MAX_ROW_CHARS, PAGE_CHARS // max(1, min(len(rows), MAX_ROWS))))
     rows = _recheckable([replace(r, text=r.text if len(r.text) <= chars else r.text[:chars] + " (cut short)") for r in rows], key, id)
-    return respond(ctx, tool=tool, area=found.title, rows=rows, note=note.strip(),
+    return respond(ctx, tool=tool, area=found.title, rows=rows, note=note.strip(), paged=False,
                    empty="Nothing here matches those words." if terms else "This page is empty for this person.")
 
 

@@ -36,6 +36,18 @@ A cloud provider can take some jobs while the rest stay local. Set its key on th
 `ASSISTANT_KEY_MISTRAL`), then choose which jobs it may do on the console's AI page. A provider the console
 hasn't marked as trusted with family data only gets jobs that carry no family data. Keys never reach the apps.
 
+## 4. Check how well your model answers
+
+Models differ. A bank of 60 questions about a made-up family shows how yours does before the family relies on it:
+
+```
+python manage.py assistant_question_bank                                     # only the look-ups, no model used
+python manage.py assistant_question_bank --live --provider local --model llama3.1:8b
+```
+
+The first should always say 60/60. The second asks your model and shows which answers were wrong. With a paid provider it
+says roughly what the run will cost and asks before it starts; `--budget` sets a limit. The made-up family is never saved.
+
 ## Voice
 
 Speech runs on the phone (sherpa-onnx): the wake word, speech to text, reading aloud and the check that the

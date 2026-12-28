@@ -15,6 +15,7 @@ ID = re.compile(r"^[A-Za-z0-9-]{8,64}$")
 NOTES = {
     "family_numbers": "Looking up family numbers",
     "upcoming_events": "Checking the calendar",
+    "birthdays": "Checking birthdays",
     "tasks": "Checking tasks",
     "pending_approvals": "Checking approvals",
     "payments_due": "Checking payments due",

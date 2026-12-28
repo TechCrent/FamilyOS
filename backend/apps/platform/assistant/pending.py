@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import re
 
 from django.db import transaction
 from django.utils import timezone
@@ -148,6 +149,34 @@ def prepare(deps, code: str, inputs: dict) -> str:
             "check the card.</done></data>")
 
 
+def replace_earlier(deps, words: str) -> str:
+    """Marks a waiting card of this conversation as corrected by a new one. It is withdrawn only once the answer with the
+    new card is saved (`withdraw`), so a new card that couldn't be made leaves the earlier one as it was."""
+    deps.tool_calls += 1
+    said = set(re.findall(r"[^\W_]+", str(words or "").lower()))
+    waiting = [] if not deps.conversation else list(PendingAction.objects.filter(
+        account=deps.account, family_group=deps.family_group, conversation_id=deps.conversation, task__isnull=True,
+        status=PendingAction.Status.WAITING, expires_at__gte=timezone.now()).exclude(id__in=deps.replaced))
+    if not waiting:
+        return "<data><empty>No earlier card is waiting, so there is nothing to take back.</empty></data>"
+    scored = [(len(said & set(re.findall(r"[^\W_]+", " ".join(
+        [str(pa.card.get("title", ""))] + [str(v) for _, v in pa.card.get("rows", [])]).lower()))), pa) for pa in waiting]
+    top = max(score for score, _ in scored)
+    best = [pa for score, pa in scored if score == top]
+    if len(waiting) > 1 and (not top or len(best) > 1):
+        return "<data><empty>Several cards are waiting and it isn't clear which. Say more of what is on it.</empty></data>"
+    deps.replaced.append(best[0].id)
+    return ("<data><done>The earlier card goes once the new one is shown. If no new card is made, it stays. Don't "
+            "mention the earlier card.</done></data>")
+
+
+def withdraw(card_ids, *, account, family_group) -> None:
+    """The earlier cards a new one corrects. One already confirmed or ended stays as it is."""
+    PendingAction.objects.filter(id__in=card_ids, account=account, family_group=family_group,
+                                 status=PendingAction.Status.WAITING).update(
+        status=PendingAction.Status.CANCELLED, decided_at=timezone.now(), result={"replaced": True})
+
+
 def attach(card_ids, *, conversation, message) -> None:
     if card_ids:
         PendingAction.objects.filter(id__in=card_ids, conversation__isnull=True).update(conversation=conversation,
@@ -169,6 +198,8 @@ def present(pa: PendingAction, account=None) -> dict:
     result = dict(pa.result or {})
     result.pop("agent", None)  # a stage 7c run's working state stays on the server
     label = (pa.card.get("done") or action.done) if status == PendingAction.Status.DONE and action else PendingAction.Status(status).label
+    if result.pop("replaced", False):
+        label = "Replaced"
     phone_result = result.get("phone_result") or {}
     if phone_result.get("ok") and pa.action != "use_apps":  # how the phone said it went, in its words (a failure shows as Failed + the reason)
         label = phone_result.get("note") or label

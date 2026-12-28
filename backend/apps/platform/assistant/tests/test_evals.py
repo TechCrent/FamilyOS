@@ -25,7 +25,7 @@ def test_every_suite_has_held_back_cases_and_ids_are_unique():
         mine = [c for c in cases.ALL if c.suite == suite]
         assert {c.split for c in mine} == {"dev", "holdout"}, suite
     assert len([c for c in cases.ALL if c.suite == "family"]) == 19  # the existing set, kept whole
-    assert 10 <= len([c for c in cases.ALL if c.suite == "phone_actions"]) <= 20
+    assert 10 <= len([c for c in cases.ALL if c.suite == "phone_actions"]) <= 30
     assert 5 <= len([c for c in cases.ALL if c.suite == "use_apps"]) <= 8
 
 

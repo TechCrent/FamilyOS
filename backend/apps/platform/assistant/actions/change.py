@@ -3,6 +3,7 @@ page's own address, in the person's own session (Change, or Sensitive for money 
 
 from __future__ import annotations
 
+import datetime
 from decimal import Decimal, InvalidOperation
 
 from .. import office
@@ -134,6 +135,17 @@ def _split(value: str, by: str) -> list[str]:
     return [x.strip() for x in str(value).split(by) if x.strip()]
 
 
+def _same_length(deps, event_id: str, starts_at: str) -> datetime.datetime | None:
+    """When an event moved to `starts_at` ends if it lasts as long as before: moving only the start would stretch it.
+    None for an all-day event, whose days are changed by date."""
+    from apps.departments.calendars.services import get_event
+
+    event, _, _ = get_event(account=deps.account, event_id=event_id, family_group=deps.family_group)
+    if event.all_day:
+        return None
+    return datetime.datetime.fromisoformat(starts_at) + (event.ends_at - event.starts_at)
+
+
 def _value(f: F, said: str, *, deps, record_id: str):
     """(what is sent, how the card says it)."""
     account, family_group = deps.account, deps.family_group
@@ -254,6 +266,10 @@ class MakeChange(Action):
                 continue
             sent[f.name], shown = _value(f, said, deps=deps, record_id=record_id)
             rows.append((f.label, shown))
+        if change.strip() == "change_event" and "starts_at" in sent and "ends_at" not in sent:
+            if ends := _same_length(deps, record_id, sent["starts_at"]):
+                sent["ends_at"] = ends.isoformat()
+                rows.append(("Ends", when(ends)))
         return Prepared(title=spec.title, rows=rows, label=spec.title.rstrip("?"), done=spec.done, sensitive=spec.sensitive,
                         values={"change": change.strip(), "id": record_id, "item": item_id, "sent": sent})
 

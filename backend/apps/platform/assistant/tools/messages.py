@@ -11,14 +11,16 @@ from . import Row, respond
 
 AREA = "Messages"
 PER_CONVERSATION = 40
+MAX_CONVERSATIONS = 50
 
 
-def my_messages(ctx, words: str = "", conversation: str = "") -> str:
+def my_messages(ctx, words: str = "", conversation: str = "", offset: int = 0) -> str:
     """Messages in conversations this person is a member of (never anyone else's).
 
     Args:
         words: Words to look for in messages, e.g. "Saturday". Leave empty for the latest messages.
         conversation: Words from the conversation's name or a member's name, to look in one conversation only.
+        offset: Where the list continues, when an earlier answer said it was cut.
     """
     from apps.departments.messaging.models import ConversationMember, Message
     from apps.departments.messaging.services import list_messages
@@ -28,19 +30,23 @@ def my_messages(ctx, words: str = "", conversation: str = "") -> str:
     deps = ctx.deps
     members = (ConversationMember.objects.filter(account=deps.account, left_at__isnull=True,
                                                  conversation__family_group=deps.family_group)
-               .select_related("conversation").order_by("-conversation__last_message_at")[:50])
+               .select_related("conversation").order_by("-conversation__last_message_at")[:MAX_CONVERSATIONS])
     terms = terms_of(words or "")
-    want = [w for w in (conversation or "").lower().split() if len(w) > 2]
+    from ..matching import fit
+
+    want = (conversation or "").strip()
     now = timezone.now()
-    rows = []
+    rows, long_ones = [], 0
+    members = list(members)
     for member in members:
         conv = member.conversation
         name = conv.title or "Direct conversation"
         page = list_messages(account=deps.account, conversation=conv, member=member, limit=PER_CONVERSATION)
         people = {getattr(getattr(m.author, "person", None), "display_name", "") or getattr(m.author, "username", "")
                   for m in page if m.author_id}
-        if want and not any(w in f"{name} {' '.join(people)}".lower() for w in want):
+        if want and not fit(want, [name, *people]):
             continue
+        long_ones += len(page) >= PER_CONVERSATION
         for m in page:
             if m.kind != Message.Kind.TEXT or m.retracted_at or m.moderated_at or (m.expires_at and m.expires_at < now):
                 continue
@@ -52,5 +58,9 @@ def my_messages(ctx, words: str = "", conversation: str = "") -> str:
             rows.append((m.created_at, Row(type="Conversation", id=str(conv.id), title=name,
                                            text=f"[{name}] {at:%d %b %H:%M} {who}: {m.body[:500]}")))
     rows.sort(key=lambda x: x[0], reverse=True)
-    return respond(ctx, tool="my_messages", area=AREA, rows=[r for _, r in rows],
+    note = ""
+    if long_ones or len(members) >= MAX_CONVERSATIONS:
+        note = (f"Only each conversation's latest {PER_CONVERSATION} messages (and the {MAX_CONVERSATIONS} most recent "
+                "conversations) were read: older messages may match too. Say so if it matters.")
+    return respond(ctx, tool="my_messages", area=AREA, rows=[r for _, r in rows], offset=offset, note=note,
                    empty="No messages in this person's own conversations match that.")
