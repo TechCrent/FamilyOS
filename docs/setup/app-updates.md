@@ -33,6 +33,8 @@ days, for anyone who has it, so send it only to your family. The files alone ope
 - The page shows how much room the server has. Old files are deleted only after the new pair is in, so for a moment there
   must be room for both pairs. A file that won't fit is refused before it is sent.
 - The download page gives the 64-bit file, with **Older phone?** under it for the 32-bit one.
+- Someone who only wants FamilyAI gets it from the family app: **FamilyAI → The app → Get FamilyAI**. That page gives nothing
+  else, and doesn't mention the family app. If FamilyAI is already on the phone, the same button opens it.
 - The server keeps the newest version of each app, in the uploaded-files folder. That folder must be on a volume that survives a
   restart (docs/hosting.md).
 - Publishing Family Circle replaces the file set in `CIRCLE_APP_FILE`, and the QR page gives out the published one.

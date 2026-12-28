@@ -407,7 +407,6 @@ def test_uploading_in_pieces_sends_only_the_update_notice(office, account, famil
     assert "post:app-build-piece" not in log and "app_build.published" in log
 
 
-
 @pytest.mark.django_db
 def test_long_notes_are_kept_whole_and_the_notice_shows_the_start(office, files, account, family_group):
     phone(account, family_group)
@@ -417,7 +416,6 @@ def test_long_notes_are_kept_whole_and_the_notice_shows_the_start(office, files,
     assert len(notice.body) <= services.NOTICE_NOTES and notice.body.startswith("Something new.")
     with pytest.raises(ValidationPlatformError):
         put(office[0], app_file(code=6, name="2.2.0"), notes="x" * (services.MAX_NOTES + 1))
-
 
 
 # ---------------------------------------------------------------- one file for each kind of phone
@@ -639,3 +637,65 @@ def test_what_the_next_update_needs_follows_the_files_that_are_here(office, file
     assert wanted() == sum(b.size for b in pair) + 7_000_000 + services.ROOM_LEFT
     put(office[0], app_file(code=5, abi=A64))  # one of the next pair is in: only the other is still needed
     assert wanted() == AppBuild.objects.get(live=True, abi="armeabi-v7a").size + services.ROOM_LEFT
+
+
+def test_a_link_for_familyai_alone(office, account, family_group):
+    from apps.platform.updates import links
+
+    holder = office[0]
+    put_both(holder, code=6, name="2.2.0")
+    ai64, ai32 = put_both(holder, "familyai", 6, "2.2.0")
+    _s, family = phone(account, family_group)
+    made = family.post("/api/v1/apps/familyai-link/")
+    assert made.status_code == 201 and made.data["url"].endswith("/familyai/page/") and "/get/" in made.data["url"]
+    path = made.data["url"].split("testserver")[1]
+    anyone = APIClient()
+    page = anyone.get(path)
+    body = page.content.decode()
+    assert page.status_code == 200 and "Download FamilyAI" in body and "Older phone?" in body
+    inside = body.split("<body>")[1]  # the preview words above it are the page's own
+    assert "FamilyOS" not in inside and 'href="/get/' not in inside and 'href="/"' not in inside
+    token = path.split("/")[2]
+    assert anyone.get(path.rstrip("/")).status_code == 200  # the host may drop the slash
+    got = anyone.get(f"/api/v1/apps/get/{token}/familyai/")
+    assert got.status_code == 200 and b"".join(got.streaming_content) == services.path_of(ai64).read_bytes()
+    older = anyone.get(f"/api/v1/apps/get/{token}/familyai/?abi=armeabi-v7a")
+    assert b"".join(older.streaming_content) == services.path_of(ai32).read_bytes()
+    assert anyone.get(f"/api/v1/apps/get/{token}/familyai/?abi=x86").status_code == 404
+    # only what it should allow
+    assert anyone.get(f"/api/v1/apps/get/{token}/family/").status_code == 404
+    assert anyone.get(f"/get/{token}").status_code == 404 and anyone.get(f"/api/v1/apps/get/{token}/").status_code == 404
+    full = links.make()
+    assert anyone.get(f"/get/{full}/familyai/page/").status_code == 404
+    assert anyone.get(f"/api/v1/apps/get/{full}/familyai/").status_code == 200  # the page with both apps gives it too
+    assert anyone.get(f"/get/{token[:-1]}0/familyai/page/").status_code == 404
+
+
+@pytest.mark.django_db
+def test_the_familyai_link_ends_like_the_others_and_is_for_the_family_app_only(office, account, family_group, monkeypatch):
+    from apps.platform.updates import links
+
+    put_both(office[0], "familyai", 6, "2.2.0")
+    session, family = phone(account, family_group)
+    _o, circle = phone(account, family_group, "outsider", parent=session)
+    assert circle.post("/api/v1/apps/familyai-link/").status_code == 403
+    assert office[2].post("/api/v1/apps/familyai-link/").status_code == 403
+    assert APIClient().post("/api/v1/apps/familyai-link/").status_code in (401, 403)
+    url = family.post("/api/v1/apps/familyai-link/").data["url"].split("testserver")[1]
+    now = links.time.time()
+    monkeypatch.setattr(links.time, "time", lambda: now + 31 * 24 * 3600)
+    assert APIClient().get(url).status_code == 404
+
+
+@pytest.mark.django_db
+def test_no_familyai_link_while_there_is_nothing_to_download(account, family_group):
+    _s, family = phone(account, family_group)
+    assert family.post("/api/v1/apps/familyai-link/").status_code == 404
+
+
+def test_the_familyai_page_says_nothing_of_the_family_app(office, account, family_group):
+    put_both(office[0], "familyai", 6, "2.2.0")
+    _s, family = phone(account, family_group)
+    path = family.post("/api/v1/apps/familyai-link/").data["url"].split("testserver")[1]
+    page = APIClient().get(path).content.decode()
+    assert "Get FamilyAI" in page and "family" not in page.replace("font-family", "").lower().replace("familyai", "") and "og-ai.png" in page and "mail-ai.png" in page
