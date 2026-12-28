@@ -36,7 +36,7 @@ import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { RemindersOn } from "@/design/ReminderParts";
 import { addEach } from "@/lib/addMany";
-import { formatDate, formatDue, formatRelative, labelFor, statusTone, formatDueAt } from "@/lib/format";
+import { formatDate, formatDue, formatRelative, labelFor, priorityLabel, statusTone, formatDueAt } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { actionsFor, anyOf, doers, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, subtaskProgress, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
@@ -149,7 +149,7 @@ export default function TaskScreen() {
           { name: "title", label: "Title", initial: d.title, required: true },
           { name: "description", label: "Description", initial: d.description || "", multiline: true },
           { name: "priority", label: "Priority", kind: "choice" as const, initial: d.priority || "normal",
-            options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ id: x, label: labelFor(x) })) },
+            options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ id: x, label: priorityLabel(x) })) },
           { name: "due_date", label: "Due", kind: "date" as const, initial: d.due_date || "" },
           { name: "requires_verification", label: "Checked before it counts as done", kind: "choice" as const,
             initial: d.requires_verification ? "yes" : "no", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] },

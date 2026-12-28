@@ -20,7 +20,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PersonPicker } from "@/components/ui/PersonPicker";
 import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
-import { formatDate, formatDateTime, formatMoney, labelFor, statusTone } from "@/lib/format";
+import { formatDate, formatDateTime, formatMoney, labelFor, priorityLabel, statusTone } from "@/lib/format";
 import { COUNTRIES, CURRENCIES, METER_UNITS, HOME_COUNTRY, HOME_CURRENCY } from "@/lib/choices";
 import { today } from "@/lib/dates";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -857,7 +857,7 @@ function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; c
   function report() {
     dialog("Report a problem", "Report", [
       { name: "category", label: "Problem", type: "select", required: true, defaultValue: "plumbing", options: CATEGORIES.map((c) => ({ value: c, label: labelFor(c) })) },
-      { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: ["emergency", "urgent", "normal", "low"].map((c) => ({ value: c, label: labelFor(c) })) },
+      { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: ["emergency", "urgent", "normal", "low"].map((c) => ({ value: c, label: priorityLabel(c) })) },
       { name: "description", label: "What's wrong", type: "textarea", required: true },
     ], (v) => call(`/${p.id}/maintenance/`, "POST", { category: text(v, "category"), description: text(v, "description"), priority: text(v, "priority") }), "Reported.");
   }

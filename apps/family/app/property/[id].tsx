@@ -12,7 +12,7 @@ import { useTheme } from "@/design/theme";
 import { FormSheet, type FormField } from "@/design/forms";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { errorText, loadError } from "@/lib/api";
-import { formatDate, formatMoney, formatPercent, labelFor, statusTone, toDateParam } from "@/lib/format";
+import { formatDate, formatMoney, formatPercent, labelFor, priorityLabel, statusTone, toDateParam } from "@/lib/format";
 import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, PRIORITIES, PROBLEMS, shareProblem, workSteps, type Property } from "@/lib/property";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -211,10 +211,10 @@ export default function PropertyScreen() {
                   title={r.description}
                   meta={[
                     r.category_label || labelFor(r.category),
-                    labelFor(r.priority),
-                    r.estimated_cost ? `estimate ${r.currency || cur} ${r.estimated_cost}` : null,
-                    r.approved_cost ? `approved ${r.currency || cur} ${r.approved_cost}` : null,
-                    r.actual_cost ? `actual ${r.currency || cur} ${r.actual_cost}` : null,
+                    priorityLabel(r.priority),
+                    r.estimated_cost ? `estimate ${formatMoney(r.estimated_cost, r.currency || cur)}` : null,
+                    r.approved_cost ? `approved ${formatMoney(r.approved_cost, r.currency || cur)}` : null,
+                    r.actual_cost ? `actual ${formatMoney(r.actual_cost, r.currency || cur)}` : null,
                     r.contractor || null,
                   ].filter(Boolean).join(" · ")}
                   status={{ label: r.status_label || labelFor(r.status), tone: statusTone(r.status) }}
@@ -382,7 +382,7 @@ function ProblemSheet({ open, onClose, onSend }: { open: boolean; onClose: () =>
       <Chips label="Problem" value={category} options={PROBLEMS.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setCategory} />
       <View style={{ height: 16 }} />
       <Label>Priority</Label>
-      <Chips label="Priority" value={priority} options={PRIORITIES.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setPriority} />
+      <Chips label="Priority" value={priority} options={PRIORITIES.map((c) => ({ id: c, label: priorityLabel(c) }))} onChange={setPriority} />
       <View style={{ height: 16 }} />
       <TextField label="What's wrong" value={what} onChangeText={setWhat} multiline style={{ minHeight: 80, textAlignVertical: "top" }} error={error} />
       <PrimaryButton

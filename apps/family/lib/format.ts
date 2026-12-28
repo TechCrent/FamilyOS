@@ -158,6 +158,11 @@ export function labelFor(value: string | null | undefined): string {
   return words.charAt(0).toUpperCase() + words.slice(1).toLowerCase();
 }
 
+/** A priority in words: the middle one is "Medium", stored as "normal". */
+export function priorityLabel(priority: string | null | undefined): string {
+  return priority === "normal" ? "Medium" : labelFor(priority);
+}
+
 export type StatusTone = "neutral" | "success" | "warning" | "danger" | "info";
 
 const TONES: Record<string, StatusTone> = {};

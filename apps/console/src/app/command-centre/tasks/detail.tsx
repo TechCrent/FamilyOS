@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/Button";
 import { DetailHeader, DetailSection, Facts } from "@/components/ui/Detail";
 import { list, optional, text, type FormValues } from "@/components/ui/FormDialog";
 import { addEach, usePersonNames } from "@/lib/addMany";
-import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
 import { NewButton } from "@/components/ui/NewButton";
@@ -17,7 +16,8 @@ import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
 import { taskTone } from "@/lib/taskTone";
-import { formatDate, formatDateTime, formatDue, labelFor, statusTone } from "@/lib/format";
+import { formatDate, formatDateTime, formatDue, labelFor, priorityLabel, statusTone } from "@/lib/format";
+import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Part, Split } from "@/components/ui/Split";
 
@@ -142,7 +142,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
         { name: "title", label: "Title", type: "text", required: true, defaultValue: d!.title },
         { name: "description", label: "Description", type: "textarea", defaultValue: d!.description || "" },
         { name: "priority", label: "Priority", type: "select", defaultValue: d!.priority || "normal",
-          options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ value: x, label: labelFor(x) })) },
+          options: ["critical", "high", "normal", "low", "optional"].map((x) => ({ value: x, label: priorityLabel(x) })) },
         { name: "due_date", label: "Due", type: "date", defaultValue: d!.due_date || "" },
         { name: "requires_verification", label: "Checked before it counts as done", type: "checkbox", defaultValue: d!.requires_verification },
       ],
