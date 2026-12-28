@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-28
+
+### Added
+
+- FamilyAI opens a place in the phone's own maps app, searches the web or YouTube, writes an email and saves a contact.
+- When it has done a kind of task in another app before, the phone repeats the steps it knows without asking the model. Only button
+  names are kept, on that phone.
+- A setting for a cheaper model that does the easy steps in other apps. It works with any provider and is off until you set it.
+
 ## [0.36.0] - 2026-12-28
 
 ### Added

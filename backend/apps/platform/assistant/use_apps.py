@@ -15,6 +15,7 @@ import hashlib
 import json
 import re
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
@@ -74,6 +75,24 @@ COMPANIONS = ("com.google.android.photopicker", "com.android.providers.media.mod
 # A task that ends with something that can't be undone: it isn't done until that tap was made (plan, phase 3).
 FINAL_TASK = re.compile(r"^\s*(send|reply|forward|post|publish|share|delete|remove|buy|pay|order|submit|book)\b",
                         re.IGNORECASE)
+
+
+# The phone remembers the steps that worked for a kind of task, and replays them without the AI. The server
+# only names the kind and the words to type ("fill"), which stay blanks in what the phone keeps.
+KIND = re.compile(r"[a-z][a-z0-9_]{2,40}")
+MAX_FILL = 5
+MAX_REPLAYED = 20
+
+
+def route_kind(value) -> str:
+    v = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+    return v if KIND.fullmatch(v) else ""
+
+
+def route_fill(values) -> list[str]:
+    if not isinstance(values, list):
+        return []
+    return [" ".join(str(v).split())[:100] for v in values if str(v or "").strip()][:MAX_FILL]
 
 
 def ends_with_final(goal: str) -> bool:
@@ -148,6 +167,60 @@ def _now():
     return timezone.now()
 
 
+# A cheaper model for easy steps, the usual one when stuck. Off until ASSISTANT_SCREEN_CHEAP is on and a model is named.
+# It is another model of the provider that already does this job, whichever that is, so the family's data goes nowhere new.
+PHONE_DID = ("Tapped", "Typed", "Scrolled", "Nothing more to scroll", "Went back", "Waited", "Replayed")
+SAME_SCREEN = 3  # the same screen this many steps in a row: stuck
+
+
+def _cheap_provider():
+    model = (getattr(settings, "ASSISTANT_SCREEN_CHEAP_MODEL", "") or "").strip()
+    if not getattr(settings, "ASSISTANT_SCREEN_CHEAP", False) or not model:
+        return None
+    from . import providers
+
+    return providers.another_model("chat", model)
+
+
+def _stuck(agent: dict, items: list[dict], outcome: str) -> bool:
+    """True once the cheap model should hand over for good: a step failed, the screen isn't changing, or the screen
+    has a button whose tap can't be undone."""
+    if agent.get("strong"):
+        return True
+    marks = _marks(items)
+    agent["same"] = agent.get("same", 0) + 1 if agent.get("marks") == marks else 0
+    agent["marks"] = marks
+    failed = bool(outcome) and not outcome.startswith(PHONE_DID)
+    if failed or agent["same"] >= SAME_SCREEN - 1:
+        agent["strong"] = True
+    return bool(agent.get("strong"))
+
+
+def _decision(reply) -> bool:
+    d = reply.data
+    return isinstance(d, dict) and d.get("action") in {"tap", "type", "scroll", "back", "wait", "done", "stop"}
+
+
+def _ask_screen(*, family_group, account, prompt: str, easy: bool):
+    """The AI's next action. An easy step goes to the cheaper model when one is set up; if it fails or answers
+    nothing usable, the usual model answers this step."""
+    from .services import _structured
+    from . import providers
+
+    kw = dict(family_group=family_group, instructions=INSTRUCTIONS, prompt=prompt, schema=SCHEMA, job="chat",
+              account=account)
+    cheap = _cheap_provider() if easy else None
+    if cheap is not None:
+        try:
+            with providers.trying(cheap):
+                reply = _structured(**kw)
+            if _decision(reply):
+                return reply
+        except ValidationPlatformError:
+            pass
+    return _structured(**kw)
+
+
 def _end(pa: PendingAction, agent: dict, say: str, ok: bool) -> dict:
     agent.update(ended=True, ok=ok, say=say[:MAX_SAY])
     pa.result = {**pa.result, "agent": agent}
@@ -218,12 +291,22 @@ def _final_tap(pa, agent: dict, target: dict, said: str) -> dict:
     return {"do": "tap", "n": target["n"], "label": target["label"], "final": True}
 
 
+def _seed(agent: dict, replayed) -> None:
+    """The steps the phone replayed from its memory before handing over, so the AI carries on from there. Only the
+    first step may bring them."""
+    if agent["history"] or agent["count"] or not isinstance(replayed, list):
+        return
+    for did in replayed[:MAX_REPLAYED]:
+        agent["history"].append({"did": "replayed: " + " ".join(str(did).split())[:200]})
+    agent["count"] += len(agent["history"])
+
+
 def step(*, account, family_group, action_id, screen, outcome: str = "", answer: str = "", many: bool = False,
-         timed: bool = False) -> dict:
+         timed: bool = False, replayed=None) -> dict:
     """One step of a confirmed task: the next thing the phone should do, or {"do": "end"}. `many`: this version of the
-    app can do several taps in one step ("then"); `timed`: it can count down before a message goes (C75)."""
+    app can do several taps in one step ("then"); `timed`: it can count down before a message goes (C75). `replayed`:
+    what the phone already did from its memory of this kind of task."""
     from . import pending
-    from .services import _structured
 
     with transaction.atomic():
         pa = pending._mine(account, family_group, action_id)
@@ -236,6 +319,7 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
         if not agent.get("final"):  # time waiting for the person's answer doesn't count
             agent["acted"] = agent.get("acted", 0) + (now - last).total_seconds()
         agent["last_at"] = now.isoformat()
+        _seed(agent, replayed)
         if agent["history"] and outcome:
             agent["history"][-1]["outcome"] = " ".join(str(outcome).split())[:200]
         package, items = _elements(screen)
@@ -271,6 +355,8 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
             raise ValidationPlatformError("Waiting for your answer.")
         if agent["count"] >= MAX_ACTIONS:
             return _end(pa, agent, "Stopped: the task needed too many steps.", False)
+        easy_step = not _stuck(agent, items, outcome) and not any(looks_final(e["label"]) for e in items) \
+            and not agent.get("agreed") and not answer
         pa.result = {**pa.result, "agent": agent}
         pa.save(update_fields=["result"])
         values = pa.values
@@ -285,8 +371,7 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
         prompt += (f"\n\nThe person already agreed to this: {json.dumps(agreed['question'], ensure_ascii=False)}. The "
                    "screen moved since. If it still shows exactly that (the same person, the same content), tap that "
                    "button now with final=true. If not, first get back to it. Never use this yes for anything else.")
-    reply = _structured(family_group=family_group, instructions=INSTRUCTIONS, prompt=prompt, schema=SCHEMA,
-                        job="chat", account=account)
+    reply = _ask_screen(family_group=family_group, account=account, prompt=prompt, easy=easy_step)
     decision = reply.data if isinstance(reply.data, dict) else {}
 
     with transaction.atomic():

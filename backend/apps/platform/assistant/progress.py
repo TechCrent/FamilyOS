@@ -44,6 +44,10 @@ NOTES = {
     "set_timer": "Setting up the timer",
     "phone_calendar_event": "Preparing the calendar entry",
     "start_message": "Preparing the message",
+    "show_on_map": "Getting the map ready",
+    "web_search": "Getting the search ready",
+    "write_email": "Writing the email",
+    "save_contact": "Getting the contact ready",
 }
 
 

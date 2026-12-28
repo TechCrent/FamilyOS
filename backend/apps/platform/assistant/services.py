@@ -148,7 +148,8 @@ PHONE_INSTRUCTIONS = """
 
 In this app you may also prepare cards for phone actions: call someone, set an alarm (or several at once on one \
 card), start a timer, add an event to \
-the phone's own calendar, start a text or WhatsApp message, open an app. For a call or a text, the dialer or the \
+the phone's own calendar, start a text or WhatsApp message, write an email, directions on the map, a web or \
+YouTube search, save a contact, open an app. For a call or a text, the dialer or the \
 message app opens and the person presses Call or Send. Use prepare_event for family calendars and prepare_message \
 for messages inside the family app. When they want something \
 done inside an app (search, play, find, fill in, change something there), use use_app, never open_app: open_app is only \

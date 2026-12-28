@@ -14,7 +14,8 @@ from . import cases, score
 
 # Cards whose Confirm only hands a step to the phone, so confirming one in a run changes nothing.
 PHONE_CODES = frozenset({"set_alarm", "set_alarms", "set_timer", "open_app", "quick_panel", "phone_call",
-                         "phone_calendar_event", "start_message", "use_apps"})
+                         "phone_calendar_event", "start_message", "use_apps", "show_on_map", "web_search",
+                         "write_email", "save_contact"})
 MAX_EXTRA_STEPS = 4
 
 

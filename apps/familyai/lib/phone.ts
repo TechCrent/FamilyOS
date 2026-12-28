@@ -10,9 +10,13 @@ export type PhoneStep =
   | { do: "timer"; seconds: number; label: string }
   | { do: "calendar"; title: string; begin: number; end: number; location: string; description: string }
   | { do: "message"; app: "sms" | "whatsapp"; name: string; number: string; lookup: string; text: string }
+  | { do: "maps"; place: string }
+  | { do: "search"; query: string; site: "web" | "youtube" }
+  | { do: "email"; to: string; subject: string; body: string }
+  | { do: "contact"; name: string; number: string; email: string }
   | { do: "open"; app: string }
   | { do: "panel"; panel: string }
-  | { do: "use_apps"; app: string; app_name: string };
+  | { do: "use_apps"; app: string; app_name: string; goal?: string; kind?: string; fill?: string[] };
 
 /** The family's own country code, set when the app is built (docs/setup/region.md). */
 const HOME_DIAL_CODE = (process.env.EXPO_PUBLIC_HOME_DIAL_CODE || "").replace(/\D/g, "");
@@ -59,6 +63,14 @@ export async function doPhoneStep(step: PhoneStep): Promise<string> {
         ? PhoneActions.whatsapp(step.number ? number : international(number), step.text)
         : PhoneActions.sms(number, step.text);
     }
+    case "maps":
+      return PhoneActions.maps(step.place);
+    case "search":
+      return PhoneActions.webSearch(step.query, step.site);
+    case "email":
+      return PhoneActions.email(step.to, step.subject, step.body);
+    case "contact":
+      return PhoneActions.addContact(step.name, step.number, step.email);
     case "open":
       return PhoneActions.openApp(step.app, (await loadAppPrefs()).blocked);
     case "panel":

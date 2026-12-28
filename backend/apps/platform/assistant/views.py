@@ -416,7 +416,8 @@ class ActionAgentStepView(APIView):
                                       screen=request.data.get("screen"), outcome=str(request.data.get("outcome") or ""),
                                       answer=answer if answer in {"yes", "no", "waited"} else "",
                                       many=request.data.get("many") is True,
-                                      timed=request.data.get("timed") is True))
+                                      timed=request.data.get("timed") is True,
+                                      replayed=request.data.get("replayed")))
 
 
 class ActionUndoView(APIView):

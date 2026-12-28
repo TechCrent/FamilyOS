@@ -331,11 +331,54 @@ def quick_switch(ctx, panel: str) -> str:
     return prepare(ctx.deps, "quick_panel", dict(panel=panel))
 
 
+def show_on_map(ctx, place: str) -> str:
+    """Prepare a card to open a place in the phone's own maps app, where directions to it are one tap away.
+
+    Args:
+        place: The place or address, as the person said it.
+    """
+    return prepare(ctx.deps, "show_on_map", dict(place=place))
+
+
+def web_search(ctx, query: str, site: Literal["web", "youtube"] = "web") -> str:
+    """Prepare a card to open a web search, or a YouTube search, on the phone. To read the web yourself, use
+    look_up_online instead.
+
+    Args:
+        query: What to search for.
+        site: "web" or "youtube".
+    """
+    return prepare(ctx.deps, "web_search", dict(query=query, site=site))
+
+
+def write_email(ctx, to: str, body: str, subject: str = "") -> str:
+    """Prepare a card to write an email in the phone's mail app. Nothing is sent: the mail app opens with it written
+    and the person presses Send.
+
+    Args:
+        to: An email address, or a contact's name.
+        body: The email's text.
+        subject: Optional subject line.
+    """
+    return prepare(ctx.deps, "write_email", dict(to=to, body=body, subject=subject))
+
+
+def save_contact(ctx, name: str, number: str = "", email: str = "") -> str:
+    """Prepare a card to save a new contact on the phone, with a phone number, an email address or both.
+
+    Args:
+        name: The person's name.
+        number: Their phone number.
+        email: Their email address.
+    """
+    return prepare(ctx.deps, "save_contact", dict(name=name, number=number, email=email))
+
+
 PHONE_TOOLS = [phone_call, set_alarm, set_alarms, set_timer, phone_calendar_event, start_message, open_app,
-               quick_switch]
+               quick_switch, show_on_map, web_search, write_email, save_contact]
 
 
-def use_app(ctx, app: str, goal: str, steps: list[str]) -> str:
+def use_app(ctx, app: str, goal: str, steps: list[str], kind: str = "", fill: list[str] | None = None) -> str:
     """Prepare one card to do a task inside another app on the phone, by tapping and typing for the person, for
     things no other tool does (e.g. "send Ama the photo I took today on WhatsApp", "play Highlife on Spotify"). Any
     app on the phone except banking, mobile money, payment and password apps and Settings. After Confirm the phone does the
@@ -345,6 +388,8 @@ def use_app(ctx, app: str, goal: str, steps: list[str]) -> str:
         app: The app's name.
         goal: The task in one sentence, with every detail needed (who, what).
         steps: The plan in plain words, 2 to 10 short steps.
+        kind: A short name for this kind of task, like play_music or send_photo: the same name each time for the same kind of task. Leave empty if unsure.
+        fill: The exact words to type in the app for this task, in order, like the song to search for. Leave empty if none.
     """
     deps = ctx.deps
     if not deps.apps_ready:
@@ -354,7 +399,7 @@ def use_app(ctx, app: str, goal: str, steps: list[str]) -> str:
         deps.tool_calls += 1
         return ("<data tool=\"use_app\"><empty>This isn't set up on the phone yet. A button to set it up will be shown "
                 "under the answer: say so in one short sentence.</empty></data>")
-    return prepare(deps, "use_apps", dict(app=app, goal=goal, steps=steps))
+    return prepare(deps, "use_apps", dict(app=app, goal=goal, steps=steps, kind=kind, fill=fill or []))
 
 
 APP_TOOLS = [use_app]

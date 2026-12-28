@@ -105,6 +105,19 @@ def get_provider(job: str = "chat") -> Provider:
     return _usable(route.provider, route.model, job)
 
 
+def another_model(job: str, model: str) -> Provider | None:
+    """The provider that does this job, with another of its models. None when there is no such provider to ask."""
+    if _trying.get() is not None or _on_the_server() not in PROVIDERS or _on_the_server() == "test":
+        return None
+    route = routed(job)
+    if route is None:  # counted at the prices set on the server: never less than it costs
+        provider = PROVIDERS[_on_the_server()](model=model, price_in=getattr(settings, "ASSISTANT_PRICE_IN_PER_MILLION", None),
+                                               price_out=getattr(settings, "ASSISTANT_PRICE_OUT_PER_MILLION", None))
+    else:
+        provider = _usable(route.provider, model, job)
+    return provider if provider.ready()[0] else None
+
+
 def routed(job: str):
     from ..models import AIRoute
 
