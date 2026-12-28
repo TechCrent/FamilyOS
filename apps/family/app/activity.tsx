@@ -8,6 +8,7 @@ import { formatRelative } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useApi } from "@/lib/useApi";
 import { correctionStatus, linkedId, type ActivityItem } from "@/lib/activity";
+import { useRefocus } from "@/lib/useRefocus";
 
 const AREAS = [{ id: "", label: "Every area" }, ...Object.entries(DEPARTMENTS).map(([id, d]) => ({ id, label: d.label }))];
 
@@ -30,6 +31,7 @@ export default function ActivityScreen() {
 
   const path = `/activity/feed/?limit=200${words ? `&q=${encodeURIComponent(words)}` : ""}${area ? `&department=${area}` : ""}`;
   const feed = useApi<ActivityItem[]>(path);
+  useRefocus(() => void feed.reload());
   const rows = useMemo(() => {
     const all = feed.data || [];
     return pair ? all.filter((r) => pair.includes(r.id)) : all;

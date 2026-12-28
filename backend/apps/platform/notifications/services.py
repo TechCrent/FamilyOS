@@ -11,6 +11,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.utils import timezone
 
+from apps.platform.common.text import shortened
+
 from .models import Notification, NotificationDelivery, NotificationPreference
 
 
@@ -117,9 +119,9 @@ def create_notification(
         family_group=family_group,
         recipient=recipient,
         department=department,
-        title=title,
+        title=shortened(title),
         body=body,
-        locked_preview=locked_preview,
+        locked_preview=shortened(locked_preview),
         priority=priority,
         requires_acknowledgement=requires_acknowledgement,
         scheduled_for=scheduled_for,

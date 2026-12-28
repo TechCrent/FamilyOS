@@ -1,6 +1,6 @@
 {
   "name": "familyos-family",
-  "version": "0.1.1",
+  "version": "0.1.13",
   "license": "Apache-2.0",
   "private": true,
   "main": "expo-router/entry",
@@ -10,7 +10,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings lib/touchActivity.test.mjs && node --experimental-strip-types --no-warnings lib/pickRecord.test.mjs && node --experimental-strip-types --no-warnings lib/signInFlow.test.mjs && node --experimental-strip-types --no-warnings lib/sessionData.test.mjs && node --experimental-strip-types --no-warnings lib/tasks.test.mjs && node --experimental-strip-types --no-warnings lib/calendar.test.mjs && node --experimental-strip-types --no-warnings lib/contacts.test.mjs && node --experimental-strip-types --no-warnings lib/finance.test.mjs && node --experimental-strip-types --no-warnings lib/dates.test.mjs && node --experimental-strip-types --no-warnings lib/paging.test.mjs && node --experimental-strip-types --no-warnings lib/mentions.test.mjs && node --experimental-strip-types --no-warnings lib/familyTree.test.mjs && node --experimental-strip-types --no-warnings lib/investments.test.mjs && node --experimental-strip-types --no-warnings --test lib/treeLayout.test.mjs && node --experimental-strip-types --no-warnings lib/documents.test.mjs && node --experimental-strip-types --no-warnings lib/welfare.test.mjs && node --experimental-strip-types --no-warnings lib/households.test.mjs && node --experimental-strip-types --no-warnings lib/property.test.mjs && node --experimental-strip-types --no-warnings lib/business.test.mjs && node --experimental-strip-types --no-warnings lib/education.test.mjs && node --experimental-strip-types --no-warnings lib/chartModel.test.mjs && node --experimental-strip-types --no-warnings lib/vault/items.test.mjs && node --experimental-strip-types --no-warnings lib/circle.test.mjs && node --experimental-strip-types --no-warnings lib/relationships.test.mjs && node --experimental-strip-types --no-warnings lib/comeBack.test.mjs && node --experimental-strip-types --no-warnings lib/paused.test.mjs && node --experimental-strip-types --no-warnings lib/tour.test.mjs && node --experimental-strip-types --no-warnings lib/guides.test.mjs && node --experimental-strip-types --no-warnings lib/updateLogic.test.mjs && node --experimental-strip-types --no-warnings lib/noticePlace.test.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test \"lib/**/*.test.mjs\"",
     "postinstall": "patch-package --patch-dir ../patches --error-on-fail"
   },
   "dependencies": {

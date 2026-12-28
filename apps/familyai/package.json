@@ -1,6 +1,6 @@
 {
   "name": "familyos-familyai",
-  "version": "0.1.1",
+  "version": "0.1.13",
   "license": "Apache-2.0",
   "private": true,
   "main": "expo-router/entry",
@@ -8,7 +8,7 @@
     "start": "expo start",
     "android": "expo start --android",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --no-warnings lib/answerFormat.test.mjs && node --experimental-strip-types --no-warnings lib/tableSpeech.test.mjs && node --experimental-strip-types --no-warnings lib/speech.test.mjs && node --experimental-strip-types --no-warnings lib/texts.test.mjs && node --experimental-strip-types --no-warnings lib/calls.test.mjs && node --experimental-strip-types --no-warnings lib/useAppsRun.test.mjs && node --experimental-strip-types --no-warnings lib/notifications.test.mjs && node --experimental-strip-types --no-warnings lib/history.test.mjs && node --experimental-strip-types --no-warnings lib/web.test.mjs && node --experimental-strip-types --no-warnings lib/voiceReply.test.mjs && node --experimental-strip-types --no-warnings lib/linkPath.test.mjs && node --experimental-strip-types --no-warnings lib/paused.test.mjs && node --experimental-strip-types --no-warnings lib/pushLogic.test.mjs && node --experimental-strip-types --no-warnings lib/usageView.test.mjs && node --experimental-strip-types --no-warnings lib/tourOffer.test.mjs && node --experimental-strip-types --no-warnings lib/guides.test.mjs && node --experimental-strip-types --no-warnings lib/updateLogic.test.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test \"lib/**/*.test.mjs\"",
     "postinstall": "patch-package --patch-dir ../patches --error-on-fail"
   },
   "dependencies": {

@@ -7,11 +7,13 @@ import { errorText } from "@/lib/api";
 import type { ActivityItem } from "@/lib/assistant";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 /** What FamilyAI did for you (stage 4): tasks and single cards, newest first. Only you see it; it's kept as long
  * as the conversation it came from (30 days after the last question), and you can remove any of it. */
 export default function AssistantActivity() {
   const items = useApi<ActivityItem[]>("/assistant/activity/");
+  useRefocus(() => void items.reload());
   const { call } = useSession();
   const toast = useToast();
 

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import dj_database_url
+from celery.schedules import crontab
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 from config import mail
@@ -178,6 +181,20 @@ TIME_ZONE = "UTC"
 # Where the family lives (docs/setup/region.md). The currency new records start with, and the country code put in
 # front of local phone numbers. Each record can still use another currency.
 HOME_CURRENCY = (env("HOME_CURRENCY", "") or "USD").strip().upper()
+
+
+def home_time_zone(name: str) -> str:
+    """The family's time zone, for example Africa/Nairobi. A wrong name stops the start, so no job runs at a wrong hour."""
+    name = (name or "").strip() or "UTC"
+    try:
+        ZoneInfo(name)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise ImproperlyConfigured(f"HOME_TIME_ZONE is not a time zone: {name!r}. Use a name such as Africa/Nairobi.") from None
+    return name
+
+
+# When the daily background jobs run. Records keep UTC times, and each person sees their own.
+HOME_TIME_ZONE = home_time_zone(env("HOME_TIME_ZONE", ""))
 HOME_DIAL_CODE = (env("HOME_DIAL_CODE", "") or "").strip().lstrip("+")
 USE_I18N = True
 USE_TZ = True
@@ -288,9 +305,11 @@ CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_TASK_ALWAYS_EAGER", False)
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
-CELERY_TIMEZONE = TIME_ZONE
+CELERY_TIMEZONE = HOME_TIME_ZONE
 # Delivers notifications whose scheduled time has arrived, including ones held
 # back by quiet hours. Requires a running `celery beat` process.
+# Jobs that run less than hourly have set times, in HOME_TIME_ZONE. A plain wait starts again whenever the worker
+# restarts, so with frequent updates a daily job might never run.
 CELERY_BEAT_SCHEDULE = {
     # FamilyAI multi-step tasks: move on those whose cards expired, worker stopped or time ran out (stage 4).
     "sweep-assistant-tasks": {
@@ -309,7 +328,7 @@ CELERY_BEAT_SCHEDULE = {
     # The assistant keeps conversations 30 days after the last question (D01 Batch 11).
     "purge-assistant-conversations": {
         "task": "apps.platform.assistant.tasks.purge_assistant_conversations_task",
-        "schedule": 24 * 60 * 60,
+        "schedule": crontab(hour=2, minute=0),
     },
     # Vault succession: waiting periods, offers and ownership.
     "advance-vault-succession": {
@@ -354,27 +373,27 @@ CELERY_BEAT_SCHEDULE = {
     },
     "property-daily": {
         "task": "apps.departments.properties.tasks.property_daily_task",
-        "schedule": 60.0 * 60 * 6,
+        "schedule": crontab(hour="1,7,13,19", minute=15),
     },
     "business-daily": {
         "task": "apps.departments.businesses.tasks.business_daily_task",
-        "schedule": 60.0 * 60 * 12,
+        "schedule": crontab(hour="7,19", minute=30),
     },
     "household-routines": {
         "task": "apps.departments.households.tasks.households_daily_task",
-        "schedule": 60.0 * 60 * 3,
+        "schedule": crontab(hour="*/3", minute=45),
     },
     "social-daily": {
         "task": "apps.departments.social.tasks.social_daily_task",
-        "schedule": 60.0 * 60 * 6,
+        "schedule": crontab(hour="1,7,13,19", minute=20),
     },
     "contacts-daily": {
         "task": "apps.departments.contacts.tasks.contacts_daily_task",
-        "schedule": 60.0 * 60 * 12,
+        "schedule": crontab(hour="7,19", minute=35),
     },
     "education-daily": {
         "task": "apps.departments.education.tasks.education_daily_task",
-        "schedule": 60.0 * 60 * 12,
+        "schedule": crontab(hour="7,19", minute=40),
     },
     "governance-daily": {
         "task": "apps.departments.governance.tasks.governance_daily_task",
@@ -398,19 +417,19 @@ CELERY_BEAT_SCHEDULE = {
     },
     "send-monthly-report-summaries": {
         "task": "apps.departments.analytics.tasks.send_monthly_summaries_task",
-        "schedule": 60.0 * 60 * 24,
+        "schedule": crontab(hour=7, minute=0),
     },
     "check-decision-chains": {
         "task": "apps.platform.approvals.tasks.check_decision_chains_task",
-        "schedule": 60.0 * 60 * 24,
+        "schedule": crontab(hour=2, minute=10),
     },
     "overdue-emergency-reviews": {
         "task": "apps.platform.approvals.tasks.overdue_emergency_reviews_task",
-        "schedule": 60.0 * 60 * 24,
+        "schedule": crontab(hour=7, minute=5),
     },
     "archive-old-notifications": {
         "task": "apps.platform.notifications.tasks.archive_old_notifications",
-        "schedule": 60.0 * 60 * 24,
+        "schedule": crontab(hour=2, minute=20),
     },
     # Round 1: send external (email/push) deliveries left queued.
     "retry-queued-deliveries": {
@@ -435,7 +454,7 @@ CELERY_BEAT_SCHEDULE = {
     # D11 §15: flag documents past their retention date (never deletes).
     "documents-daily": {
         "task": "apps.departments.documents.tasks.documents_daily_task",
-        "schedule": 60.0 * 60 * 6,
+        "schedule": crontab(hour="1,7,13,19", minute=25),
     },
     # D13 §4.2: unused assisted-recovery codes expire.
     "expire-recovery-codes": {
@@ -445,7 +464,7 @@ CELERY_BEAT_SCHEDULE = {
     # D18: renewal and trial reminders. The notice is not proof of payment.
     "directory-daily": {
         "task": "apps.departments.directory.tasks.directory_daily_task",
-        "schedule": 60.0 * 60 * 24,
+        "schedule": crontab(hour=7, minute=10),
     },
 }
 
@@ -477,8 +496,6 @@ LOGIN_LOCKOUT_MINUTES = int(env("LOGIN_LOCKOUT_MINUTES", "15") or "15")
 PLATFORM_KEYS = env("PLATFORM_KEYS", "") or ""
 PLATFORM_KEYS_FILE = env("PLATFORM_KEYS_FILE", "") or ""
 if not DEBUG and not (PLATFORM_KEYS or PLATFORM_KEYS_FILE):
-    from django.core.exceptions import ImproperlyConfigured
-
     raise ImproperlyConfigured(
         "PLATFORM_KEYS_FILE (or PLATFORM_KEYS) must be set when DJANGO_DEBUG is off. "
         "See docs/adr/0002-d12-vault-encryption-and-recovery.md."
@@ -490,8 +507,6 @@ APP_ENVIRONMENT = (env("APP_ENVIRONMENT", "development") or "development").strip
 from apps.departments.ops.environment import ENVIRONMENTS, STRICT, configuration_problems  # noqa: E402
 
 if APP_ENVIRONMENT not in ENVIRONMENTS:
-    from django.core.exceptions import ImproperlyConfigured
-
     raise ImproperlyConfigured(f"APP_ENVIRONMENT must be one of: {', '.join(ENVIRONMENTS)}.")
 if APP_ENVIRONMENT in STRICT:
     _problems = configuration_problems(
@@ -503,8 +518,6 @@ if APP_ENVIRONMENT in STRICT:
         shared_cache="RedisCache" in CACHES["default"]["BACKEND"],
     )
     if _problems:
-        from django.core.exceptions import ImproperlyConfigured
-
         raise ImproperlyConfigured(f"Unsafe {APP_ENVIRONMENT} configuration: " + " ".join(_problems))
 # What the Operations overview says about this server (docs/setup/operations.md). All optional.
 HOSTING_NAME = (env("HOSTING_NAME", "") or "").strip()

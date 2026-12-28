@@ -2,7 +2,7 @@
   "expo": {
     "name": "Family Circle",
     "slug": "familyos-outsider",
-    "version": "0.1.1",
+    "version": "0.1.13",
     "orientation": "default",
     "scheme": "familyos-outsider",
     "userInterfaceStyle": "automatic",
@@ -16,7 +16,7 @@
         "backgroundColor": "#000000"
       },
       "package": "com.familyos.outsider",
-      "versionCode": 2
+      "versionCode": 14
     },
     "plugins": [
       "./plugins/withTextSize",

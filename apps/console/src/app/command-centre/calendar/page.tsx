@@ -170,8 +170,10 @@ export default function CalendarPage() {
     let from: Date;
     let to: Date;
     if (view === "month") {
+      // The whole six-week grid, so the days either side of the month show what is on them too.
       from = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-      to = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+      from.setDate(1 - from.getDay());
+      to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + 41);
     } else {
       from = new Date();
       from.setDate(from.getDate() - 1);
@@ -198,6 +200,8 @@ export default function CalendarPage() {
 
   const byId = useMemo(() => new Map(calendars.map((c) => [c.id, c])), [calendars]);
   const visible = useMemo(() => events.filter((e) => !hidden.has(e.calendar_id)), [events, hidden]);
+  // The grid also shows a few days of the months either side; the count is the month's own.
+  const counted = view === "month" ? visible.filter((e) => new Date(e.starts_at).getMonth() === cursor.getMonth()).length : visible.length;
   const agenda = useMemo(() => {
     const groups = new Map<string, CalEvent[]>();
     for (const e of visible) {
@@ -455,7 +459,7 @@ export default function CalendarPage() {
         {filtered ? (
           <button type="button" className="link small" onClick={() => { setPeople([]); setReply(""); setEventType(""); setEventStatus(""); }}>Clear filters</button>
         ) : null}
-        <span className="filters-count muted">{visible.length} {visible.length === 1 ? "event" : "events"}</span>
+        <span className="filters-count muted">{counted} {counted === 1 ? "event" : "events"}</span>
       </div>
 
       <div className="cal-toolbar">

@@ -74,7 +74,8 @@ type Native = {
   /** It's over. `notify`: also a notification. True when the person has been told. */
   pillFinished?(conversation: string, text: string, notify: boolean): boolean;
   pillHide?(): void;
-  unlockForPanel(): Promise<boolean>;
+  /** False: the phone is locked, so the panel mustn't open. */
+  phoneUnlocked?(): Promise<boolean>;
   addListener(event: "onProgress", fn: (e: { done: number; total: number }) => void): Subscription;
   addListener(event: "onPartial", fn: (e: { text: string }) => void): Subscription;
   addListener(event: "onLevel", fn: (e: { level: number }) => void): Subscription;

@@ -1,18 +1,27 @@
 from __future__ import annotations
 
 import hmac
+from datetime import timedelta
 
 from django.utils import timezone
 from rest_framework import authentication, exceptions
 
 from . import device_names, proof
 from .policy import idle_timeout
-from .models import AuthSession, hash_token
+from .models import AuthSession, RegisteredDevice, hash_token
 
 SESSION_COOKIE = "fos_session"
 CSRF_COOKIE = "fos_csrf"
 CSRF_HEADER = "X-CSRF-Token"
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
+# "Last used" on a phone is right to within this, without a write on every request.
+DEVICE_SEEN_EVERY = timedelta(minutes=5)
+
+
+def _note_device_used(device, now) -> None:
+    """Keep a phone's "last used" true while it is used, not only when it signs in."""
+    if device is not None and (device.last_seen_at is None or now - device.last_seen_at >= DEVICE_SEEN_EVERY):
+        RegisteredDevice.objects.filter(pk=device.pk).update(last_seen_at=now)
 
 
 class SessionTokenAuthentication(authentication.BaseAuthentication):
@@ -85,8 +94,10 @@ class SessionTokenAuthentication(authentication.BaseAuthentication):
         # (the family app stopped auto-locking). It still locks an idle session, above.
         quiet = request.headers.get("X-Quiet-Refresh") == "1"
         if not session.is_locked and not quiet:
-            session.last_activity_at = timezone.now()
+            now = timezone.now()
+            session.last_activity_at = now
             session.save(update_fields=["last_activity_at", "updated_at"])
+            _note_device_used(session.device, now)
         return (session.account, session)
 
     def _credential(self, request):

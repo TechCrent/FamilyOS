@@ -97,6 +97,9 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          # Keeps the libraries between runs, so Maven isn't asked for all of them each time.
+          cache: gradle
+          cache-dependency-path: apps/patches/*
       - run: npm ci
       - run: npx expo prebuild --platform android --no-install
       - name: Kotlin unit tests

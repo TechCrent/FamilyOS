@@ -1,12 +1,4 @@
-"""D18 daily reminders (spec §6.1, §17, rule 12).
-
-Add this to CELERY_BEAT_SCHEDULE in config/settings.py:
-
-    "directory-daily": {
-        "task": "apps.departments.directory.tasks.directory_daily_task",
-        "schedule": 60.0 * 60 * 24,
-    },
-"""
+"""D18 daily reminders (spec §6.1, §17, rule 12). Scheduled in config/settings.py."""
 
 from celery import shared_task
 

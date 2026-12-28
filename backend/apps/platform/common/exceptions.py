@@ -73,6 +73,7 @@ class ValidationPlatformError(PlatformError):
 
 def api_exception_handler(exc, context):
     # Lazy import avoids circular import with DRF settings loading.
+    from django.core.exceptions import ValidationError as DjangoValidationError
     from rest_framework.views import exception_handler
 
     if isinstance(exc, PlatformError):
@@ -86,6 +87,8 @@ def api_exception_handler(exc, context):
             },
             status=exc.status_code,
         )
+    if isinstance(exc, DjangoValidationError):  # e.g. an id that isn't one
+        return Response({"error": {"code": "validation_error", "message": "Something in the request isn't valid.", "details": {}}}, status=400)
     response = exception_handler(exc, context)
     if response is not None:
         # Keep DRF's specific code (not_authenticated, authentication_failed,

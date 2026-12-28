@@ -224,7 +224,15 @@ def submit_request(*, request: ApprovalRequest, actor) -> ApprovalRequest:
 
 
 def withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> ApprovalRequest:
-    """Requester withdrawal. History is preserved (status change only)."""
+    """Requester withdrawal. History is preserved (status change only). Atomic, on the locked row."""
+    with transaction.atomic():
+        locked = ApprovalRequest.objects.select_for_update().filter(pk=request.pk).first()
+        if locked is not None:
+            request.status = locked.status
+        return _withdraw_request(request=request, actor=actor, reason=reason)
+
+
+def _withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> ApprovalRequest:
     if request.requester_id != actor.id:
         raise PermissionDeniedError("Only the requester may withdraw this approval request.")
     if request.status in {
@@ -255,12 +263,20 @@ def withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> Ap
         object_id=str(request.id),
         after=metadata["withdrawal"],
     )
+    # Features that put records to a vote hear of it too.
+    from . import hooks
+
+    hooks.run(request)
     return request
 
 
 def record_decision(**kwargs) -> ApprovalDecision:
     """The decision, its chain link, status change and conditions are saved together, or not at all."""
     with transaction.atomic():
+        # One decision at a time on a request, so two people deciding at once each see the other's.
+        locked = ApprovalRequest.objects.select_for_update().filter(pk=kwargs["request"].pk).first()
+        if locked is not None:
+            kwargs["request"].status = locked.status
         return _record_decision(**kwargs)
 
 

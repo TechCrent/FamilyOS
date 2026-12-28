@@ -24,6 +24,7 @@ import { RecoveryEmail } from "@/design/RecoveryEmail";
 import { Avatar } from "@/design/Avatar";
 import * as ImagePicker from "expo-image-picker";
 import { apiUpload } from "@/lib/api";
+import { useRefocus } from "@/lib/useRefocus";
 
 const EXPORTS = {
   approvals: { title: "Export my approvals", path: "/approvals/export/?scope=mine" },
@@ -92,6 +93,7 @@ export default function MeScreen() {
   const devices = useApi<Device[]>("/auth/devices/");
   const sessions = useApi<SessionRow[]>("/auth/sessions/");
   const mfa = useApi<Mfa>("/auth/mfa/");
+  useRefocus(() => void Promise.all([me.reload(), members.reload(), devices.reload(), sessions.reload(), mfa.reload()]));
   const name = nameOf(session?.username) || session?.username || "";
   const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join("");
 

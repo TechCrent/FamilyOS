@@ -7,6 +7,7 @@ another country or currency.
 |---|---|---|---|
 | `HOME_CURRENCY` | backend | `KES` | `USD` |
 | `HOME_DIAL_CODE` | backend | `254` | local phone numbers are used as written |
+| `HOME_TIME_ZONE` | backend, worker and beat | `Africa/Nairobi` | `UTC` |
 | `NEXT_PUBLIC_HOME_COUNTRY` | console, when it is built | `Kenya` | no country is filled in |
 | `NEXT_PUBLIC_HOME_CURRENCY` | console, when it is built | `KES` | `USD` |
 | `EXPO_PUBLIC_HOME_COUNTRY` | family app, when it is built | `Kenya` | no country is filled in |
@@ -18,3 +19,6 @@ another country or currency.
 - With `deploy/compose.prod.yml`, set `HOME_COUNTRY` and `HOME_CURRENCY` once in the server's settings file; the console
   gets them from there.
 - The dialling code is only used to turn a local number (starting with 0) into an international one, for WhatsApp.
+- `HOME_TIME_ZONE` decides when the daily jobs run: reminders at about 7 in the morning, tidying up at about 2 at night. Use a
+  name from [the time zone list](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones). A name that doesn't exist
+  stops the server from starting, and the message says so.

@@ -5,6 +5,92 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-28
+
+### Fixed
+
+- A record id that isn't valid gets a clear answer instead of a server error.
+
+## [0.1.12] - 2026-12-28
+
+### Fixed
+
+- The Welcome page after a first sign-in opens Home after one save, in the family app and Family Circle.
+
+## [0.1.11] - 2026-12-28
+
+### Fixed
+
+- Two people acting on the same approval at once no longer clash. The second is told it is already decided or withdrawn, and a
+  withdrawn vote can't open again.
+
+## [0.1.10] - 2026-12-28
+
+### Added
+
+- A page of its own for a wrong or old link in the phone apps, with a way back to Home.
+
+## [0.1.9] - 2026-12-28
+
+### Security
+
+- The console tells the browser to run only its own scripts, with a new one-time value for each page, so anything slipped into
+  a page isn't run. It can't be shown inside another site, and links don't tell other sites where they came from.
+
+## [0.1.8] - 2026-12-28
+
+### Changed
+
+- FamilyAI is completely off while the phone is locked or its screen is off: it doesn't listen, read aloud, or open. It
+  listens again once the phone is unlocked.
+
+### Fixed
+
+- The wake word page shows that it is off after signing out of the family app.
+
+## [0.1.7] - 2026-12-28
+
+### Fixed
+
+- FamilyAI no longer says "You don't have access to this" for a moment when it opens. It links again and asks once more.
+- Opening the family app no longer cuts FamilyAI off for a moment.
+
+## [0.1.6] - 2026-12-28
+
+### Fixed
+
+- The console's month calendar shows what is on the days before and after the month. Before, those days looked empty.
+
+## [0.1.5] - 2026-12-28
+
+### Fixed
+
+- A phone's "last used" follows its use, to within five minutes. Before, it showed the last sign-in.
+
+## [0.1.4] - 2026-12-28
+
+### Fixed
+
+- A page opened a second time in the phone apps no longer shows what it showed before.
+- More screens in the family app load again when you come back to them, such as Activity, Me, Boards and reports.
+
+## [0.1.3] - 2026-12-28
+
+### Fixed
+
+- A very long name no longer stops an event, a notice or an activity entry from being saved. Its title is cut to fit.
+
+## [0.1.2] - 2026-12-28
+
+### Fixed
+
+- Daily jobs, such as reminders and tidying up, run at set times. Before, each restart of the server put them off, so with
+  frequent restarts they might never run.
+
+### Added
+
+- `HOME_TIME_ZONE`: the time zone those times are in ([guide](docs/setup/region.md)). UTC if not set.
+
 ## [0.1.1] - 2026-12-26
 
 ### Security

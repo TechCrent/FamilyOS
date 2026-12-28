@@ -119,3 +119,34 @@ def test_revoke_unknown_device_fails(account, membership, family_group):
     )
     assert response.status_code == 400
     assert ValidationPlatformError
+
+
+@pytest.mark.django_db
+def test_last_used_follows_use_not_only_sign_in(account, membership, family_group):
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    request = RequestFactory().post("/api/v1/auth/login/")
+    request.request_id = "test"
+    request.META["REMOTE_ADDR"] = "127.0.0.1"
+    session, token = login_with_password(
+        request=request, username="ada", password="CorrectHorseBattery1!",
+        family_group_id=str(family_group.id), device_fingerprint="phone-fp-1", device_label="Ada Phone",
+    )
+    device = RegisteredDevice.objects.filter(pk=session.device_id)
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+    old = timezone.now() - timedelta(hours=3)
+
+    # A screen refreshing by itself is not someone using the phone.
+    device.update(last_seen_at=old)
+    client.get("/api/v1/auth/devices/", HTTP_X_QUIET_REFRESH="1")
+    assert device.get().last_seen_at == old
+
+    client.get("/api/v1/auth/devices/")
+    used = device.get().last_seen_at
+    assert used > old
+    # Not written again on every request.
+    client.get("/api/v1/auth/devices/")
+    assert device.get().last_seen_at == used

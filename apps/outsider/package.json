@@ -1,13 +1,13 @@
 {
   "name": "familyos-outsider",
-  "version": "0.1.1",
+  "version": "0.1.13",
   "license": "Apache-2.0",
   "private": true,
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",
-    "test": "node --experimental-strip-types --no-warnings lib/invite.test.mjs && node --experimental-strip-types --no-warnings lib/paused.test.mjs && node --experimental-strip-types --no-warnings lib/tour.test.mjs && node --experimental-strip-types --no-warnings lib/guides.test.mjs && node --experimental-strip-types --no-warnings lib/updateLogic.test.mjs",
+    "test": "node --experimental-strip-types --no-warnings --test \"lib/**/*.test.mjs\"",
     "typecheck": "tsc --noEmit",
     "postinstall": "patch-package --patch-dir ../patches --error-on-fail"
   },

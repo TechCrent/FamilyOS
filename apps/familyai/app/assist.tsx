@@ -150,8 +150,10 @@ export default function Assist() {
     closed.current = false;
     requestAnimationFrame(() => Voice?.panelReady?.());
     void (async () => {
-      const unlocked = (await Voice?.unlockForPanel?.()) ?? true;
-      if (!gone && unlocked) await talkOnce(GREET_AFTER_MS);
+      const unlocked = (await Voice?.phoneUnlocked?.()) ?? true;
+      if (gone) return;
+      if (!unlocked) return close(); // completely off while the phone is locked
+      await talkOnce(GREET_AFTER_MS);
     })();
     return () => {
       gone = true;

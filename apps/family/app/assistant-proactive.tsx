@@ -11,6 +11,7 @@ import type { ProactiveSettings, Reminder } from "@/lib/assistant";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 const TIMES = ["05:30", "06:00", "06:30", "07:00", "07:30", "08:00", "08:30", "09:00", "10:00"];
 const STATUS: Record<Reminder["status"], string> = { scheduled: "Waiting", sent: "Sent", cancelled: "Cancelled" };
@@ -19,6 +20,7 @@ const STATUS: Record<Reminder["status"], string> = { scheduled: "Waiting", sent:
 export default function AssistantProactiveScreen() {
   const data = useApi<ProactiveSettings>("/assistant/proactive/");
   const reminders = useApi<Reminder[]>("/assistant/reminders/");
+  useRefocus(() => void Promise.all([data.reload(), reminders.reload()]));
   const { call } = useSession();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
