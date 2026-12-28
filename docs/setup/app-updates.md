@@ -8,14 +8,15 @@ The Android apps update from your own server, with no app store. iPhone apps can
    number isn't higher.
 2. Build the release APKs, signed with **your own release key**. Use the same key every time and keep a safe copy: with
    another key, everyone has to remove the app and install it again.
-3. Console → **Operations → Phone apps**: choose the APK, say what's new and publish. The server reads the app and version
-   from the file, and refuses one that is older, unsigned, a debug build or signed with another key.
+3. Console → **Operations → Phone apps**: choose the APK, say what's new (up to 3,000 characters) and publish. The
+   server reads the app and version from the file, and refuses one that is older, unsigned, a debug build or signed with
+   another key.
 4. People get a notice, and an old version asks to update each time it is opened (**Update** or **Later**).
    They can also go there themselves: **Me → App update** (FamilyAI: **Settings → App update**).
 
-The first version with this page has to be installed by hand. **Get the link**, on the same page, makes a web page where a
-phone can download the family app and FamilyAI. It works for 30 days, for anyone who has it, so send it only to your
-family. The files alone open nothing: people still sign in. Family Circle has its own page, with an invite.
+The first version with this page has to be installed by hand. **Get the link**, on the same page, makes a short
+address (`https://<your server>/get/...`) where a phone can download the family app and FamilyAI. It works for 30
+days, for anyone who has it, so send it only to your family. The files alone open nothing: people still sign in. Family Circle has its own page, with an invite.
 
 ## Good to know
 
