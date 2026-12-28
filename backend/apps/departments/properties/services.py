@@ -774,6 +774,8 @@ def verify_payment(*, account, payment: RentPayment, accept: bool, note="") -> R
         raise PermissionDeniedError("Someone other than the person who recorded it must verify it.")
     if payment.status != RentPayment.Status.RECORDED:
         raise ValidationPlatformError("Already decided.")
+    if payment.finance_transaction_id:  # never in Finance before it is verified; refuse if it somehow is
+        raise ValidationPlatformError("This is already in Finance. Undo that record first.")
     if not accept and not (note or "").strip():
         raise ValidationPlatformError("Say why it's rejected.")
     payment.status = RentPayment.Status.VERIFIED if accept else RentPayment.Status.REJECTED

@@ -11,7 +11,11 @@ import { Button } from "@/components/ui/Button";
 import { fmt, send } from "./lib";
 
 type Totals = {
-  funds: { books: number; currencies: { currency: string; held: string; owed: string; net: string }[] };
+  funds: {
+    books: number; currencies: { currency: string; held: string; owed: string; net: string }[];
+    /** A subtotal for each kind of book; absent from an older server. */
+    groups?: { group: string; label: string; books: number; currencies: { currency: string; held: string }[] }[];
+  };
   invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
 };
 
@@ -52,6 +56,9 @@ export function FinanceTotals({ onOpenInvestments }: { onOpenInvestments: () => 
             Held now in {t.funds.books} {t.funds.books === 1 ? "book" : "books"}, not counting money in investments
             {owes ? `. Owed on cards and loans: ${show(line(t.funds.currencies.map((c) => ({ currency: c.currency, amount: c.owed }))))}` : ""}
           </p>
+          {(t.funds.groups || []).length > 1 ? (t.funds.groups || []).map((g) => (
+            <p key={g.group} className="muted num">{g.label}: {show(line(g.currencies.map((c) => ({ currency: c.currency, amount: c.held }))))}</p>
+          )) : null}
         </div>
         <button type="button" className="figure" onClick={onOpenInvestments} style={{ textAlign: "left", font: "inherit", cursor: "pointer" }}>
           <span className="figure-label" style={{ display: "block" }}>Total invested</span>

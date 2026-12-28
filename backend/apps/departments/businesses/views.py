@@ -75,6 +75,17 @@ def change_dict(c) -> dict:
             "decided_by": c.decided_by.username if c.decided_by_id else None, "decision_note": c.decision_note}
 
 
+def _book_id_for(account, b):
+    """Its book's id, only for someone who may see that book: seeing the business shows nothing of its money."""
+    if not b.finance_entity_id:
+        return None
+    from apps.departments.finance.models import FinancialEntity
+    from apps.departments.finance.services import access_of
+
+    book = FinancialEntity.objects.filter(id=b.finance_entity_id, family_group_id=b.family_group_id).first()
+    return str(book.id) if book is not None and access_of(account, book).summary else None
+
+
 def detail(b, acts, account) -> dict:
     d = basic(b, acts)
     mine = svc.membership(account, b)
@@ -89,7 +100,7 @@ def detail(b, acts, account) -> dict:
                  proposed_by=b.proposed_by.username if b.proposed_by_id else None)
     if can("registry"):
         d.update(tax_identifier=b.tax_identifier, registered_address=b.registered_address, established_on=b.established_on,
-                 countries_of_operation=b.countries_of_operation, modules=b.modules, finance_entity_id=_s(b.finance_entity_id),
+                 countries_of_operation=b.countries_of_operation, modules=b.modules, finance_entity_id=_book_id_for(account, b),
                  units=[{"id": str(u.id), "kind": u.kind, "name": u.name, "address": u.address} for u in b.units.all()],
                  relationships=[{"id": str(r.id), "entity": r.legal_entity.name, "kind": r.kind, "kind_label": r.get_kind_display(),
                                  "registration_number": r.legal_entity.registration_number, "starts_on": r.starts_on, "ends_on": r.ends_on}
@@ -270,7 +281,7 @@ class BusinessActionView(APIView):
         elif action == "end-service":
             svc.end_service(account=me, service=row(SharedService, client=b), reason=d.get("reason") or "")
         elif action == "finance":
-            svc.link_finance(account=me, business=b, entity_id=d.get("entity_id"))
+            svc.link_finance(account=me, business=b, entity_id=d.get("entity_id"), reason=d.get("reason") or "")
         else:
             raise ValidationPlatformError("Unknown action.")
         return _respond(request, b)

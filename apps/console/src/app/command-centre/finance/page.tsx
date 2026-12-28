@@ -23,10 +23,13 @@ import { EntityWorkspace } from "./workspace";
 import { InvestmentsOverview } from "./investments";
 import { PermissionsPage } from "./permissions";
 import { FinanceTotals } from "./totals";
+import { groupOfBook } from "./areaMoney";
 import { useRecordOpened } from "@/lib/navigation";
 import { SectionNav } from "@/components/ui/SectionNav";
 
 type Run = (fn: () => Promise<unknown>, done?: string, fromDialog?: boolean) => Promise<void>;
+
+const GROUPS = [["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
 
 const ENTITY_TYPES = [
   { value: "household", label: "Household" },
@@ -170,20 +173,24 @@ export default function FinancePage() {
       <FinanceTotals onOpenInvestments={() => setView("investments")} />
 
       <section aria-label="Financial workspaces" className="finance-workspaces">
-        <div className="section-head"><h2>Workspaces</h2></div>
-        {!entities ? <LoadState label="Loading workspaces" /> : (
+        {!entities ? <LoadState label="Loading workspaces" /> : (entities.length ? GROUPS : GROUPS.slice(0, 1)).map(([group, label]) => {
+          const books = entities.filter((e) => groupOfBook(e) === group);
+          if (entities.length && !books.length) return null;
+          return <div key={group}>
+          <div className="section-head"><h2>{label}</h2></div>
           <RecordList
-            label="Financial workspaces"
+            label={label}
             onOpen={setOpen}
             empty="No family funds yet."
-            items={entities.map((e) => ({
+            items={books.map((e) => ({
               id: e.id,
               title: e.name,
               facts: [e.owner ? `${e.owner}'s` : e.entity_type_label, e.primary_currency, accessLabel(e.access), e.restricted ? "Restricted fund" : null],
               status: e.status !== "active" ? e.status : null,
             }))}
           />
-        )}
+          </div>;
+        })}
       </section>
       </> : null}
     </div>

@@ -212,7 +212,12 @@ def _account_blockers(target_type, obj) -> list[str]:
 
 
 def _book_blockers(entity) -> list[str]:
+    from .area_money import _linked
+
     out: list[str] = []
+    used_by = _linked([entity.id]).get(entity.id)
+    if used_by:
+        out.append(f"A {used_by} uses it for its money. Take it off the {used_by} first.")
     n = Investment.objects.filter(entity=entity, status=Investment.Status.ACTIVE, capital__gt=0).count()
     if n:
         out.append(f"{n} {'investment still holds' if n == 1 else 'investments still hold'} money. Close {'it' if n == 1 else 'them'} first.")

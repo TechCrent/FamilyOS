@@ -94,6 +94,8 @@ class Business(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     class Meta:
         verbose_name_plural = "businesses"
         ordering = ["name"]
+        constraints = [models.UniqueConstraint(fields=["finance_entity_id"], condition=models.Q(finance_entity_id__isnull=False),
+                                               name="uniq_business_finance_book")]
 
     def save(self, *args, **kwargs):
         if not self.public_id:

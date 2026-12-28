@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
 import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { CircleCheck, HandCoins, History, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Sprout, Wallet } from "lucide-react-native";
+import { Building2, CircleCheck, HandCoins, History, House, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Sprout, Wallet } from "lucide-react-native";
 import { ActionSheet, Chips, Empty, ErrorNote, BRAND, INK, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Skeleton, TextField, Sheet, useToast } from "@/design/ui";
 import { FormSheet, ReasonSheet } from "@/design/forms";
 import { FONT } from "@/design/fonts";
@@ -19,7 +19,7 @@ import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
-import { MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
+import { GroupFilter, groupQuery, MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
 import { Segmented } from "@/design/ui";
 import { DateField } from "@/design/DateField";
 import { ISO_DATE } from "@/lib/dates";
@@ -30,13 +30,19 @@ import { InvestmentRows } from "@/design/Investments";
 import type { InvestmentRow } from "@/lib/investments";
 import { useOpenDetail, withSplit } from "@/design/Split";
 import BookDetail from "@/app/book/[id]";
+import { groupBooks, groupOf, type BookGroup } from "@/lib/bookGroups";
 
 const PAGES = ["overview", "requests", "investments", "history"] as const;
 type Page = (typeof PAGES)[number];
+const GROUP_ICON = { funds: Landmark, businesses: Building2, properties: House, personal: Wallet } as const;
 
 /** The two totals on the overview (the server counts only what you may see). Money in investments is not in the funds' figure. */
 type Totals = {
-  funds: { books: number; currencies: { currency: string; held: string; owed: string; net: string }[] };
+  funds: {
+    books: number; currencies: { currency: string; held: string; owed: string; net: string }[];
+    /** A subtotal for each kind of book. Missing from an older server. */
+    groups?: { group: BookGroup; label: string; books: number; currencies: { currency: string; held: string }[] }[];
+  };
   invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
 };
 
@@ -82,10 +88,12 @@ function FinanceScreen() {
   const [hMine, setHMine] = useState<"all" | "mine">("all");
   // Investments are money too: they're in the history, and can be shown on their own.
   const [hWhat, setHWhat] = useState<"all" | "investments">("all");
+  const [hGroup, setHGroup] = useState("");
   const oneBook = hBooks.length === 1 ? hBooks[0] : null;
   const oneBookDetail = useApi<{ accounts: { id: string; name: string }[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
   const historyQuery = [
     periodQuery(hPeriod),
+    hBooks.length ? "" : groupQuery(hGroup),
     hBooks.length ? `books=${hBooks.join(",")}` : "",
     oneBook && hAccounts.length ? `accounts=${hAccounts.join(",")}` : "",
     hDirection ? `direction=${hDirection}` : "",
@@ -110,17 +118,17 @@ function FinanceScreen() {
   const [confirmCancel, setConfirmCancel] = useState<MyClaim | null>(null);
   const [claimDocs, setClaimDocs] = useState<MyClaim | null>(null);
   const [asking, setAsking] = useState(false);
-  // Books by kind: personal books, or the family's.
-  const [bookKind, setBookKind] = useState<"all" | "personal" | "family">("all");
+  // Books by kind: funds, businesses, properties and personal.
+  const [bookKind, setBookKind] = useState<"all" | BookGroup>("all");
   const [bookSearch, setBookSearch] = useState("");
   const allBooks = books.data || [];
   // A control that's hidden never filters: a choice left over from a longer list can't hide every book.
-  const showKinds = allBooks.some((e) => e.personal) && allBooks.some((e) => !e.personal);
+  const bookGroups = groupBooks(allBooks);
+  const showKinds = bookGroups.length > 1;
   const showSearch = allBooks.length > 10;
-  const kind = showKinds ? bookKind : "all";
+  const kind = showKinds && bookGroups.some((g) => g.group === bookKind) ? bookKind : "all";
   const search = showSearch ? bookSearch.trim().toLowerCase() : "";
-  const shownBooks = allBooks
-    .filter((e) => kind === "all" || (kind === "personal" ? e.personal : !e.personal))
+  const shownBooks = bookGroups.filter((g) => kind === "all" || g.group === kind).flatMap((g) => g.books)
     .filter((e) => !search || e.name.toLowerCase().includes(search));
 
   const m = mine.data;
@@ -277,6 +285,7 @@ function FinanceScreen() {
               options={[{ id: "all", label: "Everything" }, { id: "investments", label: "Investments" }]} />
             <Chips label="In or out" value={hDirection} onChange={setHDirection}
               options={[{ id: "", label: "All" }, { id: "in", label: "In" }, { id: "out", label: "Out" }, { id: "move", label: "Moves" }]} />
+            {showKinds && !hBooks.length ? <GroupFilter value={hGroup} onChange={setHGroup} /> : null}
             {(books.data || []).length > 1 ? (
               <MultiPick label="Books" allLabel="All books" value={hBooks} onChange={(v) => { setHBooks(v); setHAccounts([]); }}
                 options={(books.data || []).map((b) => ({ id: b.id, label: b.name }))} />
@@ -358,6 +367,19 @@ function FinanceScreen() {
                     totalsApi.data.funds.currencies.some((c) => Number(c.owed) !== 0)
                       ? `owed on cards and loans: ${perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))}` : null,
                   ].filter(Boolean).join(" · ")} />
+                {(totalsApi.data.funds.groups || []).length > 1 ? (
+                  <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 4 }}>
+                    {(totalsApi.data.funds.groups || []).map((g) => {
+                      const value = perCurrency(g.currencies.map((c) => ({ currency: c.currency, amount: c.held })));
+                      return (
+                        <View key={g.group} style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
+                          <Text style={{ color: "#A3A3A3", fontFamily: FONT.body, fontSize: 13 }}>{g.label}</Text>
+                          <Text style={{ color: "#C8C8C8", fontFamily: FONT.strong, fontSize: 13, flexShrink: 1, textAlign: "right" }}>{value === "None" ? value : hidden.mask(value)}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
+                ) : null}
                 <Figure shown={hidden.shown} label="Total invested"
                   value={perCurrency(totalsApi.data.invested.currencies.map((c) => ({ currency: c.currency, amount: c.principal })))}
                   note={totalsApi.data.invested.count ? `Money still in ${totalsApi.data.invested.count} ${totalsApi.data.invested.count === 1 ? "investment" : "investments"}, not counted in the funds`
@@ -375,8 +397,7 @@ function FinanceScreen() {
                   onChange={setBookKind}
                   options={[
                     { id: "all", label: `All (${allBooks.length})` },
-                    { id: "personal", label: `Personal (${allBooks.filter((e) => e.personal).length})` },
-                    { id: "family", label: `Family (${allBooks.filter((e) => !e.personal).length})` },
+                    ...bookGroups.map((g) => ({ id: g.group, label: `${g.label} (${g.books.length})` })),
                   ]}
                 />
               </View>
@@ -389,7 +410,7 @@ function FinanceScreen() {
                     {rows.map((e) => (
                       <Row
                         key={e.id}
-                        icon={e.personal ? Wallet : Landmark}
+                        icon={GROUP_ICON[groupOf(e)]}
                         tour="book.first" title={e.name}
                         meta={[e.entity_type_label, e.primary_currency, accessWords(e.access), e.restricted ? "Restricted fund" : null].filter(Boolean).join(" · ")}
                         status={e.status !== "active" ? { label: labelFor(e.status), tone: statusTone(e.status) } : null}

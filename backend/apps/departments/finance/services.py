@@ -1116,6 +1116,9 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
             if tx.source_type in ("payment", "loan") or hasattr(tx, "payment"):
                 raise ValidationPlatformError(
                     "This came from a payment or loan; correct it there, so the loan or payment stays in step.")
+            from .area_money_records import check_undo
+
+            check_undo(tx)  # a deposit partly paid back already can't be undone
             tx.reversal_journal = ledger.reverse(tx.journal, actor=actor, reason=reason)
             tx.status, tx.status_reason = T.Status.REVERSED, reason
             tx.save(update_fields=["reversal_journal", "status", "status_reason", "updated_at"])
