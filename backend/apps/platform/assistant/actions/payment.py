@@ -1,5 +1,6 @@
 """Record a payment received against a contribution due (Sensitive; stage 4.6). Runs finance's
-own `pay_due` as the person, which needs manage access to the fund. Nothing is paid: it notes money that has already
+own `pay_due` as the person, a manager of the fund or a keeper of one of its accounts; into an account someone else
+keeps, it waits for that keeper's yes. Nothing is paid: it notes money that has already
 arrived in one of the fund's accounts. Confirm needs the password or the phone's lock (ADR 0004, A5)."""
 
 from __future__ import annotations
@@ -17,7 +18,7 @@ def _manageable_entities(account, family_group):
     out = []
     for entity in visible_entities(account=account, family_group=family_group):
         a = access_of(account, entity)
-        if a.manage and not a.via_emergency:
+        if (a.manage or a.keeper) and not a.via_emergency:
             out.append(entity)
     return out
 
@@ -34,11 +35,15 @@ def _unpaid(entities) -> list:
         .select_related("plan", "plan__entity", "contributor"))
 
 
-def _accounts(due) -> list:
+def _accounts(due, account) -> list:
+    """Where this person may record it: a manager in any account, a keeper in their own."""
+    from apps.departments.finance.keepers import may_move
     from apps.departments.finance.models import FinancialAccount
+    from apps.departments.finance.services import access_of
 
-    return list(FinancialAccount.objects.filter(entity=due.plan.entity, is_archived=False, currency=due.plan.currency)
-                .exclude(status__in=(FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)))
+    found = FinancialAccount.objects.filter(entity=due.plan.entity, is_archived=False, currency=due.plan.currency).exclude(
+        status__in=(FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)).select_related("entity", "keeper__person")
+    return list(found) if access_of(account, due.plan.entity).manage else [a for a in found if may_move(account, a)]
 
 
 class RecordDuePayment(Action):
@@ -49,6 +54,9 @@ class RecordDuePayment(Action):
 
     def prepare(self, *, account, family_group, contributor="", fund="", amount="", into_account="", paid_on="",
                 due_date="", reference="", due="", **kw) -> Prepared:
+        from apps.departments.finance.keepers import may_move
+        from apps.departments.finance.keepers import name as keeper_name
+
         entities = _manageable_entities(account, family_group)
         if not entities:
             raise ActionError("You don't manage any fund's money, so you can't record payments.")
@@ -79,7 +87,7 @@ class RecordDuePayment(Action):
             raise ActionError("The amount must be more than zero.")
         if value > due.outstanding:
             raise ActionError(f"That's more than the {due.outstanding} {due.plan.currency} still owed.")
-        accounts = _accounts(due)
+        accounts = _accounts(due, account)
         named = _words(into_account)
         if named:
             accounts = [a for a in accounts if str(a.id) == into_account] or [a for a in accounts if all(w in a.name.lower() for w in named)]
@@ -96,7 +104,8 @@ class RecordDuePayment(Action):
                 ("Due", f"{due.due_on:%a %d %b %Y}, {due.outstanding} {due.plan.currency} owed"),
                 ("Amount received", f"{value} {due.plan.currency}"), ("Into", into.name),
                 ("Date received", f"{day:%a %d %b %Y}")] + ([("Reference", ref)] if ref else []) + [
-                ("Note", "This records money already received. Nothing is paid or sent.")]
+                ("Note", "This records money already received. Nothing is paid or sent." if may_move(account, into) else
+                 f"{keeper_name(into.keeper)} keeps this account, so it counts once they confirm.")]
         return Prepared(title="Record this payment?", rows=rows, values={
             "due_id": str(due.id), "amount": str(value), "account_id": str(into.id), "date": day.isoformat(),
             "reference": ref})
@@ -106,7 +115,7 @@ class RecordDuePayment(Action):
         chosen = str((chosen or {}).get("due") or values["due_id"])
         same = chosen == values["due_id"]
         due = next((d for d in dues if str(d.id) == chosen), None)
-        accounts = _accounts(due) if due else []
+        accounts = _accounts(due, account) if due else []
         into = values["account_id"] if same else str(accounts[0].id) if len(accounts) == 1 else ""
         return [
             Field("due", "Contribution", chosen if due else "", "choice", required=True, reload=True, options=tuple(
@@ -117,7 +126,8 @@ class RecordDuePayment(Action):
             Field("reference", "Reference", values["reference"], extra=not values["reference"])]
 
     def run(self, *, account, family_group, values) -> dict:
-        from apps.departments.finance.models import ContributionDue
+        from apps.departments.finance.keepers import name as keeper_name
+        from apps.departments.finance.models import ContributionDue, DuePaymentNotice
         from apps.departments.finance.services import pay_due
         from apps.platform.common.exceptions import ValidationPlatformError
 
@@ -125,7 +135,8 @@ class RecordDuePayment(Action):
             id=values["due_id"], plan__entity__family_group=family_group).first()
         if due is None:
             raise ValidationPlatformError("That contribution is no longer there.")
-        pay_due(actor=account, due=due, amount=Decimal(values["amount"]), account_id=values["account_id"],
-                date=values["date"], external_reference=values["reference"])
-        return {"type": "FinancialEntity", "id": str(due.plan.entity_id),
+        done = pay_due(actor=account, due=due, amount=Decimal(values["amount"]), account_id=values["account_id"],
+                       date=values["date"], external_reference=values["reference"])
+        waits = {"waiting_for": keeper_name(done.account.keeper)} if isinstance(done, DuePaymentNotice) else {}
+        return {**waits, "type": "FinancialEntity", "id": str(due.plan.entity_id),
                 "label": f"{values['amount']} {due.plan.currency} from {due.contributor}"}

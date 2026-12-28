@@ -24,6 +24,7 @@ const STATUSES = [
   { id: "", label: "Any status" },
   { id: "settled", label: "Happened" },
   { id: "expected", label: "Expected" },
+  { id: "awaiting", label: "Waiting for the keeper" },
   { id: "disputed", label: "Disputed" },
   { id: "reversed", label: "Reversed" },
   { id: "cancelled", label: "Cancelled" },
@@ -43,7 +44,7 @@ export function TxRow({ t, onPress }: { t: Tx; onPress: () => void }) {
       meta={[formatDate(t.date), t.category, t.counterparty || null, t.account].filter(Boolean).join(" · ")}
       aside={t.amount === null ? undefined : signedMoney(t)}
       asideTone={txTone(t)}
-      status={t.status !== "settled" && (t.status !== "expected" || t.amount === null) ? { label: labelFor(t.status), tone: statusTone(t.status) } : null}
+      status={t.status !== "settled" && (t.status !== "expected" || t.amount === null) ? { label: t.status === "awaiting" ? "Waiting for the keeper" : labelFor(t.status), tone: t.status === "awaiting" ? "warning" : statusTone(t.status) } : null}
       onPress={onPress}
     />
   );

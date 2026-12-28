@@ -19,17 +19,20 @@ TODAY = timezone.localdate()
 
 @pytest.fixture
 def fund(family_group):
-    """kofi keeps the fund, esi second-keeps; yaw and ama are family-wide approvers;
+    """kofi keeps both accounts and manages the fund; esi only sees it; yaw and ama are family-wide approvers;
     nana is a linked member; abena (12) is linked too."""
     p = {n: _member(n, family_group) for n in ("admin", "kofi", "esi", "yaw", "ama", "nana")}
     p["abena"] = _child("abena", family_group)
     _grant_perm(p["admin"], family_group, fin.PERM_CREATE_COLLECTIVE)
     e = fin.create_financial_entity(account=p["admin"], family_group=family_group, name="Reunion fund", entity_type="family_fund")
-    bank = fin.add_account(actor=p["admin"], entity=e, name="Bank", currency="GHS", opening_balance="5000")
-    cash = fin.add_account(actor=p["admin"], entity=e, name="Cash box", account_type="cash", currency="GHS", opening_balance="300")
+    bank = fin.add_account(actor=p["admin"], entity=e, name="Bank", currency="GHS", opening_balance="5000", keeper=p["kofi"])
+    cash = fin.add_account(actor=p["admin"], entity=e, name="Cash box", account_type="cash", currency="GHS", opening_balance="300",
+                           keeper=p["kofi"])
     fin.add_family_approver(actor=p["admin"], family_group=family_group, account=p["yaw"])
     fin.add_family_approver(actor=p["admin"], family_group=family_group, account=p["ama"])
-    fin.set_roles(actor=p["admin"], entity=e, changes={"keeper": p["kofi"], "second_keeper": p["esi"], "default_account_id": str(bank.id)})
+    fin.set_default_account(actor=p["admin"], entity=e, account_id=str(bank.id))
+    fin.grant_access(account=p["admin"], entity=e, grantee=p["kofi"], level=G.MANAGE)
+    fin.grant_access(account=p["admin"], entity=e, grantee=p["esi"], level=G.VIEW)
     fin.grant_access(account=p["admin"], entity=e, grantee=p["nana"], level=G.MEMBER)
     fin.grant_access(account=p["admin"], entity=e, grantee=p["abena"], level=G.MEMBER)
     e.refresh_from_db()
@@ -87,7 +90,9 @@ def test_early_release_is_acknowledged_or_questioned(fund):
     assert req.status == R.ACKNOWLEDGED and req.acknowledged_by == p["yaw"]
     # Another one: a concern goes to the family log and nothing is reversed.
     req2 = _ask(p, "nana", e, "90")
-    fin.release_request(actor=p["esi"], req=req2)  # the second keeper can release too
+    with pytest.raises(PermissionDeniedError):
+        fin.release_request(actor=p["admin"], req=req2)  # a manager doesn't hold the money
+    fin.release_request(actor=p["kofi"], req=req2)
     with pytest.raises(ValidationPlatformError):
         fin.raise_concern(actor=p["ama"], req=req2, reason="")
     fin.raise_concern(actor=p["ama"], req=req2, reason="We agreed to wait for the end of month")
@@ -112,8 +117,6 @@ def test_who_may_act_on_whose_request(fund):
     assert not fin.request_actions(p["kofi"], k)["release"]
     with pytest.raises(ValidationPlatformError):
         fin.release_request(actor=p["kofi"], req=k)
-    with pytest.raises(ValidationPlatformError):
-        fin.release_request(actor=p["esi"], req=k)  # not even the second keeper, before approval
     fin.decide_request(actor=p["yaw"], req=k, decision="approve")
     fin.release_request(actor=p["kofi"], req=k)
     k.refresh_from_db()

@@ -81,14 +81,13 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     restricted = models.BooleanField(
         default=False, help_text="Restricted fund: money may only be used for its stated purpose."
     )
-    # Roles. The keeper holds the
-    # money: records it, releases it, hands the fund over. An optional second keeper
-    # can do the same. Approvers are the fund's "approve" grants, or else the
-    # family-wide approvers (FamilyFinanceApprover). One approval is always enough.
+    # Approvers are the fund's "approve" grants, or else the family-wide approvers (FamilyFinanceApprover). One approval
+    # is always enough. `keeper` and `second_keeper` are no longer used: each account has its own keeper
+    #. They stay for one release, so that change can be undone.
     keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     second_keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     default_account = models.ForeignKey("FinancialAccount", null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
-                                        help_text="Where money requests are paid from unless the keeper picks another.")
+                                        help_text="Where money requests are paid from unless a manager picks another.")
     # Payment authorisation policy (§18.3): every payment needs one approver other than
     # its preparer. One approval is always enough, however
     # many approvers there are (the two-approval threshold was removed).
@@ -167,6 +166,8 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     entity = models.ForeignKey(
         FinancialEntity, on_delete=models.CASCADE, related_name="accounts"
     )
+    # Who physically holds this money. Null: nobody yet, or a personal book.
+    keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_accounts")
     name = models.CharField(max_length=255)
     account_type = models.CharField(
         max_length=32, choices=AccountType.choices, default=AccountType.BANK
@@ -191,6 +192,37 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
 
     class Meta:
         ordering = ["name"]
+
+
+class AccountHandover(UUIDPrimaryKeyModel, TimeStampedModel):
+    """An account given to a keeper, and the balance they say they got. Handed over by the old keeper, it takes effect
+    when the new one confirms; set by the console, it already has, and only the balance waits."""
+
+    class Status(models.TextChoices):
+        WAITING = "waiting", "Waiting for the new keeper"
+        CONFIRMED = "confirmed", "Confirmed"
+        DECLINED = "declined", "Declined"
+        CANCELLED = "cancelled", "Cancelled"
+
+    account = models.ForeignKey(FinancialAccount, on_delete=models.CASCADE, related_name="handovers")
+    from_keeper = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    to_keeper = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    reason = models.TextField(blank=True)
+    immediate = models.BooleanField(default=False, help_text="They were made the keeper at once; only the balance waits.")
+    # [{"account_id", "name", "currency", "recorded", "counted"}].
+    balances = models.JSONField(default=list, blank=True)
+    differs = models.BooleanField(default=False)
+    note = models.TextField(blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.WAITING)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["account"], condition=models.Q(status="waiting"), name="one_waiting_handover_per_account"),
+        ]
 
 
 class FinancialAccessGrant(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
@@ -401,6 +433,7 @@ class Transaction(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Status(models.TextChoices):
         EXPECTED = "expected", "Expected (forecast)"
+        AWAITING = "awaiting", "Waiting for the keeper"  # recorded for, or moved to, someone else's account; not counted
         PENDING = "pending", "Pending"
         SETTLED = "settled", "Settled"
         RECONCILED = "reconciled", "Reconciled"
@@ -435,6 +468,7 @@ class Transaction(UUIDPrimaryKeyModel, TimeStampedModel):
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
     reconciliation = models.ForeignKey("Reconciliation", null=True, blank=True, on_delete=models.SET_NULL, related_name="transactions")
     status_reason = models.TextField(blank=True)
+    reminded_at = models.DateTimeField(null=True, blank=True)  # while it waits for a keeper
 
     class Meta:
         ordering = ["-date", "-created_at"]
@@ -584,6 +618,8 @@ class DuePaymentNotice(UUIDPrimaryKeyModel, TimeStampedModel):
     due = models.ForeignKey(ContributionDue, on_delete=models.CASCADE, related_name="notices")
     reported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
     amount = models.DecimalField(**MONEY)
+    # Where it was paid, so that account's keeper confirms it. Null on older ones.
+    account = models.ForeignKey(FinancialAccount, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     paid_on = models.DateField()
     reference = models.CharField(max_length=128, blank=True)
     note = models.TextField(blank=True)

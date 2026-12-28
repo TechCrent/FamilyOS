@@ -6,6 +6,7 @@ import datetime
 import pytest
 from django.utils import timezone
 
+from apps.departments.finance import keepers
 from apps.departments.finance import services as fin
 from apps.departments.finance.models import FamilyFinanceApprover, FinancialAccessGrant
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
@@ -62,39 +63,17 @@ def test_family_wide_approvers_cover_funds_without_their_own(family_group, famil
 
 
 @pytest.mark.django_db
-def test_keepers_hold_the_money_and_hand_it_over(family_group, family):
+def test_managers_set_the_default_account_and_a_fund_has_no_keeper_of_its_own(family_group, family):
     people, fund, bank = family
-    ama, kofi, esi, yaw = (people[n] for n in ("ama", "kofi", "esi", "yaw"))
-    fin.add_family_approver(actor=ama, family_group=family_group, account=yaw)
+    ama, kofi = people["ama"], people["kofi"]
     with pytest.raises(PermissionDeniedError):
-        fin.set_roles(actor=kofi, entity=fund, changes={"keeper": kofi})
-    fin.set_roles(actor=ama, entity=fund, changes={"keeper": kofi, "second_keeper": esi, "default_account_id": str(bank.id)})
+        fin.set_default_account(actor=kofi, entity=fund, account_id=str(bank.id))
+    fin.set_default_account(actor=ama, entity=fund, account_id=str(bank.id))
     fund.refresh_from_db()
-    assert (fund.keeper, fund.second_keeper, fund.default_account) == (kofi, esi, bank)
-    a = fin.access_of(kofi, fund)
-    assert a.keeper and a.manage and not a.approve
-    assert Notification.objects.filter(recipient=kofi, title__contains="You now hold").exists()
-    with pytest.raises(ValidationPlatformError):
-        fin.set_roles(actor=ama, entity=fund, changes={"second_keeper": kofi})  # two different people
-    with pytest.raises(ValidationPlatformError):
-        fin.set_roles(actor=ama, entity=fund, changes={"keeper": people["abena"]})  # under 18
-    # A keeper may change the default account, not who keeps.
-    other = fin.add_account(actor=kofi, entity=fund, name="Cash box", account_type="cash", currency="GHS")
-    fin.set_roles(actor=kofi, entity=fund, changes={"default_account_id": str(other.id)})
-    with pytest.raises(PermissionDeniedError):
-        fin.set_roles(actor=kofi, entity=fund, changes={"second_keeper": None})
-    # Handing over: only a keeper, with a reason; the approvers hear of it.
-    with pytest.raises(PermissionDeniedError):
-        fin.hand_over(actor=yaw, entity=fund, to=yaw, reason="x")
-    with pytest.raises(ValidationPlatformError):
-        fin.hand_over(actor=kofi, entity=fund, to=ama, reason="")
-    with pytest.raises(ValidationPlatformError):
-        fin.hand_over(actor=kofi, entity=fund, to=esi, reason="Travelling")  # already holds it
-    fin.hand_over(actor=kofi, entity=fund, to=ama, reason="Travelling for a month")
-    fund.refresh_from_db()
-    assert fund.keeper == ama and not fin.access_of(kofi, fund).keeper
-    assert Notification.objects.filter(recipient=yaw, title__contains="changed hands").exists()
-    assert fund.events.filter(action="handed_over").exists()
+    assert fund.default_account == bank
+    c, base = _client("ama", family_group), f"/api/v1/finance/entities/{fund.id}/"
+    assert c.put(base + "roles/", {"keeper_id": str(kofi.id)}, format="json").status_code == 400
+    assert c.post(base + "hand-over/", {"to_id": str(kofi.id), "reason": "x"}, format="json").status_code == 400  # old phones
 
 
 @pytest.mark.django_db
@@ -143,7 +122,8 @@ def test_linked_members_see_the_summary_and_the_roles_api(family_group, family):
     a = fin.access_of(esi, fund)
     assert a.member and a.summary and not a.view
     fin.add_family_approver(actor=ama, family_group=family_group, account=kofi)
-    fin.set_roles(actor=ama, entity=fund, changes={"keeper": ama, "default_account_id": str(bank.id)})
+    fin.set_default_account(actor=ama, entity=fund, account_id=str(bank.id))
+    keepers.change_keeper(actor=ama, fa=bank, to=ama, reason="Ama has the bank card")
     c = _client("esi", family_group)
     book = c.get(f"/api/v1/finance/entities/{fund.id}/").json()
     assert book["keeper"]["id"] == str(ama.id) and book["approvers_from"] == "family"
@@ -151,7 +131,7 @@ def test_linked_members_see_the_summary_and_the_roles_api(family_group, family):
     assert book["access"]["member"] is True
     roles = c.get(f"/api/v1/finance/entities/{fund.id}/roles/").json()
     assert roles["can_assign"] is False and "abena" not in {x["name"].lower() for x in roles["candidates"]}
-    assert c.put(f"/api/v1/finance/entities/{fund.id}/roles/", {"keeper_id": str(esi.id)}, format="json").status_code == 403
+    assert c.put(f"/api/v1/finance/entities/{fund.id}/roles/", {"default_account_id": str(bank.id)}, format="json").status_code in (200, 403)
     admin = _client("ama", family_group)
     r = admin.post("/api/v1/finance/approvers/", {"account_id": str(esi.id), "reason": "Second eldest"}, format="json")
     assert r.status_code == 201

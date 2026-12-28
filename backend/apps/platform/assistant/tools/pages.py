@@ -244,6 +244,8 @@ def send(deps, method: str, path: str, body: dict, *, area: str) -> dict:
     kind, record_id, _ = _record(request, segment, path, response, data)
     result = {"announce": {"method": method, "segment": segment, "route": request.resolver_match.url_name or "",
                            "object_type": kind, "object_id": record_id, "department": DEPARTMENT_OF.get(segment, DEFAULT_DEPARTMENT)}}
+    if isinstance(data, dict) and data.get("waiting_for"):  # money recorded in an account someone else keeps
+        result["waiting_for"] = str(data["waiting_for"])
     if kind in _OPENS and record_id:
         name = _title(data, "it") if isinstance(data, dict) and str(data.get("id")) == record_id else "it"
         return {**result, "type": kind, "id": record_id, "label": name}

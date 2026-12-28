@@ -137,7 +137,7 @@ def _steps():
         ("add_business_contract", "Mensah Trading", {"title": "Cement supply", "kind": "supplier"}),
         ("add_business_project", "Mensah Trading", {"name": "New shop", "starts_on": str(TODAY)}),
         ("add_fund", "", {"name": "School fund", "entity_type": "purpose_fund", "purpose": "Fees"}),
-        ("add_fund_account", "School fund", {"name": "Fees account", "currency": "GHS"}),
+        ("add_fund_account", "School fund", {"name": "Fees account", "currency": "GHS", "keeper": "Ama"}),
         ("record_money", "School fund", {"kind": "income", "amount": "250", "date": str(TODAY), "description": "Gift", "account_id": "Fees account", "category_id": "Gifts"}),
         ("add_contribution_plan", "School fund", {"name": "Fees 2027", "amount": "100", "frequency": "monthly", "starts_on": str(SOON), "contributor_ids": "Ama, Kofi", "authority": "Family meeting"}),
         ("ask_for_money", "School fund", {"amount": "50", "description": "Books"}),
@@ -313,7 +313,9 @@ def _steps():
 
 
 # Their own, or their own to ask for: the console may not, so Ama does these from the phone.
-PERSONAL = {"ask_for_service", "add_property", "change_property", "schedule_inspection", "add_utility", "add_insurance", "add_tenancy", "add_valuation",
+# Done by Ama, who keeps the School fund's account: only she moves its money.
+PERSONAL = {"record_on_investment", "record_loan_repayment", "mark_payment_made", "mark_payment_not_made",
+            "ask_for_service", "add_property", "change_property", "schedule_inspection", "add_utility", "add_insurance", "add_tenancy", "add_valuation",
             "add_business", "change_business", "add_customer_or_supplier", "add_business_contract", "add_business_project",
             "ask_for_money", "claim_expense", "change_document", "archive_document", "add_enrolment", "change_education_profile",
             "change_my_profile", "hand_over_task", "answer_invitation", "mute_chat", "pin_chat", "archive_chat", "review_service_provider", "review_app", "add_learning_goal", "restore_document",

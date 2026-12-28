@@ -104,7 +104,7 @@ def allowed(rows: list[Row]) -> list[Row]:
 # C79: what waits for the phone's lock while the family app is locked. Money pages share the "Money" area.
 PRIVATE_AREAS = frozenset({"Money", "Reports", "Documents"})
 # Every finance and documents record type (the models of those two departments).
-PRIVATE_TYPES = frozenset({"FinancialEntity", "LedgerAccount", "FinancialAccount", "FinancialAccessGrant",
+PRIVATE_TYPES = frozenset({"FinancialEntity", "LedgerAccount", "FinancialAccount", "AccountHandover", "FinancialAccessGrant",
                            "FamilyFinanceApprover", "ChildMoneyAccess", "AccountingPeriod", "JournalEntry",
                            "JournalLine", "Transaction", "TransactionRevision", "Reconciliation", "Budget",
                            "BudgetLine", "ContributionPlan", "ContributionDue", "DuePaymentNotice",

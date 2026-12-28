@@ -34,18 +34,6 @@ def test_the_permissions_page_lists_family_funds_only_for_those_who_assign_roles
 
 
 @pytest.mark.django_db
-def test_a_fund_is_never_left_without_a_keeper(family_group, fund, people):
-    entity, _bank = fund
-    ama, kofi = people["ama"], people["kofi"]
-    fin.set_roles(actor=ama, entity=entity, changes={"keeper": kofi, "reason": "Kofi holds it"})
-    with pytest.raises(ValidationPlatformError):
-        fin.set_roles(actor=ama, entity=entity, changes={"keeper": None, "reason": "nobody"})
-    fin.set_roles(actor=ama, entity=entity, changes={"keeper": ama, "reason": "Ama takes over"})
-    entity.refresh_from_db()
-    assert entity.keeper_id == ama.id
-
-
-@pytest.mark.django_db
 def test_the_last_family_wide_approver_stays_while_a_fund_relies_on_them(family_group, people):
     ama, kofi, esi = people["ama"], people["kofi"], people["esi"]
     _grant_perm(ama, family_group, fin.PERM_CREATE_COLLECTIVE)

@@ -1,6 +1,6 @@
 "use client";
 
-/** Regular payments: expected money out. The keeper marks each date; an approver takes note. */
+/** Regular payments: expected money out. The account's keeper marks each date; an approver takes note. */
 import React, { useCallback, useEffect, useState } from "react";
 import { ActionMenu } from "@/components/ui/ActionMenu";
 import { askForm } from "@/components/ui/ask";

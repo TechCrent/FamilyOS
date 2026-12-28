@@ -11,11 +11,12 @@ import { useMembers } from "@/components/ui/PersonPicker";
 import { Status } from "@/components/ui/Status";
 import { type Act, type Entity, type Who, ctx, fmt, label, send, today } from "./lib";
 import { formatDateTime, formatDate, statusTone } from "@/lib/format";
-import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { DATE_MIN, dateMax } from "@/lib/dates";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { Eye, EyeOff } from "lucide-react";
+import { accountOption, inUse, waitsFor, type FundAccount } from "@/lib/fundAccounts";
+import { FundAccounts } from "./accounts";
 import { BookInvestments } from "./investments";
 import { RegularPayments } from "./regular";
 import { RecordDocuments } from "@/components/RecordDocuments";
@@ -25,7 +26,7 @@ import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
 
-type Account = { id: string; name: string; account_type: string; currency: string; status: string; balance: string; masked_reference: string; institution_name: string };
+type Account = FundAccount;
 type Category = { id: string; code: string; name: string; kind: string; system: boolean };
 type Detail = Entity & {
   accounts: Account[];
@@ -38,7 +39,9 @@ type Tx = {
   currency: string; description: string; account: string; account_id: string; to_account: string | null; to_amount: string | null; category: string | null;
   counterparty: string; journal: string | null; status_reason: string; workflow: boolean;
   /** Expected money (phase 3): what this person may do with it, and every change made. */
-  actions?: { arrive: boolean; edit: boolean; cancel: boolean };
+  actions?: { arrive: boolean; edit: boolean; cancel: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean };
+  /** Whose yes it waits for before it counts. */
+  waiting_for?: string | null;
   revisions?: { at: string; by: string | null; action: string; reason: string; changes: Record<string, [unknown, unknown]> }[];
 };
 type Member = { person_id: string; display_name: string };
@@ -119,6 +122,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
 
   if (!detail) return error ? <p className="ui-error" role="alert">{error}</p> : <p className="muted" role="status">Loading the workspace</p>;
   const a = detail.access;
+  const money = inUse(detail);  // where money can be recorded
   const tabs = TABS.filter(([key,, level]) => a[level as "summary" | "view"] && !(detail.personal && (key === "contributions" || key === "claims" || key === "requests")));
   const cur = detail.primary_currency;
   const waiting: Record<string, number> = { payments: detail.counts?.payments_awaiting_approval ?? 0, claims: detail.counts?.claims_to_review ?? 0 };
@@ -144,15 +148,15 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
       {notice ? <p role="status" className="notice notice-done">{notice}</p> : null}
       <div key={version} className="property-module ws-body">
         {tab === "overview" ? <Overview d={detail} act={safeAct} base={base} /> : null}
-        {tab === "transactions" ? <Transactions d={detail} act={act} safeAct={safeAct} base={base} /> : null}
+        {tab === "transactions" ? <Transactions d={money} act={act} safeAct={safeAct} base={base} /> : null}
         {tab === "budgets" ? <Budgets d={detail} act={safeAct} base={base} /> : null}
-        {tab === "contributions" ? <Contributions d={detail} act={safeAct} base={base} /> : null}
+        {tab === "contributions" ? <Contributions d={money} act={safeAct} base={base} /> : null}
         {tab === "requests" ? <Requests act={safeAct} base={base} /> : null}
-        {tab === "payments" ? <Payments d={detail} act={safeAct} base={base} /> : null}
-        {tab === "regular" ? <RegularPayments d={detail} act={safeAct} base={base} /> : null}
-        {tab === "claims" ? <Claims d={detail} act={safeAct} base={base} /> : null}
-        {tab === "loans" ? <Loans d={detail} act={safeAct} base={base} /> : null}
-        {tab === "investments" ? <BookInvestments book={detail} canManage={a.manage && !a.via_emergency} act={safeAct} base={base} /> : null}
+        {tab === "payments" ? <Payments d={money} act={safeAct} base={base} /> : null}
+        {tab === "regular" ? <RegularPayments d={money} act={safeAct} base={base} /> : null}
+        {tab === "claims" ? <Claims d={money} act={safeAct} base={base} /> : null}
+        {tab === "loans" ? <Loans d={money} act={safeAct} base={base} /> : null}
+        {tab === "investments" ? <BookInvestments book={money} canManage={a.manage && !a.via_emergency} act={safeAct} base={base} /> : null}
         {tab === "reports" ? <Reports base={base} cur={cur} /> : null}
         {tab === "documents" ? <RecordDocuments recordType="FinancialEntity" recordId={detail.id} heading="Fund documents" /> : null}
         {tab === "settings" ? <Settings d={detail} act={safeAct} base={base} /> : null}
@@ -182,8 +186,8 @@ function writeDialog(act: Act, title: string, submitLabel: string, fields: Field
   void askForm({
     title, submitLabel, fields, intro: opts?.intro, destructive: opts?.destructive,
     onSubmit: async (v) => {
-      await sendFn(v);
-      void act(async () => undefined, done).then(() => opts?.after?.());
+      const said = await sendFn(v);  // it may say what happened itself
+      void act(async () => (typeof said === "string" ? said : undefined), done).then(() => opts?.after?.());
     },
   });
 }
@@ -236,6 +240,7 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
           [d.counts.payments_to_send, "approved payment not yet sent", "approved payments not yet sent"],
           [d.counts.claims_to_review, "claim to review", "claims to review"],
           [d.counts.loans_to_approve, "loan to approve", "loans to approve"],
+          [d.counts.waiting_for_keepers, "record waiting for a keeper to confirm", "records waiting for a keeper to confirm"],
           [d.counts.expected_in, "expected amount to come in", "expected amounts to come in"],
         ].filter(([n]) => Number(n) > 0) as [number, string, string][];
         return waiting.length ? (
@@ -244,31 +249,7 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
           </ul>
         ) : <p className="muted small">Nothing waiting for a decision.</p>;
       })() : null}
-      <Head title="Accounts">
-        {d.access.manage ? <Button type="button" variant="secondary" size="small" onClick={() => writeDialog(act, "Add an account", "Add account", [
-          { name: "name", label: "Name", type: "text", required: true },
-          { name: "account_type", label: "Type", type: "select", required: true, defaultValue: "bank", options: ["bank", "savings", "mobile_money", "cash", "investment", "credit", "liability", "other"].map((t) => ({ value: t, label: label(t) })) },
-          { name: "currency", label: "Currency", type: "select", required: true, defaultValue: d.primary_currency, options: withCurrent(CURRENCIES, d.primary_currency) },
-          { name: "institution_name", label: "Bank or provider", type: "text" },
-          { name: "masked_reference", label: "Last 4 digits", type: "text", maxLength: 8, help: "Never the full account number." },
-          { name: "opening_balance", label: "Opening balance", type: "money", currency: d.primary_currency, step: 0.01 },
-        ], (v) => send(`${base}/accounts/`, "POST", {
-          name: text(v, "name"), account_type: text(v, "account_type"), currency: text(v, "currency").toUpperCase(), institution_name: text(v, "institution_name"),
-          masked_reference: text(v, "masked_reference"), opening_balance: text(v, "opening_balance"),
-        }), "Account added")}>Add an account</Button> : null}
-      </Head>
-      {d.accounts.length === 0 ? <p className="empty-line">No accounts yet.</p> : null}
-      <table style={table}>
-        <tbody>
-          {d.accounts.map((acc) => (
-            <tr key={acc.id}>
-              <td>{acc.name} <span className="muted">{label(acc.account_type)}{acc.institution_name ? ` · ${acc.institution_name}` : ""}{acc.masked_reference ? ` · ${acc.masked_reference}` : ""}</span></td>
-              <td className="muted">{acc.status !== "active" ? acc.status : ""}</td>
-              <td style={num}><strong aria-label={shown ? undefined : "Balance hidden"}>{hide(fmt(acc.balance, acc.currency))}</strong></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <FundAccounts d={d} act={act} base={base} shown={shown} hide={hide} />
     </div>
   );
 }
@@ -308,14 +289,20 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
   const txs = txView.results;
   const blank = { kind: "expense", account_id: d.accounts[0]?.id ?? "", to_account_id: "", category_id: "", amount: "", to_amount: "", date: today(), description: "", counterparty: "", status: "settled", exchange_rate: "" };
   const [f, setF] = useState(blank);
-  const [rec, setRec] = useState({ account_id: d.accounts[0]?.id ?? "", statement_date: today(), statement_balance: "" });
+  // Money leaves an account, and is checked against a statement, only by whoever may move it: its keeper, or the managers while it has none.
+  const own = d.accounts.filter((x) => x.may_move);
+  const [rec, setRec] = useState({ account_id: own[0]?.id ?? "", statement_date: today(), statement_balance: "" });
   const from = d.accounts.find((x) => x.id === f.account_id);
   const to = d.accounts.find((x) => x.id === f.to_account_id);
+  const waits = f.status === "expected" ? null : waitsFor(from) || waitsFor(to);
   const cats = d.categories.filter((c) => c.kind === (f.kind === "income" ? "income" : "expense"));
 
   async function submit(allow_duplicate = false) {
     try {
-      await act(() => send(`${base}/transactions/`, "POST", { ...f, allow_duplicate }), "Recorded");
+      await act(async () => {
+        const tx = await send<Tx>(`${base}/transactions/`, "POST", { ...f, allow_duplicate });
+        return tx.waiting_for ? `Waiting for ${tx.waiting_for} to confirm. It isn't counted until then.` : "Recorded";
+      });
       setF({ ...blank, kind: f.kind, account_id: f.account_id });
       await reload();
     } catch (err) {
@@ -343,7 +330,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
     writeDialog(safeAct, `Change ${t.reference}`, "Save", [
       { name: "amount", label: `Amount (${t.currency})`, type: "money", currency: t.currency, required: true, step: 0.01, defaultValue: t.amount },
       { name: "date", label: "Expected on", type: "date", required: true, defaultValue: t.date },
-      { name: "account", label: "Into which account", type: "select", required: true, defaultValue: t.account_id, options: d.accounts.map((x) => ({ value: x.id, label: `${x.name} (${x.currency})` })) },
+      { name: "account", label: "Into which account", type: "select", required: true, defaultValue: t.account_id, options: d.accounts.map(accountOption) },
       { name: "counterparty", label: "From whom", type: "text", defaultValue: t.counterparty },
       { name: "description", label: "What for", type: "text", required: true, defaultValue: t.description },
       { name: "reason", label: "Why it's changing", type: "text", required: true },
@@ -370,18 +357,19 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
       {d.access.manage && d.accounts.length ? (
         <form className="finance-entry" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
           <strong className="finance-entry-title">Record money in or out</strong>
-          <SearchSelect aria-label="Type" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, category_id: "", status: e.target.value === "income" ? f.status : "settled" })}>
+          <SearchSelect aria-label="Type" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, category_id: "", to_account_id: "",
+            account_id: e.target.value === "transfer" && !own.some((x) => x.id === f.account_id) ? own[0]?.id ?? "" : f.account_id, status: e.target.value === "income" ? f.status : "settled" })}>
             <option value="expense">Money out (expense)</option>
             <option value="income">Money in (income)</option>
-            <option value="transfer">Move between accounts</option>
+            {own.length && d.accounts.length > 1 ? <option value="transfer">Move between accounts</option> : null}
           </SearchSelect>
           <SearchSelect aria-label="Account" value={f.account_id} onChange={(e) => setF({ ...f, account_id: e.target.value })}>
-            {d.accounts.map((x) => <option key={x.id} value={x.id}>{x.name} ({x.currency})</option>)}
+            {(f.kind === "transfer" ? own : d.accounts).map((x) => <option key={x.id} value={x.id}>{accountOption(x).label}</option>)}
           </SearchSelect>
           {f.kind === "transfer" ? (
             <SearchSelect aria-label="To account" value={f.to_account_id} onChange={(e) => setF({ ...f, to_account_id: e.target.value })} required>
               <option value="">To…</option>
-              {d.accounts.filter((x) => x.id !== f.account_id).map((x) => <option key={x.id} value={x.id}>{x.name} ({x.currency})</option>)}
+              {d.accounts.filter((x) => x.id !== f.account_id).map((x) => <option key={x.id} value={x.id}>{accountOption(x).label}</option>)}
             </SearchSelect>
           ) : (
             <SearchSelect aria-label="Category" value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })} required>
@@ -406,6 +394,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
             </SearchSelect>
           ) : null}
           <Button type="submit" size="small">Record</Button>
+          {waits ? <span className="muted small">Counts once {waits} confirms it.</span> : null}
         </form>
       ) : null}
       {d.access.manage && !d.accounts.length ? <p className="muted">Add an account on the Overview tab first.</p> : null}
@@ -413,7 +402,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
       <div className="filters">
         <SearchSelect aria-label="Filter by status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="">All statuses</option>
-          {["settled", "expected", "reconciled", "disputed", "reversed", "cancelled"].map((s) => <option key={s} value={s}>{s === "settled" ? "happened" : s}</option>)}
+          {["settled", "expected", "awaiting", "reconciled", "disputed", "reversed", "cancelled"].map((s) => <option key={s} value={s}>{s === "settled" ? "happened" : s === "awaiting" ? "waiting for the keeper" : s}</option>)}
         </SearchSelect>
         <input aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, payee or TX-reference" style={{ flex: 1 }} />
         <Button type="button" variant="quiet" size="small" onClick={() => { void exportCsv(base, d.name).then(setExportNote); }}>Export CSV</Button>
@@ -432,20 +421,22 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
                   <div className="muted small">{t.revisions.map((r) => `${label(r.action)} by ${r.by ?? "the system"} ${formatDate(r.at)}${r.reason ? `: ${r.reason}` : ""}`).join("; ")}</div>
                 ) : null}
               </td>
-              <td><Status tone={statusTone(t.status)}>{t.status === "settled" ? "Happened" : label(t.status)}</Status></td>
-              <td style={num} className={t.status === "expected" ? "money-expected" : t.status === "reversed" || t.status === "cancelled" ? undefined : t.direction === "in" ? "money-in" : t.direction === "out" ? "money-out" : undefined}>
+              <td><Status tone={t.status === "awaiting" ? "warning" : statusTone(t.status)}>{t.status === "settled" ? "Happened" : t.status === "awaiting" ? `Waiting for ${t.waiting_for || "the keeper"}` : label(t.status)}</Status></td>
+              <td style={num} className={t.status === "expected" || t.status === "awaiting" ? "money-expected" : t.status === "reversed" || t.status === "cancelled" ? undefined : t.direction === "in" ? "money-in" : t.direction === "out" ? "money-out" : undefined}>
                 {t.direction === "in" ? "+" : t.direction === "out" ? "−" : ""}{fmt(t.amount, t.currency)}{t.to_amount && t.to_amount !== t.amount ? ` → ${fmt(t.to_amount)}` : ""}
                 {t.status === "expected" ? <div className="small">Expected</div> : null}
               </td>
               <td style={{ whiteSpace: "nowrap" }}>
-                {(d.access.manage || t.actions?.edit || t.actions?.cancel) && !t.workflow ? (
+                {(d.access.manage || (t.actions && Object.values(t.actions).some(Boolean))) && !t.workflow ? (
                   <ActionMenu label={`Actions for ${t.reference}`} align="end" actions={[
                     { label: t.direction === "out" ? "It happened" : "It arrived", hidden: !t.actions?.arrive, onSelect: () => arrive(t) },
                     { label: "Change it", hidden: !t.actions?.edit, onSelect: () => change(t) },
                     { label: "Resolve", hidden: !d.access.manage || t.status !== "disputed", onSelect: () => txAction(t, "resolve") },
-                    { label: "Dispute", hidden: !d.access.manage || !(t.status === "settled" || t.status === "reconciled"), onSelect: () => txAction(t, "dispute") },
+                    { label: "Dispute", hidden: !t.actions?.dispute, onSelect: () => txAction(t, "dispute") },
+                    { label: "Cancel it", destructive: true, hidden: !t.actions?.withdraw,
+                      onSelect: () => void safeAct(() => send(`${base}/transactions/${t.id}/`, "POST", { action: "cancel" }), `${t.reference} cancelled. It was never counted.`).then(reload) },
                     { label: "Cancel", destructive: true, hidden: !t.actions?.cancel, onSelect: () => txAction(t, "cancel") },
-                    { label: "Reverse", destructive: true, hidden: !d.access.manage || !(t.status === "settled" || t.status === "disputed"), onSelect: () => txAction(t, "reverse") },
+                    { label: "Reverse", destructive: true, hidden: !t.actions?.reverse, onSelect: () => txAction(t, "reverse") },
                   ]} />
                 ) : null}
               </td>
@@ -456,7 +447,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
       <Pager page={txView} onChange={setTxPage} label="Transaction pages" />
       {txs.length === 0 ? <p className="muted">No transactions match.</p> : null}
 
-      {d.access.manage && d.accounts.length ? (
+      {own.length ? (
         <form className="finance-entry" onSubmit={(e) => { e.preventDefault(); void safeAct(async () => {
           const r = await send<{ status: string; difference: string }>(`${base}/reconciliations/`, "POST", rec);
           await reload();
@@ -464,7 +455,7 @@ function Transactions({ d, act, safeAct, base }: { d: Detail; act: Act; safeAct:
         }); }}>
           <strong className="finance-entry-title">Reconcile with a statement</strong>
           <SearchSelect aria-label="Account to reconcile" value={rec.account_id} onChange={(e) => setRec({ ...rec, account_id: e.target.value })}>
-            {d.accounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            {own.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </SearchSelect>
           <input aria-label="Statement date" type="date" min={DATE_MIN} max={dateMax()} value={rec.statement_date} onChange={(e) => setRec({ ...rec, statement_date: e.target.value })} />
           <input aria-label="Statement balance" inputMode="decimal" value={rec.statement_balance} onChange={(e) => setRec({ ...rec, statement_balance: e.target.value })} placeholder="Balance on statement" required />
@@ -611,7 +602,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
   function confirmNotice(n: DueNotice) {
     writeDialog(act, `Confirm ${n.contributor}'s payment`, "Confirm and record", [
       { name: "account", label: "Into which account", type: "select", required: true, defaultValue: d.default_account_id || d.accounts[0]?.id,
-        options: d.accounts.map((x) => ({ value: x.id, label: `${x.name} (${x.currency})` })) },
+        options: d.accounts.map(accountOption) },
     ], (v) => send(`/due-notices/${n.id}/`, "POST", { action: "confirm", account_id: text(v, "account") }), "Confirmed and recorded",
     { after: () => { void reload(); void reloadWaiting(); } });
   }
@@ -640,7 +631,12 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
         .sort((a, b) => (a.due_on < b.due_on ? -1 : 1))[0];
       writeDialog(act, `Record a payment from ${due.contributor} for the due of ${formatDate(due.due_on)}`, "Record payment", [
         { name: "amount", label: `Amount received (outstanding ${due.outstanding})`, type: "money", currency: d.primary_currency, required: true, min: 0, step: 0.01 },
-      ], (v) => send(`/dues/${due.id}/`, "POST", { action, amount: text(v, "amount"), account_id: d.accounts[0]?.id ?? "" }), `Payment recorded against the due of ${formatDate(due.due_on)}.`,
+        { name: "account", label: "Into which account", type: "select", required: true, defaultValue: d.default_account_id || d.accounts[0]?.id, options: d.accounts.map(accountOption) },
+      ], async (v) => {
+        await send(`/dues/${due.id}/`, "POST", { action, amount: text(v, "amount"), account_id: text(v, "account") });
+        const keeper = waitsFor(d.accounts.find((x) => x.id === text(v, "account")));
+        return keeper ? `Waiting for ${keeper} to confirm. It isn't counted until then.` : undefined;
+      }, `Payment recorded against the due of ${formatDate(due.due_on)}.`,
       { after, intro: older ? `Their due of ${formatDate(older.due_on)} is still unpaid (${older.outstanding}). To pay the oldest first, record it there instead.` : undefined });
     } else {
       writeDialog(act, action === "waive" ? "Waive this due" : "Reinstate this due", action === "waive" ? "Waive" : "Reinstate", [
@@ -673,7 +669,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
     <div>
       {personFilter}
       <Split label="Contributions" kind="pill" param="part">
-        <Part label="Waiting for the keeper" count={waiting.length}>
+        <Part label="Waiting for you" count={waiting.length}>
           {waiting.length ? (
             <>
               <h3>Waiting for the keeper</h3>
@@ -690,7 +686,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
                 ))}
               </tbody></table>
             </>
-          ) : <p className="empty-line">Nothing is waiting.</p>}
+          ) : <p className="empty-line">Nothing is waiting for you. The keeper of the account a contribution was paid into confirms it.</p>}
         </Part>
         <Part label="Arrears" count={data.arrears.length}>
           {data.arrears.length ? (
@@ -779,7 +775,7 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
         { value: "assistance", label: "Welfare assistance" }, { value: "other", label: "Other" },
       ] },
       { name: "amount", label: "Amount", type: "money", currency: d.primary_currency, required: true, min: 0, step: 0.01 },
-      { name: "from_account_id", label: "Pay from", type: "select", required: true, defaultValue: d.accounts[0]?.id ?? "", options: d.accounts.map((x) => ({ value: x.id, label: `${x.name} (${x.currency})` })) },
+      { name: "from_account_id", label: "Pay from", type: "select", required: true, defaultValue: d.accounts[0]?.id ?? "", options: d.accounts.map(accountOption) },
       { name: "payee", label: "Pay to", type: "text", required: true },
       { name: "category_id", label: "Category", type: "select", required: true, placeholder: "Choose", options: d.categories.filter((c) => c.kind === "expense").map((c) => ({ value: c.id, label: c.name })) },
       { name: "description", label: "What for?", type: "text", required: true },
@@ -795,7 +791,7 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
         {d.access.manage && d.accounts.length ? <Button type="button" variant="secondary" size="small" onClick={prepare}>Prepare a payment</Button> : null}
       </Head>
       <p className="muted small">
-        Whoever prepares a payment can&apos;t approve or send it. One approval is enough, and the other approvers are told.
+        Whoever prepares a payment can&apos;t approve it. The keeper of the account that pays sends it. One approval is enough, and the other approvers are told.
         &quot;Sent&quot; isn&apos;t &quot;paid&quot;: the books change only when it&apos;s confirmed as settled.
       </p>
       <table style={table}>
@@ -863,7 +859,7 @@ function Claims({ d, act, base }: { d: Detail; act: Act; base: string }) {
   return (
     <div>
       {personFilter}
-      <p className="muted">You can&apos;t review your own claims. Approving books what&apos;s owed and prepares the payment; someone other than you sends it.</p>
+      <p className="muted">You can&apos;t review your own claims. Approving books what&apos;s owed and prepares the payment; the keeper of the account that pays sends it.</p>
       {d.access.approve ? (
         <label className="filters">Pay approved claims from{" "}
           <SearchSelect aria-label="Pay approved claims from" value={payFrom} onChange={(e) => setPayFrom(e.target.value)}>
@@ -927,13 +923,22 @@ function Loans({ d, act, base }: { d: Detail; act: Act; base: string }) {
   }
 
   function loanAction(l: LoanRow, action: string) {
-    const base_body = { action, account_id: d.accounts[0]?.id ?? "" };
+    const base_body = { action };
+    // Which account: money coming in goes to one the person may record in, when they have any.
+    const inCurrency = d.accounts.filter((x) => x.currency === l.currency);
+    const own = inCurrency.filter((x) => x.may_move);
+    const accountField = (rows: Account[], name: string): FieldSpec => ({ name: "account", label: name, type: "select", required: true, defaultValue: rows[0]?.id, options: rows.map(accountOption) });
     const done = doneWords(l.reference, action);
     const after = async () => { await reload(); await show(l.id); };
     if (action === "repay") {
       writeDialog(act, `Record a repayment on ${l.reference}`, "Record repayment", [
         { name: "amount", label: "Repayment amount", type: "money", currency: l.currency, required: true, min: 0, step: 0.01, help: "Interest due is taken first." },
-      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, amount: text(v, "amount") }), done, { after });
+        accountField(own.length ? own : inCurrency, l.direction === "lent" ? "Into which account" : "Paid from"),
+      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, amount: text(v, "amount"), account_id: text(v, "account") }), done, { after });
+    } else if (action === "disburse" || action === "receive") {
+      writeDialog(act, action === "disburse" ? "Prepare the payout" : "The money was received", action === "disburse" ? "Prepare payout" : "Record it", [
+        action === "disburse" ? accountField(inCurrency, "Pay from") : accountField(own.length ? own : inCurrency, "Into which account"),
+      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, account_id: text(v, "account") }), done, { after });
     } else if (action === "reject" || action === "write_off") {
       writeDialog(act, action === "reject" ? "Reject the loan" : "Write off the loan", action === "reject" ? "Reject" : "Write off", [
         { name: "reason", label: "Reason", type: "textarea", required: true },
@@ -976,8 +981,8 @@ function Loans({ d, act, base }: { d: Detail; act: Act; base: string }) {
       </Head>
       {!d.personal ? (
         <p className="muted small">
-          Members borrow from the fund by asking for money with &quot;I&apos;ll pay it back&quot;. The keeper records repayments (or confirms what the borrower
-          reports); an approver can forgive what&apos;s left.
+          Members borrow from the fund by asking for money with &quot;I&apos;ll pay it back&quot;. The account&apos;s keeper records repayments (or confirms what the
+          borrower reports); an approver can forgive what&apos;s left.
         </p>
       ) : null}
       <table style={table}>
@@ -1131,7 +1136,7 @@ const REQUEST_TONE: Record<string, "success" | "warning" | "danger" | "neutral" 
   not_released: "neutral", rejected: "danger", cancelled: "neutral", disputed: "danger",
 };
 
-/** Members ask; any one approver decides; a keeper releases, or releases early and an approver acknowledges. */
+/** Members ask; any one approver decides; the account's keeper releases, or releases early and an approver acknowledges. */
 function Requests({ act, base }: { act: Act; base: string }) {
   const [rows, reload] = useData<MoneyRequest[]>(`${base}/requests/`, []);
   const requestPages = useLocalPages(rows);
@@ -1165,7 +1170,7 @@ function Requests({ act, base }: { act: Act; base: string }) {
     <div>
       <Head title="Money requests" />
       <p className="muted small">
-        Members ask the fund for money. Any one approver decides; the keeper releases it from the default account, or another with a reason.
+        Members ask the fund for money. Any one approver decides; the keeper of the account that pays releases it.
         A keeper may release before approval; an approver then acknowledges it or raises a concern.
       </p>
       {rows.length ? (
@@ -1202,36 +1207,27 @@ function Requests({ act, base }: { act: Act; base: string }) {
 // --- roles -----------------------------------------------
 
 type RolesData = {
-  keeper: Who | null; second_keeper: Who | null; default_account_id: string | null; approvers: Who[];
+  keepers: Who[]; default_account_id: string | null; approvers: Who[];
   approvers_from: "fund" | "family" | null; can_assign: boolean; candidates: Who[];
 };
 type FamilyApprovers = { can_assign: boolean; approvers: (Who & { row_id: string; since: string; reason: string })[]; candidates: Who[] };
 
-/** Who holds this fund's money and who approves its releases. */
+/** Who approves this fund's releases, and which account pays them. Who keeps each account is on the Overview. */
 function Roles({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [roles, reloadRoles] = useData<RolesData | null>(`${base}/roles/`, null);
   const [fam, reloadFam] = useData<FamilyApprovers>("/approvers/", { can_assign: false, approvers: [], candidates: [] });
   if (!roles) return null;
-  const people = [{ value: "none", label: "Nobody" }, ...roles.candidates.map((c) => ({ value: c.id, label: c.name || c.id }))];
   const defaultAccount = d.accounts.find((x) => x.id === roles.default_account_id);
-  const mayDefault = roles.can_assign || d.access.keeper;
+  const mayDefault = roles.can_assign || d.access.manage;
   const reload = () => Promise.all([reloadRoles(), reloadFam()]);
 
   return (
     <>
-      <Head title="Who holds and approves">
-        {roles.can_assign ? <Button type="button" variant="secondary" size="small" onClick={() => writeDialog(act, "Keepers", "Save", [
-          { name: "keeper", label: "Keeper", type: "select", options: people, defaultValue: roles.keeper?.id ?? "none", help: "Holds the money: records it and releases it." },
-          { name: "second_keeper", label: "Second keeper", type: "select", options: people, defaultValue: roles.second_keeper?.id ?? "none", help: "Optional. Can do everything the keeper can." },
-          { name: "reason", label: "Reason", type: "text", help: "Optional. Shown in the history." },
-        ], (v) => send(`${base}/roles/`, "PUT", { keeper_id: text(v, "keeper") === "none" ? null : text(v, "keeper") || null, second_keeper_id: text(v, "second_keeper") === "none" ? null : text(v, "second_keeper") || null, reason: text(v, "reason") }),
-        "Keepers saved", { after: reload })}>Change keepers</Button> : null}
-      </Head>
+      <Head title="Who holds and approves" />
       <ul className="plain-list">
-        <li><span><strong>{roles.keeper?.name ?? "Nobody yet"}</strong> <span className="muted small">Keeper</span></span></li>
-        {roles.second_keeper ? <li><span><strong>{roles.second_keeper.name}</strong> <span className="muted small">Second keeper</span></span></li> : null}
+        <li><span><strong>{roles.keepers.length ? roles.keepers.map((k) => k.name).join(", ") : "Nobody yet"}</strong> <span className="muted small">{roles.keepers.length === 1 ? "Keeper" : "Keepers"}. Change one beside the account, on Overview.</span></span></li>
         <li>
-          <span><strong>{defaultAccount ? defaultAccount.name : "No default account"}</strong> <span className="muted small">Money requests are paid from here unless the keeper picks another</span></span>
+          <span><strong>{defaultAccount ? defaultAccount.name : "No default account"}</strong> <span className="muted small">Money requests are paid from here unless another is chosen</span></span>
           {mayDefault && d.accounts.length ? <Button type="button" variant="quiet" size="small" onClick={() => writeDialog(act, "Default account", "Save", [
             { name: "account", label: "Account", type: "select", options: [{ value: "", label: "None" }, ...d.accounts.map((x) => ({ value: x.id, label: `${x.name} (${x.currency})` }))], defaultValue: roles.default_account_id ?? "" },
           ], (v) => send(`${base}/roles/`, "PUT", { default_account_id: text(v, "account") || null }), "Default account saved", { after: reload })}>Change</Button> : null}

@@ -17,8 +17,9 @@ from apps.platform.common.exceptions import PermissionDeniedError, ValidationPla
 from apps.platform.common.paging import paged, wants_page
 from apps.platform.identity.models import Person, UserAccount
 
-from . import ledger, services
+from . import keepers, ledger, services
 from .models import (
+    AccountHandover,
     AccountingPeriod,
     Budget,
     ContributionDue,
@@ -115,10 +116,12 @@ def _who(account):
 def roles_dict(e) -> dict:
     """Who holds the money and who approves."""
     if e.is_personal:
-        return {"keeper": None, "second_keeper": None, "default_account_id": None, "approvers": [], "approvers_from": None}
+        return {"keeper": None, "second_keeper": None, "keepers": [], "default_account_id": None, "approvers": [], "approvers_from": None}
     own = [g.account for g in services.active_grants(e).filter(access_level=FinancialAccessGrant.AccessLevel.APPROVE).select_related("account__person")]
     people = own or (services.family_approvers(e.family_group) if e.entity_type in services.FAMILY_APPROVER_TYPES else [])
-    return {"keeper": _who(e.keeper), "second_keeper": _who(e.second_keeper),
+    # keeper and second_keeper are for phones from before each account had its own (2.2.0 and older).
+    held = keepers.keepers_of(e)
+    return {"keeper": _who(held[0]) if len(held) == 1 else None, "second_keeper": None, "keepers": [_who(k) for k in held],
             "default_account_id": str(e.default_account_id) if e.default_account_id else None,
             "approvers": [_who(a) for a in people], "approvers_from": "fund" if own else ("family" if people else None)}
 
@@ -129,11 +132,24 @@ def _owner_name(e):
     return name_of_person(e.owner_person) if e.owner_person_id else None
 
 
-def account_dict(a) -> dict:
-    return {"id": str(a.id), "name": a.name, "account_type": a.account_type, "currency": a.currency, "status": a.status,
-            "institution_name": a.institution_name, "masked_reference": a.masked_reference, "is_active": a.is_active,
-            "balance": str(ledger.native_balance(a)), "opened_on": str(a.opened_on) if a.opened_on else None,
-            "credit_limit": str(a.credit_limit) if a.credit_limit is not None else None}
+def account_dict(a, account=None) -> dict:
+    """`account`: whoever is looking, for what they may do with it."""
+    out = {"id": str(a.id), "name": a.name, "account_type": a.account_type, "account_type_label": a.get_account_type_display(),
+           "currency": a.currency, "status": a.status,
+           "institution_name": a.institution_name, "masked_reference": a.masked_reference, "is_active": a.is_active,
+           "balance": str(keepers.balance(a)), "opened_on": str(a.opened_on) if a.opened_on else None,
+           "credit_limit": str(a.credit_limit) if a.credit_limit is not None else None,
+           "keeper": _who(a.keeper) if a.keeper_id else None, }
+    if account is not None:
+        out["may_move"] = keepers.may_move(account, a)
+        out["is_mine"] = keepers.holds(account, a)
+    return out
+
+
+def _handover_note(entity) -> dict:
+    """Accounts whose new keeper hasn't answered yet: the keeper named, and whether they already are."""
+    rows = AccountHandover.objects.filter(account__entity=entity, status=AccountHandover.Status.WAITING).select_related("to_keeper__person")
+    return {str(h.account_id): {"id": str(h.id), "to": _name(h.to_keeper), "to_id": str(h.to_keeper_id), "immediate": h.immediate} for h in rows}
 
 
 def category_dict(c) -> dict:
@@ -165,6 +181,7 @@ def tx_dict(t) -> dict:
             "external_reference": t.external_reference, "journal": t.journal.reference if t.journal_id else None,
             "status_reason": t.status_reason, "created_by": t.created_by.username if t.created_by_id else None,
             "workflow": t.source_type in ("payment", "loan"),
+            "waiting_for": _name(keepers.confirmer_of(t)) if t.status == Transaction.Status.AWAITING else None,
             # Every change to expected money (phase 3).
             "revisions": [{"at": r.created_at, "by": _name(r.actor), "action": r.action, "reason": r.reason, "changes": r.changes}
                           for r in t.revisions.all()]}
@@ -254,13 +271,15 @@ class FinancialEntityListCreateView(APIView):
 class FinancialEntityDetailView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id)
-        accounts = entity.accounts.filter(is_archived=False)
-        data = {**entity_dict(entity, access), "accounts": [account_dict(a) for a in accounts],
+        handing = _handover_note(entity)
+        data = {**entity_dict(entity, access),
+                "accounts": [{**account_dict(a, request.user), "handover": handing.get(str(a.id))} for a in keepers.main_accounts(entity)],
                 "month": services.month_summary(entity),
                 "categories": [category_dict(c) for c in entity.ledger_accounts.filter(
                     kind__in=[LedgerAccount.Kind.INCOME, LedgerAccount.Kind.EXPENSE], is_archived=False)]}
         if access.minor:
-            _redact(data["accounts"], "balance", "credit_limit", "masked_reference")
+            for a in data["accounts"]:
+                _redact([a], "balance", "credit_limit", "masked_reference")
             data["month"] = None
         elif services.is_circle(request.user) and not access.view:
             # Family Circle with summary or linked-member access sees the total, not the accounts
@@ -276,8 +295,11 @@ class FinancialEntityDetailView(APIView):
                 "payments_to_send": entity.payment_requests.filter(status=PaymentRequest.Status.APPROVED).count(),
                 "claims_to_review": entity.expense_claims.filter(status__in=[ExpenseClaim.Status.SUBMITTED, ExpenseClaim.Status.DISPUTED]).count(),
                 "loans_to_approve": entity.loans.filter(status=Loan.Status.APPLICATION).count(),
+                "waiting_for_keepers": entity.transactions.filter(status=Transaction.Status.AWAITING).count(),
                 "expected_in": entity.transactions.filter(status=Transaction.Status.EXPECTED, kind=Transaction.Kind.INCOME).count(),
             }
+            if not access.minor and not entity.is_personal:
+                data["holders"] = keepers.who_holds_what(entity)
         return Response(data)
 
     def patch(self, request, entity_id):
@@ -288,25 +310,31 @@ class FinancialEntityDetailView(APIView):
 
 class FinancialAccountCreateView(APIView):
     def post(self, request, entity_id):
-        _, entity, _ = _ctx(request, entity_id, "manage")
+        family, entity, _ = _ctx(request, entity_id, "manage")
         d = _data(request)
+        keeper = _account_in(family, d.get("keeper_id"), "who keeps it")
+        if keeper is None and d.get("keeper"):  # FamilyAI names people by username
+            keeper = UserAccount.objects.filter(username=d["keeper"]).select_related("person").first()
+        if keeper is None and not entity.is_personal:
+            raise ValidationPlatformError("Choose who keeps this money.")
         account = services.add_account(
             actor=request.user, entity=entity, name=d.get("name") or "", account_type=d.get("account_type") or "bank",
             currency=d.get("currency") or "", institution_name=d.get("institution_name") or "",
             masked_reference=d.get("masked_reference") or "", opening_balance=d.get("opening_balance"),
             opened_on=_date(d.get("opened_on")), credit_limit=d.get("credit_limit"), interest_rate=d.get("interest_rate"),
+            keeper=keeper,
         )
-        return Response(account_dict(account), status=status.HTTP_201_CREATED)
+        return Response(account_dict(account, request.user), status=status.HTTP_201_CREATED)
 
 
 class FinancialAccountDetailView(APIView):
     def patch(self, request, entity_id, account_id):
-        _, entity, _ = _ctx(request, entity_id, "manage")
+        _, entity, _ = _ctx(request, entity_id, "view")  # keepers change their own (services)
         fa = _get(FinancialAccount, id=account_id, entity=entity, is_archived=False)
         changes = _data(request)
         if "closed_on" in changes:
             changes["closed_on"] = _date(changes["closed_on"])
-        return Response(account_dict(services.update_account(actor=request.user, fin_account=fa, changes=changes)))
+        return Response(account_dict(services.update_account(actor=request.user, fin_account=fa, changes=changes), request.user))
 
 
 class CategoryView(APIView):
@@ -327,11 +355,14 @@ class CategoryView(APIView):
 class TransactionListView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id, "view")
-        qs = entity.transactions.select_related("account", "to_account", "category", "journal", "created_by").prefetch_related(
+        qs = entity.transactions.select_related("entity", "account", "account__keeper__person", "to_account",
+                                                 "to_account__keeper__person", "category", "journal", "created_by").prefetch_related(
             "journal__lines", "revisions__actor__person")
         p = request.query_params
         if p.get("account"):
-            qs = qs.filter(Q(account_id=p["account"]) | Q(to_account_id=p["account"]))
+            from . import periods
+
+            qs = periods.in_accounts(qs, [p["account"]])
         if p.get("status"):
             qs = qs.filter(status=p["status"])
         if p.get("kind"):
@@ -379,7 +410,7 @@ class TransactionListView(APIView):
         return Response([row(t) for t in qs[offset:offset + limit]])
 
     def post(self, request, entity_id):
-        _, entity, _ = _ctx(request, entity_id, "manage")
+        _, entity, _ = _ctx(request, entity_id, "view")  # keepers record in their own accounts (services)
         d = _data(request)
         tx = services.record_transaction(
             actor=request.user, entity=entity, kind=d.get("kind") or "", amount=d.get("amount"), date=d.get("date"),
@@ -430,7 +461,7 @@ class ReconciliationView(APIView):
                           "performed_by": r.performed_by.username if r.performed_by_id else None} for r in recs])
 
     def post(self, request, entity_id):
-        _, entity, _ = _ctx(request, entity_id, "manage")
+        _, entity, _ = _ctx(request, entity_id, "view")  # keepers check their own accounts (services)
         d = _data(request)
         fa = _get(FinancialAccount, id=d.get("account_id"), entity=entity, is_archived=False)
         r = services.reconcile(actor=request.user, fin_account=fa, statement_date=d.get("statement_date"),
@@ -602,32 +633,91 @@ class RolesView(APIView):
     def put(self, request, entity_id):
         family, entity, _ = _ctx(request, entity_id)
         d = _data(request)
-        changes = {}
-        if "keeper_id" in d:
-            changes["keeper"] = _account_in(family, d["keeper_id"], "the keeper")
-        if "second_keeper_id" in d:
-            changes["second_keeper"] = _account_in(family, d["second_keeper_id"], "the second keeper")
+        if "keeper_id" in d or "second_keeper_id" in d:
+            raise ValidationPlatformError("A fund has no keeper of its own any more. Choose who keeps each account.")
         if "default_account_id" in d:
-            changes["default_account_id"] = d["default_account_id"] or None
-        changes["reason"] = d.get("reason") or ""
-        from apps.platform.authn.policy import require_console_step_up
-
-        if "keeper" in changes or "second_keeper" in changes:
-            require_console_step_up(request, "change who holds this fund's money")
-        entity = services.set_roles(actor=request.user, entity=entity, changes=changes)
+            entity = services.set_default_account(actor=request.user, entity=entity, account_id=d["default_account_id"] or None,
+                                                  reason=d.get("reason") or "")
         return Response({**roles_dict(entity), "can_assign": services.can_assign_roles(request.user, family),
                          "candidates": role_candidates(family)})
 
 
 class HandOverView(APIView):
+    """Phones from before each account had its own keeper still ask for this (2.2.0 and older)."""
+
     def post(self, request, entity_id):
-        family, entity, _ = _ctx(request, entity_id)
+        _ctx(request, entity_id)
+        raise ValidationPlatformError("Update the app: each account is now handed over on its own.")
+
+
+def _family_account(request, account_id):
+    """An account of this family's, in a fund the person can see."""
+    family = resolve_family_group(request)
+    fa = _get(FinancialAccount.objects.select_related("entity", "keeper"), id=account_id, entity__family_group=family, is_archived=False)
+    services.get_entity(request.user, family, fa.entity_id)
+    return family, fa
+
+
+class AccountKeeperView(APIView):
+    """Change who keeps an account: {to_id, reason}. The console confirms it's really them first."""
+
+    def post(self, request, account_id):
+        from apps.platform.authn.policy import require_console_step_up
+
+        family, fa = _family_account(request, account_id)
+        d = _data(request)
+        to = _account_in(family, d.get("to_id"), "who keeps it")
+        if to is None:
+            raise ValidationPlatformError("Choose who keeps it.")
+        require_console_step_up(request, "change who holds this fund's money")
+        keepers.change_keeper(actor=request.user, fa=fa, to=to, reason=d.get("reason") or "")
+        fa.refresh_from_db()
+        return Response(account_dict(fa, request.user))
+
+
+class AccountHandOverView(APIView):
+    """The keeper hands it over: {to_id, reason}. GET: everyone who has kept it."""
+
+    def get(self, request, account_id):
+        family, fa = _family_account(request, account_id)
+        access = services.access_of(request.user, fa.entity)
+        if not access.view:
+            raise PermissionDeniedError("Your access shows totals only, not individual records.")
+        _no_child(access)
+        rows = fa.handovers.select_related("account__entity", "from_keeper__person", "to_keeper__person", "started_by__person")[:50]
+        return Response([keepers.handover_dict(h, request.user) for h in rows])
+
+    def post(self, request, account_id):
+        family, fa = _family_account(request, account_id)
         d = _data(request)
         to = _account_in(family, d.get("to_id"), "who takes it over")
         if to is None:
             raise ValidationPlatformError("Choose who takes it over.")
-        entity = services.hand_over(actor=request.user, entity=entity, to=to, reason=d.get("reason") or "")
-        return Response(entity_dict(entity, services.access_of(request.user, entity)))
+        row = keepers.hand_over(actor=request.user, fa=fa, to=to, reason=d.get("reason") or "")
+        return Response(keepers.handover_dict(row, request.user), status=status.HTTP_201_CREATED)
+
+
+class HandoverActionView(APIView):
+    """{action: confirm | decline | cancel, counted: {account id: amount}, note, reason}. The person it's given to may not
+    see the fund yet, so this asks only that it's theirs to answer."""
+
+    def post(self, request, handover_id):
+        family = resolve_family_group(request)
+        row = _get(AccountHandover.objects.select_related("account__entity"), id=handover_id, account__entity__family_group=family)
+        if request.user.id not in (row.to_keeper_id, row.from_keeper_id):
+            raise PermissionDeniedError("Not found, or you don't have access to it.")
+        d = _data(request)
+        action = d.get("action")
+        if action == "confirm":
+            counted = d.get("counted") or {}
+            if not isinstance(counted, dict):
+                raise ValidationPlatformError("Give the amount that was counted.")
+            row = keepers.confirm_handover(actor=request.user, row=row, counted=counted, note=d.get("note") or "")
+        elif action in ("decline", "cancel"):
+            row = keepers.end_handover(actor=request.user, row=row, reason=d.get("reason") or "")
+        else:
+            raise ValidationPlatformError("Unknown action.")
+        return Response(keepers.handover_dict(row, request.user))
 
 
 class FamilyApproversView(APIView):
@@ -679,8 +769,8 @@ class PermissionsView(APIView):
         soon = timezone.now() + datetime.timedelta(days=14)
         funds = []
         entities = (FinancialEntity.objects.filter(family_group=family, entity_type__in=services.CONSOLE_FUND_TYPES)
-                    .exclude(status="closed").select_related("keeper__person", "second_keeper__person", "default_account")
-                    .prefetch_related("accounts").order_by("name"))
+                    .exclude(status="closed").select_related("default_account")
+                    .order_by("name"))
         for e in entities:
             grants = list(services.active_grants(e).select_related("account__person"))
 
@@ -690,9 +780,9 @@ class PermissionsView(APIView):
             roles = roles_dict(e)
             funds.append({
                 "id": str(e.id), "name": e.name, "type": e.get_entity_type_display(), "currency": e.primary_currency,
-                "keeper": roles["keeper"], "second_keeper": roles["second_keeper"],
                 "default_account": {"id": str(e.default_account_id), "name": e.default_account.name} if e.default_account_id else None,
-                "accounts": [{"id": str(a.id), "name": a.name, "currency": a.currency} for a in e.accounts.all() if not a.is_archived],
+                "accounts": [{"id": str(a.id), "name": a.name, "currency": a.currency, "keeper": _who(a.keeper) if a.keeper_id else None}
+                             for a in keepers.main_accounts(e).exclude(status="closed")],
                 "approvers_from": roles["approvers_from"], "approvers": roles["approvers"],
                 "own_approvers": people(FinancialAccessGrant.AccessLevel.APPROVE),
                 "managers": people(FinancialAccessGrant.AccessLevel.MANAGE),
@@ -896,12 +986,14 @@ class DueActionView(APIView):
         if action == "paid":
             # The member who owes says they've paid; the keeper confirms it (DuePaymentNotices below).
             services.notify_due_paid(actor=request.user, due=due, amount=d.get("amount"), paid_on=d.get("date"),
-                                     reference=d.get("reference") or "", note=d.get("note") or "")
+                                     reference=d.get("reference") or "", note=d.get("note") or "", account_id=d.get("account_id") or None)
             return Response(due_dict(due), status=status.HTTP_201_CREATED)
         if action == "pay":
-            tx = services.pay_due(actor=request.user, due=due, amount=d.get("amount"), account_id=d.get("account_id"),
+            done = services.pay_due(actor=request.user, due=due, amount=d.get("amount"), account_id=d.get("account_id"),
                                   date=d.get("date"), external_reference=d.get("external_reference") or "")
-            return Response(tx_dict(tx), status=status.HTTP_201_CREATED)
+            if not isinstance(done, Transaction):  # it waits for that account's keeper
+                return Response(notice_dict(done), status=status.HTTP_201_CREATED)
+            return Response(tx_dict(done), status=status.HTTP_201_CREATED)
         if due.contributor_id != request.user.person_id and not services.access_of(request.user, due.plan.entity).view:
             raise PermissionDeniedError("Not found, or you don't have access to it.")
         due = services.change_due(actor=request.user, due=due, action=action, reason=d.get("reason") or "")
@@ -911,6 +1003,7 @@ class DueActionView(APIView):
 def notice_dict(n) -> dict:
     due = n.due
     return {"id": str(n.id), "status": n.status, "amount": str(n.amount), "currency": due.plan.currency, "paid_on": str(n.paid_on),
+            "account_id": str(n.account_id) if n.account_id else None, "account": n.account.name if n.account_id else None,
             "reference": n.reference, "note": n.note, "contributor": str(due.contributor), "plan": due.plan.name,
             "due_on": str(due.due_on), "outstanding": str(due.outstanding), "reported_at": n.created_at, "decline_reason": n.decline_reason}
 
@@ -924,16 +1017,9 @@ class DueNoticeListView(APIView):
         _, entity, access = _ctx(request, entity_id, "view")
         _no_child(access)
         rows = DuePaymentNotice.objects.filter(due__plan__entity=entity, status=DuePaymentNotice.Status.WAITING).select_related(
-            "due__plan__entity", "due__contributor", "reported_by")
-        cache = {}
-
-        def deciders_for(reporter):
-            if reporter.id not in cache:
-                cache[reporter.id] = services.due_notice_deciders(entity, reporter=reporter)
-            return cache[reporter.id]
-
+            "due__plan__entity", "due__contributor", "reported_by", "account__keeper", "account")
         # Only the ones this person may decide: never their own report.
-        return Response([notice_dict(n) for n in rows if services.may_decide_due_notice(request.user, n, deciders_for=deciders_for)])
+        return Response([notice_dict(n) for n in rows if services.may_decide_due_notice(request.user, n)])
 
 
 class DueNoticeView(APIView):
