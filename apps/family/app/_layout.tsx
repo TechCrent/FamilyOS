@@ -19,6 +19,8 @@ import { TourProvider } from "@/design/Tour";
 import { UpdateAsk } from "@/design/UpdateAsk";
 import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
+import { AlarmAsk } from "@/design/AlarmAsk";
+import { useRingKeeper } from "@/lib/rings";
 import { useZoneKeeper } from "@/lib/zone";
 import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
 
@@ -69,7 +71,8 @@ function useSessionGate() {
 let copies = 0;
 const fresh = () => String((copies += 1));
 
-function ZoneKeeper() {
+function RingKeeper() {
+  useRingKeeper();
   useZoneKeeper();
   return null;
 }
@@ -105,8 +108,9 @@ function RootStack() {
         <PageStack.Screen name="viewer" options={{ animation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
       </PageStack>
       <PushListener />
-      <ZoneKeeper />
+      <RingKeeper />
       <TourOffer homePath="/home" />
+      <AlarmAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked} />
       <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />
       {/* C82: the screens stay mounted (navigation needs them); the notice covers them while the other app is here. */}

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Linking, View } from "react-native";
 import { router } from "expo-router";
 import { errorText } from "@/lib/api";
+import { setRings } from "@/lib/rings";
 import { AREA_ROUTES, type ActionCard } from "@/lib/assistant";
 import { routeFor } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
@@ -25,6 +26,7 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
       const body = what === "confirm" ? { fingerprint: card.fingerprint, password, code } : {};
       const next = await call<ActionCard>(`/assistant/actions/${card.id}/${what}/`, { method: "POST", body: JSON.stringify(body) });
       onChange(next);
+      if (next.status === "done" && next.result.type === "AssistantReminder") void setRings(call);
       if (what === "confirm" && next.status === "done" && next.result.open) open(next);
     } catch (err) {
       toast(errorText(err, "That didn't work. Try again."));

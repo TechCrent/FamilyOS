@@ -8,7 +8,7 @@ from rest_framework.views import APIView
 
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import ValidationPlatformError
-from apps.platform.notifications import lead
+from apps.platform.notifications import lead, rings
 from apps.platform.identity.models import Person, UserAccount
 
 from . import services
@@ -364,8 +364,6 @@ class EventDetailView(APIView):
         wanted = parse_datetime(request.query_params.get("occurrence") or "")
         if wanted is not None and event.repeats:
             # One occurrence of a repeating event shows its own date and times.
-            from . import planning
-
             if timezone.is_naive(wanted):
                 wanted = timezone.make_aware(wanted, datetime.timezone.utc)
             window = datetime.timedelta(minutes=1)
@@ -381,6 +379,8 @@ class EventDetailView(APIView):
             data["first_occurrence"] = first
             data["can"] = _event_powers(request.user, series, visibility, edit)
             mine = EventInvitation.objects.filter(event=series, account=request.user).first()
+            data["rings"] = rings.is_on(account=request.user, kind="Event", object_id=series.id)
+            data["can_ring"] = not series.all_day and request.user.id in {p.id for p in planning.reminded_people(series)}
             data["my_invitation"] = ({"id": str(mine.id), "response": mine.response, "muted": mine.reminders_muted} if mine else None)
         return Response(data)
 

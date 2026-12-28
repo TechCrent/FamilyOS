@@ -8,7 +8,8 @@
 | [hosting-platforms.md](hosting-platforms.md) | Any platform that runs containers |
 | [setup/email.md](setup/email.md) | Sending email |
 | [setup/push-notifications.md](setup/push-notifications.md) | Alerts on phones |
-| [setup/region.md](setup/region.md) | Country, currency and phone code |
+| [setup/region.md](setup/region.md) | Country, currency, time zone and phone code |
+| [phone-permissions.md](phone-permissions.md) | What the phone apps ask for, why, and how to refuse |
 | [setup/app-updates.md](setup/app-updates.md) | Publishing a new version of the phone apps |
 | [setup/operations.md](setup/operations.md) | The Operations page, costs and emergency shutdown |
 | [local-ai.md](local-ai.md) | FamilyAI with a model on your own machine |

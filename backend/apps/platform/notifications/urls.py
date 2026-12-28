@@ -27,6 +27,7 @@ urlpatterns = [
     path("<uuid:notification_id>/dismiss/", views.NotificationDismissView.as_view(), name="notification-dismiss"),
     path("<uuid:notification_id>/restore/", views.NotificationRestoreView.as_view(), name="notification-restore"),
     path("<uuid:notification_id>/snooze/", views.NotificationSnoozeView.as_view(), name="notification-snooze"),
+    path("rings/", views.RingsView.as_view(), name="notification-rings"),
     path("mutes/", views.NotificationMuteListView.as_view(), name="notification-mutes"),
     path("mutes/<uuid:mute_id>/", views.NotificationMuteDetailView.as_view(), name="notification-mute"),
 ]

@@ -14,8 +14,8 @@ from apps.platform.assistant import pending, proactive
 from apps.platform.assistant.models import AssistantReminder
 from apps.platform.assistant.tests.test_actions import _confirm, _on
 from apps.platform.assistant.tools import Ctx
-from apps.platform.common.exceptions import ValidationPlatformError
-from apps.platform.notifications import lead
+from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
+from apps.platform.notifications import lead, rings
 from apps.platform.notifications.models import Notification, NotificationDelivery
 from apps.platform.notifications.services import get_or_create_preferences
 from apps.platform.notifications.tasks import deliver_due_notifications
@@ -160,11 +160,17 @@ def test_familyais_reminder_comes_four_times_and_cancelling_stops_them_all(famil
     assert sorted(n.scheduled_for for n in notices) == [at - m * MIN for m in lead.USUAL] and r.notification.scheduled_for == at
     assert sorted(bool(n.metadata.get("through_quiet")) for n in notices) == [False, False, True, True]
     shown = proactive.list_reminders(account=acting, family_group=family_group)[0]
-    assert shown["place"] == "City clinic" and shown["status"] == "scheduled"
+    assert shown["ring"] == "family" and shown["place"] == "City clinic" and shown["status"] == "scheduled"
+    c = _client("ama", family_group)
+    for on, app in ((False, ""), (True, "family")):
+        assert c.patch(f"/api/v1/assistant/reminders/{r.id}/", {"ring": on}, format="json").json()["ring"] == app
+    assert _client("kofi", family_group).patch(f"/api/v1/assistant/reminders/{r.id}/", {"ring": True}, format="json").status_code == 400
     # The first has come: it's still waiting for the rest, and cancelling stops those.
     N.objects.filter(id=min(notices, key=lambda n: n.scheduled_for).id).update(scheduled_for=timezone.now() - MIN)
     assert deliver_due_notifications() == 1
     proactive.cancel_reminder(account=acting, family_group=family_group, reminder_id=r.id)
+    with pytest.raises(ValidationPlatformError):
+        proactive.set_ring(account=acting, family_group=family_group, reminder_id=r.id, on=True)
     assert notices.filter(status="pending").count() == 0 and notices.filter(status="dismissed").count() == 3
 
 
@@ -173,6 +179,25 @@ def test_a_soon_reminder_only_has_what_is_left(family_group, acting):
     assert dict(_card(acting, family_group, at=at.isoformat()).card["rows"])["Reminders"] == "10 minutes before and at the time"
     assert dict(_card(acting, family_group, at=at.isoformat(), minutes_before=[30]).card["rows"])["Reminders"] == "30 minutes before"
     assert "already passed" in _card(acting, family_group, at=at.isoformat(), minutes_before=[120])
+
+
+def test_a_phone_rings_for_your_own_events_and_tasks_until_they_end(family_group, people, ama_cal):  # noqa: F811
+    ama, kofi, start = people["ama"], people["kofi"], _start()
+    event = _event(ama_cal, people, start, title="Flight", location="City airport", details_private=True)
+    task = ts.create_task(account=ama, family_group=family_group, title="Call", assignee=ama, due_date=start.date(), due_time=(start - 5 * MIN).time())
+    c = _client("ama", family_group)
+    for kind, o in (("Event", event), ("Task", task)):
+        assert c.post("/api/v1/notifications/rings/", {"type": kind, "id": str(o.id), "on": True}, format="json").json() == {"on": True}
+    got = c.get("/api/v1/notifications/rings/").json()
+    assert [(r["type"], r["text"], r["place"]) for r in got][-1] == ("Event", "Flight", "City airport") and len(got) == 2
+    assert c.get(f"/api/v1/calendar/events/{event.id}/").json()["rings"] is True and c.get(f"/api/v1/tasks/{task.id}/").json()["rings"] is True
+    # Someone who can't see it can't ring for it, and an odd kind or a wrong id is refused.
+    with pytest.raises(PermissionDeniedError):
+        rings.choose(account=kofi, family_group=family_group, kind="Event", object_id=str(event.id), on=True)
+    assert c.post("/api/v1/notifications/rings/", {"type": "Person", "id": "x", "on": True}, format="json").status_code == 400
+    ts.update_task(account=ama, task=task, changes={"due_time": None})
+    type(event).objects.filter(id=event.id).update(status="cancelled")
+    assert c.get("/api/v1/notifications/rings/").json() == []
 
 
 def test_the_api_takes_usual_none_or_chosen_times(family_group, people, ama_cal):  # noqa: F811

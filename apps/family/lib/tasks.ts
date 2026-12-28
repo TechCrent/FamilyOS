@@ -33,6 +33,8 @@ export type TaskDetail = {
   /** Minutes before, for one with a due time; whole days before for one with only a date. */
   reminder_minutes: number[];
   reminder_days: number[];
+  /** This person's phone rings when it's due. */
+  rings: boolean;
   can_manage: boolean;
   is_mine: boolean;
   requires_verification: boolean;

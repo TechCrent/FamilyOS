@@ -296,7 +296,8 @@ export default function TaskScreen() {
       />
 
       {d.due_date && !FINISHED.includes(d.status) ? (
-        <RemindersOn times={d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440)} dated={!d.due_time} canChange={d.can_manage} onDone={() => void load()}
+        <RemindersOn record={{ type: "Task", id: d.id }} rings={Boolean(d.rings)} canRing={Boolean(d.due_time) && d.is_mine}
+          times={d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440)} dated={!d.due_time} canChange={d.can_manage} onDone={() => void load()}
           save={(minutes) => call(`${base}/`, { method: "PATCH", body: JSON.stringify(d.due_time ? { reminder_minutes: minutes } : { reminder_days: minutes.map((m) => m / 1440) }) })} />
       ) : null}
 
