@@ -34,16 +34,18 @@ your family's records.
   <img src="docs/assets/family-tree-dark.png" alt="The family tree in the console, five generations of a made-up family" width="100%">
 </picture>
 
+<p align="center"><b>The family tree</b>, in the console<br><br></p>
+
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/calendar-light.png">
         <img src="docs/assets/calendar-dark.png" alt="The calendar for a month, with the family's events, birthdays, due tasks and meetings" width="100%">
       </picture>
       <p align="center"><b>Calendar</b><br>Events, birthdays, due tasks and meetings together, and in your own calendar app too</p>
     </td>
-    <td width="50%">
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/analytics-light.png">
         <img src="docs/assets/analytics-dark.png" alt="Charts for property, family funds, spending and coming events" width="100%">
@@ -52,14 +54,14 @@ your family's records.
     </td>
   </tr>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/investments-light.png">
         <img src="docs/assets/investments-dark.png" alt="A treasury bill and a bond with progress bars, what was put in, what came back and the next payment" width="100%">
       </picture>
       <p align="center"><b>Investments</b><br>Bills, bonds and deposits that work out their own interest</p>
     </td>
-    <td width="50%">
+    <td width="50%" valign="top">
       <picture>
         <source media="(prefers-color-scheme: light)" srcset="docs/assets/investment-light.png">
         <img src="docs/assets/investment-dark.png" alt="One treasury bill: day 61 of 182, what it has earned so far, and each person's part" width="100%">
@@ -69,14 +71,14 @@ your family's records.
   </tr>
 </table>
 
-<p align="center"><b>The family app</b>, on a phone or in a browser</p>
+<p align="center"><br><b>The family app</b>, on a phone or in a browser</p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/phones-light.png">
   <img src="docs/assets/phones-dark.png" alt="Four phone screens: Home with what to do next, the calendar for a month, family stories, and my tasks" width="100%">
 </picture>
 
-<p align="center"><b>Money</b>, hidden until you ask to see it</p>
+<p align="center"><br><b>Money</b>, hidden until you ask to see it</p>
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/assets/money-light.png">
@@ -117,33 +119,49 @@ flowchart LR
     style S fill:#52B788,color:#0b0f0d,stroke:#2d6a4f
 ```
 
-### A few things it does
+## What it does
 
-- **Family:** members, relationships, a drawn family tree, stories and an archive with photos, households, welfare and
-  emergencies.
-- **Together:** family meetings with an agenda, elections, offices and family rules, on the phone and in the console.
-- **Everyday:** tasks with subtasks, for one person or for any of several, step-by-step workflows, messages with photos and files, quiet hours. Add several people to
-  anything at once.
-- **Reminders:** a day, hours or minutes before, in each person's own time zone. They can ring and fill the phone's screen, and
-  show the way there ([phone permissions](docs/phone-permissions.md)).
-- **Calendar:** events, due tasks, your reminders and meetings together, birthdays by day and month only, and private links that put the family calendar into any calendar app.
-- **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
-- **In a browser, if you want it:** the family app on iPhones and computers, for the people you choose. They sign in with a
-  passkey, and money, votes and approvals need it each time ([how](docs/setup/web-app.md)).
-- **Money:** family funds with a keeper for each account, requests and approvals, loans, and books that add up to the cent. Bills, bonds
-  and deposits work out their own interest, and each person sees their part. Mistakes are deleted or corrected only when someone
-  else agrees. A business or property has its own book, and rent and repairs find their way there. It is a ledger: it never moves real money ([how it works](docs/finance.md)).
-- **Debts:** what the family has borrowed, and debts between two people that nobody else can see, not even the console. Split a
-  shared cost and each person agrees to their part.
-- **Records:** documents, property, businesses, education, and reports you can export.
-- **FamilyAI, if you want it:** ask in your own words, by voice or in a family chat with `@ai`. It finds people by nickname, counts
-  for you, and prepares tasks, events and plans. It sees only what you may see, and does nothing until you confirm, unless you
-  switch on Easy mode. It can run on your own model ([how](docs/local-ai.md)).
-- **Vault:** passwords and secrets, encrypted on the phone and opened with its own lock. The server can't read them. It never opens in a browser.
-- **Looking after it:** Operations shows what is working, what it costs and when the last backup was made. Backups are encrypted
-  and leave the server every night ([how](docs/backup-recovery.md)).
-- **Private by default:** the person managing the system can't open someone's private records without their permission or
-  a family vote, and both are recorded.
+**For the family**
+
+| | |
+|:--|:--|
+| 👪 **People** | Members, relationships, a drawn family tree, households, welfare and emergencies |
+| 📖 **History** | Family stories, and an archive with photos and papers |
+| 🗳️ **Deciding together** | Family meetings with an agenda, elections, offices and family rules |
+| 📁 **Records** | Documents, property, businesses, education, and reports you can export |
+
+**Every day**
+
+| | |
+|:--|:--|
+| ✅ **Tasks** | With subtasks, for one person or several, and step-by-step workflows |
+| 💬 **Messages** | Photos, files and voice notes, `@all` for a whole group, and quiet hours |
+| 📅 **Calendar** | Events, due tasks, reminders and meetings together. Birthdays show the day and month only. [Private links](docs/setup/calendar-links.md) put it in any calendar app |
+| ⏰ **Reminders** | A day, hours or minutes before, in each person's own time zone. They can ring, fill the screen and show the way there ([phone permissions](docs/phone-permissions.md)) |
+
+**Money**
+
+| | |
+|:--|:--|
+| 🏦 **Funds** | A keeper for each account, requests and approvals, loans, and books that add up to the cent ([how it works](docs/finance.md)) |
+| 📈 **Investments** | Bills, bonds and deposits work out their own interest, and each person sees their part |
+| 🤝 **Debts** | What the family has borrowed, and debts between two people that nobody else can see, not even the console. Split a shared cost and each person agrees to their part |
+| 🏠 **Property and business** | Each has its own book, and rent and repairs find their way there |
+
+It is a ledger: it never moves real money. Mistakes are deleted or corrected only when someone else agrees.
+
+**FamilyAI and safety**
+
+| | |
+|:--|:--|
+| ✨ **FamilyAI, if you want it** | Ask in your own words, by voice or in a chat with `@ai`. It sees only what you may see, and does nothing until you confirm, unless you switch on Easy mode. It can run on [your own model](docs/local-ai.md) |
+| 🔑 **Vault** | Passwords and secrets, encrypted on the phone and opened with its own lock. The server can't read them, and it never opens in a browser |
+| 📱 **Signing in** | A password, two-step codes, or the phone's own lock. Every new phone is approved by hand |
+| 🌐 **In a browser, if you want it** | The family app on iPhones and computers, for the people you choose. They sign in with a passkey, and money, votes and approvals need it each time ([how](docs/setup/web-app.md)) |
+| 🛠️ **Looking after it** | Operations shows what is working, what it costs and when the last backup was made. Backups can leave the server every night, encrypted ([how](docs/backup-recovery.md)) |
+
+**Private by default:** the person managing the system can't open someone's private records without their permission or a family
+vote, and both are recorded.
 
 ## Your choice, not ours
 
@@ -196,6 +214,8 @@ The sample accounts and their passwords, running without Docker, and building th
   into their vault, nobody can recover it.
 - **Phones:** the apps are for Android. They aren't in an app store: you build them, and people install them from you. iPhones
   use the family app in a browser, which hasn't been tried on a real iPhone yet.
+- **New on phones:** most of what came after 0.1.1 has been tested by the test suite and in a browser, but not yet on a real phone.
+  Alarms, notices and the phone's own lock need that most.
 - **Language:** the screens are in English only.
 - **FamilyAI's wake word:** starting it by saying "FamilyAI" worked in about 8 of 10 tries with computer voices, and
   hasn't been tried with real people on a phone yet. Its button doesn't need it.
@@ -207,7 +227,7 @@ Everything is listed in [docs/README.md](docs/README.md). Good places to start:
 - [How it fits together](docs/architecture/overview.md)
 - [Set up for development](docs/setup.md)
 - [Host it for your family](docs/hosting.md)
-- [What changed](CHANGELOG.md), and [what is coming next](https://github.com/TechCrent/FamilyOS/issues/25)
+- [What changed](CHANGELOG.md), and [how the project got here](https://github.com/TechCrent/FamilyOS/issues/25)
 
 ## Taking part
 
