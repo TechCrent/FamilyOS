@@ -7,6 +7,7 @@ import { errorText } from "@/lib/api";
 import { labelFor } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 type Placement = { id: string; title_override: string; position_x: number; position_y: number; widget: { title: string } };
 type Board = { id: string; title: string; owner?: string | null; widgets: Placement[] };
@@ -24,6 +25,7 @@ type Figure = {
 export default function BoardsScreen() {
   const { call } = useSession();
   const boards = useApi<Board[]>("/dashboards/?shared=true");
+  useRefocus(() => void boards.reload());
   const [open, setOpen] = useState<Board | null>(null);
   const [figures, setFigures] = useState<Record<string, Figure | null>>({});
   const [error, setError] = useState<string | null>(null);

@@ -7,6 +7,7 @@ import { formatDate, formatRelative } from "@/lib/format";
 import type { CirclePersonDetail } from "@/lib/circle";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 /** One of this member's Circle people: what is shared with them, what they did with it, and asking for a removal. */
 export default function CirclePersonScreen() {
@@ -14,6 +15,7 @@ export default function CirclePersonScreen() {
   const { call } = useSession();
   const toast = useToast();
   const person = useApi<CirclePersonDetail>(id ? `/circle/mine/${id}/` : null);
+  useRefocus(() => void person.reload());
   const [removing, setRemoving] = useState(false);
   const p = person.data;
 

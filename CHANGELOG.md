@@ -5,6 +5,13 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-28
+
+### Fixed
+
+- A page opened a second time in the phone apps no longer shows what it showed before.
+- More screens in the family app load again when you come back to them, such as Activity, Me, Boards and reports.
+
 ## [0.1.3] - 2026-12-28
 
 ### Fixed

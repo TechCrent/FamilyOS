@@ -9,6 +9,7 @@ import { formatDateTime } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 type Delegation = { id: string; person: string; username: string; starts_at: string; ends_at: string; reason: string; active: boolean; upcoming: boolean };
 
@@ -20,6 +21,7 @@ export default function ApprovalsAwayScreen() {
   const { call, session } = useSession();
   const toast = useToast();
   const list = useApi<{ given: Delegation[]; held: Delegation[] }>("/approvals/delegations/");
+  useRefocus(() => void list.reload());
   const { members } = useMemberNames();
   const [picking, setPicking] = useState(false);
   const [who, setWho] = useState<string | null>(null);

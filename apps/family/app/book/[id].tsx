@@ -32,6 +32,7 @@ import { BookReports } from "@/design/BookReports";
 import { WhoCanSee } from "@/design/WhoCanSee";
 import { useRecordNav } from "@/lib/navigation";
 import { useDetailParams } from "@/design/Split";
+import { useRefocus } from "@/lib/useRefocus";
 
 const ALL_PAGES = ["overview", "waiting", "requests", "lending", "history", "reports"] as const;
 /** A member's "I've paid", waiting for a keeper to confirm (finance plan, Part C). */
@@ -91,6 +92,7 @@ export default function BookScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+  useRefocus(() => void load());
 
   // Record money in or out.
   const [recording, setRecording] = useState(false);

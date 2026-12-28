@@ -9,10 +9,12 @@ import { errorText } from "@/lib/api";
 import type { Memory, MemoryOverview } from "@/lib/assistant";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { useRefocus } from "@/lib/useRefocus";
 
 /** Memory (stage 5): what FamilyAI remembers about you. Only you see it; you can change or delete any of it. */
 export default function AssistantMemory() {
   const data = useApi<MemoryOverview>("/assistant/memory/");
+  useRefocus(() => void data.reload());
   const { call } = useSession();
   const toast = useToast();
   const [editing, setEditing] = useState<Memory | "new" | null>(null);
