@@ -29,7 +29,7 @@ export type Msg = {
   removed?: boolean;
   removed_reason?: string;
   edited?: boolean;
-  /** Usernames the server recorded as @mentioned, and whether @everyone counted. */
+  /** Usernames the server recorded as @mentioned, and whether @all counted. */
   mentions?: string[];
   mentions_everyone?: boolean;
   reply_to?: { id: string; author: string | null; snippet: string; hidden: boolean } | null;
@@ -268,7 +268,7 @@ export function Composer({ convId, isAdmin, canPost, members = [], canMentionEve
   const at = mentionAt(draft, cursor);
   const suggestions = at
     ? suggest([
-        ...(canMentionEveryone ? [{ username: "everyone", name: "Everyone in this group" }] : []),
+        ...(canMentionEveryone ? [{ username: "all", name: "Everyone in this group" }] : []),
         ...(aiAvailable ? [{ username: "ai", name: "FamilyAI" }] : []),
         ...members.filter((m) => m.username !== me),
       ], at.query)

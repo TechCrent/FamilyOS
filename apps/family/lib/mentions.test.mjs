@@ -17,6 +17,8 @@ assert.deepEqual(mentionParts("Hi @kofi and @yaw!", ["kofi"], false, "ada"), [
 ], "only recorded mentions are highlighted");
 assert.equal(mentionParts("@ada look", ["ada"], false, "ada")[0].kind, "me");
 assert.equal(mentionParts("@everyone dinner", [], true, "ada")[0].kind, "me");
+assert.equal(mentionParts("@all dinner", [], true, "ada")[0].kind, "me");
+assert.equal(mentionParts("@all dinner", [], false, "ada")[0].kind, "plain", "a refused @all stays plain");
 assert.equal(mentionParts("@everyone dinner", [], false, "ada")[0].kind, "plain", "a refused @everyone stays plain");
 assert.deepEqual(mentionParts("mail ada@x.com", ["x"], false, null), [{ text: "mail ada@x.com", kind: "plain" }]);
 

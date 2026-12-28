@@ -166,8 +166,8 @@ export default function GroupScreen() {
         <View style={{ gap: 14 }}>
           <Meta>Send messages</Meta>
           <Segmented label="Who can send messages" value={group.posting_policy} onChange={(v) => void setPolicy("posting_policy", v)} options={[{ id: "everyone", label: "Every member" }, { id: "admins", label: "Admins only" }]} />
-          <Meta>Use @everyone</Meta>
-          <Segmented label="Who can use @everyone" value={group.mention_everyone_policy} onChange={(v) => void setPolicy("mention_everyone_policy", v)} options={[{ id: "everyone", label: "Everyone" }, { id: "admins", label: "Admins" }, { id: "nobody", label: "No one" }]} />
+          <Meta>Use @all</Meta>
+          <Segmented label="Who can use @all" value={group.mention_everyone_policy} onChange={(v) => void setPolicy("mention_everyone_policy", v)} options={[{ id: "everyone", label: "Everyone" }, { id: "admins", label: "Admins" }, { id: "nobody", label: "No one" }]} />
           <Meta>Add members</Meta>
           <Segmented label="Who can add members" value={group.add_members_policy} onChange={(v) => void setPolicy("add_members_policy", v)} options={[{ id: "everyone", label: "Every member" }, { id: "admins", label: "Admins only" }]} />
           <Meta>Change the name and description</Meta>
@@ -183,7 +183,7 @@ export default function GroupScreen() {
       ) : (
         <Rows>
           <Row strong={false} title="Send messages" meta={WHO[group.posting_policy]} />
-          <Row strong={false} title="Use @everyone" meta={WHO[group.mention_everyone_policy]} />
+          <Row strong={false} title="Use @all" meta={WHO[group.mention_everyone_policy]} />
           <Row strong={false} title="Add members" meta={WHO[group.add_members_policy]} />
           <Row strong={false} title="Change the name and description" meta={WHO[group.edit_info_policy]} />
           <Row strong={false} title="New members see earlier messages" meta={group.history_visible_to_new_members ? "Yes" : "No"} />
