@@ -153,7 +153,7 @@ def test_a_whatsapp_message_is_prepared_never_sent(family_group, people):  # noq
     _contact(ama, family_group, "Ama Serwaa", "024 222 3333", kind="whatsapp")
     pa, _ = _card(ama, family_group, "start_message", to="serwaa", text_="I'm on my way", app="whatsapp")
     assert pa.card["title"] == "Start this WhatsApp message?"
-    assert any("Nothing is sent" in v for _, v in pa.card["rows"])
+    assert any("press Send" in v for _, v in pa.card["rows"])
     step = _confirm(ama, family_group, pa)["result"]["phone"]
     assert step["do"] == "message" and step["app"] == "whatsapp" and step["number"] == "233242223333"
     assert step["text"] == "I'm on my way"

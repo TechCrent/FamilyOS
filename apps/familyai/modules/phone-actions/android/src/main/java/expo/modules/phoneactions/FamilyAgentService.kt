@@ -281,6 +281,57 @@ class FamilyAgentService : AccessibilityService() {
     throw PhoneError("FamilyAI can't do that.")
   }
 
+  /**
+   * Easy mode: presses "Send" or "Save" once, in the app that has just opened for a message, email or
+   * contact. It needs no running task and shows no banner, and it does only this: one visible button whose whole label
+   * is that word, only in `inApps` (the app just opened) and only once `proof`, words of what was asked for, is on the
+   * screen, so another app or another draft in front is never sent. Several such buttons, or none within a few seconds,
+   * and nothing is pressed.
+   */
+  fun pressOnce(button: String, inApps: Set<String>, proof: String, off: List<String>): String {
+    if (inApps.isEmpty() || proof.isBlank()) throw PhoneError("FamilyAI can't press that.")
+    val word = when (button) { "send" -> "send"; "save" -> "save"; else -> throw PhoneError("FamilyAI can't press that.") }
+    extraBlocked = off
+    val deadline = android.os.SystemClock.uptimeMillis() + 7_000
+    while (android.os.SystemClock.uptimeMillis() < deadline) {
+      val root = rootInActiveWindow
+      val pkg = root?.packageName?.toString()
+      if (root != null && pkg != null && pkg in inApps && pkg != packageName) {
+        if (blocked(pkg)) throw PhoneError("FamilyAI never uses that app.")
+        val hits = mutableListOf<AccessibilityNodeInfo>()
+        if (shows(root, proof, 0)) collect(root, word, hits, 0)
+        if (hits.size > 1) throw PhoneError("There is more than one $word button here.")
+        val hit = hits.firstOrNull()
+        if (hit != null) {
+          var target: AccessibilityNodeInfo? = hit
+          while (target != null && !target.isClickable) target = target.parent
+          if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return if (word == "send") "Sent" else "Saved"
+          throw PhoneError("The $word button didn't work.")
+        }
+      }
+      Thread.sleep(400)
+    }
+    throw PhoneError("The $word button wasn't found.")
+  }
+
+  private fun shows(n: AccessibilityNodeInfo, words: String, depth: Int): Boolean {
+    if (depth > 40) return false
+    if (!n.isPassword && n.text?.toString()?.contains(words) == true) return true
+    return (0 until n.childCount).any { i -> runCatching { n.getChild(i) }.getOrNull()?.let { shows(it, words, depth + 1) } == true }
+  }
+
+  private fun collect(n: AccessibilityNodeInfo, word: String, out: MutableList<AccessibilityNodeInfo>, depth: Int) {
+    if (depth > 40 || out.size > 1) return
+    if (n.isVisibleToUser && !n.isPassword && !n.isEditable) {
+      val label = (n.text?.toString()?.takeIf { it.isNotBlank() } ?: n.contentDescription?.toString().orEmpty()).trim()
+      if (label.equals(word, ignoreCase = true)) out.add(n)
+    }
+    for (i in 0 until n.childCount) {
+      val child = runCatching { n.getChild(i) }.getOrNull() ?: continue
+      collect(child, word, out, depth + 1)
+    }
+  }
+
   private fun tapAt(n: AccessibilityNodeInfo): Boolean {
     val r = Rect()
     n.getBoundsInScreen(r)

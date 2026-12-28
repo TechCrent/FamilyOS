@@ -60,6 +60,17 @@ class PersonalSettingView(APIView):
                          "easy_mode": pending.easy_mode(request.user, fg)})
 
 
+class AboutView(APIView):
+    """What "Ask about this" is about, by name, or null when they can't see it: then the question won't use it either."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def get(self, request):
+        _, about = services.page_context(account=request.user, family_group=resolve_family_group(request),
+                                         context={"type": request.query_params.get("type"), "id": request.query_params.get("id")})
+        return Response({"title": about.title if about else None})
+
+
 class AskView(APIView):
     permission_classes = FAMILY_OR_CONSOLE
 
@@ -181,6 +192,17 @@ class ExplainReportView(APIView):
     def post(self, request, run_id):
         return Response(services.explain_report(account=request.user, family_group=resolve_family_group(request),
                                                 run_id=run_id))
+
+
+class LastConversationView(APIView):
+    """The chat the console's mini assistant opens with."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def get(self, request):
+        return Response({"conversation": services.last_conversation(
+            account=request.user, family_group=resolve_family_group(request),
+            screen=services.screen_of({"screen": request.query_params.get("screen")}))})
 
 
 class ConversationListView(APIView):
@@ -324,6 +346,27 @@ class ActionConfirmView(APIView):
                                         phone=_in_familyai(request)))
 
 
+class ActionEditView(APIView):
+    """Correct a detail on a waiting card (editing.py): what can be changed, then the card made again from it."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def _who(self, request, action_id):
+        return dict(account=request.user, family_group=resolve_family_group(request), action_id=action_id,
+                    session=getattr(request, "auth_session", None), phone=_in_familyai(request))
+
+    def get(self, request, action_id):
+        from . import editing
+
+        return Response(editing.fields(**self._who(request, action_id), chosen=request.query_params.dict()))
+
+    def post(self, request, action_id):
+        from . import editing
+
+        return Response(editing.correct(**self._who(request, action_id), shown_fingerprint=str(request.data.get("fingerprint") or ""),
+                                        given=request.data.get("values")))
+
+
 class ActionPhoneResultView(APIView):
     """The FamilyAI app says how a phone action went (stage 3F), so the card and later answers can say it."""
 
@@ -373,7 +416,8 @@ class ActionAgentStepView(APIView):
                                       screen=request.data.get("screen"), outcome=str(request.data.get("outcome") or ""),
                                       answer=answer if answer in {"yes", "no", "waited"} else "",
                                       many=request.data.get("many") is True,
-                                      timed=request.data.get("timed") is True))
+                                      timed=request.data.get("timed") is True,
+                                      replayed=request.data.get("replayed")))
 
 
 class ActionUndoView(APIView):
@@ -416,13 +460,26 @@ class TaskView(APIView):
         return Response(status=http.HTTP_204_NO_CONTENT)
 
 
+class TaskEditView(APIView):
+    """Correct the words of a plan that hasn't started, such as a name the voice got wrong."""
+
+    permission_classes = FAMILY_OR_CONSOLE
+
+    def post(self, request, task_id):
+        from . import multistep
+
+        return Response(multistep.correct(account=request.user, family_group=resolve_family_group(request), task_id=task_id,
+                                          goal=request.data.get("goal"), steps=request.data.get("steps")))
+
+
 class TaskStartView(APIView):
     permission_classes = FAMILY_OR_CONSOLE
 
     def post(self, request, task_id):
         from . import multistep
 
-        return Response(multistep.start(account=request.user, family_group=resolve_family_group(request), task_id=task_id))
+        return Response(multistep.start(account=request.user, family_group=resolve_family_group(request), task_id=task_id,
+                                        session=getattr(request, "auth_session", None)))
 
 
 class TaskCancelView(APIView):

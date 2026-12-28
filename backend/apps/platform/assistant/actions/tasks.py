@@ -5,13 +5,13 @@ from __future__ import annotations
 import re
 
 from ..office import is_console
-from . import Action, ActionError, Prepared, date, display, person, text
+from . import Action, ActionError, Field, Prepared, date, display, member_options, options, person, text
 
 
 def _who(account, family_group, names):
-    """(the accounts it's for, how the card says it): "Ama, Kofi" is for any one of them. The console is never given a
-    task: without a name it's left open."""
-    asked = [n.strip() for n in re.split(r"[,;&]|\b(?:and|or)\b", names or "") if n.strip()]
+    """(the accounts it's for, how the card says it): "Ama, Kofi" is for any one of them, and so is the list of ids
+    chosen on the card. The console is never given a task: without a name it's left open."""
+    asked = names if isinstance(names, list) else [n.strip() for n in re.split(r"[,;&]|\b(?:and|or)\b", names or "") if n.strip()]
     found = [person(account=account, family_group=family_group, name=n) for n in asked or [""]]
     people = [p for p in {p.id: p for p in found}.values() if not (is_console(account) and p.id == account.id)]
     said = ["You" if p.id == account.id else display(p) for p in people]
@@ -22,13 +22,36 @@ def _ids(people) -> str:
     return ",".join(str(p.id) for p in people)
 
 
+def _priority(said: str) -> str:
+    said = (said or "normal").strip().lower()
+    return "normal" if said == "medium" else said
+
+
+def _shared_fields(account, family_group, values) -> list[Field]:
+    from apps.departments.tasks.models import Task
+
+    console = is_console(account)
+    return [Field("assignee", "For", [i for i in (values["assignee"] or "").split(",") if i], "many", required=not console,
+                  options=member_options(account, family_group, me="" if console else "You")),
+            Field("due_date", "Due", values["due_date"] or "", "date"),
+            Field("priority", "Priority", values["priority"], "choice", options(Task.Priority.choices), required=True)]
+
+
+def _categories(family_group):
+    from django.db.models import Q
+
+    from apps.departments.tasks.models import TaskCategory
+
+    return TaskCategory.objects.filter(Q(family_group__isnull=True) | Q(family_group=family_group), is_archived=False)
+
+
 def _owner(account) -> dict:
     """The console makes the family's tasks, as its Tasks page does; anyone else makes their own."""
     return {"owner_type": "family"} if is_console(account) else {}
 
 
 def _people(values) -> list:
-    """The people on the card: one id, or several joined by commas."""
+    """The people on the card. An older card names one; the fields keep several as ids joined by commas."""
     from apps.platform.identity.models import UserAccount
 
     ids = [i for i in (values["assignee"] or "").split(",") if i]
@@ -54,24 +77,21 @@ class CreateTask(_Tasks):
 
     def prepare(self, *, account, family_group, title="", assignee="", due_date="", priority="normal",
                 description="", category="") -> Prepared:
-        from django.db.models import Q
-
-        from apps.departments.tasks.models import Task, TaskCategory
+        from apps.departments.tasks.models import Task
 
         title = text(title, what="task's title", limit=200)
         description = text(description, what="description", limit=2000, required=False)
-        priority = (priority or "normal").lower()
+        priority = _priority(priority)
         if priority not in Task.Priority.values:
-            raise ActionError("The priority must be critical, high, normal, low or optional.")
+            raise ActionError("The priority must be critical, high, medium, low or optional.")
         due = date(due_date, what="due date")
         who, shown = _who(account, family_group, assignee)
         cat = None
         if category:
-            cats = TaskCategory.objects.filter(Q(family_group__isnull=True) | Q(family_group=family_group),
-                                               is_archived=False, name__icontains=category.strip())
-            if cats.count() != 1:
-                raise ActionError("That category wasn't found. Leave it out or name an existing one.")
-            cat = cats.first()
+            cats = _categories(family_group)
+            chosen = [c for c in cats if str(c.id) == category]
+            cats = chosen or list(cats.filter(name__iexact=category.strip())) or list(cats.filter(name__icontains=category.strip()))
+            cat = cats[0] if len(cats) == 1 else None  # not one of theirs: the card leaves it for the person to pick
         rows = [("Title", title), ("For", shown),
                 ("Due", f"{due:%a %d %b %Y}" if due else "No due date"),
                 ("Priority", Task.Priority(priority).label), ("Category", cat.name if cat else "None")]
@@ -81,6 +101,12 @@ class CreateTask(_Tasks):
             "title": title, "description": description, "priority": priority,
             "due_date": due.isoformat() if due else None, "assignee": _ids(who),
             "category_id": str(cat.id) if cat else None})
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("title", "Title", values["title"], required=True), *_shared_fields(account, family_group, values),
+                Field("category", "Category", values["category_id"] or "", "choice",
+                      tuple((str(c.id), c.name) for c in _categories(family_group).order_by("name"))),
+                Field("description", "Details", values["description"], "long", extra=not values["description"])]
 
     def run(self, *, account, family_group, values) -> dict:
         import datetime
@@ -118,9 +144,9 @@ class CreateTasks(_Tasks):
             raise ActionError("For one task, use a single task card.")
         if len(names) > self.MOST:
             raise ActionError(f"At most {self.MOST} tasks on one card. Ask for the rest after.")
-        priority = (priority or "normal").lower()
+        priority = _priority(priority)
         if priority not in Task.Priority.values:
-            raise ActionError("The priority must be critical, high, normal, low or optional.")
+            raise ActionError("The priority must be critical, high, medium, low or optional.")
         due = date(due_date, what="due date")
         who, shown = _who(account, family_group, assignee)
         rows = [("Tasks", "; ".join(f"{i}. {n}" for i, n in enumerate(names, 1))),
@@ -129,6 +155,9 @@ class CreateTasks(_Tasks):
         return Prepared(title=f"Create these {len(names)} tasks?", rows=rows, values={
             "titles": names, "priority": priority, "due_date": due.isoformat() if due else None,
             "assignee": _ids(who)})
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("titles", "Tasks", values["titles"], "lines", required=True), *_shared_fields(account, family_group, values)]
 
     def run(self, *, account, family_group, values) -> dict:
         import datetime

@@ -8,13 +8,17 @@ from . import Row, respond
 AREA = "Properties"
 
 
+SHOWN_IN_FULL = 8
+
+
 def _match(found, name: str):
-    name = (name or "").strip().lower()
-    if not name:
+    """The properties that fit the name best (all of them when no name is given); more than one means ask which."""
+    from ..matching import best
+
+    if not (name or "").strip():
         return found
-    words = [w for w in name.split() if len(w) > 2] or [name]
-    return [(p, a) for p, a in found if all(w in f"{p.name} {p.city} {p.public_id}".lower() for w in words)] or \
-        [(p, a) for p, a in found if any(w in f"{p.name} {p.city} {p.public_id}".lower() for w in words)]
+    chosen, _close = best(name, [((p, a), [p.name, p.city, p.public_id]) for p, a in found])
+    return chosen
 
 
 def property_details(ctx, name: str = "") -> str:
@@ -30,7 +34,7 @@ def property_details(ctx, name: str = "") -> str:
     deps = ctx.deps
     found = _match(visible_properties(account=deps.account, family_group=deps.family_group), name)
     rows = []
-    for prop, acts in found[:8] if name else found:
+    for prop, acts in found[:SHOWN_IN_FULL] if name else found:
         if not name:
             rows.append(Row(type="Property", id=str(prop.id), title=prop.name,
                             text=f"{prop.name} | {prop.get_property_type_display()} | {prop.get_status_display()} | {prop.city}"))
@@ -59,5 +63,9 @@ def property_details(ctx, name: str = "") -> str:
         for o in d.get("occupancies") or []:
             bits.append(f"occupant: {o['occupant']} ({o['category_label']})")
         rows.append(Row(type="Property", id=str(prop.id), title=prop.name, text="\n".join(bits)))
-    return respond(ctx, tool="property_details", area=AREA, rows=rows,
+    note = ""
+    if name and len(found) > 1:
+        note = (f"{len(found)} properties fit \"{name}\": " + ", ".join(p.name for p, _a in found[:SHOWN_IN_FULL + 4])
+                + ". If they asked about one property, ask which one they mean; don't pick.")
+    return respond(ctx, tool="property_details", area=AREA, rows=rows, note=note,
                    empty="No property this person can see matches that." if name else "This person can't see any properties.")

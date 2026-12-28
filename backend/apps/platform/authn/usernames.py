@@ -26,7 +26,7 @@ from .models import AuthenticationEvent
 WAIT = datetime.timedelta(days=30)
 # What an @mention can hold, so everyone stays mentionable (messaging/features.py MENTION).
 VALID = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_.-]{1,28}[A-Za-z0-9_])")
-RESERVED = frozenset({"everyone", "system", "admin", "console", "support", "familyai"})
+RESERVED = frozenset({"everyone", "all", "ai", "system", "admin", "console", "support", "familyai"})
 HISTORY_FIELDS = ("history", "review_notes")  # lists of {"by": username, ...} on records
 
 

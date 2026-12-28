@@ -16,10 +16,12 @@ from . import assets, family, home
 from .followups import FOLLOWUPS
 from .types import LISTS, PARTS, WHOSE, Change, F
 
-__all__ = ["AREAS", "CHANGES", "LISTS", "PARTS", "WHOSE", "Change", "F", "choices", "explain"]
+__all__ = ["AREAS", "CHANGES", "LISTS", "PARTS", "SEVERAL", "WHOSE", "Change", "F", "choices", "explain"]
 
 CHANGES: dict[str, Change] = {**family.CHANGES, **home.CHANGES, **assets.CHANGES, **FOLLOWUPS}
 AREAS = tuple(dict.fromkeys(c.area for c in CHANGES.values()))
+# Changes that make sense for several people or things at once (make_changes): one card, one Confirm, all or none.
+SEVERAL = frozenset({"add_occupant", "add_household_member", "add_family_member", "add_contact", "add_shopping_item"})
 
 
 def choices(f: F) -> dict[str, str]:

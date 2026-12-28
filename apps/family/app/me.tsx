@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router } from "expo-router";
-import { AtSign, Bot, Compass, Download, History, KeyRound, MonitorSmartphone, ShieldCheck, Smartphone, UserRound, CircleArrowUp } from "lucide-react-native";
+import { AtSign, Compass, Download, History, KeyRound, MonitorSmartphone, ShieldCheck, Smartphone, UserRound, CircleArrowUp } from "lucide-react-native";
 import { TourTarget } from "@/design/Tour";
 import { ActionSheet, Body, Card, ErrorNote, BRAND, INK, LinkButton, Meta, Row, Rows, Screen, SectionHead, SecondaryButton, Segmented, Skeleton, useToast } from "@/design/ui";
 import { FONT } from "@/design/fonts";
@@ -177,11 +177,6 @@ export default function MeScreen() {
 
       <SectionHead title="Muted" />
       <MutedList />
-
-      <SectionHead title="FamilyAI" />
-      <Rows>
-        <Row icon={Bot} title="FamilyAI" meta="What it may do, and linked apps" onPress={() => router.push("/assistant-settings")} />
-      </Rows>
 
       <SectionHead title="The app" />
       <Rows>

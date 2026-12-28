@@ -46,21 +46,22 @@ def on(settings, family_group, people):
 
 def test_every_tool_is_offered_and_none_of_them_changes_anything():
     names = {fn.__name__ for fn in all_tools()}
-    assert names == {"calculate", "family_numbers", "search_records", "upcoming_events", "tasks", "pending_approvals",
-                     "payments_due", "property_details", "household", "my_messages", "take_me_to"}
+    assert names == {"calculate", "birthdays", "family_numbers", "search_records", "upcoming_events", "tasks", "pending_approvals",
+                     "payments_due", "property_details", "household", "my_messages", "take_me_to", "find_person",
+                     "count_records"}
     for word in ("create", "update", "delete", "approve", "send", "pay", "assign"):
         assert not any(n.split("_")[0] == word for n in names)
     # With actions on (stage 2), the extra tools only prepare cards for the person to confirm.
     extra = {fn.__name__ for fn in all_tools(actions=True)} - names
-    assert extra == {"prepare_task", "prepare_tasks", "prepare_event", "prepare_maintenance_report", "prepare_message",
-                     "prepare_payment_record", "prepare_document_share", "prepare_relationship", "changes_i_can_prepare", "prepare_change",
+    assert extra == {"replace_earlier_card", "prepare_task", "prepare_tasks", "prepare_event", "prepare_maintenance_report", "prepare_message",
+                     "prepare_payment_record", "prepare_document_share", "prepare_relationship", "changes_i_can_prepare", "prepare_change", "prepare_several_changes", "prepare_events",
                      "plan_task"}
     # A step of a multi-step task can't start another plan (stage 4).
     assert "plan_task" not in {fn.__name__ for fn in all_tools(actions=True, plans=False)}
     # In the FamilyAI app (stage 3F), phone actions too: each also only prepares a card.
     phone = {fn.__name__ for fn in all_tools(actions=True, phone=True)} - names - extra
     assert phone == {"phone_call", "set_alarm", "set_alarms", "set_timer", "phone_calendar_event", "start_message",
-                     "open_app", "quick_switch"}
+                     "open_app", "quick_switch", "show_on_map", "web_search", "write_email", "save_contact"}
     assert {fn.__name__ for fn in all_tools(phone=True)} == names  # never without "Let FamilyAI do things"
     # Remember and forget (stage 5) only when the person has memory on; they change only the person's memories.
     assert {fn.__name__ for fn in all_tools(memory=True)} - names == {"remember", "forget"}
@@ -132,7 +133,10 @@ def test_results_are_capped(family_group, people):
         create_task(account=ama, family_group=family_group, title=f"Chore {i:02d}")
     ctx = _ctx(ama, family_group)
     out = by_name()["tasks"](ctx, which="open")
-    assert len(ctx.deps.refs) == MAX_ROWS and "3 more not shown" in out
+    assert len(ctx.deps.refs) == MAX_ROWS and "The list is cut" in out and f'total="{MAX_ROWS + 3}"' in out
+    assert f"offset={MAX_ROWS}" in out  # where the rest starts
+    rest = by_name()["tasks"](ctx, which="open", offset=MAX_ROWS)
+    assert "Chore 27" in rest and "<cut>" not in rest
 
 
 # --- calendar ---------------------------------------------------------------------------------------------------

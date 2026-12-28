@@ -1,7 +1,7 @@
 import { Text } from "react-native";
 import { type Href, router, Tabs } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Bot, Ellipsis, House, Landmark, ListTodo, MessageSquare, type LucideProps } from "lucide-react-native";
+import { Ellipsis, House, Landmark, ListTodo, MessageSquare, type LucideProps } from "lucide-react-native";
 import type { ComponentType } from "react";
 import { useTheme } from "@/design/theme";
 import { FONT } from "@/design/fonts";
@@ -9,7 +9,7 @@ import { TabPill } from "@/design/Motion";
 import { TourTarget } from "@/design/Tour";
 
 /**
- * The six everyday places, icons named as in the console. Everything else opens from More.
+ * The five everyday places, icons named as in the console. Everything else opens from More.
  * Tasks and Finance are areas: they open with their own
  * bottom bar and a back arrow, so the main bar is hidden there. Back returns to Home.
  */
@@ -18,7 +18,6 @@ const TABS: { name: string; title: string; icon: ComponentType<LucideProps>; are
   { name: "tasks", title: "Tasks", icon: ListTodo, area: true },
   { name: "messages", title: "Messages", icon: MessageSquare },
   { name: "finance", title: "Finance", icon: Landmark, area: true },
-  { name: "ai", title: "Assistant", icon: Bot },
   { name: "more", title: "More", icon: Ellipsis },
 ];
 

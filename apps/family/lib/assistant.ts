@@ -26,13 +26,21 @@ export type AssistantMessage = {
   /** A question offering the detailed breakdown, when the answer was a summary of more. */
   offer?: string;
 };
+/** One detail of a waiting card that can be corrected. `reload`: picking another changes what the `depends` ones offer. */
+export type CardField = {
+  name: string; label: string; kind: "text" | "long" | "number" | "date" | "time" | "moment" | "choice" | "many" | "lines";
+  value: string | string[]; required: boolean; reload: boolean; depends: boolean; extra: boolean; options: { id: string; label: string }[];
+};
 /** A card FamilyAI prepared. Nothing happens until the person taps Confirm (stage 2). */
 export type ActionCard = {
   id: string; action: string; label: string; title: string; rows: [string, string][]; sensitive: boolean;
+  /** Needed details still blank: it can't be confirmed until they're filled in. */
+  missing?: string[];
   needs_approval: boolean; status: "waiting" | "done" | "sent_for_approval" | "cancelled" | "expired" | "failed";
   status_label: string; fingerprint: string; expires_at: string; conversation: string | null;
   /** A phone action, asked in the FamilyAI app: confirmed only there (stage 3F). */
   phone?: boolean;
+  can_edit?: boolean;
   result: { type?: string; id?: string; label?: string; reason?: string; open?: { type: string; id: string; draft: string };
     area?: string };
 };

@@ -88,7 +88,7 @@ def test_not_in_the_family_app_but_in_every_step_of_a_plan(family_group, people)
     assert _made(ama, family_group, "create_task", deps=step, title="Buy rice")[1]["now"]
     for heard, starts in ((False, True), (True, False)):
         deps = Ctx(account=ama, family_group=family_group, phone=True, outside=heard)
-        multistep.plan(deps, "Lunch", ["Find a day", "Tell Kofi"])
+        multistep.plan(deps, "Lunch", ["Find a day", "Tell Kofi"], ["upcoming_events", "prepare_message"])
         assert multistep.present(AssistantTask.objects.get(id=deps.tasks[0]), ama)["now"] is starts
 
 
@@ -132,3 +132,36 @@ def test_turning_off_doing_things_turns_easy_mode_off(family_group, people):  # 
     assert PersonalAssistantSetting.objects.get(account=ama, family_group=family_group).reminders_enabled
     pending.set_actions(account=ama, family_group=family_group, enabled=False)
     assert not pending.easy_mode(ama, family_group)
+
+
+@pytest.mark.django_db
+def test_a_family_message_is_sent_at_once_and_can_be_taken_back(family_group, people):  # noqa: F811
+    from apps.departments.messaging.models import Message
+
+    ama, kofi = people["ama"], people["kofi"]
+    pa, shown, out = _made(ama, family_group, "prepare_message", to="Kofi", text_="On my way")
+    assert shown["now"] and "Send this message" in out and "press Send" not in out
+    done = _confirm(ama, family_group, pa)
+    sent = Message.objects.get(body="On my way")
+    assert done["status_label"] == "Message sent" and "open" not in done["result"] and done["can_undo"]
+    assert sent.author == ama and sent.conversation.members.filter(account=kofi).exists()
+    pending.undo(account=ama, family_group=family_group, action_id=pa.id)
+    sent.refresh_from_db()
+    assert sent.retracted_at
+
+
+@pytest.mark.django_db
+def test_a_family_message_is_never_sent_outside_easy_mode_or_after_reading_others_words(family_group, people):  # noqa: F811
+    from apps.departments.messaging.models import Message
+
+    ama = people["ama"]
+    heard = Ctx(account=ama, family_group=family_group, phone=True, checked=["Messages"])
+    for kw in ({"easy_on": False}, {"deps": heard}):
+        pa, shown, out = _made(ama, family_group, "prepare_message", to="Kofi", text_="Hello", **kw)
+        assert not shown["now"] and "Nothing is sent" in str(shown["rows"])
+        assert _confirm(ama, family_group, pa)["result"]["open"]["draft"] == "Hello"
+    # Easy mode turned off between the answer and the phone doing it.
+    pa, shown, _ = _made(ama, family_group, "prepare_message", to="Kofi", text_="Hello")
+    pending.set_easy_mode(account=ama, family_group=family_group, enabled=False)
+    assert _confirm(ama, family_group, pa)["status"] == "failed"
+    assert not Message.objects.exists()

@@ -214,7 +214,7 @@ export default function AssistantSettingsPage() {
                 Let family members use the assistant
               </label>
               <p className="muted">
-                {data.people_on === 1 ? "1 person has" : `${data.people_on} people have`} turned it on for themselves in Me.
+                {data.people_on === 1 ? "1 person has" : `${data.people_on} people have`} turned it on for themselves.
                 {!data.provider.ready && data.enabled ? " It starts working once the provider is set up." : ""}
               </p>
               <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 12 }}>

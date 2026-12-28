@@ -8,22 +8,29 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from . import Action, ActionError, Prepared, display, person
+from . import Action, ActionError, Field, Prepared, display, member_options, options, person
 
 ACCESS = {"view": "View and download", "edit": "Edit details"}
+MOST_TO_CHOOSE = 500
+
+
+def _uuid(value) -> bool:
+    from ..rules import _uuid
+
+    return _uuid(value)
 
 
 def _words(value) -> list[str]:
     return [w for w in " ".join(str(value or "").split()).lower().split() if w]
 
 
-def _shareable(account, family_group, words):
+def _shareable(account, family_group, words, most=50):
     from apps.departments.documents.services import can_manage_sharing, visible_documents
 
     from ..rules import _never_read
 
     docs = [d for d in visible_documents(account=account, family_group=family_group, via_links=False)
-            if all(w in d.title.lower() for w in words)][:50]
+            if all(w in d.title.lower() for w in words)][:most]
     allowed = {e.object_id for e in _never_read(
         [SimpleNamespace(object_type="Document", object_id=str(d.id)) for d in docs])}
     return [d for d in docs if str(d.id) in allowed and can_manage_sharing(account=account, document=d)]
@@ -47,7 +54,8 @@ class ShareDocument(Action):
         level = str(access or "view").strip().lower()
         if level not in ACCESS:
             raise ActionError("Access must be view or edit.")
-        docs = _shareable(account, family_group, words)
+        docs = ([d for d in _shareable(account, family_group, [], MOST_TO_CHOOSE) if str(d.id) == document]
+                if _uuid(document) else []) or _shareable(account, family_group, words)
         if not docs:
             raise ActionError("No document you can share matches that. Only documents you own or manage can be "
                               "shared, and some private ones can't be shared from here.")
@@ -59,6 +67,12 @@ class ShareDocument(Action):
                 ("Note", "Only family members can be shared with. You can stop sharing later in Documents.")]
         return Prepared(title="Share this document?", rows=rows, values={
             "document_id": str(doc.id), "recipient_id": str(recipient.id), "access": level})
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("document", "Document", values["document_id"], "choice", required=True, options=tuple(
+                    (str(d.id), d.title) for d in _shareable(account, family_group, [], MOST_TO_CHOOSE))),
+                Field("with_person", "With", values["recipient_id"], "choice", member_options(account, family_group, me=""), required=True),
+                Field("access", "Access", values["access"], "choice", options(ACCESS.items()), required=True)]
 
     def run(self, *, account, family_group, values) -> dict:
         from apps.departments.documents.models import Document

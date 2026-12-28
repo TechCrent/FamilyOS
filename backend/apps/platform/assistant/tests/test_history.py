@@ -44,3 +44,29 @@ def test_the_history_is_only_your_own(family_group, people, ask):
     ask("What's due this week?")
     other = next(a for name, a in people.items() if name != "ama" and hasattr(a, "person"))
     assert ai.list_conversations(account=other, family_group=family_group) == []
+
+
+def test_a_screen_opens_with_the_chat_last_asked_in_there(family_group, people, ask):
+    money = ask("What's due this week?", context={"area": "finance", "screen": "finance"})
+    home = ask("What needs me today?", context={"area": "home", "screen": "home"})
+
+    def opens(screen, who="ama"):
+        found = ai.last_conversation(account=people[who], family_group=family_group, screen=screen)
+        return found and found["id"]
+
+    assert opens("finance") == money["id"]
+    assert opens("home") == home["id"]
+    assert opens("tasks") == home["id"]  # nothing asked there yet: the latest chat
+    ask("And next week?", conversation_id=home["id"], context={"screen": "finance"})
+    assert opens("finance") == home["id"]  # the last question asked there decides
+
+
+def test_the_chat_a_screen_opens_with_is_only_your_own(family_group, people, ask):
+    ask("What's due this week?", context={"screen": "finance"})
+    other = next(name for name, a in people.items() if name != "ama" and hasattr(a, "person"))
+    assert ai.last_conversation(account=people[other], family_group=family_group, screen="finance") is None
+
+
+@pytest.mark.parametrize("screen", ["Finance", "../x", "a" * 80, "<b>", 5, None])
+def test_an_odd_screen_name_is_dropped(screen):
+    assert ai.screen_of({"screen": screen}) == ""

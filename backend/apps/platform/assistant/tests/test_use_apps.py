@@ -26,7 +26,8 @@ def _running(ama, family_group):
                   steps=["Open Ama's chat", "Attach today's photo", "Send it"])
     assert pa.card["title"] == "Use WhatsApp for you?"
     done = _confirm(ama, family_group, pa)
-    assert done["result"]["phone"] == {"do": "use_apps", "app": "whatsapp", "app_name": "WhatsApp"}
+    assert done["result"]["phone"] == {"do": "use_apps", "app": "whatsapp", "app_name": "WhatsApp",
+                                       "goal": "Send Ama the photo I took today", "kind": "", "fill": []}
     return pa
 
 

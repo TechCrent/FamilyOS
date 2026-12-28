@@ -144,6 +144,7 @@ class Message(UUIDPrimaryKeyModel, TimeStampedModel):
         SYSTEM = "system", "System notice"
         ANNOUNCEMENT = "announce", "Announcement"
         POLL = "poll", "Poll"
+        AI = "ai", "FamilyAI"  # an answer from FamilyAI, called with @ai (author is empty; `ai_asked_by` called it)
 
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
     author = models.ForeignKey(
@@ -168,6 +169,11 @@ class Message(UUIDPrimaryKeyModel, TimeStampedModel):
     # A copy of a message from another chat. Where it came from isn't kept:
     # the other chat's members and content stay private to it.
     forwarded = models.BooleanField(default=False)
+    # FamilyAI's replies (kind "ai"): who called it, the cards it prepared for them (assistant PendingAction ids) and the
+    # event draft it wrote (ChatEventDraft id).
+    ai_asked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    ai_cards = models.JSONField(default=list, blank=True)
+    ai_draft_id = models.UUIDField(null=True, blank=True)
 
     @property
     def hidden(self) -> bool:
@@ -292,3 +298,60 @@ class ScheduledMessage(UUIDPrimaryKeyModel, TimeStampedModel):
     publish_at = models.DateTimeField(db_index=True)
     status = models.CharField(max_length=12, default="pending")  # pending | published | cancelled
     message = models.OneToOneField(Message, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+
+class ChatAIRun(UUIDPrimaryKeyModel, TimeStampedModel):
+    """One call of FamilyAI in a chat with @ai. Shows "FamilyAI is writing..." while it works. The
+    question is kept only until it is answered."""
+
+    class Kind(models.TextChoices):
+        ANSWER = "answer", "Answer"
+        RECORD = "record", "Record an event"
+
+    class Status(models.TextChoices):
+        WORKING = "working", "Working"
+        DONE = "done", "Done"
+        REFUSED = "refused", "Refused"
+        FAILED = "failed", "Failed"
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="ai_runs")
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    message = models.ForeignKey(Message, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.ANSWER)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.WORKING, db_index=True)
+    question = models.TextField(blank=True)
+    # Shown only to the person who asked, when it didn't answer ("Your usage for this month is finished.").
+    note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+
+class ChatEventDraft(UUIDPrimaryKeyModel, TimeStampedModel):
+    """A family event FamilyAI drafted from a chat. It stays inside the chat until the person who asked adds it to the
+    family's Timeline, choosing who can see it. Anyone in the chat may suggest a correction."""
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        ADDED = "added", "Added"
+        DROPPED = "dropped", "Dropped"
+
+    conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="event_drafts")
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.DRAFT)
+    title = models.CharField(max_length=255)
+    event_type = models.CharField(max_length=32, default="custom")
+    summary = models.TextField(blank=True)
+    occurred_on = models.DateField(null=True, blank=True)
+    place = models.CharField(max_length=255, blank=True)
+    # [{"label": "What|When|Where|Who", "value": str, "message": id or "", "sure": bool}]
+    facts = models.JSONField(default=list, blank=True)
+    uncertain = models.JSONField(default=list, blank=True)
+    # Ids of the family members it is about; shown only to the person who asked.
+    people = models.JSONField(default=list, blank=True)
+    # [{"by": username, "text": str, "at": iso}]
+    suggestions = models.JSONField(default=list, blank=True)
+    # Deaths, divorces and the like are never added from a chat: the person finishes them on the ordinary form.
+    sensitive = models.BooleanField(default=False)
+    expires_at = models.DateTimeField(db_index=True)
+    record_id = models.UUIDField(null=True, blank=True)

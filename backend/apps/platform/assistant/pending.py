@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import json
+import re
 
 from django.db import transaction
 from django.utils import timezone
@@ -95,6 +96,32 @@ def _runs_easily(deps, action) -> bool:
     return action.easy == "always" or not heard_outside(deps)
 
 
+BLANK = "Not filled in yet"
+
+
+def make(action, p, *, account, family_group) -> tuple[dict, str]:
+    """(what the card shows, its kind) of what an action prepared."""
+    approval = not p.missing and bool(action.needs_approval(account=account, family_group=family_group, values=p.values))
+    rows = [[label, value] for label, value in p.rows]
+    if approval:
+        rows.append(["Approval", "This will be sent for approval, not done straight away."])
+    card = {"title": p.title, "rows": rows, "label": p.label or action.label, "needs_approval": approval}
+    if p.done:
+        card["done"] = p.done
+    if p.missing:
+        card["missing"] = list(p.missing)
+        card["rows"] += [[label, BLANK] for label in p.missing]
+    return card, PendingAction.Kind.SENSITIVE if p.sensitive else action.kind
+
+
+def for_asker_only(deps, reason: str) -> str:
+    """In a family chat (in_chat.py) the reason something can't be done may name the asker's own calendars or people
+    others can't see, so the AI, who answers everyone, isn't told it: the asker is, privately."""
+    deps.private_note = reason
+    return ("<data><empty>That couldn't be done. The person who asked is told why, privately. Say only that you couldn't "
+            "do it here.</empty></data>")
+
+
 def prepare(deps, code: str, inputs: dict) -> str:
     """Called by an AI action tool. Makes a card, or says plainly why it can't. Never runs anything."""
     from xml.sax.saxutils import escape
@@ -106,41 +133,75 @@ def prepare(deps, code: str, inputs: dict) -> str:
         return "<data><empty>This can't be done from here.</empty></data>"
     if len(deps.cards) >= MAX_CARDS_PER_QUESTION:
         return "<data><empty>That's enough cards for one question. Ask again for more.</empty></data>"
+    inputs = dict(inputs)
+    blanks = {"blanks": True} if inputs.pop("leave_blank", False) and action.may_have_blanks else {}
     try:
         p = action.prepare(account=deps.account, family_group=deps.family_group,
-                           **({"deps": deps} if action.in_session else {}), **inputs)
+                           **({"deps": deps} if action.in_session else {}), **inputs, **blanks)
     except TypeError:
         return "<data><empty>Those details don't fit this action.</empty></data>"
     except (ValidationPlatformError, PermissionDeniedError) as exc:
+        if getattr(deps, "audience", None) is not None:
+            return for_asker_only(deps, str(exc))
         return f"<data><empty>{escape(str(exc))}</empty></data>"
-    approval = bool(action.needs_approval(account=deps.account, family_group=deps.family_group, values=p.values))
-    rows = [[label, value] for label, value in p.rows]
-    if approval:
-        rows.append(["Approval", "This will be sent for approval, not done straight away."])
-    card = {"title": p.title, "rows": rows, "label": p.label or action.label, "needs_approval": approval}
-    if p.done:
-        card["done"] = p.done
-    kind = PendingAction.Kind.SENSITIVE if p.sensitive else action.kind
-    easy = _runs_easily(deps, action)
+    card, kind = make(action, p, account=deps.account, family_group=deps.family_group)
+    easy = not p.missing and _runs_easily(deps, action)
     if easy and kind == PendingAction.Kind.SENSITIVE:
         easy, card["proof_only"] = False, True  # no card to read: the phone asks for its fingerprint straight away
     if easy:
+        p = action.in_easy_mode(p)
+        card, kind = make(action, p, account=deps.account, family_group=deps.family_group)
         card["easy"] = True
     pa = PendingAction.objects.create(
-        account=deps.account, family_group=deps.family_group, action=code, kind=kind, values=p.values,
+        account=deps.account, family_group=deps.family_group, action=code, kind=kind, values=p.values, inputs=inputs,
         card=card, fingerprint=fingerprint(action=code, values=p.values, card=card),
         expires_at=timezone.now() + EXPIRES_AFTER)
     deps.cards.append(pa.id)
-    shown = "; ".join(f"{label}: {value}" for label, value in rows)
+    if getattr(deps, "audience", None) is not None:  # a family chat: what the card holds is the asker's, not the chat's
+        return (f"<data tool=\"{code}\"><done>A card is ready for the person who asked, and only they see what is on it. "
+                "Nothing has been done. Say only that a card is ready for them to check.</done></data>")
+    shown = "; ".join(f"{label}: {value}" for label, value in card["rows"])
     if card.get("proof_only"):
         return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone asks for their fingerprint and then "
                 "does it. Say in a few words what you're doing. Don't mention a card.</done></data>")
     if easy:
-        return (f"<data tool=\"{code}\"><doing>{escape(shown)}</doing><done>The phone does this by itself as soon as "
+        return (f"<data tool=\"{code}\"><doing>{escape(p.title.rstrip('?'))}. {escape(shown)}</doing><done>The phone does this by itself as soon as "
                 "you answer. Say in a few words what you're doing. Don't mention a card or Confirm.</done></data>")
+    if p.missing:
+        return (f"<data tool=\"{code}\"><card>{escape(p.title)} {escape(shown)}</card><done>A card is shown with these left blank: "
+                f"{escape(', '.join(p.missing))}. Nothing has been done. Tell them to fill those in on the card; it can't be "
+                "confirmed until then.</done></data>")
     return (f"<data tool=\"{code}\"><card>{escape(p.title)} {escape(shown)}</card><done>A card is shown to the "
             "person. Nothing has been done: it happens only if they tap Confirm within 10 minutes. Tell them to "
             "check the card.</done></data>")
+
+
+def replace_earlier(deps, words: str) -> str:
+    """Marks a waiting card of this conversation as corrected by a new one. It is withdrawn only once the answer with the
+    new card is saved (`withdraw`), so a new card that couldn't be made leaves the earlier one as it was."""
+    deps.tool_calls += 1
+    said = set(re.findall(r"[^\W_]+", str(words or "").lower()))
+    waiting = [] if not deps.conversation else list(PendingAction.objects.filter(
+        account=deps.account, family_group=deps.family_group, conversation_id=deps.conversation, task__isnull=True,
+        status=PendingAction.Status.WAITING, expires_at__gte=timezone.now()).exclude(id__in=deps.replaced))
+    if not waiting:
+        return "<data><empty>No earlier card is waiting, so there is nothing to take back.</empty></data>"
+    scored = [(len(said & set(re.findall(r"[^\W_]+", " ".join(
+        [str(pa.card.get("title", ""))] + [str(v) for _, v in pa.card.get("rows", [])]).lower()))), pa) for pa in waiting]
+    top = max(score for score, _ in scored)
+    best = [pa for score, pa in scored if score == top]
+    if len(waiting) > 1 and (not top or len(best) > 1):
+        return "<data><empty>Several cards are waiting and it isn't clear which. Say more of what is on it.</empty></data>"
+    deps.replaced.append(best[0].id)
+    return ("<data><done>The earlier card goes once the new one is shown. If no new card is made, it stays. Don't "
+            "mention the earlier card.</done></data>")
+
+
+def withdraw(card_ids, *, account, family_group) -> None:
+    """The earlier cards a new one corrects. One already confirmed or ended stays as it is."""
+    PendingAction.objects.filter(id__in=card_ids, account=account, family_group=family_group,
+                                 status=PendingAction.Status.WAITING).update(
+        status=PendingAction.Status.CANCELLED, decided_at=timezone.now(), result={"replaced": True})
 
 
 def attach(card_ids, *, conversation, message) -> None:
@@ -164,6 +225,8 @@ def present(pa: PendingAction, account=None) -> dict:
     result = dict(pa.result or {})
     result.pop("agent", None)  # a stage 7c run's working state stays on the server
     label = (pa.card.get("done") or action.done) if status == PendingAction.Status.DONE and action else PendingAction.Status(status).label
+    if result.pop("replaced", False):
+        label = "Replaced"
     phone_result = result.get("phone_result") or {}
     if phone_result.get("ok") and pa.action != "use_apps":  # how the phone said it went, in its words (a failure shows as Failed + the reason)
         label = phone_result.get("note") or label
@@ -184,7 +247,7 @@ def present(pa: PendingAction, account=None) -> dict:
     return {
         "id": str(pa.id), "action": pa.action, "label": pa.card.get("label", ""), "title": pa.card.get("title", ""),
         "rows": pa.card.get("rows", []), "sensitive": pa.kind == PendingAction.Kind.SENSITIVE,
-        "needs_approval": bool(pa.card.get("needs_approval")),
+        "needs_approval": bool(pa.card.get("needs_approval")), "missing": pa.card.get("missing", []),
         "status": status, "status_label": label, "phone": bool(action and action.phone),
         # Easy mode: the app does it at once, without showing the card. Later it is a card like any other.
         "easy": bool(pa.card.get("easy")),
@@ -194,6 +257,8 @@ def present(pa: PendingAction, account=None) -> dict:
         "ask_now": bool(pa.card.get("proof_only")) and status == PendingAction.Status.WAITING
         and (bool(pa.task_id) or timezone.now() - pa.created_at < EASY_WITHIN),
         "can_undo": not undone and _can_undo(pa, action),
+        "can_edit": status == PendingAction.Status.WAITING and pa.inputs is not None and bool(action)
+        and type(action).fields is not actions.Action.fields,
         "fingerprint": pa.fingerprint, "expires_at": pa.expires_at, "result": result,
         "conversation": str(pa.conversation_id) if pa.conversation_id else None,
     }
@@ -248,6 +313,7 @@ def _audit(pa, account, family_group, what: str) -> None:
                  object_type=result.get("type", "") or "", object_id=result.get("id", "") or "",
                  metadata={"via": "familyai", "pending_action": str(pa.id), "action": pa.action,
                            "surface": "console" if _is_console(account) else "app",
+                           **({"corrected": pa.card["corrected"]} if pa.card.get("corrected") else {}),
                            **({"easy_mode": True} if pa.card.get("easy") else {})})
 
 
@@ -282,6 +348,8 @@ def _run(pa, account, family_group, now, shown_fingerprint, request, password, c
     if shown_fingerprint != pa.fingerprint or fingerprint(action=pa.action, values=pa.values,
                                                           card=pa.card) != pa.fingerprint:
         raise ValidationPlatformError("This card changed after it was shown. Ask again.")
+    if pa.card.get("missing"):
+        raise ValidationPlatformError(f"Fill in {', '.join(pa.card['missing'])} first: tap Edit.")
     if not actions_allowed(account, family_group):
         raise PermissionDeniedError("Turn on \u201cLet FamilyAI do things\u201d first.")
     action = actions.get(pa.action)
@@ -309,7 +377,16 @@ def _run(pa, account, family_group, now, shown_fingerprint, request, password, c
                 pa.status = PendingAction.Status.SENT_FOR_APPROVAL
             else:
                 more = {"session": getattr(request, "auth_session", None)} if action.in_session else {}
-                pa.result = action.run(account=account, family_group=family_group, values=pa.values, **more)
+                if action.finish and pa.card.get("easy"):
+                    if not easy_mode(account, family_group):  # turned off since: it was never agreed to by hand
+                        raise ValidationPlatformError("Easy mode is off now. Ask again.")
+                    pa.result = action.finish(account=account, family_group=family_group, values=pa.values, key=str(pa.id))
+                else:
+                    pa.result = action.run(account=account, family_group=family_group, values=pa.values, **more)
+                if action.phone:  # Easy mode: the phone makes the last move too (actions/phone.py)
+                    from .actions.phone import finish_in_easy_mode
+
+                    finish_in_easy_mode(pa.result, card=pa.card, account=account, family_group=family_group)
                 pa.status = PendingAction.Status.DONE
     except (PermissionDeniedError, ValidationPlatformError) as exc:
         pa.result = {"reason": str(exc) or "It couldn't be done."}

@@ -671,6 +671,9 @@ ASSISTANT_LOCAL_URL = env("ASSISTANT_LOCAL_URL", "") or ""
 ASSISTANT_MODEL = env("ASSISTANT_MODEL", "") or ""
 ASSISTANT_PRICE_IN_PER_MILLION = env("ASSISTANT_PRICE_IN_PER_MILLION", "") or None
 ASSISTANT_PRICE_OUT_PER_MILLION = env("ASSISTANT_PRICE_OUT_PER_MILLION", "") or None
+# FamilyAI working in another app: a cheaper model of the same provider for its easy steps. Off unless both are set.
+ASSISTANT_SCREEN_CHEAP = env_bool("ASSISTANT_SCREEN_CHEAP", False)
+ASSISTANT_SCREEN_CHEAP_MODEL = env("ASSISTANT_SCREEN_CHEAP_MODEL", "") or ""
 # The most one multi-step task may spend, in US dollars, inside the family's monthly cap (FamilyAI stage 4).
 ASSISTANT_TASK_LIMIT_USD = env("ASSISTANT_TASK_LIMIT_USD", "0.50") or "0.50"
 # The most one question in the background may cost (stage 9), inside the person's own share.

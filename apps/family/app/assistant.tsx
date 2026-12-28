@@ -25,11 +25,17 @@ import { useRefocus } from "@/lib/useRefocus";
  */
 export default function AssistantScreen() {
   // `area`, `about_type` and `about_id` come from "Ask about this": the server checks the record again.
-  const params = useLocalSearchParams<{ q?: string; id?: string; area?: string; about_type?: string; about_id?: string }>();
+  // `show` opens one list by itself: the cards waiting for you, or your past questions.
+  const params = useLocalSearchParams<{ q?: string; id?: string; area?: string; about_type?: string; about_id?: string; show?: string }>();
+  const only = params.show === "waiting" || params.show === "past" ? params.show : null;
   const { call } = useSession();
   const toast = useToast();
   const status = useAssistantStatus(params.area);
   const available = Boolean(status.data?.available);
+  // What the question is about, named by the server only while they can see it: then it's really used in the answer.
+  const [aboutOff, setAboutOff] = useState(false);
+  const about = useApi<{ title: string | null }>(available && params.about_id && !aboutOff
+    ? `/assistant/about/?type=${encodeURIComponent(params.about_type || "")}&id=${encodeURIComponent(params.about_id)}` : null);
   const past = useApi<ConversationSummary[]>(available ? "/assistant/conversations/" : null);
   const waitingCards = useApi<ActionCard[]>(available && status.data?.actions_enabled ? "/assistant/actions/" : null);
   const [question, setQuestion] = useState(params.q || "");
@@ -44,6 +50,7 @@ export default function AssistantScreen() {
       toast(errorText(err, "Couldn't open that question"));
     }
   }, [call, toast]);
+  // Turned on, answered or confirmed somewhere else in the meantime.
   useRefocus(() => void Promise.all([status.reload(), past.reload(), waitingCards.reload()]));
   useEffect(() => {
     if (params.id && available) void open(params.id);
@@ -53,7 +60,7 @@ export default function AssistantScreen() {
     const q = (text ?? question).trim();
     if (q.length < (conversation ? 1 : 3)) return;
     setAsking(true);
-    const context = params.area || params.about_id
+    const context = !aboutOff && (params.area || params.about_id)
       ? { area: params.area, type: params.about_type, id: params.about_id } : undefined;
     try {
       const res = await call<Conversation>("/assistant/ask/", {
@@ -104,11 +111,11 @@ export default function AssistantScreen() {
   }
 
   return (
-    <Screen back title="Ask" lead={conversation ? undefined : "Answers come only from records you can see."}>
+    <Screen back title={conversation || !only ? "Ask" : only === "waiting" ? "Waiting for you" : "Your past questions"} lead={conversation || only ? undefined : "Answers come only from records you can see."}>
       {conversation ? (
         <>
           <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
-            <LinkButton label="New question" onPress={() => setConversation(null)} />
+            <LinkButton label={only ? "Past questions" : "New question"} onPress={() => setConversation(null)} />
             <Meta>{`Kept until ${formatDateTime(conversation.expires_at)}`}</Meta>
           </View>
           {conversation.messages.map((m) => <Message key={m.id} m={m} chat={conversation.id} onMore={!asking && m === conversation.messages[conversation.messages.length - 1] ? () => void ask(TELL_MORE) : undefined} onCard={(next) => {
@@ -123,40 +130,49 @@ export default function AssistantScreen() {
         </>
       ) : null}
 
-      <View style={{ marginTop: 16 }}>
+      {conversation || !only ? <View style={{ marginTop: 16 }}>
+        {!aboutOff && about.data?.title ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 8 }}>
+            <View style={{ flex: 1 }}><Meta>{`About ${about.data.title}`}</Meta></View>
+            <LinkButton label="Ask about anything" onPress={() => setAboutOff(true)} />
+          </View>
+        ) : null}
         <TextField label={conversation ? "Ask a follow-up" : "Your question"} value={question} onChangeText={setQuestion}
           placeholder="Where is the land title for the beach house?" multiline maxLength={1000} autoFocus={!conversation} />
         <View style={{ marginTop: 10 }}><PrimaryButton label="Ask" onPress={() => void ask()} busy={asking} disabled={question.trim().length < (conversation ? 1 : 3)} /></View>
-      </View>
+      </View> : null}
 
-      {!conversation && s.suggested?.length ? (
+      {!conversation && !only && s.suggested?.length ? (
         <View style={{ marginTop: 12, flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {s.suggested.map((q) => <LinkButton key={q} label={q} onPress={() => { if (!asking) void ask(q); }} />)}
         </View>
       ) : null}
 
-      {!conversation && waitingCards.data?.length ? (
+      {only === "waiting" && !conversation && !waitingCards.data?.length ? (waitingCards.error ? <ErrorNote message={waitingCards.error} onRetry={waitingCards.reload} /> : waitingCards.data ? <Empty icon={MessageCircleQuestion}>Nothing is waiting for you.</Empty> : <Skeleton rows={2} />) : null}
+      {!conversation && only !== "past" && waitingCards.data?.length ? (
         <>
-          <SectionHead title="Waiting for you" aside={waitingCards.data.length} />
+          {only ? null : <SectionHead title="Waiting for you" aside={waitingCards.data.length} />}
           <View style={{ gap: 10 }}>
             {waitingCards.data.map((c) => (
               <ActionCardView key={c.id} card={c} onChange={() => void waitingCards.reload()} />
             ))}
           </View>
-          <Meta style={{ marginTop: 6 }}>Cards expire after 10 minutes.</Meta>
+          <Meta style={{ marginTop: 6 }}>Cards expire after 10 minutes, or 30 in a plan.</Meta>
         </>
       ) : null}
 
-      {!conversation && s.actions_enabled ? (
+      {!conversation && !only && s.actions_enabled ? (
         <View style={{ marginTop: 12 }}>
           <LinkButton label="What FamilyAI has done" onPress={() => router.push("/assistant-activity")} />
         </View>
       ) : null}
 
-      {!conversation ? (
+      {!conversation && only !== "waiting" ? (
         <>
-          <SectionHead title="Your past questions" aside={past.data?.length || undefined}
-            action={past.data?.length ? { label: "Delete all", onPress: () => setDeleting("all") } : undefined} />
+          {only ? (past.data?.length ? <LinkButton label="Delete all" onPress={() => setDeleting("all")} /> : null) : (
+            <SectionHead title="Your past questions" aside={past.data?.length || undefined}
+              action={past.data?.length ? { label: "Delete all", onPress: () => setDeleting("all") } : undefined} />
+          )}
           {past.loading ? <Skeleton rows={2} /> : past.data?.length ? (
             <Rows>
               {past.data.map((c) => (

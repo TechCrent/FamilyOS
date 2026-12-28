@@ -1,13 +1,6 @@
-import { AssistantToggle } from "@/design/AssistantToggle";
-import { LinkedApps } from "@/design/LinkedApps";
-import { Screen } from "@/design/ui";
+import { Redirect } from "expo-router";
 
-/** What FamilyAI may do, on one page. FamilyAI's own settings open it too. */
+/** FamilyAI opens its settings by this address. They are on its page in More now. */
 export default function AssistantSettingsScreen() {
-  return (
-    <Screen back title="FamilyAI">
-      <AssistantToggle />
-      <LinkedApps />
-    </Screen>
-  );
+  return <Redirect href="/ai" />;
 }

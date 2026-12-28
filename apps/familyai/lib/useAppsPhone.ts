@@ -3,7 +3,8 @@ import { AppState } from "react-native";
 import { useFocusEffect } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { PhoneActions } from "@/modules/phone-actions";
-import { runUseApps, type AgentPhone, type Outcome, type Step } from "./useAppsRun";
+import { runUseApps, type AgentPhone, type Memory, type Outcome, type Step } from "./useAppsRun";
+import { findRoute, forgetRoute, saveRoute } from "./routesPhone";
 
 /** Stage 7c, on the phone: the "Use other apps" switch and the apps the person turned off (kept only here).
  * `blocked` holds packages, and words typed in before each app had a switch. */
@@ -54,7 +55,7 @@ export const appIsOff = (pkg: string, blocked: string[]) => {
 export const appsAvailable = () => Boolean(PhoneActions?.agentStart);
 
 /** Runs a confirmed task; `step` sends one step to the server. */
-export async function useAppsNow(app: string, step: Step): Promise<Outcome> {
+export async function useAppsNow(app: string, step: Step, task?: { goal?: string; kind?: string; fill?: string[] }): Promise<Outcome> {
   const P = PhoneActions;
   if (!P?.agentStart) throw new Error("This version of FamilyAI can't use other apps. Update it.");
   const prefs = await loadAppPrefs();
@@ -72,5 +73,10 @@ export async function useAppsNow(app: string, step: Step): Promise<Outcome> {
       return () => sub.remove();
     },
   };
-  return runUseApps(phone, step, app, prefs.blocked);
+  // Remembered routes need this phone to say an app's version, and the task to name its kind.
+  const memory: Memory | undefined = P.appVersion && task?.kind
+    ? { goal: task.goal ?? "", kind: task.kind, fill: task.fill ?? [], version: async (pkg) => P.appVersion?.(pkg) ?? "",
+        find: findRoute, save: saveRoute, forget: forgetRoute }
+    : undefined;
+  return runUseApps(phone, step, app, prefs.blocked, memory);
 }

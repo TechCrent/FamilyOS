@@ -2,7 +2,10 @@ package expo.modules.phoneactions
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.KeyguardManager
+import android.app.SearchManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
@@ -108,6 +111,25 @@ class PhoneActionsModule : Module() {
     picture.recycle()
     "data:image/png;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
   }.getOrDefault("")
+
+  /** None of these act while the phone is locked. */
+  private fun needUnlocked() {
+    if ((context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager).isKeyguardLocked) {
+      throw PhoneError("Unlock your phone first.")
+    }
+  }
+
+  /** The apps a kind of message notice may come from. */
+  private fun messagePackages(app: String): Set<String> = when (app) {
+    "whatsapp" -> setOf("com.whatsapp", "com.whatsapp.w4b")
+    "sms" -> setOfNotNull(Telephony.Sms.getDefaultSmsPackage(context), "com.google.android.apps.messaging",
+      "com.samsung.android.messaging", "com.android.mms")
+    else -> emptySet()
+  }
+
+  private val phoneDigits = Regex("^\\+?[0-9]{3,20}$")
+  private val emailPattern = Regex("^[^@\\s<>,;\"'\\\\()\\[\\]]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,188}[A-Za-z0-9])?\\.[A-Za-z]{2,24}$")
+  private fun words(s: String, limit: Int) = s.filter { it == '\n' || it == '\t' || it.code >= 32 }.take(limit)
 
   private fun twoDigits(n: Int) = n.toString().padStart(2, '0')
 
@@ -259,6 +281,88 @@ class PhoneActionsModule : Module() {
       val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:" + Uri.encode(number))).putExtra("sms_body", text)
       start(intent, "This phone has no app for text messages.")
       "Message ready to send"
+    }
+
+    // Android's own hand-overs. Each address is built here from a fixed template with the words encoded, and opens in the
+    // app this phone uses for it: never an address or an app the AI supplied.
+    AsyncFunction("maps") { place: String ->
+      val q = Uri.encode(words(place, 200).replace('\n', ' ').trim())
+      if (q.isEmpty()) throw PhoneError("Say which place.")
+      start(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q")), "This phone has no maps app.")
+      "Maps opened"
+    }
+
+    AsyncFunction("webSearch") { query: String, site: String ->
+      val q = words(query, 200).replace('\n', ' ').trim()
+      if (q.isEmpty()) throw PhoneError("Say what to search for.")
+      val intent = if (site == "youtube") Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q)))
+      else Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q)
+      start(intent, "This phone has no app for searching.")
+      "Search opened"
+    }
+
+    AsyncFunction("email") { to: String, subject: String, body: String ->
+      if (!emailPattern.matches(to)) throw PhoneError("That isn't an email address.")
+      val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
+        .putExtra(Intent.EXTRA_SUBJECT, words(subject, 200).replace('\n', ' ')).putExtra(Intent.EXTRA_TEXT, words(body, 3000))
+      pick(intent)?.let { intent.setPackage(it) }
+      start(intent, "This phone has no mail app.")
+      "Email ready to send"
+    }
+
+    AsyncFunction("addContact") { name: String, number: String, email: String ->
+      if (number.isNotEmpty() && !phoneDigits.matches(number)) throw PhoneError("That isn't a phone number.")
+      if (email.isNotEmpty() && !emailPattern.matches(email)) throw PhoneError("That isn't an email address.")
+      val intent = Intent(ContactsContract.Intents.Insert.ACTION).setType(ContactsContract.RawContacts.CONTENT_TYPE)
+        .putExtra(ContactsContract.Intents.Insert.NAME, words(name, 100).replace('\n', ' '))
+      if (number.isNotEmpty()) intent.putExtra(ContactsContract.Intents.Insert.PHONE, number)
+      if (email.isNotEmpty()) intent.putExtra(ContactsContract.Intents.Insert.EMAIL, email)
+      start(intent, "This phone has no contacts app.")
+      "Contact ready to save"
+    }
+
+    // Easy mode: the last move too. Never while the phone is locked.
+    AsyncFunction("callNow") { number: String ->
+      needUnlocked()
+      if (!phoneDigits.matches(number)) throw PhoneError("That isn't a phone number.")
+      if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
+        throw PhoneError("FamilyAI may not place calls.")
+      }
+      start(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)), "This phone has no app for calls.")
+      "Calling"
+    }
+
+    // `app`: whatsapp, sms, email or contact, the one just opened. `proof`: words of it that must be on the screen.
+    AsyncFunction("pressOnce") { button: String, app: String, proof: String, off: List<String>? ->
+      needUnlocked()
+      val inApps = when (app) {
+        "email" -> setOfNotNull(pick(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"))))
+        "contact" -> setOfNotNull(pick(Intent(ContactsContract.Intents.Insert.ACTION).setType(ContactsContract.RawContacts.CONTENT_TYPE)))
+        else -> messagePackages(app)
+      }
+      agent().pressOnce(button, inApps, proof, off ?: emptyList())
+    }
+
+    // Replying from a message notice's own reply box. Needs Android's notification access, which the person turns on.
+    AsyncFunction("noticeChats") { app: String ->
+      needUnlocked()
+      val service = FamilyNotificationService.instance ?: throw PhoneError("FamilyAI may not read your notifications.")
+      service.replyChats(messagePackages(app))
+    }
+
+    AsyncFunction("noticeReply") { key: String, text: String ->
+      needUnlocked()
+      val service = FamilyNotificationService.instance ?: throw PhoneError("FamilyAI may not read your notifications.")
+      if (text.isBlank() || text.length > 1000) throw PhoneError("There is no message to send.")
+      service.sendReply(key, text)
+    }
+
+    Function("appVersion") { pkg: String ->
+      runCatching {
+        val info = context.packageManager.getPackageInfo(pkg, 0)
+        val code = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+        "${info.versionName ?: ""}-$code"
+      }.getOrDefault("")
     }
 
     AsyncFunction("whatsapp") { number: String, text: String ->

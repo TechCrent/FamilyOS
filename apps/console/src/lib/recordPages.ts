@@ -6,3 +6,7 @@ const RECORD_PAGES: Record<string, string> = {
 };
 
 export const recordPage = (type: string, id: string): string | null => (RECORD_PAGES[type] ? `${RECORD_PAGES[type]}?id=${encodeURIComponent(id)}` : null);
+
+/** The kind of record a page opens with `?id=`, if it opens one. */
+export const recordTypeOf = (pathname: string): string | null =>
+  Object.keys(RECORD_PAGES).find((type) => RECORD_PAGES[type] === pathname) || null;

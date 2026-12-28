@@ -82,6 +82,8 @@ class AssistantMessage(UUIDPrimaryKeyModel):
     conversation = models.ForeignKey(AssistantConversation, on_delete=models.CASCADE, related_name="messages")
     role = models.CharField(max_length=8, choices=Role.choices)
     text = models.TextField()
+    # Questions only: the console screen it was asked on ("finance"), so the mini chat opens there again.
+    screen = models.CharField(max_length=60, blank=True, default="")
     # Answers only: [{"kind": "fact"|"summary"|"guess", "text": str, "sources": [ref, ...]}]
     parts = models.JSONField(default=list, blank=True)
     # [{"ref": "S1", "type": "Document", "id": "...", "title": "..."}], as the person could see them when asked.
@@ -214,7 +216,7 @@ class AssistantProviderUsage(models.Model):
 
 class PendingAction(UUIDPrimaryKeyModel):
     """An action the assistant has prepared and the person has not yet confirmed (FamilyAI stage 2; ADR 0004).
-    The values are frozen when the card is made; Confirm runs exactly these, as the person, only if the fingerprint
+    The values are frozen when the card is made, or corrected by the person; Confirm runs exactly these, as the person, only if the fingerprint
     the app shows still matches."""
 
     class Status(models.TextChoices):
@@ -238,6 +240,8 @@ class PendingAction(UUIDPrimaryKeyModel):
     kind = models.CharField(max_length=12, choices=Kind.choices)
     values = models.JSONField()
     card = models.JSONField(help_text="The title and the rows shown on the card, in plain words.")
+    # What it was prepared from, so the person can correct a detail (editing.py): corrected, it is prepared again.
+    inputs = models.JSONField(null=True, blank=True)
     fingerprint = models.CharField(max_length=64)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.WAITING, db_index=True)
     expires_at = models.DateTimeField()
@@ -271,12 +275,14 @@ class AssistantTask(UUIDPrimaryKeyModel):
                                      related_name="tasks")
     message = models.ForeignKey(AssistantMessage, null=True, blank=True, on_delete=models.SET_NULL, related_name="tasks")
     goal = models.CharField(max_length=300)
-    # [{"text": str, "status": "pending"|"running"|"waiting"|"done"|"skipped"|"failed", "result": str}]
+    # [{"text": str, "uses": str, "status": "pending"|"running"|"waiting"|"done"|"skipped"|"failed", "result": str}]
     steps = models.JSONField(default=list)
     current = models.PositiveSmallIntegerField(default=0)  # the step being worked on
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PLANNED, db_index=True)
     stop_reason = models.CharField(max_length=300, blank=True)
     phone = models.BooleanField(default=False)  # planned in the FamilyAI app: its steps may use the phone
+    # The signed-in session that started it: its steps open pages as that session could. Signing out stops the task.
+    session = models.ForeignKey("authn.AuthSession", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     cost_usd = models.DecimalField(max_digits=8, decimal_places=4, default=Decimal("0"))
     limit_usd = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.50"))
     # One worker at a time: whoever holds an unexpired lease runs the next step.

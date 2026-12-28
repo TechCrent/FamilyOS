@@ -1,6 +1,9 @@
 package expo.modules.phoneactions
 
 import android.app.Notification
+import android.app.RemoteInput
+import android.content.Intent
+import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
@@ -36,6 +39,49 @@ class FamilyNotificationService : NotificationListenerService() {
     if (!NotificationStore.enabled(this)) return
     val all = try { activeNotifications?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
     NotificationStore.add(this, all.filter { wanted(it) }.flatMap { items(it, all) })
+  }
+
+  // --- Replying from a message notice's own reply box -----------------------------------------------------
+  // Used only when the person asked FamilyAI to answer a message. It lists who each waiting notice is from (never
+  // what it says, and nothing is kept or sent anywhere), and sends one reply through the reply box the app gave it.
+
+  private fun showing(): List<StatusBarNotification> =
+    try { activeNotifications?.toList() ?: emptyList() } catch (e: Exception) { emptyList() }
+
+  private fun replyBox(sbn: StatusBarNotification): Pair<Notification.Action, RemoteInput>? {
+    val n = sbn.notification ?: return null
+    if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
+    for (a in n.actions ?: return null) {
+      val input = a.remoteInputs?.firstOrNull { it.allowFreeFormInput } ?: continue
+      return a to input
+    }
+    return null
+  }
+
+  fun replyChats(packages: Set<String>): List<Map<String, Any>> =
+    showing().filter { it.packageName in packages && !NotificationRules.neverRead(it.packageName) && replyBox(it) != null }
+      .map { sbn ->
+        val n = sbn.notification
+        val style = try { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(n) } catch (e: Exception) { null }
+        val group = style?.isGroupConversation == true || n.extras.getBoolean(Notification.EXTRA_IS_GROUP_CONVERSATION)
+        val title = style?.conversationTitle?.toString()?.takeIf { it.isNotBlank() }
+          ?: n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        mapOf("key" to sbn.key, "title" to title.take(120), "group" to group)
+      }
+
+  /** Sends `text` through the reply box of the notice with this key; throws a plain reason if it can't. */
+  fun sendReply(key: String, text: String): String {
+    val sbn = showing().firstOrNull { it.key == key && !NotificationRules.neverRead(it.packageName) }
+      ?: throw PhoneError("That message isn't in your notifications any more.")
+    val (action, input) = replyBox(sbn) ?: throw PhoneError("That chat has no reply box any more.")
+    val intent = Intent()
+    RemoteInput.addResultsToIntent(arrayOf(input), intent, Bundle().apply { putCharSequence(input.resultKey, text) })
+    try {
+      action.actionIntent.send(this, 0, intent)
+    } catch (e: Exception) {
+      throw PhoneError("The reply couldn't be sent.")
+    }
+    return "Reply sent"
   }
 
   private fun wanted(sbn: StatusBarNotification): Boolean {

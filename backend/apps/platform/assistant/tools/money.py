@@ -13,10 +13,15 @@ from . import Row, respond
 AREA = "Money"
 
 
-def payments_due(ctx) -> str:
+def payments_due(ctx, offset: int = 0) -> str:
     """Money due: this person's unpaid contribution dues to family funds, regular payments a book still has to make
     (workers' wages, rent and so on, and whether an approver has acknowledged them), and unpaid or overdue rent on properties
-    whose tenancies this person manages or may see."""
+    whose tenancies this person manages or may see. A contribution due is what a member owes a family fund; a payment
+    due is money a book has to pay out.
+
+    Args:
+        offset: Where the list continues, when an earlier answer said it was cut.
+    """
     from apps.departments.finance import recurring
     from apps.departments.finance.services import _day, my_finance
     from apps.departments.properties.presenters import tenancy_dict
@@ -56,4 +61,4 @@ def payments_due(ctx) -> str:
                     f"charge(s), {len(late)} overdue | total {total} {t['currency'] or prop.currency} | "
                     f"oldest due {first:%d %b %Y}")
             rows.append(Row(type="Property", id=str(prop.id), title=f"Rent at {prop.name}", text=text))
-    return respond(ctx, tool="payments_due", area=AREA, rows=rows, empty="No payments are due that this person can see.")
+    return respond(ctx, tool="payments_due", area=AREA, rows=rows, offset=offset, empty="No payments are due that this person can see.")

@@ -5,6 +5,155 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-28
+
+### Added
+
+- Record a family event from a chat: write `@ai record this`, or use the button at the top of the chat. FamilyAI writes a draft from
+  what was said, showing which message each fact came from.
+- Anyone in the chat can suggest a change to the draft. The person who asked adds it to the Timeline, choosing who it is about and
+  who can see it.
+- A death, a divorce or anything as sensitive is never added from a chat. The draft stays, to be finished on the Timeline.
+
+## [0.39.0] - 2026-12-28
+
+### Added
+
+- Write `@ai` and a question in a family chat, and FamilyAI answers there, for everyone in it.
+- It can prepare a task, an event or a reminder from the chat. Only the person who asked sees the whole card and can confirm it.
+
+### Security
+
+- In a chat FamilyAI uses only what every person in that chat may see, checked again just before it answers.
+- It isn't offered in chats with someone from Family Circle.
+
+## [0.38.0] - 2026-12-28
+
+### Added
+
+- In Easy mode, FamilyAI sends a family message straight away, with Undo.
+- In Easy mode it also places the call and presses Send or Save in the app it opened, if you allowed those permissions.
+- FamilyAI can answer a message from its own notification, without opening the app, if you allowed it to read notifications.
+
+### Changed
+
+- Outside Easy mode nothing changes: you still press Send and Call yourself.
+
+## [0.37.0] - 2026-12-28
+
+### Added
+
+- FamilyAI opens a place in the phone's own maps app, searches the web or YouTube, writes an email and saves a contact.
+- When it has done a kind of task in another app before, the phone repeats the steps it knows without asking the model. Only button
+  names are kept, on that phone.
+- A setting for a cheaper model that does the easy steps in other apps. It works with any provider and is off until you set it.
+
+## [0.36.0] - 2026-12-28
+
+### Added
+
+- When something is missing, such as when an event is, FamilyAI asks for it in one short question before it makes a card.
+- If you don't know yet, say so: the card leaves it blank, with a "Fill in the rest" button. It can't be confirmed until it's filled in.
+
+### Changed
+
+- A task category FamilyAI can't match is left for you to pick, instead of stopping the card.
+
+## [0.35.0] - 2026-12-28
+
+### Added
+
+- One FamilyAI card can add up to 20 of the same thing: people in a property or household, new family members, contacts, shopping
+  items, or calendar events. One Confirm adds them all, or none.
+- Each one can be corrected on the card, or left out.
+
+### Changed
+
+- Someone added to a property through FamilyAI is linked to them on the family list, when they are in the family.
+
+## [0.34.0] - 2026-12-28
+
+### Added
+
+- FamilyAI finds people by nickname, by a name as it sounds, by either word order or part of it. If two people fit, it asks which one.
+- It counts for you: how many, who hasn't, who has the most, and splits by person, status, branch or month.
+- It knows whose birthday is next, by day and month only.
+- When you correct a card it just made, the new card takes the old one's place, so nothing is done twice.
+- `python manage.py assistant_question_bank` scores 60 questions on a made-up family, so you can see how well your own model answers.
+
+### Changed
+
+- When a list is long, FamilyAI says the real total and that it isn't showing everything.
+- It chooses more carefully between a task, an event, a reminder and a family meeting, and gives a new task the category that fits.
+- An event moved to another time keeps its length.
+
+### Fixed
+
+- "Today" and "overdue" follow the person's own time zone.
+
+## [0.33.0] - 2026-12-28
+
+### Added
+
+- An Edit button on FamilyAI's cards: correct a name, a date, an amount or any other detail yourself, then confirm. In the family
+  app, FamilyAI's app and the console.
+- A plan's title and steps can be reworded before it starts.
+- FamilyAI is told what you corrected, so it doesn't repeat the mistake.
+
+### Fixed
+
+- Undoing an event that FamilyAI added didn't work.
+
+## [0.32.0] - 2026-12-28
+
+### Added
+
+- A FamilyAI plan can have up to 25 steps. Its spending limit and working time grow with them.
+
+### Changed
+
+- FamilyAI checks every step before it shows a plan. If something can't be done, it says what and why, and asks whether to do the rest.
+- A plan stops at the first step that can't be done, so nothing is spent on the ones after it. A step with nothing to do is passed over.
+- A card made by a plan waits 30 minutes instead of 10. The time it waits doesn't count against the plan.
+- Signing out stops a plan that is running.
+
+## [0.31.0] - 2026-12-28
+
+### Added
+
+- A question opened from a record says what it is about, with a way to ask about anything instead.
+
+### Fixed
+
+- "Ask about this" now works on funds, properties, households, businesses and contacts, which it silently left out of the answer.
+- FamilyAI in the console says when something belongs to someone's own account, which it can't see, instead of guessing.
+
+## [0.30.0] - 2026-12-28
+
+### Added
+
+- When FamilyAI changes something in the console, the page behind it loads again and shows it. If you are still typing there, it asks
+  first, so nothing you wrote is lost.
+
+## [0.29.0] - 2026-12-28
+
+### Added
+
+- The console's small FamilyAI chat lists your past chats.
+
+### Changed
+
+- It opens at its newest message, with the chat you last used on that page.
+- It knows which page and record you are looking at, checked again by the server.
+
+## [0.28.0] - 2026-12-28
+
+### Changed
+
+- FamilyAI has a card in More, with one page for everything: asking, what waits for you, briefings, reminders, memory, what it did,
+  what it may do, and the linked apps. It is no longer a tab or in Me, so the bottom bar has five places.
+- "Waiting for you" and "Your past questions" open by themselves instead of at the bottom of the Ask page.
+
 ## [0.27.0] - 2026-12-28
 
 ### Added

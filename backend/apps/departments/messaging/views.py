@@ -173,7 +173,7 @@ def _list_batch(rows, account) -> dict:
         where |= one
     unread = {}
     if where:
-        unread = dict(Message.objects.filter(where, kind=Message.Kind.TEXT).exclude(author=account)
+        unread = dict(Message.objects.filter(where, kind__in=[Message.Kind.TEXT, Message.Kind.AI]).exclude(author=account)
                       .values_list("conversation_id").annotate(n=Count("id")))
     others: dict = {}
     direct = [c.id for c in convs if c.kind != Conversation.Kind.GROUP]
@@ -235,9 +235,17 @@ def _conversation(conv, member, account, batch=None) -> dict:
             else None
         ),
         "created_at": conv.created_at,
+        # Whether @ai is offered to this person here (not in a chat with a Family Circle person).
+        **({} if batch else {"ai_available": _ai_offered(conv, member, account)}),
         # A Family Circle person in a one-to-one: family members see who they are.
         "circle": _circle_of_direct(conv, account, batch),
     }
+
+
+def _ai_offered(conv, member, account) -> bool:
+    from apps.platform.assistant import in_chat
+
+    return in_chat.offered(conv, member, account)
 
 
 def _circle_of_direct(conv, account, batch=None):
@@ -285,6 +293,11 @@ def _message(m, conv, account) -> dict:
         "mentions_everyone": False if hidden else m.mentions_everyone,
         "forwarded": getattr(m, "forwarded", False),
     }
+    if m.kind == "ai" and not hidden:
+        # FamilyAI's reply (@ai): who called it, its cards and any event draft, as this reader may see them.
+        from apps.platform.assistant import in_chat
+
+        data["ai"] = in_chat.present_message(m, account)
     if m.author_id == account.id:
         # "sent" until someone else has read it; we never claim delivery (§5.3). Two gold ticks in a
         # group only when everyone who could see it has read it.
@@ -496,7 +509,13 @@ class MessageListView(APIView):
             document_ids=d.get("document_ids") or [],
             poll=d.get("poll") or None,
         )
-        return Response(_message(_prefetch([message], conv, request.user)[0], conv, request.user), status=status.HTTP_201_CREATED)
+        data = _message(_prefetch([message], conv, request.user)[0], conv, request.user)
+        from apps.platform.assistant import in_chat
+
+        called = in_chat.on_message(message=message, conversation=conv, member=member, account=request.user)
+        if called:
+            data["ai_call"] = called  # only to the person who wrote it
+        return Response(data, status=status.HTTP_201_CREATED)
 
 
 class MarkReadView(APIView):
@@ -775,6 +794,8 @@ class LiveView(APIView):
     """One quick check while a chat is open: what changed since `after`, and who is typing."""
 
     def get(self, request, conversation_id):
+        from apps.platform.assistant import in_chat
+
         from . import chat
 
         conv, member = _ctx(request, conversation_id)
@@ -793,6 +814,8 @@ class LiveView(APIView):
             "messages": [_message(m, conv, request.user) for m in _prefetch(rows, conv, request.user)],
             "typing": [names.get(u, u) for u in typing_users],
             "reads": [] if services.is_observer(member) else chat.read_states(account=request.user, conversation=conv),
+            # FamilyAI is writing here; and why a call of yours got no answer (only you are told).
+            "ai": {"writing": in_chat.working(conv), "notice": in_chat.notice_for(conv, request.user)},
         })
 
 

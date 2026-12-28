@@ -3,13 +3,14 @@ page's own address, in the person's own session (Change, or Sensitive for money 
 
 from __future__ import annotations
 
+import datetime
 from decimal import Decimal, InvalidOperation
 
 from .. import office
 from ..changes import CHANGES, LISTS, PARTS, WHOSE, F, choices
-from . import Action, ActionError, Prepared, date, display, moment, text, when
+from . import Action, ActionError, Field, Prepared, date, display, local, member_options, members, moment, options, text, when
 from . import person as member
-from .relationship import find_person
+from .relationship import find_person, people_options
 
 MAX_PAGES = 10  # of 50 records each, looking for one by name
 SHOWN = 8
@@ -69,34 +70,45 @@ def _pick(rows: list[dict], said: str, what: str) -> tuple[str, str]:
     return found[0]
 
 
-def _record(deps, kind: str, said: str) -> tuple[str, str]:
+def _listed(deps, kind: str) -> list[dict]:
+    """The records of one kind this person can choose from."""
     from ..rules import _never_read
     from ..tools import Row, _entry
 
     listing = LISTS[kind]
-    for i, n in listing.also:  # "Whole family", also said as family or everyone
-        if " ".join(str(said or "").lower().split()) in {i, n.lower(), "everyone", "everybody", "the family", "the whole family"}:
-            return i, n
     rows = _rows(deps, listing.path, listing.key, listing.query)
     if listing.type:
         kept = {e.object_id for e in _never_read([_entry(Row(type=listing.type, id=str(r["id"]), title="", text=""))
                                                  for r in rows if r.get("id")])}
         rows = [r for r in rows if str(r.get("id")) in kept]
-    return _pick(rows + [{"id": i, "name": n} for i, n in listing.also], said, listing.what)
+    return rows + [{"id": i, "name": n} for i, n in listing.also]
 
 
-def _part(deps, kind: str, record_id: str, said: str) -> tuple[str, str]:
+def _record(deps, kind: str, said: str) -> tuple[str, str]:
+    for i, n in LISTS[kind].also:  # "Whole family", also said as family or everyone
+        if " ".join(str(said or "").lower().split()) in {i, n.lower(), "everyone", "everybody", "the family", "the whole family"}:
+            return i, n
+    return _pick(_listed(deps, kind), said, LISTS[kind].what)
+
+
+def _parts(deps, kind: str, record_id: str) -> tuple[list[dict], tuple[str, str] | None]:
+    """(those to choose from, or the only one there can be)."""
     from ..tools import pages
 
     part = PARTS[kind]
     data = pages.read(deps, part.path.format(id=record_id))
     held = data.get(part.key) if part.key and isinstance(data, dict) else data
     if isinstance(held, dict) and held.get("id"):  # there is only ever one, such as how a task repeats
-        return str(held["id"]), _title(held) or str(held.get("frequency") or "")
+        return [], (str(held["id"]), _title(held) or str(held.get("frequency") or ""))
     rows = pages._records(held)[0] if held else []
     if part.inside:
         rows = [{**x, "id": f"{r['id']}/{part.inside}/{x['id']}"} for r in rows for x in r.get(part.inside) or []]
-    return _pick(rows, said, part.what)
+    return rows, None
+
+
+def _part(deps, kind: str, record_id: str, said: str) -> tuple[str, str]:
+    rows, only = _parts(deps, kind, record_id)
+    return only or _pick(rows, said, PARTS[kind].what)
 
 
 def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:
@@ -106,8 +118,32 @@ def _of_fund(deps, fund_id: str, key: str, said: str) -> tuple[str, str]:
     return _pick(data.get(key) or [], said, "account in that fund" if key == "accounts" else "category in that fund")
 
 
+def _fund_options(deps, fund_id: str, key: str) -> tuple:
+    from ..tools import pages
+
+    return options(_named((pages.read(deps, f"finance/entities/{fund_id}/") or {}).get(key) or [])) if fund_id else ()
+
+
+_FUND_KEYS = {"fund_account": "accounts", "fund_category": "categories"}
+_KINDS = {"date": "date", "moment": "moment", "money": "number", "number": "number", "yes": "choice", "choice": "choice",
+          "budget": "lines", "words": "lines", "people": "many", "accounts": "many", "person": "choice", "account": "choice"}
+SHORT = 300  # a longer text gets a taller box
+DETAIL = "detail:"  # before a detail's name, so it is never taken for the record or the part
+
+
 def _split(value: str, by: str) -> list[str]:
     return [x.strip() for x in str(value).split(by) if x.strip()]
+
+
+def _same_length(deps, event_id: str, starts_at: str) -> datetime.datetime | None:
+    """When an event moved to `starts_at` ends if it lasts as long as before: moving only the start would stretch it.
+    None for an all-day event, whose days are changed by date."""
+    from apps.departments.calendars.services import get_event
+
+    event, _, _ = get_event(account=deps.account, event_id=event_id, family_group=deps.family_group)
+    if event.all_day:
+        return None
+    return datetime.datetime.fromisoformat(starts_at) + (event.ends_at - event.starts_at)
 
 
 def _value(f: F, said: str, *, deps, record_id: str):
@@ -183,9 +219,10 @@ class MakeChange(Action):
     code = "make_change"
     label = "Make a change"
     done = "Done"
+    may_have_blanks = True
     in_session = True  # prepared from, and sent through, the person's own signed-in session
 
-    def prepare(self, *, account, family_group, deps, change="", record="", part="", details=()) -> Prepared:
+    def prepare(self, *, account, family_group, deps, change="", record="", part="", details=(), blanks=False) -> Prepared:
         spec = CHANGES.get(str(change or "").strip())
         if spec is None:
             raise ActionError("There's no such change. Look them up with changes_i_can_prepare first.")
@@ -201,9 +238,9 @@ class MakeChange(Action):
         known = {f.name for f in spec.fields}
         if extra := set(given) - known:
             raise ActionError(f"{', '.join(sorted(extra))} can't be set here. It takes: {', '.join(f.name for f in spec.fields)}.")
-        missing = [f.name for f in spec.fields if f.required and f.name not in given]
-        if missing:
-            raise ActionError(f"Still needed: {', '.join(missing)}. Ask the person; never make them up.")
+        missing = [f for f in spec.fields if f.required and f.name not in given]
+        if missing and not blanks:
+            raise ActionError(f"Still needed: {', '.join(f.name for f in missing)}. Ask the person; never make them up.")
         if spec.method == "PATCH" and not set(given) - {"reason"} and not any(f.default for f in spec.fields):
             raise ActionError("Say what should change.")
         rows: list[tuple[str, str]] = []
@@ -230,8 +267,79 @@ class MakeChange(Action):
                 continue
             sent[f.name], shown = _value(f, said, deps=deps, record_id=record_id)
             rows.append((f.label, shown))
+        if change.strip() == "change_event" and "starts_at" in sent and "ends_at" not in sent:
+            if ends := _same_length(deps, record_id, sent["starts_at"]):
+                sent["ends_at"] = ends.isoformat()
+                rows.append(("Ends", when(ends)))
         return Prepared(title=spec.title, rows=rows, label=spec.title.rstrip("?"), done=spec.done, sensitive=spec.sensitive,
+                        missing=[f.label for f in missing],
                         values={"change": change.strip(), "id": record_id, "item": item_id, "sent": sent})
+
+    def fields(self, *, account, family_group, deps, inputs, values, chosen=None) -> list[Field]:
+        spec = CHANGES.get(values["change"])
+        if spec is None:
+            return []
+        of_fund = any(f.kind in _FUND_KEYS or f.kind == "budget" for f in spec.fields)
+        out, record_id = [], str((chosen or {}).get("record") or values["id"])
+        same = record_id == values["id"]
+        if spec.on:
+            choose = (people_options(account=account, family_group=family_group) if spec.on == "person"
+                      else options(_named(_listed(deps, spec.on))))
+            what = "person" if spec.on == "person" else LISTS[spec.on].what
+            out.append(Field("record", what[0].upper() + what[1:], record_id, "choice", choose, required=True, reload=bool(spec.part or of_fund)))
+        if spec.part:
+            rows, only = _parts(deps, spec.part, record_id)
+            what = PARTS[spec.part].what
+            out.append(Field("part", what[0].upper() + what[1:], values["item"] if same else only[0] if only else "", "choice",
+                             options([only] if only else _named(rows)), required=True, depends=True))
+        given = dict(str(line).partition("=")[::2] for line in inputs.get("details") or ())
+        given = {k.strip(): v.strip() for k, v in given.items()}
+        by_username = {a.username: str(a.id) for a in members(family_group)}
+        return out + [self._field(f, values["sent"], given, deps, record_id, same, by_username) for f in spec.fields]
+
+    @staticmethod
+    def _field(f: F, sent: dict, given: dict, deps, record_id: str, same: bool, by_username: dict) -> Field:
+        who = dict(account=deps.account, family_group=deps.family_group)
+        kind = _KINDS.get(f.kind) or ("choice" if f.kind in LISTS or f.kind in _FUND_KEYS else "long" if f.kind == "text" and f.limit > SHORT else "text")
+        value, choose = sent.get(f.name, ""), ()
+        depends = f.kind in _FUND_KEYS or f.kind == "budget"
+        if f.kind == "choice":
+            choose = options(choices(f).items())
+        elif f.kind == "yes":
+            value, choose = ("" if value == "" else "yes" if value else "no"), (("yes", "Yes"), ("no", "No"))
+        elif f.kind == "moment":
+            value = local(value)
+        elif f.kind == "numbers":
+            value = ", ".join(str(n) for n in value or ())
+        elif f.kind == "budget":
+            value = _split(given.get(f.name, ""), ";") if same else []
+        elif f.kind in ("person", "people"):
+            choose = people_options(**who)
+        elif f.kind == "account":
+            value, choose = by_username.get(value, ""), member_options(deps.account, deps.family_group, me="" if office.is_console(deps.account) else "You")
+        elif f.kind == "accounts":
+            value = [by_username[u] for u in value or () if u in by_username]
+            choose = member_options(deps.account, deps.family_group, me="" if office.is_console(deps.account) else "You")
+        elif f.kind in _FUND_KEYS:
+            value, choose = (value if same else ""), _fund_options(deps, record_id, _FUND_KEYS[f.kind])
+        elif f.kind in LISTS:
+            choose = options(_named(_listed(deps, f.kind)))
+        if kind in ("many", "lines"):
+            value = list(value or ())
+        elif not isinstance(value, str):
+            value = str(value)
+        return Field(DETAIL + f.name, f.label, value, kind, choose, required=f.required, depends=depends,
+                     extra=f.name not in sent and not f.required)
+
+    def corrected(self, inputs, values) -> dict:
+        spec = CHANGES[values["change"]]
+        by = {f.name: "," if f.kind in ("people", "accounts") else ";" for f in spec.fields}
+        details = []
+        for name, value in inputs.items():
+            if name.startswith(DETAIL) and value:
+                name = name.removeprefix(DETAIL)
+                details.append(f"{name}={by[name].join(value) if isinstance(value, list) else value}")
+        return {"change": values["change"], "record": inputs.get("record", ""), "part": inputs.get("part", ""), "details": details}
 
     def run(self, *, account, family_group, values, session=None) -> dict:
         from types import SimpleNamespace

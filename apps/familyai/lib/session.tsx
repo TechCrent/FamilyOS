@@ -17,6 +17,7 @@ import { subscribePaused } from "./paused";
 import { bindSessionKey, forgetSessionKey, loadSessionKey, newSessionKey } from "./deviceKey";
 import { clearCallPrefs } from "./callsPhone";
 import { clearAppPrefs } from "./useAppsPhone";
+import { clearRoutes } from "./routesPhone";
 import { clearWakePrefs } from "./wake";
 import { clearTextPrefs } from "./textsPhone";
 import { clearNotificationPrefs } from "./notificationsPhone";
@@ -98,6 +99,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await clearNotificationPrefs();
     await clearCallPrefs();
     await clearAppPrefs();
+    await clearRoutes();
     await clearWakePrefs();
     await forgetTourSeen();
   }, []);

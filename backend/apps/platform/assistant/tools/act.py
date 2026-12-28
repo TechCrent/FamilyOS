@@ -11,9 +11,10 @@ from ..pending import prepare
 
 
 def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
-                 priority: Literal["critical", "high", "normal", "low", "optional"] = "normal",
+                 priority: Literal["critical", "high", "medium", "low", "optional"] = "medium",
                  description: str = "", category: str = "") -> str:
-    """Prepare a card to create a task. Nothing happens unless the person taps Confirm.
+    """Prepare a card to create a task: work someone has to finish. Never for something people attend (prepare_event) or
+    a family or council meeting. Nothing happens unless the person taps Confirm.
 
     Args:
         title: The task, in a few words.
@@ -22,15 +23,20 @@ def prepare_task(ctx, title: str, assignee: str = "me", due_date: str = "",
         due_date: The due date as YYYY-MM-DD, or empty for none.
         priority: How important it is.
         description: Optional details.
-        category: Optional existing task category name.
+        category: Always the one that fits best: Finance (anything about money), Welfare (health, wellbeing, care),
+            Family (family matters, relatives, ceremonies), Household (chores, shopping), Maintenance (repairs),
+            Property, Educational (school, courses), Business, Administrative (papers, IDs, forms), Emergency, Project,
+            Personal (only when nothing else fits).
     """
     return prepare(ctx.deps, "create_task", dict(title=title, assignee=assignee, due_date=due_date,
                                                  priority=priority, description=description, category=category))
 
 
 def prepare_event(ctx, title: str, starts_at: str, ends_at: str = "", calendar: str = "", location: str = "",
-                  description: str = "", all_day: bool = False) -> str:
-    """Prepare a card to add a calendar event. Nothing happens unless the person taps Confirm.
+                  description: str = "", all_day: bool = False, leave_blank: bool = False) -> str:
+    """Prepare a card to add a calendar event: something that happens at a time and people attend. Not for work to
+    finish (prepare_task), nor for a family, council or committee meeting (schedule_meeting in prepare_change). Nothing
+    happens unless the person taps Confirm.
 
     Args:
         title: The event's title.
@@ -40,9 +46,11 @@ def prepare_event(ctx, title: str, starts_at: str, ends_at: str = "", calendar: 
         location: Optional place.
         description: Optional details.
         all_day: True for an all-day event.
+        leave_blank: True only when they don't know the time yet and said to go ahead: the card leaves it for them.
     """
     return prepare(ctx.deps, "add_event", dict(title=title, starts_at=starts_at, ends_at=ends_at, calendar=calendar,
-                                               location=location, description=description, all_day=all_day))
+                                               location=location, description=description, all_day=all_day,
+                                               leave_blank=leave_blank))
 
 
 def prepare_maintenance_report(ctx, property: str, category: str, description: str,
@@ -64,7 +72,7 @@ def prepare_maintenance_report(ctx, property: str, category: str, description: s
 
 def prepare_message(ctx, to: str, text: str) -> str:
     """Prepare a message to a family member. Nothing is sent: if the person taps Confirm, the conversation opens with
-    the text filled in and they press Send themselves.
+    the text filled in and they press Send themselves. Only when the result says "Send this message" is it being sent.
 
     Args:
         to: The family member's name.
@@ -74,7 +82,7 @@ def prepare_message(ctx, to: str, text: str) -> str:
 
 
 def prepare_tasks(ctx, titles: list[str], assignee: str = "me", due_date: str = "",
-                  priority: Literal["critical", "high", "normal", "low", "optional"] = "normal") -> str:
+                  priority: Literal["critical", "high", "medium", "low", "optional"] = "medium") -> str:
     """Prepare one card to create several tasks at once (2 to 20), all for the same person, due date and priority.
     Nothing happens unless the person taps Confirm.
 
@@ -156,7 +164,7 @@ def changes_i_can_prepare(ctx, area: str) -> str:
     return f"<data tool=\"changes_i_can_prepare\">{escape(explain(key, is_console(ctx.deps.account)))}\n(* is needed)</data>"
 
 
-def prepare_change(ctx, change: str, details: list[str], record: str = "", part: str = "") -> str:
+def prepare_change(ctx, change: str, details: list[str], record: str = "", part: str = "", leave_blank: bool = False) -> str:
     """Prepare a card for one of the changes from changes_i_can_prepare. Nothing happens unless the person taps
     Confirm. Use only what the person said or a record shows: if something needed is missing, ask for it.
 
@@ -165,8 +173,11 @@ def prepare_change(ctx, change: str, details: list[str], record: str = "", part:
         details: Each detail as name=value, like ["name=Tema house", "category=family_residence"].
         record: For a change to something that exists: its name, or its id from a page.
         part: Where the list says "part": which one inside that record, by name (the tenant, the account, the item).
+        leave_blank: True only when they were asked for what's missing and said to go ahead without it: the card
+            leaves those for them to fill in.
     """
-    return prepare(ctx.deps, "make_change", dict(change=change, record=record, part=part, details=details))
+    return prepare(ctx.deps, "make_change", dict(change=change, record=record, part=part, details=details,
+                                                 leave_blank=leave_blank))
 
 
 def _with_areas(fn):
@@ -176,9 +187,59 @@ def _with_areas(fn):
     return fn
 
 
-ACTION_TOOLS = [prepare_task, prepare_tasks, prepare_event, prepare_maintenance_report, prepare_message,
+def prepare_several_changes(ctx, change: str, items: list[str], details: list[str] | None = None, record: str = "", part: str = "") -> str:
+    """Prepare one card that makes the same change for several people or things at once (2 to 20), like adding three
+    occupants to a property or four items to the shopping. One Confirm does them all, or none. Only for these changes:
+    add_occupant, add_household_member, add_family_member, add_contact, add_shopping_item. Look the change up with
+    changes_i_can_prepare first. Nothing happens unless the person taps Confirm.
+
+    Args:
+        change: The change's name, like add_household_member.
+        items: One entry for each person or thing, its own details as name=value joined by " | ", like
+            "person_id=Ama Mensah | occupancy=relative".
+        details: What is the same for all of them, as name=value, like ["starts_on=2026-12-26"].
+        record: The household or property they go in, by name.
+        part: Where the list says "part": which one inside that record.
+    """
+    return prepare(ctx.deps, "make_changes", dict(change=change, record=record, part=part, details=details or [], items=items))
+
+
+def prepare_events(ctx, events: list[str], calendar: str = "") -> str:
+    """Prepare one card that adds several calendar events at once (2 to 20). One Confirm adds them all, or none.
+    Nothing happens unless the person taps Confirm. The family's Birthdays calendar already holds everyone's birthday
+    (day and month only, never the year or age) and cannot be added to: for birthdays, point the person to it instead.
+
+    Args:
+        events: One entry for each event, its details as name=value joined by " | ": title, starts_at
+            (YYYY-MM-DDTHH:MM), ends_at, location, description, all_day (yes), calendar.
+        calendar: The calendar's name for all of them; may be empty if the person has only one to choose.
+    """
+    return prepare(ctx.deps, "add_events", dict(events=events, calendar=calendar))
+
+
+def _with_areas(fn):
+    from ..changes import AREAS
+
+    fn.__doc__ = fn.__doc__.replace("{areas}", ", ".join(AREAS))
+    return fn
+
+
+def replace_earlier_card(ctx, words: str) -> str:
+    """Take back a card you made earlier in this conversation, because a new one corrects it ("no, make it Monday",
+    "give it to Yaw instead"). Call it in the same step as the tool that prepares the new card, so the same thing can't
+    be done twice. Never when they want something as well as the earlier card.
+
+    Args:
+        words: Words shown on the earlier card, enough to tell it from the others: its title and who it was for.
+    """
+    from ..pending import replace_earlier
+
+    return replace_earlier(ctx.deps, words)
+
+
+ACTION_TOOLS = [replace_earlier_card, prepare_task, prepare_tasks, prepare_event, prepare_maintenance_report, prepare_message,
                 prepare_payment_record, prepare_document_share, prepare_relationship,
-                _with_areas(changes_i_can_prepare), prepare_change]
+                _with_areas(changes_i_can_prepare), prepare_change, prepare_several_changes, prepare_events]
 
 
 # --- Phone actions (stage 3F): offered only in the FamilyAI app. The phone does them after Confirm. -------------
@@ -271,11 +332,54 @@ def quick_switch(ctx, panel: str) -> str:
     return prepare(ctx.deps, "quick_panel", dict(panel=panel))
 
 
+def show_on_map(ctx, place: str) -> str:
+    """Prepare a card to open a place in the phone's own maps app, where directions to it are one tap away.
+
+    Args:
+        place: The place or address, as the person said it.
+    """
+    return prepare(ctx.deps, "show_on_map", dict(place=place))
+
+
+def web_search(ctx, query: str, site: Literal["web", "youtube"] = "web") -> str:
+    """Prepare a card to open a web search, or a YouTube search, on the phone. To read the web yourself, use
+    look_up_online instead.
+
+    Args:
+        query: What to search for.
+        site: "web" or "youtube".
+    """
+    return prepare(ctx.deps, "web_search", dict(query=query, site=site))
+
+
+def write_email(ctx, to: str, body: str, subject: str = "") -> str:
+    """Prepare a card to write an email in the phone's mail app. Nothing is sent: the mail app opens with it written
+    and the person presses Send.
+
+    Args:
+        to: An email address, or a contact's name.
+        body: The email's text.
+        subject: Optional subject line.
+    """
+    return prepare(ctx.deps, "write_email", dict(to=to, body=body, subject=subject))
+
+
+def save_contact(ctx, name: str, number: str = "", email: str = "") -> str:
+    """Prepare a card to save a new contact on the phone, with a phone number, an email address or both.
+
+    Args:
+        name: The person's name.
+        number: Their phone number.
+        email: Their email address.
+    """
+    return prepare(ctx.deps, "save_contact", dict(name=name, number=number, email=email))
+
+
 PHONE_TOOLS = [phone_call, set_alarm, set_alarms, set_timer, phone_calendar_event, start_message, open_app,
-               quick_switch]
+               quick_switch, show_on_map, web_search, write_email, save_contact]
 
 
-def use_app(ctx, app: str, goal: str, steps: list[str]) -> str:
+def use_app(ctx, app: str, goal: str, steps: list[str], kind: str = "", fill: list[str] | None = None) -> str:
     """Prepare one card to do a task inside another app on the phone, by tapping and typing for the person, for
     things no other tool does (e.g. "send Ama the photo I took today on WhatsApp", "play Highlife on Spotify"). Any
     app on the phone except banking, mobile money, payment and password apps and Settings. After Confirm the phone does the
@@ -285,6 +389,8 @@ def use_app(ctx, app: str, goal: str, steps: list[str]) -> str:
         app: The app's name.
         goal: The task in one sentence, with every detail needed (who, what).
         steps: The plan in plain words, 2 to 10 short steps.
+        kind: A short name for this kind of task, like play_music or send_photo: the same name each time for the same kind of task. Leave empty if unsure.
+        fill: The exact words to type in the app for this task, in order, like the song to search for. Leave empty if none.
     """
     deps = ctx.deps
     if not deps.apps_ready:
@@ -294,7 +400,7 @@ def use_app(ctx, app: str, goal: str, steps: list[str]) -> str:
         deps.tool_calls += 1
         return ("<data tool=\"use_app\"><empty>This isn't set up on the phone yet. A button to set it up will be shown "
                 "under the answer: say so in one short sentence.</empty></data>")
-    return prepare(deps, "use_apps", dict(app=app, goal=goal, steps=steps))
+    return prepare(deps, "use_apps", dict(app=app, goal=goal, steps=steps, kind=kind, fill=fill or []))
 
 
 APP_TOOLS = [use_app]
@@ -335,25 +441,61 @@ def offer_background(ctx, minutes: int) -> str:
 BACKGROUND_TOOLS = [offer_background]
 
 
-def plan_task(ctx, goal: str, steps: list[str]) -> str:
+def plan_task(ctx, goal: str, steps: list[str], uses: list[str]) -> str:
     """Show the person a plan for a request that needs several steps, for example "find the document John sent last
     week, summarise it and prepare a message to Ama with the summary". Nothing runs until the person taps Start, and
     each step that changes anything gets its own card then. Use it only when the request needs more than one step
     that depends on another; for a single change, prepare its card directly. Don't prepare cards for the plan's
     steps yourself.
 
+    Before calling this, make sure every step can be done: look up each change with changes_i_can_prepare, and ask the
+    person for any needed detail that neither they nor an earlier step will give. Every step is checked: if one can't
+    be done, no plan is shown and you are told why.
+
     Args:
         goal: The request, in a few words of the person's own.
-        steps: 2 to 10 steps, in order, each one thing in plain words (for example "Find John's document from last
-            week", "Summarise it", "Prepare a message to Ama with the summary").
+        steps: 2 to 25 steps, in order, each one thing in plain words (for example "Find John's document from last
+            week", "Summarise it", "Prepare a message to Ama with the summary"). A step can prepare 3 cards at most.
+        uses: For each step, in the same order, the one thing it uses: a tool's name (like search_records or
+            prepare_message), a change's name from changes_i_can_prepare (like add_calendar), or "answer" for a step
+            that only works out or writes something from the steps before it. For a step nothing here can do, "none".
     """
     from ..multistep import plan
 
-    return plan(ctx.deps, goal, steps)
+    return plan(ctx.deps, goal, steps, uses)
+
+
+# --- Offered only while a step of a started plan runs -----------------------------------------------------------
+
+def step_cant_be_done(ctx, why: str) -> str:
+    """Stop the plan here, because this step can't be done or something it needs is missing or unclear. Nothing after
+    it runs. Call it as soon as you know, and don't try to work around it.
+
+    Args:
+        why: The reason in one plain sentence, for the person, with what they could give or do about it.
+    """
+    ctx.deps.tool_calls += 1
+    ctx.deps.stuck = " ".join(str(why or "").split()) or "it can't be done"
+    return "<data tool=\"step_cant_be_done\"><done>The plan stops here. Repeat the reason as your answer.</done></data>"
+
+
+def step_not_needed(ctx, why: str) -> str:
+    """Go on to the next step, because there turned out to be nothing for this one to do (for example, no task is
+    overdue, so there is none to change). Never for a step that can't be done.
+
+    Args:
+        why: The reason in one plain sentence, for the person.
+    """
+    ctx.deps.tool_calls += 1
+    ctx.deps.not_needed = " ".join(str(why or "").split()) or "There was nothing to do."
+    return "<data tool=\"step_not_needed\"><done>The plan goes on. Repeat the reason as your answer.</done></data>"
+
+
+STEP_TOOLS = [step_cant_be_done, step_not_needed]
 
 
 def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: list[int] | None = None,
-                     ring: bool = True) -> str:
+                     ring: bool = True, leave_blank: bool = False) -> str:
     """Prepare a card to remind the person of something. They are reminded the day before, 2 hours before, 10 minutes
     before and at the time itself, whichever are still to come. Nothing happens unless they tap Confirm.
 
@@ -364,8 +506,10 @@ def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: 
         minutes_before: Only when they say how long before: whole minutes, with 0 for the time itself ([60, 0] is an
             hour before and at the time). Leave empty for the usual times.
         ring: The phone rings and shows it over the whole screen at the time. False only when they want it quiet.
+        leave_blank: True only when they don't know the time yet and said to go ahead: the card leaves it for them.
     """
-    return prepare(ctx.deps, "set_reminder", dict(about=about, at=at, place=place, minutes_before=minutes_before, ring=ring))
+    return prepare(ctx.deps, "set_reminder", dict(about=about, at=at, place=place, minutes_before=minutes_before,
+                                                  ring=ring, leave_blank=leave_blank))
 
 
 REMINDER_TOOLS = [prepare_reminder]

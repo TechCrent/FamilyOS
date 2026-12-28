@@ -12,8 +12,9 @@ import datetime
 import re
 
 from django.conf import settings
+from django.utils import timezone
 
-from . import Action, ActionError, Prepared, moment, text, when
+from . import Action, ActionError, Field, Prepared, later_end, moment, text, when
 
 PHONE_TYPES = ("mobile", "personal_mobile", "phone", "landline", "whatsapp", "sms")
 
@@ -68,9 +69,10 @@ def international(value: str) -> str:
     return d
 
 
-def contact_number(*, account, family_group, name: str, prefer: str = "") -> tuple[str, str] | None:
+def contact_number(*, account, family_group, name: str, prefer: str = "", types=PHONE_TYPES,
+                   what: str = "phone number") -> tuple[str, str] | None:
     """(display name, number) of a family-app contact this person can see, by name; None if there is none, so the
-    phone looks in its own contacts. Several matches: ask which one."""
+    phone looks in its own contacts. Several matches: ask which one. `types`: the kind of channel wanted."""
     from apps.departments.contacts.services import serialize_record, visible_contact_records
 
     words = " ".join(str(name or "").split()).lower().split()
@@ -89,9 +91,9 @@ def contact_number(*, account, family_group, name: str, prefer: str = "") -> tup
         raise ActionError(f"More than one contact matches {name}: {names}. Ask which one.")
     record = exact[0] if exact else found[0]
     channels = [c for c in serialize_record(record=record, account=account, family_group=family_group)["channels"]
-                if c["channel_type"] in PHONE_TYPES and c.get("status", "current") == "current" and c["value"]]
+                if c["channel_type"] in types and c.get("status", "current") == "current" and c["value"]]
     if not channels:
-        raise ActionError(f"{record.identity.display_name} has no phone number you can see.")
+        raise ActionError(f"{record.identity.display_name} has no {what} you can see.")
 
     def rank(c):
         return (c["channel_type"] != prefer, not c.get("is_preferred"), not c.get("is_primary"))
@@ -115,6 +117,10 @@ def _number_row(who: dict) -> tuple[str, str]:
     return ("Number", "From your phone's contacts")
 
 
+def _to(values) -> Field:
+    return Field("to", "To", values["name"] or values["number"], required=True)
+
+
 class PhoneAction(Action):
     phone = True
 
@@ -136,6 +142,9 @@ class Call(PhoneAction):
                         rows=[("To", who["name"] or who["number"]), _number_row(who),
                               ("Note", "The phone app opens with the number. You press Call.")])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [_to(values)]
+
     def phone_step(self, values) -> dict:
         return {"do": "call", "name": values["name"], "number": dial_number(values["number"]),
                 "lookup": values["lookup"]}
@@ -156,6 +165,10 @@ class SetAlarm(PhoneAction):
         return Prepared(title="Set this alarm?", values={"hour": hour, "minute": minute, "label": name},
                         rows=[("Time", f"{hour:02d}:{minute:02d}")] + ([("Label", name)] if name else [])
                         + [("Note", "It's set in your phone's clock app straight away.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("time", "Time", f"{values['hour']:02d}:{values['minute']:02d}", "time", required=True),
+                Field("label", "Label", values["label"])]
 
     def phone_step(self, values) -> dict:
         return {"do": "alarm", "hour": values["hour"], "minute": values["minute"], "label": values["label"]}
@@ -192,6 +205,10 @@ class SetAlarms(PhoneAction):
                         + [("Note", "They're set in your phone's clock app straight away, and the card says how "
                                     "many worked.")])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("times", "Times", [f"{a['hour']:02d}:{a['minute']:02d}" for a in values["alarms"]], "lines", required=True),
+                Field("label", "Label", values["label"])]
+
     def phone_step(self, values) -> dict:
         return {"do": "alarms", "alarms": values["alarms"], "label": values["label"]}
 
@@ -216,6 +233,11 @@ class SetTimer(PhoneAction):
         return Prepared(title="Start this timer?", values={"seconds": total, "label": name},
                         rows=[("Length", length)] + ([("Label", name)] if name else [])
                         + [("Note", "It starts in your phone's clock app straight away.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("minutes", "Minutes", str(values["seconds"] // 60), "number"),
+                Field("seconds", "Seconds", str(values["seconds"] % 60), "number"),
+                Field("label", "Label", values["label"])]
 
     def phone_step(self, values) -> dict:
         return {"do": "timer", "seconds": values["seconds"], "label": values["label"]}
@@ -244,6 +266,20 @@ class PhoneCalendarEvent(PhoneAction):
             + [("Note", "Your phone's calendar opens with this filled in. You save it there. "
                         "Family calendars are in the family app.")])
 
+    @staticmethod
+    def _at(ms: int) -> str:
+        return f"{datetime.datetime.fromtimestamp(ms / 1000, tz=timezone.get_current_timezone()):%Y-%m-%dT%H:%M}"
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("title", "Title", values["title"], required=True),
+                Field("starts_at", "Starts", self._at(values["begin"]), "moment", required=True),
+                Field("ends_at", "Ends", self._at(values["end"]), "moment", required=True),
+                Field("location", "Place", values["location"], extra=not values["location"]),
+                Field("description", "Details", values["description"], "long", extra=not values["description"])]
+
+    def corrected(self, inputs, values) -> dict:
+        return later_end(inputs, {"starts_at": self._at(values["begin"]), "ends_at": self._at(values["end"])})
+
     def phone_step(self, values) -> dict:
         return {"do": "calendar", **{k: values[k] for k in ("title", "begin", "end", "location", "description")}}
 
@@ -261,13 +297,133 @@ class StartMessage(PhoneAction):
         return Prepared(title=f"Start this {'WhatsApp message' if app == 'whatsapp' else 'text message'}?",
                         values=values,
                         rows=[("To", who["name"] or who["number"]), _number_row(who), ("Message", body),
-                              ("Note", f"Nothing is sent. {'WhatsApp' if app == 'whatsapp' else 'Messages'} opens "
-                                       "with this text, and you press Send.")])
+                              ("Note", f"{'WhatsApp' if app == 'whatsapp' else 'Messages'} opens with this text, "
+                                       "and you press Send. If their message is waiting in your notifications, "
+                                       "this is sent as a reply there.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [_to(values), Field("text_", "Message", values["text"], "long", required=True),
+                Field("app", "With", values["app"], "choice", (("sms", "Text message"), ("whatsapp", "WhatsApp")), required=True)]
 
     def phone_step(self, values) -> dict:
         number = international(values["number"]) if values["app"] == "whatsapp" else dial_number(values["number"])
         return {"do": "message", "app": values["app"], "name": values["name"], "number": number,
                 "lookup": values["lookup"], "text": values["text"]}
+
+
+# Android's own hand-over for a few more things. The phone builds each address itself from these checked words, with fixed
+# templates (never from an address or app name the AI supplies); everything is encoded there.
+EMAIL = re.compile(r"[^@\s<>,;\"'\\()\[\]]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9.-]{0,188}[A-Za-z0-9])?\.[A-Za-z]{2,24}")
+CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+
+
+def clean(value, *, what: str, limit: int, required: bool = True) -> str:
+    """Words for the phone: no control characters, never longer than `limit`."""
+    return text(CONTROL.sub(" ", str(value or "")), what=what, limit=limit, required=required)
+
+
+def email_address(value) -> str:
+    v = str(value or "").strip()
+    return v if EMAIL.fullmatch(v) else ""
+
+
+class Maps(PhoneAction):
+    code = "show_on_map"
+    label = "Show on the map"
+    easy = "always"
+    done = "Maps opened"
+
+    def prepare(self, *, account, family_group, place="", **kw) -> Prepared:
+        where = clean(place, what="place", limit=200)
+        return Prepared(title="Open this on the map?", values={"place": where}, rows=[("Place", where)])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("place", "Place", values["place"], required=True)]
+
+    def phone_step(self, values) -> dict:
+        return {"do": "maps", "place": values["place"]}
+
+
+class WebSearch(PhoneAction):
+    code = "web_search"
+    label = "Search the web"
+    easy = "always"
+    done = "Search opened"
+
+    def prepare(self, *, account, family_group, query="", site="web", **kw) -> Prepared:
+        words = clean(query, what="search", limit=200)
+        where = "youtube" if str(site or "").strip().lower() == "youtube" else "web"
+        return Prepared(title="Search YouTube?" if where == "youtube" else "Search the web?",
+                        values={"query": words, "site": where}, rows=[("Search", words)])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("query", "Search", values["query"], required=True)]
+
+    def phone_step(self, values) -> dict:
+        return {"do": "search", "query": values["query"], "site": values["site"]}
+
+
+class WriteEmail(PhoneAction):
+    code = "write_email"
+    label = "Write an email"
+    done = "Email ready to send"
+
+    def prepare(self, *, account, family_group, to="", subject="", body="", **kw) -> Prepared:
+        who = clean(to, what="person or email address", limit=120)
+        address, shown = email_address(who), ""
+        if not address:
+            hit = contact_number(account=account, family_group=family_group, name=who, types=("email",),
+                                 what="email address")
+            if hit is None or not email_address(hit[1]):
+                raise ActionError(f"I don't have an email address for {who}. Ask for their address.")
+            shown, address = hit[0], hit[1].strip()
+        title = clean(subject, what="subject", limit=200, required=False)
+        message = clean(body, what="email", limit=3000)
+        return Prepared(title="Write this email?", values={"name": shown, "email": address, "subject": title,
+                                                           "body": message},
+                        rows=[("To", shown or address)] + ([("Subject", title)] if title else [])
+                        + [("Email", message), ("Note", "Your mail app opens with this written. You press Send.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("to", "To", values["name"] or values["email"], required=True),
+                Field("subject", "Subject", values["subject"], extra=not values["subject"]),
+                Field("body", "Email", values["body"], "long", required=True)]
+
+    def phone_step(self, values) -> dict:
+        return {"do": "email", "to": values["email"], "subject": values["subject"], "body": values["body"]}
+
+
+class SaveContact(PhoneAction):
+    code = "save_contact"
+    label = "Save a contact"
+    done = "Contact ready to save"
+
+    def prepare(self, *, account, family_group, name="", number="", email="", **kw) -> Prepared:
+        who = clean(name, what="name", limit=100)
+        digits = ""
+        if str(number or "").strip():
+            if not looks_like_number(str(number)):
+                raise ActionError("That isn't a phone number.")
+            digits = dial_number(str(number))
+        mail = ""
+        if str(email or "").strip():
+            mail = email_address(email)
+            if not mail:
+                raise ActionError("That isn't an email address.")
+        if not digits and not mail:
+            raise ActionError("Give a phone number or an email address to save.")
+        return Prepared(title="Save this contact?", values={"name": who, "number": digits, "email": mail},
+                        rows=[("Name", who)] + ([("Number", digits)] if digits else [])
+                        + ([("Email", mail)] if mail else [])
+                        + [("Note", "Your contacts app opens with this filled in. You press Save.")])
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("name", "Name", values["name"], required=True),
+                Field("number", "Number", values["number"], extra=not values["number"]),
+                Field("email", "Email", values["email"], extra=not values["email"])]
+
+    def phone_step(self, values) -> dict:
+        return {"do": "contact", "name": values["name"], "number": values["number"], "email": values["email"]}
 
 
 class OpenApp(PhoneAction):
@@ -287,6 +443,9 @@ class OpenApp(PhoneAction):
             raise ActionError(f"FamilyAI never opens {chosen[1]}.")
         return Prepared(title=f"Open {chosen[1]}?", values={"app": chosen[0]}, rows=[("App", chosen[1])])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("app", "App", APPS.get(values["app"]) or values["app"].removeprefix(NAMED), required=True)]
+
     def phone_step(self, values) -> dict:
         return {"do": "open", "app": values["app"]}
 
@@ -303,8 +462,8 @@ class UseApps(PhoneAction):
     label = "Use an app for you"
     done = "Done in the app"
 
-    def prepare(self, *, account, family_group, app="", goal="", steps=None, **kw) -> Prepared:
-        from ..use_apps import blocked
+    def prepare(self, *, account, family_group, app="", goal="", steps=None, kind="", fill=None, **kw) -> Prepared:
+        from ..use_apps import blocked, route_kind, route_fill
 
         chosen = app_choice(app)
         if chosen is None:
@@ -317,17 +476,23 @@ class UseApps(PhoneAction):
         if not steps:
             raise ActionError("List the steps.")
         return Prepared(title=f"Use {name} for you?", values={"app": key, "app_name": name, "goal": goal,
-                                                                   "steps": steps},
+                                                                   "steps": steps, "kind": route_kind(kind),
+                                                                   "fill": route_fill(fill)},
                         rows=[("App", name), ("Task", goal), ("Steps", "; ".join(steps)),
                               ("Note", "FamilyAI does the steps while a banner shows; tap Stop on it any time. "
                                        "Before anything final, like sending, it asks you again.")])
 
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        return [Field("app", "App", values["app_name"], required=True),
+                Field("goal", "Task", values["goal"], "long", required=True),
+                Field("steps", "Steps", values["steps"], "lines", required=True)]
+
     def phone_step(self, values) -> dict:
-        return {"do": "use_apps", "app": values["app"], "app_name": values["app_name"]}
+        # `kind` and `fill` let the phone replay a route it remembers (use_apps.py); `goal` lets it keep names out.
+        return {"do": "use_apps", "app": values["app"], "app_name": values["app_name"], "goal": values["goal"],
+                "kind": values.get("kind", ""), "fill": values.get("fill", [])}
 
     def run(self, *, account, family_group, values) -> dict:
-        from django.utils import timezone
-
         now = timezone.now().isoformat()
         return {"phone": self.phone_step(values), "label": self.label,
                 "agent": {"started": now, "last_at": now, "acted": 0, "count": 0, "package": "", "history": [],
@@ -359,6 +524,22 @@ class QuickPanel(PhoneAction):
         return {"do": "panel", "panel": values["panel"]}
 
 
+# Steps whose last move (placing the call, pressing Send or Save) the phone makes itself in Easy mode; outside Easy
+# mode the person makes it. Paying, transferring money and deleting are never here: they always ask.
+FINISHING = frozenset({"call", "message", "email", "contact"})
+
+
+def finish_in_easy_mode(result, *, card, account, family_group) -> None:
+    """Called by Confirm. Easy mode is checked here again, never taken from the AI or only from the card."""
+    step = result.get("phone") if isinstance(result, dict) else None
+    if not isinstance(step, dict) or step.get("do") not in FINISHING or not card.get("easy"):
+        return
+    from ..pending import easy_mode
+
+    if easy_mode(account, family_group):
+        step["finish"] = True
+
+
 PHONE_ACTIONS = (Call(), SetAlarm(), SetAlarms(), SetTimer(), PhoneCalendarEvent(), StartMessage(), OpenApp(),
-                 QuickPanel())
+                 QuickPanel(), Maps(), WebSearch(), WriteEmail(), SaveContact())
 APP_ACTIONS = (UseApps(),)

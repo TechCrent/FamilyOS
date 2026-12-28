@@ -4,7 +4,7 @@ without an account (children, those who have died) can be linked too."""
 
 from __future__ import annotations
 
-from . import Action, ActionError, Prepared
+from . import Action, ActionError, Field, Prepared, options
 
 # How `person` is related to `other`: (the stored type, whether `person` is the "from" side, the word on the card).
 RELATIONS = {
@@ -25,6 +25,23 @@ RELATIONS = {
 }
 
 
+def people_options(*, account, family_group) -> tuple[tuple[str, str], ...]:
+    """Everyone on the family's list this person may see, to choose from."""
+    from apps.departments.families import services as families
+    from apps.platform.common.exceptions import PermissionDeniedError
+    from apps.platform.identity.models import Person
+
+    out = []
+    for p in Person.objects.filter(id__in=families.family_person_ids(family_group), is_archived=False):
+        try:
+            seen = families.visible_person(account, family_group, p.id)
+        except PermissionDeniedError:
+            continue
+        other = seen.legal_name if seen.legal_name and seen.legal_name != seen.display_name else ""
+        out.append((str(p.id), f"{seen.display_name} ({other})" if other else seen.display_name))
+    return tuple(sorted(out, key=lambda x: x[1].lower()))
+
+
 def find_person(*, account, family_group, name: str):
     """Anyone on the family's list this person may see, by name."""
     from apps.departments.families import services as families
@@ -37,16 +54,19 @@ def find_person(*, account, family_group, name: str):
             raise ActionError("Say both people's names.")
         return families.visible_person(account, family_group, account.person_id)
     people = Person.objects.filter(id__in=families.family_person_ids(family_group), is_archived=False)
-    words = said.lower().split()
-    found = []
-    for p in people:
-        if all(w in f"{p.display_name} {p.legal_name}".lower().split() for w in words):
-            try:
-                found.append(families.visible_person(account, family_group, p.id))
-            except PermissionDeniedError:
-                continue
-    if len(found) > 1:  # the whole name settles it: "Ama Mensah" isn't "Ama Mensah Owusu"
-        found = [p for p in found if said.lower() in (p.display_name.lower(), p.legal_name.lower())] or found
+    from ..matching import best
+
+    found, seen = [], []
+    for p in people.prefetch_related("name_variations"):
+        if str(p.id) == said:  # chosen from a list
+            return families.visible_person(account, family_group, p.id)
+        try:
+            seen.append((families.visible_person(account, family_group, p.id),
+                         [x for x in [p.display_name, p.legal_name, p.preferred_name, *(v.name for v in p.name_variations.all())] if x]))
+        except PermissionDeniedError:
+            continue
+    # Nicknames, voice spellings, either word order and part of a name all count; "Ama Mensah" isn't "Ama Mensah Owusu".
+    found, _close = best(said, seen)
     if not found:
         raise ActionError(f"Nobody called {said} is on the family list.")
     if len(found) > 1:
@@ -93,6 +113,14 @@ class AddRelationship(Action):
         return Prepared(title="Add this relationship?", rows=rows, values={
             "from_person_id": str(one.id), "to_person_id": str(two.id), "relationship_type": kind,
             "about": str(a.id), "label": f"{a.display_name}, {word} of {b.display_name}"})
+
+    def fields(self, *, account, family_group, inputs, values) -> list[Field]:
+        people = people_options(account=account, family_group=family_group)
+        other = next(values[k] for k in ("from_person_id", "to_person_id") if values[k] != values["about"])
+        relation = str(inputs.get("relation") or "").strip().lower().replace("-", "_").replace(" ", "_")
+        return [Field("person", "Person", values["about"], "choice", people, required=True),
+                Field("relation", "Is the", relation, "choice", options((k, word[0].upper() + word[1:]) for k, (_, _, word) in RELATIONS.items()), required=True),
+                Field("other", "Of", other, "choice", people, required=True)]
 
     def run(self, *, account, family_group, values) -> dict:
         from apps.departments.families.services import record_relationship

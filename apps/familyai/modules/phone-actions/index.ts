@@ -15,6 +15,21 @@ type Native = {
   timer(seconds: number, label: string): Promise<string>;
   calendar(title: string, begin: number, end: number, location: string, description: string): Promise<string>;
   sms(number: string, text: string): Promise<string>;
+  /** Android's own hand-overs. Each address is built on the phone from a fixed template, and opens in the phone's own app. */
+  maps(place: string): Promise<string>;
+  webSearch(query: string, site: string): Promise<string>;
+  email(to: string, subject: string, body: string): Promise<string>;
+  addContact(name: string, number: string, email: string): Promise<string>;
+  /** Easy mode: places the call (needs the call permission), only while the phone is unlocked. */
+  callNow(number: string): Promise<string>;
+  /** Easy mode: presses Send or Save in the app that just opened, only while unlocked and never in a blocked app. */
+  pressOnce?(button: "send" | "save", app: "whatsapp" | "sms" | "email" | "contact", proof: string, blocked: string[]): Promise<string>;
+  /** Who each waiting message notice with a reply box is from, for one kind of app: never what they say. */
+  noticeChats(app: string): Promise<{ key: string; title: string; group: boolean }[]>;
+  /** Sends `text` through that notice's reply box. */
+  noticeReply(key: string, text: string): Promise<string>;
+  /** The installed version of an app, for remembered routes. */
+  appVersion?(pkg: string): string;
   whatsapp(number: string, text: string): Promise<string>;
   /** `off`: packages the person turned off for FamilyAI. */
   openApp(app: string, off: string[]): Promise<string>;

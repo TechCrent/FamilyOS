@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { Gavel, Handshake, AppWindow, BarChart3, BookOpen, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
+import { Gavel, Handshake, AppWindow, BarChart3, BookOpen, Bot, LayoutDashboard, ListChecks, Briefcase, Building2, Calendar, CircleUser, Contact, Eye, FileText, GraduationCap, HandHeart, House, Lock, ScrollText, Search, Stamp, Users } from "lucide-react-native";
 import { ShieldCheck, UserRoundPlus } from "lucide-react-native";
 import { Children, type ReactNode } from "react";
 import { Text, useWindowDimensions, View } from "react-native";
@@ -46,6 +46,7 @@ export default function MoreScreen() {
     <Screen title="More">
       <SectionHead title="Today" />
       <Tiles>
+        <Tile tour="more.ai" icon={Bot} title="FamilyAI" meta="Ask, briefings, reminders and memory" onPress={() => router.push("/ai")} />
         <Tile tour="more.search" icon={Search} title="Search" meta="Everything you can see, in one place" onPress={() => router.push("/search")} />
         <Tile tour="more.calendar" icon={Calendar} title="Calendar" meta="Your month, events and replies" onPress={() => router.push("/calendar")} />
         <Tile tour="more.approvals" icon={Stamp} title="Approvals" meta="Requests waiting for your decision" onPress={() => router.push("/approvals")} />
