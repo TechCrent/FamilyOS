@@ -26,6 +26,7 @@ from apps.platform.audit.services import record_audit
 from apps.platform.authn.permissions import IsAuthenticatedAndUnlocked
 from apps.platform.authn.policy import require_console_step_up
 from apps.platform.common.exceptions import ValidationPlatformError
+from apps.platform.notifications.brand import preview_head
 from apps.surfaces.permissions import ConsoleSurfaceOnly
 
 from . import app_file, links, services
@@ -96,6 +97,7 @@ class _Public(APIView):
 
 def _page(html: str, status: int = 200) -> HttpResponse:
     response = HttpResponse(html, status=status)
+    response["X-Robots-Tag"] = "noindex, nofollow"
     response["Cache-Control"] = "no-store"
     response["Referrer-Policy"] = "no-referrer"
     return response
@@ -103,7 +105,8 @@ def _page(html: str, status: int = 200) -> HttpResponse:
 
 class GetAppsView(_Public):
     def get(self, request, token):
-        return _page(links.page(token)) if links.works(token) else _page(links.ended(), 404)
+        head = preview_head(request, "apps")
+        return _page(links.page(token, head)) if links.works(token) else _page(links.ended(head), 404)
 
 
 class GetAppFileView(_Public):

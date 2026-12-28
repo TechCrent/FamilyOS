@@ -19,6 +19,9 @@ import { PhoneLockSetting } from "@/design/PhoneLockSetting";
 import { PushToggle } from "@/design/PushToggle";
 import { ExportSheet } from "@/design/ExportSheet";
 import { MutedList } from "@/design/MutedList";
+import { PhoneAccess } from "@/design/PhoneAccess";
+import { AlarmSettings } from "@/design/AlarmSettings";
+import { BirthdayToggle } from "@/design/BirthdayToggle";
 import { QuietHours } from "@/design/QuietHours";
 import { FormSheet } from "@/design/forms";
 import { RecoveryEmail } from "@/design/RecoveryEmail";
@@ -167,6 +170,10 @@ export default function MeScreen() {
 
       <SectionHead title="Quiet hours" />
       <QuietHours />
+      <AlarmSettings />
+
+      <BirthdayToggle />
+      <PhoneAccess />
 
       <SectionHead title="Muted" />
       <MutedList />

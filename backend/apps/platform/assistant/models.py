@@ -427,7 +427,13 @@ class AssistantReminder(UUIDPrimaryKeyModel):
     # Kept to ask again when usage refreshes (C67); emptied once it's asked or not wanted.
     question = models.CharField(max_length=1000, blank=True, default="")
     remind_at = models.DateTimeField()
+    # How long before `remind_at` it comes (notifications/lead.py), where it is about, and the app whose
+    # phone also rings like an alarm at the time ("" = it doesn't).
+    minutes = models.JSONField(default=list, blank=True)
+    place = models.CharField(max_length=300, blank=True, default="")
+    ring = models.CharField(max_length=12, blank=True, default="")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.SCHEDULED)
+    # The last of its notices; all of them name it as their source.
     notification = models.ForeignKey("notifications.Notification", null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="+")
     action = models.ForeignKey(PendingAction, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

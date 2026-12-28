@@ -1132,13 +1132,18 @@ def email_handoff(*, account, address: str, handoff: str) -> bool:
     circle = account.realm == "outside"
     app = settings.CIRCLE_APP_NAME if circle else "FamilyOS"
     link = "I have a sign-in code" if circle else "I have a handoff code"
+    from apps.platform.notifications.email_design import Mail
+
+    mail = Mail(
+        heading=f"Your {app} account is ready", brand="circle" if circle else "family", tone="security",
+        paragraphs=[f"Hello {account.person.display_name},",
+                    f"In the app, tap \"{link}\" and enter your username and the one-time code below. "
+                    "You'll be shown your password once, so keep it safe."],
+        facts=[("Username", account.username)], code=handoff, code_label="Your one-time code",
+        after=["The code works once. Don't share it with anyone.", "Weren't expecting this? Ignore this email."],
+        preheader=f"Your {app} account is ready.")
     try:
-        channels.send_email(address.strip(), f"Your {app} account", (
-            f"Hello {account.person.display_name},\n\n"
-            f"Your {app} account is ready.\n\n"
-            f"Username: {account.username}\nOne-time code: {handoff}\n\n"
-            f"In the app, tap \"{link}\" and enter both. You'll be shown your password once, so keep it safe.\n\n"
-            "The code works once. Don't share it with anyone. If you weren't expecting this, ignore this email."))
+        channels.send_email(address.strip(), f"Your {app} account", mail=mail)
     except channels.ChannelError:
         return False
     return True

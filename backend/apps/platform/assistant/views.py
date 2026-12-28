@@ -548,6 +548,14 @@ class RemindersView(APIView):
 class ReminderItemView(APIView):
     permission_classes = FAMILY_OR_CONSOLE
 
+    def patch(self, request, reminder_id):
+        """{"ring": true or false}: whether the phone rings for this one, in the app it was asked from."""
+        from . import proactive
+
+        return Response(proactive.set_ring(account=request.user, family_group=resolve_family_group(request),
+                                           reminder_id=reminder_id, on=request.data.get("ring") is True,
+                                           session=getattr(request, "auth_session", None)))
+
     def delete(self, request, reminder_id):
         from . import proactive
 

@@ -1,6 +1,6 @@
-from django.urls import path
+from django.urls import path, re_path
 
-from . import views
+from . import feed_views, google_views, views
 
 urlpatterns = [
     path("calendars/", views.CalendarListCreateView.as_view(), name="calendars"),
@@ -25,6 +25,15 @@ urlpatterns = [
     path("availability/", views.AvailabilityView.as_view(), name="calendar-availability"),
     path("suggest/", views.SuggestView.as_view(), name="calendar-suggest"),
     path("tasks-due/", views.TasksDueView.as_view(), name="calendar-tasks-due"),
+    path("feeds/", feed_views.FeedListCreateView.as_view(), name="calendar-feeds"),
+    path("feeds/<uuid:feed_id>/", feed_views.FeedDetailView.as_view(), name="calendar-feed-detail"),
+    path("feeds/<uuid:feed_id>/renew/", feed_views.FeedRenewView.as_view(), name="calendar-feed-renew"),
+    re_path(r"^feed/(?P<secret>[A-Za-z0-9_-]{20,100})\.ics$", feed_views.FeedFileView.as_view(), name="calendar-feed-file"),
+    path("google/", google_views.GoogleStatusView.as_view(), name="calendar-google"),
+    path("google/start/", google_views.GoogleStartView.as_view(), name="calendar-google-start"),
+    path("google/claim/", google_views.GoogleClaimView.as_view(), name="calendar-google-claim"),
+    path("google/sync/", google_views.GoogleSyncView.as_view(), name="calendar-google-sync"),
+    path("google/callback/", google_views.GoogleCallbackView.as_view(), name="calendar-google-callback"),
     path("export.ics", views.ExportView.as_view(), name="calendar-export"),
     path("rsvp/", views.GuestRsvpView.as_view(), name="calendar-guest-rsvp"),
     path("invitations/mine/", views.MyInvitationsView.as_view(), name="calendar-my-invitations"),

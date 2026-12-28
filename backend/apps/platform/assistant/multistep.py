@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
+from . import zone
 from .models import AssistantTask, AssistantTaskEvent, PendingAction
 
 log = logging.getLogger(__name__)
@@ -362,8 +363,7 @@ def _phone_unreported(pa: PendingAction, now) -> bool:
 
 
 def _step_question(task: AssistantTask) -> str:
-    now = timezone.localtime()
-    lines = [f"(Now: {now:%A %d %B %Y, %H:%M}, {timezone.get_current_timezone_name()}.)",
+    lines = [zone.now_line(task.account),
              f"The person asked: {task.goal}", "The plan they started:"]
     from . import memory
 

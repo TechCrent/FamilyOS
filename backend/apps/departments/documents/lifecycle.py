@@ -429,7 +429,7 @@ def flag_due(today=None) -> int:
         for person in {p.id: p for p in people if p is not None}.values():
             create_notification(recipient=person, department="D11", family_group=doc.family_group,
                                 title=f"Retention period ended: {doc.title}", body="Decide whether to keep it longer or dispose of it.",
-                                locked_preview="Records review")
+                                locked_preview="Records review", opens=("Document", doc.id))
         count += 1
     return count
 

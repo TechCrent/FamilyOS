@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import { PageStack } from "@/design/PageStack";
@@ -17,8 +17,12 @@ import { PushListener } from "@/design/PushListener";
 import { PausedScreen } from "@/design/PausedScreen";
 import { TourProvider } from "@/design/Tour";
 import { UpdateAsk } from "@/design/UpdateAsk";
+import { NoticesAsk } from "@/design/NoticesAsk";
 import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
+import { AlarmAsk } from "@/design/AlarmAsk";
+import { useRingKeeper } from "@/lib/rings";
+import { useZoneKeeper } from "@/lib/zone";
 import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
 
 lockPhonesUpright();
@@ -68,11 +72,18 @@ function useSessionGate() {
 let copies = 0;
 const fresh = () => String((copies += 1));
 
+function RingKeeper() {
+  useRingKeeper();
+  useZoneKeeper();
+  return null;
+}
+
 function RootStack() {
   const { colors } = useTheme();
   const status = useSessionGate();
   const { firstTime, twoStepBlocked } = useSession();
   const otherApp = useOtherAppInstalled();
+  const [noticesSettled, setNoticesSettled] = useState(false);
   const light = colors.bg !== "#090909";
   if (status === "loading") {
     return (
@@ -99,7 +110,10 @@ function RootStack() {
         <PageStack.Screen name="viewer" options={{ animation: "fade", contentStyle: { backgroundColor: "#000000" } }} />
       </PageStack>
       <PushListener />
-      <TourOffer homePath="/home" />
+      <RingKeeper />
+      <NoticesAsk homePath="/home" onSettled={() => setNoticesSettled(true)} />
+      <TourOffer homePath="/home" wait={!noticesSettled} />
+      <AlarmAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked} />
       <PhoneLockOffer />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />
       {/* C82: the screens stay mounted (navigation needs them); the notice covers them while the other app is here. */}

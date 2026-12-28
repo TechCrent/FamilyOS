@@ -16,6 +16,8 @@ import { Status } from "@/components/ui/Status";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { formatDate, formatTime, labelFor, statusTone } from "@/lib/format";
 import { DATE_MIN, dateMax } from "@/lib/dates";
+import { directionsTo } from "@/lib/directions";
+import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { addEach, usePersonNames } from "@/lib/addMany";
 
@@ -60,12 +62,6 @@ function call<T>(path: string, method = "GET", body?: unknown) {
 
 function when(iso: string) {
   return new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-}
-
-function minutesLabel(m: number) {
-  if (m >= 1440) return `${m / 1440} day${m / 1440 === 1 ? "" : "s"}`;
-  if (m >= 60) return `${m / 60} hour${m / 60 === 1 ? "" : "s"}`;
-  return `${m} minutes`;
 }
 
 export function ConflictNote({ conflicts }: { conflicts: Conflict[] }) {
@@ -173,12 +169,9 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
     void askForm({
       title: "Reminders",
       submitLabel: "Save",
-      fields: [{
-        name: "minutes", label: "Minutes before", type: "text", defaultValue: ev.reminder_minutes.join(", "),
-        help: "Comma-separated. 1440 is a day, 60 an hour. Leave blank for none.",
-      }],
+      fields: choices(ev.reminder_minutes, ev.all_day).map((m) => ({ name: `m${m}`, label: beforeLabel(m, ev.all_day), type: "checkbox" as const, defaultValue: ev.reminder_minutes.includes(m) })),
       onSubmit: (v: FormValues) =>
-        run(() => call(`/events/${ev.id}/reminders/`, "POST", { minutes: text(v, "minutes").split(",").map((s) => s.trim()).filter(Boolean).map(Number) }), true),
+        run(() => call(`/events/${ev.id}/reminders/`, "POST", { minutes: choices(ev.reminder_minutes, ev.all_day).filter((m) => v[`m${m}`] === true) }), true),
     });
   }
 
@@ -342,7 +335,7 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
 
       <ul className="event-facts">
         <li><CalendarClock size={16} aria-hidden="true" />{ev.all_day ? "All day" : <>{formatTime(ev.starts_at)} to {sameDay ? formatTime(ev.ends_at) : when(ev.ends_at)}</>}</li>
-        {ev.location ? <li><MapPin size={16} aria-hidden="true" />{ev.location}</li> : null}
+        {ev.location ? <li><MapPin size={16} aria-hidden="true" />{ev.location} <a href={directionsTo(ev.location)} target="_blank" rel="noreferrer">Directions</a></li> : null}
         <li><User size={16} aria-hidden="true" />Organised by {ev.owner_name || ev.owner}</li>
         {ev.repeat ? (
           <li>
@@ -425,7 +418,7 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
             </div>
             <div>
               <dt>Reminders</dt>
-              <dd>{ev.reminder_minutes.length ? ev.reminder_minutes.map(minutesLabel).join(", ") + " before" : "None"}</dd>
+              <dd>{said(ev.reminder_minutes, ev.all_day)}</dd>
               <dd><Button type="button" size="small" variant="quiet" onClick={setReminders}>Change</Button></dd>
             </div>
             <div>

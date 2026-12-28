@@ -23,10 +23,14 @@ request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id
 
 REDACTED = "[redacted]"
 _PATTERNS = [
+    # A private calendar link carries its secret in the path (calendars/feed_views.py).
+    (re.compile(r"(/calendar/feed/)[A-Za-z0-9_-]+"), r"\1" + REDACTED),
+    # So does a download link for the phone apps (updates/links.py).
+    (re.compile(r"((?:/apps)?/get/)[^/\s\"']+"), r"\1" + REDACTED),
+    # Google's answer to the optional Google Calendar connection comes back in the query (calendars/google_views.py).
+    (re.compile(r"(/calendar/google/callback/\?)[^\s\"']*"), r"\1" + REDACTED),
     # Authorization: Bearer <token>
     (re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+"), r"\1 " + REDACTED),
-    # A download link for the phone apps carries its secret in the path (updates/links.py).
-    (re.compile(r"((?:/apps)?/get/)[^/\s\"']+"), r"\1" + REDACTED),
     # name=value / "name": "value" for sensitive names
     (
         re.compile(
@@ -93,7 +97,7 @@ class JsonFormatter(logging.Formatter):
             data["environment"] = self.environment
         for key in ("method", "path", "status", "duration_ms"):
             if hasattr(record, key):
-                data[key] = getattr(record, key)
+                data[key] = redact(getattr(record, key)) if key == "path" else getattr(record, key)
         if record.exc_info:
             data["exception"] = redact(self.formatException(record.exc_info))
         return json.dumps(data, default=str)

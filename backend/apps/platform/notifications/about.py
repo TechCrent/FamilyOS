@@ -76,6 +76,16 @@ def _project(account, o) -> bool:
     return can_see_project(account, o)
 
 
+def _board(account, o) -> bool:
+    return o.owner_id == account.id or o.shares.filter(account=account).exists()
+
+
+def _archive_item(account, o) -> bool:
+    from apps.departments.families.services import visible_items
+
+    return visible_items(account, o.family_group).filter(pk=o.pk).exists()
+
+
 def _incident(account, o) -> bool:
     from apps.departments.welfare.response import can_see_incident
 
@@ -126,6 +136,9 @@ RULES: dict[str, tuple[str, Callable]] = {
     "PrivateAccessRequest": ("authz.PrivateAccessRequest", _asked("requester_id")),
     "AdminEditDispute": ("audit.AdminEditDispute", _asked("raised_by_id")),
     "FullLogRequest": ("audit.FullLogRequest", _asked("requester_id")),
+    "Dashboard": ("dashboards.Dashboard", _board),
+    "CircleRequest": ("circle.CircleRequest", lambda a, o: o.requested_by_id == a.id or _console(a, o)),
+    "ArchiveItem": ("families.ArchiveItem", _archive_item),
     "Project": ("tasks.Project", _project),
     "Incident": ("welfare.Incident", _incident),
     "DirectoryRequest": ("directory.DirectoryRequest", _directory("can_see_request")),
@@ -183,6 +196,23 @@ def opens(kind: str, object_id: str, *, account, family_group) -> dict | None:
     if found is None or not can_view_record(account=account, family_group=family_group, object_type=name, object_id=str(found.pk)):
         return None
     return {"type": name, "id": str(found.pk)}
+
+
+def opened_by(notification, shown: dict, *, account) -> dict | None:
+    """What a tap opens besides the notice's own record: what that belongs to, or the record its sender named. Only
+    ever something this person can open."""
+    if shown["restricted"]:
+        return None
+    if shown["source_object_id"]:
+        found = opens(shown["source_object_type"], shown["source_object_id"], account=account, family_group=notification.family_group)
+        if found:
+            return found
+    named = (shown["metadata"] or {}).get("opens")
+    if not isinstance(named, dict) or notification.family_group is None:
+        return None
+    kind, object_id = str(named.get("type") or ""), str(named.get("id") or "")
+    seen = visible_ids(account=account, family_group=notification.family_group, kind=kind, ids=[object_id])
+    return {"type": kind, "id": object_id} if object_id in seen else None
 
 
 def look(notification) -> str:

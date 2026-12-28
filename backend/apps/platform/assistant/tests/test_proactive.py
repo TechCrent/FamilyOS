@@ -148,7 +148,7 @@ def test_the_optional_summary_line_uses_the_ai_and_only_the_lists(family_group, 
 
 
 def _reminder_card(account, family_group, about="call Dad", at=None):
-    at = at or (timezone.localtime() + datetime.timedelta(days=1)).strftime("%Y-%m-%dT18:00")
+    at = at or (timezone.localtime() + datetime.timedelta(days=2)).strftime("%Y-%m-%dT18:00")
     deps = Ctx(account=account, family_group=family_group)
     out = pending.prepare(deps, "set_reminder", {"about": about, "at": at})
     assert deps.cards, out
@@ -202,7 +202,7 @@ def test_switching_off_stops_everything_already_scheduled(family_group, people):
                               data={"briefing": {"enabled": False}, "reminders": {"enabled": False}})
     assert _notices(ama).get().status == Notification.Status.DISMISSED
     assert AssistantReminder.objects.get().status == "cancelled"
-    assert _notices(ama, "AssistantReminder").get().status == Notification.Status.DISMISSED
+    assert list(_notices(ama, "AssistantReminder").values_list("status", flat=True)) == [Notification.Status.DISMISSED] * 4  # one for each time
     # Turning the whole assistant off does the same.
     proactive.update_settings(account=ama, family_group=family_group, data={"reminders": {"enabled": True}})
     _confirm(ama, family_group, _reminder_card(ama, family_group, about="second"))

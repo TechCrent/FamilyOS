@@ -15,9 +15,11 @@ import { useJobKeeper } from "@/lib/job";
 import { useLinkKeeper } from "@/lib/links";
 import { SessionProvider, useSession } from "@/lib/session";
 import { usePushKeeper } from "@/lib/push";
+import { useRingKeeper } from "@/lib/rings";
 import { useStatusBarKeeper } from "@/lib/statusBar";
 import { VoiceProvider } from "@/lib/voice";
 import { useWakeKeeper } from "@/lib/wake";
+import { useZoneKeeper } from "@/lib/zone";
 
 /** Always a new copy of the page. One brought forward from further back keeps painting what it showed before
  *  (react-native-screens), so its old words show through the new ones. */
@@ -33,6 +35,8 @@ function Root() {
   useStatusBarKeeper(status === "ready", status === "unlinked" || status === "family-signed-out" || status === "no-family-app");
   useJobKeeper(status === "ready");
   usePushKeeper(status === "ready");
+  useRingKeeper();
+  useZoneKeeper();
   // The floating panel (/assist) shows over other apps, so nothing behind it is painted there.
   const path = usePathname();
   const floating = path === "/assist";

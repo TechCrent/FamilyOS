@@ -31,9 +31,11 @@ class NotificationPreference(UUIDPrimaryKeyModel, TimeStampedModel):
     )
     digest_enabled = models.BooleanField(default=False)
     digest_hour_utc = models.PositiveSmallIntegerField(default=8)
-    # Phone notices show their details on the lock screen (Batch 12.4). Off: "New notification" only.
+    # Phone notices show their details on the lock screen. Off: only the notice's safe line.
     lock_screen_details = models.BooleanField(default=False)
-    # Emergency quiet-hour bypass policy deferred (Batch 9).
+    # A phone notice about a message names who sent it, never what it says.
+    show_sender = models.BooleanField(default=True)
+    # Emergency quiet-hour bypass policy deferred.
     metadata = models.JSONField(default=dict, blank=True)
 
 
@@ -209,6 +211,8 @@ class ContactMethod(UUIDPrimaryKeyModel, TimeStampedModel):
     app = models.CharField(max_length=12, choices=[("main", "Family or Circle app"), ("familyai", "FamilyAI")], default="main")
     # The phone that registered a push token: once it's signed out or removed, nothing more is sent to it.
     device = models.ForeignKey("authn.RegisteredDevice", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # Which set of Android notice kinds this app has made (channels.py). 0: a version from before 0.18.0.
+    channel_set = models.PositiveSmallIntegerField(default=0)
     verified_at = models.DateTimeField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
     code_hash = models.CharField(max_length=64, blank=True)
@@ -226,3 +230,14 @@ class ContactMethod(UUIDPrimaryKeyModel, TimeStampedModel):
     @property
     def usable(self) -> bool:
         return self.is_active and self.verified_at is not None
+
+class RingChoice(UUIDPrimaryKeyModel, TimeStampedModel):
+    """The person wants their phone to ring like an alarm when this event starts or this task is due.
+    FamilyAI's own reminders keep theirs on the reminder (`ring`)."""
+
+    account = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="ring_choices")
+    source_object_type = models.CharField(max_length=64)  # Event or Task
+    source_object_id = models.UUIDField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "source_object_type", "source_object_id"], name="uniq_ring_choice")]

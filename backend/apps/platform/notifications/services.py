@@ -9,6 +9,7 @@ from __future__ import annotations
 import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.platform.common.text import shortened
@@ -28,7 +29,8 @@ def get_or_create_preferences(*, account) -> NotificationPreference:
             "channels_enabled": {
                 "in_app": True,
                 "email": False,
-                "push": False,
+                # On from the start only where the server sends phone notices; the phone still asks each person first.
+                "push": bool(getattr(settings, "PUSH_PROVIDER", "")),
                 "sms": False,
             }
         },
@@ -84,8 +86,10 @@ def create_notification(
     tag: str = "",
     app: str = "",
     dedupe: bool = False,
+    opens: tuple | None = None,
 ) -> Notification:
-    """`app` is "circle" for a notice about a Family Circle account; anything sent to a Circle
+    """`opens` is the (type, id) of a record a tap should open when the notice isn't itself about that record: it is
+    only offered to someone who can open it, and never hides the notice. `app` is "circle" for a notice about a Family Circle account; anything sent to a Circle
     account is always "circle"."""
     from apps.platform.audit.context import note_told
 
@@ -129,13 +133,29 @@ def create_notification(
         activity_event=activity_event,
         source_object_type=source_object_type,
         source_object_id=str(source_object_id) if source_object_id else "",
-        metadata=metadata or {},
+        metadata={**(metadata or {}), **({"opens": {"type": opens[0], "id": str(opens[1])}} if opens and opens[1] else {})},
         status=Notification.Status.PENDING,
     )
     note_told(notification)
     if scheduled_for is None or scheduled_for <= timezone.now():
         deliver_notification(notification)
     return notification
+
+
+def save_zone(*, account, zone) -> str:
+    """The person's own time zone, told by the phone or browser they're using, for quiet hours, reminders and the times
+    they say to FamilyAI."""
+    from apps.platform.common.exceptions import ValidationPlatformError
+
+    try:
+        ZoneInfo(str(zone or ""))
+    except (ZoneInfoNotFoundError, ValueError, OSError) as exc:
+        raise ValidationPlatformError("That isn't a time zone.") from exc
+    prefs = get_or_create_preferences(account=account)
+    if prefs.timezone != zone:
+        prefs.timezone = zone
+        prefs.save(update_fields=["timezone", "updated_at"])
+    return prefs.timezone
 
 
 def _local_zone(prefs: NotificationPreference):
@@ -232,17 +252,28 @@ def _newer_in_chat(notification: Notification) -> bool:
                                        source_object_id=notification.source_object_id, created_at__gt=notification.created_at).exists()
 
 
+def _over_by(notification: Notification, at: datetime.datetime) -> bool:
+    """What a reminder is about will already have started by then."""
+    starts = (notification.metadata or {}).get("starts_at")
+    return bool(starts) and datetime.datetime.fromisoformat(starts) <= at
+
+
 def deliver_notification(notification: Notification) -> Notification:
     prefs = get_or_create_preferences(account=notification.recipient)
     now = timezone.now()
 
     # Quiet hours hold everything until the window ends, except welfare emergencies and security alerts
     # (sign-in from a new device, account locked): Batch 9.5. The scheduled task sends the rest then.
-    if not breaks_quiet_hours(notification) and in_quiet_hours(prefs, now):
-        notification.status = Notification.Status.PENDING
-        notification.scheduled_for = quiet_hours_end_after(prefs, now)
-        notification.save(update_fields=["status", "scheduled_for", "updated_at"])
-        return notification
+    # A reminder the person set for themselves still comes 10 minutes before and at its time.
+    quietly = False
+    if not breaks_quiet_hours(notification) and not (notification.metadata or {}).get("through_quiet") and in_quiet_hours(prefs, now):
+        ends = quiet_hours_end_after(prefs, now)
+        if not _over_by(notification, ends):
+            notification.status = Notification.Status.PENDING
+            notification.scheduled_for = ends
+            notification.save(update_fields=["status", "scheduled_for", "updated_at"])
+            return notification
+        quietly = True  # "in 2 hours" would be wrong by then: it goes in the list now, without a sound
 
     if is_muted(notification):
         # Muted (Batch 15, G1): it lands in the inbox already read, and is never pushed or emailed.
@@ -254,6 +285,9 @@ def deliver_notification(notification: Notification) -> Notification:
 
     delivered_any = False
     for channel in notification.channels:
+        if quietly and channel != "in_app":
+            NotificationDelivery.objects.create(notification=notification, channel=channel, status="skipped_quiet")
+            continue
         if channel == "push" and _newer_in_chat(notification):
             # A night's messages held by quiet hours: the phone gets one notice per chat in the morning, not one each.
             NotificationDelivery.objects.create(notification=notification, channel=channel, status="skipped_newer")

@@ -58,7 +58,7 @@ type Correction = { id: string; person: string; field: string; old_value: string
   submitted_by: string | null; review_note: string };
 type Profile = {
   id: string; public_id: string; legal_name: string; preferred_name: string; display_name: string; is_deceased: boolean; has_photo?: boolean;
-  date_of_death: string | null; has_account: boolean; has_birth_date: boolean; is_me: boolean; hidden: string[];
+  date_of_death: string | null; has_account: boolean; has_birth_date: boolean; is_me: boolean; hidden: string[]; birthday_on_calendar?: boolean | null;
   date_of_birth: string | null; gender: string | null; place_of_birth: string | null; nationality: string | null; occupation: string | null;
   residence_town: string | null; biography: string | null; birth_date_precision: string;
   membership: { id: string; status: string; branch: string | null; branch_id: string | null; family_role: string; joined_on: string | null;
@@ -684,6 +684,22 @@ function PersonPanel({ p, ov, run }: { p: Profile; ov: Overview; run: Run }) {
                 </div>
               );
             })}
+            {me && p.has_birth_date && typeof p.birthday_on_calendar === "boolean" ? (
+              <div>
+                <dt>Birthdays calendar</dt>
+                <dd>
+                  {p.birthday_on_calendar ? "Day and month shown" : "Not shown"}
+                  <button
+                    type="button"
+                    className="privacy-toggle"
+                    aria-label={p.birthday_on_calendar ? "Take my birthday off the Birthdays calendar" : "Put my birthday on the Birthdays calendar"}
+                    onClick={() => run(() => act("profile-update", { birthday_on_calendar: !p.birthday_on_calendar }), "Birthdays calendar updated.")}
+                  >
+                    {p.birthday_on_calendar ? "Take off" : "Put on"}
+                  </button>
+                </dd>
+              </div>
+            ) : null}
             {p.is_deceased ? (
               <div>
                 <dt>Died</dt>

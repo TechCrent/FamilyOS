@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { Linking, View } from "react-native";
 import { router } from "expo-router";
 import { BellRing } from "lucide-react-native";
 import {
@@ -11,6 +11,10 @@ import { TimeField } from "@/design/TimeField";
 import { errorText } from "@/lib/api";
 import { TIME } from "@/lib/clock";
 import type { ProactiveSettings, Reminder } from "@/lib/assistant";
+import { directionsTo } from "@/lib/directions";
+import { setRings } from "@/lib/rings";
+import { AlarmSettings } from "@/design/AlarmSettings";
+import { ReminderAlarm } from "@/modules/reminder-alarm";
 import { formatDateTime } from "@/lib/format";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
@@ -39,10 +43,21 @@ export default function ProactiveScreen() {
     }
   }
 
+  async function ring(r: Reminder, on: boolean) {
+    try {
+      await call(`/assistant/reminders/${r.id}/`, { method: "PATCH", body: JSON.stringify({ ring: on }) });
+      toast(on ? "It rings at the time." : "It won't ring.");
+      await Promise.all([setRings(call), reminders.reload()]);
+    } catch (err) {
+      toast(errorText(err));
+    }
+  }
+
   async function cancel(r: Reminder) {
     try {
       await call(`/assistant/reminders/${r.id}/`, { method: "DELETE" });
       toast("Reminder cancelled.");
+      void setRings(call);
       await reminders.reload();
     } catch (err) {
       toast(errorText(err));
@@ -90,19 +105,24 @@ export default function ProactiveScreen() {
             <View style={{ marginTop: 12 }}>
               <Rows>
                 {reminders.data.map((r) => (
-                  <Row key={r.id} title={r.text} meta={`${formatDateTime(r.remind_at)} · ${STATUS[r.status]}`}
-                    onPress={r.status === "scheduled" ? () => setCancelling(r) : undefined} />
+                  <Row key={r.id} title={r.text} meta={[formatDateTime(r.remind_at), r.place, STATUS[r.status], r.status === "scheduled" ? r.when : null].filter(Boolean).join(" · ")}
+                    onPress={r.status === "scheduled" || r.place ? () => setCancelling(r) : undefined} />
                 ))}
               </Rows>
             </View>
           ) : d.reminders.enabled ? (
             <View style={{ marginTop: 12 }}><Empty icon={BellRing}>No reminders yet.</Empty></View>
           ) : null}
+          <AlarmSettings />
         </View>
       ) : null}
 
       <ActionSheet open={cancelling !== null} title={cancelling?.text || "Reminder"} onClose={() => setCancelling(null)}
-        actions={[{ label: "Cancel this reminder", destructive: true, onPress: () => { if (cancelling) void cancel(cancelling); setCancelling(null); } }]} />
+        actions={cancelling ? [
+          ...(cancelling.place ? [{ label: "Directions", hint: cancelling.place, onPress: () => { void Linking.openURL(directionsTo(cancelling.place)); setCancelling(null); } }] : []),
+          ...(cancelling.status === "scheduled" && ReminderAlarm ? [{ label: cancelling.ring ? "Don't ring" : "Ring at the time", onPress: () => { void ring(cancelling, !cancelling.ring); setCancelling(null); } }] : []),
+          ...(cancelling.status === "scheduled" ? [{ label: "Cancel this reminder", destructive: true, onPress: () => { void cancel(cancelling); setCancelling(null); } }] : []),
+        ] : []} />
     </Screen>
   );
 }

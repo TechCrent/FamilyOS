@@ -44,7 +44,7 @@ def _verified_email(account, address="ada@example.org"):
 def _send_security_email_now(monkeypatch):
     """Security emails normally go out after commit via the worker; tests
     run inside a rolled-back transaction, so send them straight away."""
-    monkeypatch.setattr(recovery, "_send_later", lambda address, subject, text: channels.send_security_email(address, subject, text))
+    monkeypatch.setattr(recovery, "_send_later", lambda address, subject, text, mail=None: channels.send_security_email(address, subject, text, mail=mail))
 
 
 def _member(username, family_group):
@@ -83,7 +83,7 @@ def test_email_is_verified_by_code_with_limited_tries(account):
 
 
 @pytest.mark.django_db
-def test_external_messages_carry_only_the_locked_preview(account):
+def test_external_messages_carry_only_a_hint(account):
     _verified_email(account)
     prefs = get_or_create_preferences(account=account)
     prefs.channels_enabled = contacts.clean_channels({"email": True})
@@ -97,7 +97,7 @@ def test_external_messages_carry_only_the_locked_preview(account):
     email.refresh_from_db()
     assert email.status == "sent"
     sent = mail.outbox[-1]
-    assert "Finance update" in sent.subject and "Kofi" not in sent.subject + sent.body and "500" not in sent.body
+    assert "waiting for your decision" in sent.subject and "Kofi" not in sent.subject + sent.body and "500" not in sent.body
     assert NotificationDelivery.objects.get(notification=n, channel="push").status == "skipped_preference"
 
 
@@ -162,9 +162,8 @@ def test_push_tokens_send_through_expo_and_uninstalled_apps_are_dropped(account,
     delivery.save()
     contacts.send_delivery(delivery)
     delivery.refresh_from_db()
-    # Lock-screen details are off by default (Batch 12.4): only "New notification" leaves the server.
-    assert delivery.status == "sent" and "New notification" in sent_bodies[0] and "secret" not in sent_bodies[0]
-    assert "Finance update" not in sent_bodies[0]
+    # Lock-screen details are off by default: only the notice's safe line leaves the server.
+    assert delivery.status == "sent" and "Finance update" in sent_bodies[0] and "secret" not in sent_bodies[0]
     assert '"channelId": "default"' in sent_bodies[0]  # without it Android never pops the notice up
 
     monkeypatch.setattr(channels.urllib.request, "urlopen",

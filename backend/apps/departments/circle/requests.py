@@ -119,12 +119,12 @@ def _console_holders(family_group):
     return [a for a in UserAccount.objects.filter(is_console_holder=True, is_active=True) if manages_family(a, family_group)]
 
 
-def _tell_console(family_group, title):
+def _tell_console(family_group, title, request):
     from apps.platform.notifications.services import create_notification
 
     for holder in _console_holders(family_group):
         create_notification(recipient=holder, department="D02", family_group=family_group, title=title,
-                            locked_preview="Circle request")
+                            locked_preview="Circle request", source_object_type="CircleRequest", source_object_id=str(request.id))
 
 
 def ask_invite(*, actor, family_group, legal_name, phone="", date_of_birth=None, type_ids=(), note="") -> tuple[CircleRequest, str]:
@@ -144,7 +144,7 @@ def ask_invite(*, actor, family_group, legal_name, phone="", date_of_birth=None,
         r.types.set(types)
         services._audit(actor, family_group, "invite_asked", f"{_name(actor)} asked to invite {legal_name}",
                         object_type="CircleRequest", object_id=r.id)
-    _tell_console(family_group, f"{_name(actor)} wants to invite {legal_name} to the Circle")
+    _tell_console(family_group, f"{_name(actor)} wants to invite {legal_name} to the Circle", r)
     return r, code
 
 
@@ -172,7 +172,7 @@ def ask_removal(*, actor, family_group, account_id, reason) -> CircleRequest:
                                      account=profile.account, reason=reason)
     services._audit(actor, family_group, "removal_asked", f"{_name(actor)} asked to remove {_name(profile.account)}",
                     object_type="CircleRequest", object_id=r.id)
-    _tell_console(family_group, f"{_name(actor)} asks to remove {_name(profile.account)} from the Circle")
+    _tell_console(family_group, f"{_name(actor)} asks to remove {_name(profile.account)} from the Circle", r)
     return r
 
 
@@ -227,7 +227,8 @@ def decide(*, actor, family_group, request_id, approve: bool, username="", date_
     verb = "approved" if approve else "refused"
     what = f"inviting {r.legal_name}" if r.kind == CircleRequest.Kind.INVITE else f"removing {_name(r.account)}"
     create_notification(recipient=r.requested_by, department="D02", family_group=family_group,
-                        title=f"The console {verb} {what}", locked_preview="Circle request")
+                        title=f"The console {verb} {what}", locked_preview="Circle request",
+                        source_object_type="CircleRequest", source_object_id=str(r.id))
     return r
 
 

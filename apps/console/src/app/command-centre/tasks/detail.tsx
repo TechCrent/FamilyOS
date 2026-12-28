@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { DetailHeader, DetailSection, Facts } from "@/components/ui/Detail";
 import { list, optional, text, type FormValues } from "@/components/ui/FormDialog";
 import { addEach, usePersonNames } from "@/lib/addMany";
+import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
 import { NewButton } from "@/components/ui/NewButton";
@@ -44,6 +45,7 @@ type Detail = {
   comments: { id: string; author: string; kind: string; body: string; at: string }[];
   series: { id: string; frequency: string; interval: number; until: string | null; active: boolean } | null;
   reminder_days: number[];
+  reminder_minutes: number[];
   reminders_snoozed_until: string | null;
   project: { id: string; name: string } | null;
   description?: string;
@@ -212,18 +214,16 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
   }
 
   function setReminders() {
+    const dated = !d!.due_time;
+    const now = dated ? d!.reminder_days.map((x) => x * 1440) : d!.reminder_minutes;
+    const times = choices(now, dated);
     void askForm({
       title: "Reminders",
       submitLabel: "Save",
-      fields: [
-        {
-          name: "days", label: "Days before the due date", type: "text", defaultValue: d!.reminder_days.join(", "),
-          help: "Comma-separated, for example 7, 1, 0 (0 is the day itself). Leave blank for none.",
-        },
-      ],
+      fields: times.map((m) => ({ name: `m${m}`, label: beforeLabel(m, dated), type: "checkbox" as const, defaultValue: now.includes(m) })),
       onSubmit: (v: FormValues) => {
-        const days = text(v, "days").split(",").map((x) => x.trim()).filter(Boolean).map(Number);
-        return write(() => apiPost(`${base}/`, { reminder_days: days }, "PATCH"), "Reminders saved.");
+        const chosen = times.filter((m) => v[`m${m}`] === true);
+        return write(() => apiPost(`${base}/`, dated ? { reminder_days: chosen.map((m) => m / 1440) } : { reminder_minutes: chosen }, "PATCH"), "Reminders saved.");
       },
     });
   }
@@ -291,7 +291,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
               ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
               ["Project", d.project?.name],
               ["Repeats", d.series ? `${d.series.interval > 1 ? `Every ${d.series.interval} ` : ""}${labelFor(d.series.frequency).toLowerCase()}${d.series.until ? ` until ${formatDate(d.series.until)}` : ""}${d.series.active ? "" : " (stopped)"}` : null],
-              ["Reminders", d.can_manage || d.is_mine ? (d.reminder_days.length ? d.reminder_days.map((x) => (x === 0 ? "on the day" : `${x} day${x > 1 ? "s" : ""} before`)).join(", ") : "Off") : null],
+              ["Reminders", d.can_manage || d.is_mine ? (said(d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440), !d.due_time)) : null],
               ["Snoozed until", d.reminders_snoozed_until ? formatDate(d.reminders_snoozed_until) : null],
             ]}
           />

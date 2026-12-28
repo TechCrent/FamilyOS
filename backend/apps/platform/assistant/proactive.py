@@ -80,6 +80,12 @@ def settings_for(*, account, family_group) -> dict:
 def update_settings(*, account, family_group, data: dict) -> dict:
     """Change the briefing and reminder switches. Switching a kind off stops it at once, including any already
     scheduled (6.3)."""
+    if "timezone" in data:  # told by the phone itself, whatever is switched on
+        from apps.platform.notifications.services import save_zone
+
+        save_zone(account=account, zone=data["timezone"])
+        if len(data) == 1:
+            return settings_for(account=account, family_group=family_group)
     s = _setting(account, family_group)
     if s is None:
         raise ValidationPlatformError("Turn on the assistant first.")
@@ -348,9 +354,10 @@ def _still_visible(account, family_group, rows) -> set:
 # --- reminders ---------------------------------------------------------------------------------------------------
 
 def schedule_reminder(*, account, family_group, about: str, at: datetime.datetime, question: str = "",
-                      asked_for: bool = False) -> AssistantReminder:
+                      asked_for: bool = False, minutes=(0,), place: str = "", ring: str = "") -> AssistantReminder:
     """`asked_for`: the person tapped a button for exactly this one, so the reminders switch doesn't matter.
     `question`: kept to ask again when usage refreshes (allowance.py)."""
+    from apps.platform.notifications import lead
     from apps.platform.notifications.services import create_notification
 
     if not asked_for and not reminders_on(account, family_group):
@@ -361,13 +368,25 @@ def schedule_reminder(*, account, family_group, about: str, at: datetime.datetim
                                         status=AssistantReminder.Status.SCHEDULED).count() >= REMINDER_LIMIT:
         raise ValidationPlatformError(f"You already have {REMINDER_LIMIT} reminders waiting. Cancel some first.")
     r = AssistantReminder.objects.create(account=account, family_group=family_group, text=about[:200], remind_at=at,
-                                         question=question)
+                                         question=question, place=place[:300], ring=ring,
+                                         minutes=lead.clean(list(minutes)))
     local = at.astimezone(_zone(account))
     why = f"A reminder you asked FamilyAI for, set for {local:%a %d %b, %H:%M}."
-    r.notification = create_notification(
-        recipient=account, family_group=family_group, department=DEPARTMENT, title="Reminder",
-        body=f"{about[:200]}\n{why}", locked_preview="You have a reminder", scheduled_for=at,
-        source_object_type="AssistantReminder", source_object_id=str(r.id), metadata={"why": why}, tag="private")
+    now = timezone.now()
+    for m in r.minutes:
+        comes = at - datetime.timedelta(minutes=m)
+        if comes <= now:
+            continue  # already past: the later ones still come
+        r.notification = create_notification(
+            recipient=account, family_group=family_group, department=DEPARTMENT,
+            title="Reminder" if m == 0 else f"Reminder: {lead.ahead(m)}",
+            body="\n".join(x for x in (about[:200], place and f"At {place}", why) if x), locked_preview="You have a reminder",
+            scheduled_for=comes, source_object_type="AssistantReminder", source_object_id=str(r.id), tag="private",
+            metadata={"why": why, "starts_at": at.isoformat(), **({"place": place} if place else {}),
+                      # Asked for by the person, so these two come even in quiet hours.
+                      **({"through_quiet": True} if m <= lead.THROUGH_QUIET and not question else {})})
+    if r.notification is None:
+        raise ValidationPlatformError("Those reminder times have already passed.")
     r.save(update_fields=["notification"])
     return r
 
@@ -382,6 +401,8 @@ def _status(r: AssistantReminder) -> str:
 
 
 def list_reminders(*, account, family_group) -> list[dict]:
+    from apps.platform.notifications import lead
+
     if _setting(account, family_group) is None and not AssistantReminder.objects.filter(
             account=account, family_group=family_group).exists():
         return []
@@ -389,8 +410,21 @@ def list_reminders(*, account, family_group) -> list[dict]:
     since = timezone.now() - datetime.timedelta(days=30)
     for r in (AssistantReminder.objects.filter(account=account, family_group=family_group, remind_at__gte=since)
               .select_related("notification").order_by("-remind_at")[:100]):
-        out.append({"id": str(r.id), "text": r.text, "remind_at": r.remind_at.isoformat(), "status": _status(r)})
+        out.append({"id": str(r.id), "text": r.text, "remind_at": r.remind_at.isoformat(), "status": _status(r),
+                    "place": r.place, "ring": r.ring, "when": lead.said(r.minutes or [0])})
     return out
+
+
+def set_ring(*, account, family_group, reminder_id, on: bool, session=None) -> dict:
+    """Whether the phone rings for a reminder that's still to come."""
+    from .actions.reminder import _app
+
+    r = AssistantReminder.objects.filter(account=account, family_group=family_group, id=reminder_id).first()
+    if r is None or r.remind_at <= timezone.now() or _status(r) != AssistantReminder.Status.SCHEDULED:
+        raise ValidationPlatformError("That reminder isn't waiting any more.")
+    r.ring = _app(session) if on else ""
+    r.save(update_fields=["ring"])
+    return {"id": str(r.id), "ring": r.ring}
 
 
 def cancel_reminder(*, account, family_group, reminder_id) -> dict:
@@ -407,7 +441,7 @@ def cancel_reminder(*, account, family_group, reminder_id) -> dict:
         r.status = AssistantReminder.Status.CANCELLED
         r.save(update_fields=["status"])
         if r.notification_id:
-            Notification.objects.filter(id=r.notification_id, status=Notification.Status.PENDING).update(
+            Notification.objects.filter(source_object_type="AssistantReminder", source_object_id=str(r.id), recipient=account, status=Notification.Status.PENDING).update(
                 status=Notification.Status.DISMISSED)
     return {"id": str(r.id), "text": r.text, "remind_at": r.remind_at.isoformat(), "status": "cancelled"}
 
@@ -418,8 +452,8 @@ def cancel_all_reminders(*, account, family_group) -> int:
     with transaction.atomic():
         waiting = list(AssistantReminder.objects.select_for_update().filter(
             account=account, family_group=family_group, status=AssistantReminder.Status.SCHEDULED))
-        ids = [r.notification_id for r in waiting if r.notification_id]
-        Notification.objects.filter(id__in=ids, status=Notification.Status.PENDING).update(
+        Notification.objects.filter(source_object_type="AssistantReminder", source_object_id__in=[str(r.id) for r in waiting],
+                                    recipient=account, status=Notification.Status.PENDING).update(
             status=Notification.Status.DISMISSED)
         AssistantReminder.objects.filter(id__in=[r.id for r in waiting], notification__status=Notification.Status.DISMISSED
                                          ).update(status=AssistantReminder.Status.CANCELLED)

@@ -3,8 +3,9 @@
 import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Repeat } from "lucide-react";
+import { Cake, ChevronLeft, ChevronRight, Repeat } from "lucide-react";
 import { ConflictNote, EventDetail, PlannerSection } from "./detail";
+import { CalendarLinks } from "./links";
 import { apiFetch } from "@/lib/api";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { askConfirm, askForm } from "@/components/ui/ask";
@@ -30,6 +31,8 @@ type Calendar = {
   visibility: string;
   description?: string;
   is_archived?: boolean;
+  /** The Birthdays calendar: worked out by the server, nobody adds to it. */
+  read_only?: boolean;
   my_access: "busy" | "view" | "edit" | "manage";
 };
 type Grant = { id: string; username: string; level: string; expires_at: string | null };
@@ -52,6 +55,8 @@ function whoseEvent(e: { people?: EventPerson[] }, chosen: string[], short = fal
 }
 
 type CalEvent = {
+  /** "birthday" on the Birthdays calendar. */
+  kind?: string;
   people?: EventPerson[];
   id: string;
   calendar_id: string;
@@ -132,6 +137,7 @@ export default function CalendarPage() {
   const [selectedDay, setSelectedDay] = useState(isoDate(new Date()));
   const [capped, setCapped] = useState(false);
   const [planner, setPlanner] = useState(false);
+  const [links, setLinks] = useState(false);
   // The administrator view.
   const [people, setPeople] = usePeopleFilter();
   const [reply, setReply] = useState("");
@@ -212,7 +218,7 @@ export default function CalendarPage() {
   }, [visible]);
   const dayEvents = visible.filter((e) => localDay(e.starts_at) === selectedDay);
   // View-only personal calendars take no proposals on the server (services.create_event), so they are not offered.
-  const writable = calendars.filter((c) => !c.is_archived && (c.my_access === "edit" || c.my_access === "manage" || (c.my_access === "view" && c.category !== "personal")));
+  const writable = calendars.filter((c) => !c.is_archived && (c.my_access === "edit" || c.my_access === "manage" || (c.my_access === "view" && c.category !== "personal" && !c.read_only)));
 
   function toggle(id: string) {
     setHidden((prev) => {
@@ -385,6 +391,7 @@ export default function CalendarPage() {
         ) : (
           <button type="button" className="cal-event-main" onClick={() => setOpen({ id: e.id, occurrence: e.occurrence_start ?? null })}>
             <span className="cal-event-title">
+              {e.kind === "birthday" ? <Cake size={12} aria-hidden="true" className="cal-repeat" /> : null}
               {e.title}
               {e.repeats ? <Repeat size={12} aria-label="Repeats" className="cal-repeat" /> : null}
             </span>
@@ -411,6 +418,7 @@ export default function CalendarPage() {
         action={
           <div className="cluster">
             <Button type="button" variant="quiet" onClick={() => setPlanner(true)}>Find a time</Button>
+            <Button type="button" variant="quiet" onClick={() => setLinks(true)}>Calendar on other apps</Button>
             {writable.length ? <NewButton onClick={newEvent}>New event</NewButton> : null}
           </div>
         }
@@ -527,7 +535,7 @@ export default function CalendarPage() {
                       <input type="checkbox" checked={!hidden.has(c.id)} onChange={() => toggle(c.id)} />
                       <span>
                         <span className="cal-toggle-name">{c.name}</span>
-                        <span className="cal-toggle-meta">{labelFor(c.category)} · {ACCESS[c.my_access]}{c.is_archived ? " · Archived" : ""}</span>
+                        <span className="cal-toggle-meta">{c.read_only ? "Day and month only" : `${labelFor(c.category)} · ${ACCESS[c.my_access]}`}{c.is_archived ? " · Archived" : ""}</span>
                       </span>
                     </label>
                     {c.my_access === "manage" ? (
@@ -590,6 +598,9 @@ export default function CalendarPage() {
 
       <Drawer open={Boolean(open)} title="Event" onClose={() => setOpen(null)}>
         {open ? <EventDetail key={`${open.id}-${open.occurrence ?? ""}`} id={open.id} occurrence={open.occurrence} onChanged={load} onClose={() => setOpen(null)} /> : null}
+      </Drawer>
+      <Drawer open={links} title="Calendar on other apps" onClose={() => setLinks(false)}>
+        {links ? <CalendarLinks /> : null}
       </Drawer>
       <Drawer open={planner} title="Find a time" onClose={() => setPlanner(false)}>
         <PlannerSection />

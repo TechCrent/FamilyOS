@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { errorText } from "@/lib/api";
+import { turnNoticesOn } from "@/lib/noticeKinds";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { Meta, ToggleRow, useToast } from "./ui";
@@ -33,13 +34,11 @@ export function PushToggle() {
     try {
       if (next) {
         // Loaded only here: the module needs the phone's push set-up, which "Coming soon" phones don't have.
-        const Notifications = await import("expo-notifications");
-        const asked = await Notifications.requestPermissionsAsync();
-        if (!asked.granted) return toast("Notifications aren't allowed. Allow them in the phone's settings.");
-        const { data: token } = await Notifications.getExpoPushTokenAsync();
-        await call("/notifications/contacts/", { method: "POST", body: JSON.stringify({ kind: "push", token }) });
+        const answer = await turnNoticesOn(call);
+        if (answer !== "on") return toast("Notifications aren't allowed. Allow them in the phone's settings.");
+      } else {
+        await call("/notifications/preferences/", { method: "PATCH", body: JSON.stringify({ channels_enabled: { push: false } }) });
       }
-      await call("/notifications/preferences/", { method: "PATCH", body: JSON.stringify({ channels_enabled: { push: next } }) });
       setOn(next);
     } catch (err) {
       toast(errorText(err, "Couldn't change phone notifications. Try again."));

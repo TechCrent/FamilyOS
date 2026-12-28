@@ -338,6 +338,7 @@ def _alert_contacts(incident, actor):
     """Tell each affected person's contacts who may receive information. A
     contact without an account gets a minimal email."""
     from apps.platform.notifications.channels import ChannelError, send_email
+    from apps.platform.notifications.email_design import Mail
 
     for person in incident.affected.all():
         for c in EmergencyContact.objects.filter(person=person, may_receive_information=True):
@@ -346,10 +347,12 @@ def _alert_contacts(incident, actor):
                         urgent=incident.priority in ("critical", "high"), preview="Emergency alert", obj=incident)
             elif c.email:
                 try:
-                    send_email(c.email, "FamilyOS: emergency notice",
-                               f"You're listed as an emergency contact for {person}. An emergency ({incident.get_kind_display().lower()}) "
-                               f"was reported at {incident.created_at:%d %b %Y %H:%M}. The family's responders may contact you.\n\n"
-                               f"{emergency_services_notice()}")
+                    send_email(c.email, "FamilyOS: emergency notice", mail=Mail(
+                        heading=f"Emergency involving {person}", tone="emergency", preheader="An emergency was reported.",
+                        paragraphs=[f"You're listed as an emergency contact for {person}.",
+                                    f"An emergency ({incident.get_kind_display().lower()}) was reported at "
+                                    f"{incident.created_at:%d %b %Y %H:%M}. The family's responders may contact you."],
+                        after=[emergency_services_notice()]))
                 except ChannelError:
                     pass
 

@@ -166,7 +166,8 @@ class Event(UUIDPrimaryKeyModel, TimeStampedModel):
     repeat_count = models.PositiveSmallIntegerField(null=True, blank=True)
     split_from = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="continuations",
                                    help_text="'This and future' edits start a new series from here.")
-    reminder_minutes = models.JSONField(default=list, blank=True, help_text="Minutes before the start, e.g. [1440, 60].")
+    reminder_minutes = models.JSONField(null=True, blank=True, default=None, help_text="Minutes before the start, e.g. [1440, 60]. "
+                                        "Null: the usual times (notifications/lead.py). []: none.")
     capacity = models.PositiveIntegerField(null=True, blank=True)
 
     @property
@@ -289,3 +290,8 @@ class EventReminderLog(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["event", "account", "occurrence_start", "minutes"], name="uniq_event_reminder")]
+
+
+from .feed_models import CalendarFeed  # noqa: E402,F401  (calendar links for other apps)
+
+from .google_models import GoogleAuthState, GoogleCalendarLink, GoogleEventMap  # noqa: E402,F401  (optional Google Calendar link)

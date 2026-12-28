@@ -15,6 +15,8 @@ import { formatDate, labelFor } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
+import { AddToPhoneCalendar } from "@/design/AddToPhoneCalendar";
+import { Directions, RemindersOn } from "@/design/ReminderParts";
 
 type Full = {
   id: string;
@@ -24,6 +26,9 @@ type Full = {
   all_day?: boolean;
   location: string;
   description?: string;
+  reminder_minutes: number[];
+  rings?: boolean;
+  can_ring?: boolean;
   status: string;
   owner: string;
   organisers?: { id: string; username: string; role: string }[];
@@ -244,6 +249,11 @@ export default function EventScreen() {
           ["Places", ev.capacity ? `${coming} of ${ev.capacity} taken` : null],
         ]}
       />
+
+      <Directions place={ev.location || ""} />
+      <AddToPhoneCalendar event={{ title: ev.title, starts_at: shownStart, ends_at: shownEnd, all_day: allDay, location: ev.location, description: ev.description, repeat: ev.repeat }} />
+      <RemindersOn record={{ type: "Event", id }} rings={Boolean(ev.rings)} canRing={Boolean(ev.can_ring)} times={ev.reminder_minutes || []} dated={Boolean(ev.all_day)} canChange={Boolean(can.edit)}
+        save={(minutes) => send(`${base}/reminders/`, { minutes })} onDone={() => void load()} />
 
       <SectionHead title="Invited" aside={invites.length || undefined} />
       {invites.length ? (

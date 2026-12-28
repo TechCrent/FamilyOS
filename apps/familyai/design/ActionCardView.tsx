@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { Check, CircleAlert, LoaderCircle, Undo2 } from "lucide-react-native";
 import { errorText } from "@/lib/api";
+import { setRings } from "@/lib/rings";
 import type { ActionCard } from "@/lib/assistant";
 import { openInFamilyApp } from "@/lib/navigation";
 import { askedOf, doOnPhone } from "@/lib/cards";
@@ -36,6 +37,7 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
       }
       const next = await call<ActionCard>(`/assistant/actions/${card.id}/${what}/`, { method: "POST", body: JSON.stringify(body) });
       onChange(next);
+      if (next.status === "done" && next.result.type === "AssistantReminder") void setRings(call);
       if (what === "confirm" && next.status === "done" && next.result.phone) await onPhone(next);
       else if (what === "confirm" && next.status === "done" && next.result.open) void open(next);
     } catch (err) {
@@ -56,6 +58,7 @@ export function ActionCardView({ card, onChange }: { card: ActionCard; onChange:
     setBusy("cancel");
     try {
       onChange(await call<ActionCard>(`/assistant/actions/${card.id}/undo/`, { method: "POST" }));
+      if (card.result.type === "AssistantReminder") void setRings(call);
     } catch (err) {
       toast(errorText(err, "That couldn't be undone."));
     } finally {

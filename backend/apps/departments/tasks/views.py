@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import ValidationPlatformError
 from apps.platform.identity.models import Person, UserAccount
+from apps.platform.notifications import lead, rings
 
 from django.utils import timezone
 
@@ -56,6 +57,8 @@ def _serialize(task: Task, account) -> dict:
         "series_id": str(task.series_id) if task.series_id else None,
         "overdue": work.is_overdue(task),
         "reminder_days": task.reminder_days,
+        "reminder_minutes": lead.times(task.reminder_minutes),
+        "reminders_usual": task.reminder_minutes is None,
         "reminders_snoozed_until": task.reminders_snoozed_until,
     }
 
@@ -64,6 +67,7 @@ def _detail(task: Task, account) -> dict:
     """Everything about one task, for people who can see it."""
     data = _serialize(task, account)
     data.update({
+        "rings": rings.is_on(account=account, kind="Task", object_id=task.id),
         "accountable": [a.username for a in work.accountable_accounts(task)],
         "participants": [{"id": str(p.id), "username": p.account.username, "role": p.role, "response": p.response,
                           "response_reason": p.response_reason, "is_me": p.account_id == account.id}

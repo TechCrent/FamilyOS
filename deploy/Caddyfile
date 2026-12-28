@@ -38,8 +38,9 @@
 		format filter {
 			wrap console
 			fields {
-				# A download link opens without signing in, so the log never shows it whole.
-				request>uri regexp "/get/[^/?]+" "/get/hidden"
+				# A download link and a calendar link open without signing in, and Google's answer to a calendar
+				# connection comes back in the address, so the log never shows them whole.
+				request>uri regexp "(/get/|/calendar/feed/)[^/?]+|(/calendar/google/callback/\?).+" "${1}${2}hidden"
 			}
 		}
 	}

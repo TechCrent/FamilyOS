@@ -5,6 +5,119 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-28
+
+### Added
+
+- "Turn on notifications?" once, on Home, for each person on a phone, and only where the server sends them. The offer of a tour
+  waits its turn.
+- Me lists what the phone doesn't allow yet (notifications, reminders over other apps, installing updates), each with one tap to
+  the right page of the phone's settings.
+
+### Fixed
+
+- Allowing notifications on a server that sends none no longer ends in an error: reminders still ring.
+
+## [0.18.0] - 2026-12-28
+
+### Added
+
+- Phone notices say what kind of news it is ("You've been given a task"), and who sent a message. Never a title, a name in a
+  record or an amount. Each person chooses more or less under Me, Notifications.
+- A sound of its own for messages, tasks, the calendar, security, app updates and everything else, each with its own switch in
+  the phone's settings, and FamilyOS's own small icon.
+- A phone that is locked shows only the plain words, such as "Task update".
+
+### Changed
+
+- A notice opens the record it is about: a case, a meeting, a Circle request, a chat. If the connection is slow it tries again
+  and then says so.
+- No pop-up for the chat that is already on the screen.
+- Where the server sends phone notices, they are on for a new account. The phone still asks before showing any.
+
+## [0.17.0] - 2026-12-28
+
+### Added
+
+- A new design for every email, with the app's logo, a clear button and room for the code. Each still has a plain version. It
+  works in dark mode and with pictures blocked, and has no tracking.
+- A picture and a few words when a link to the console, an invitation, a password reset or the download page is sent in a chat.
+  They never show a name or a code.
+
+### Changed
+
+- An email about a notification links to the console only for the person who runs it. Everyone else is told to open the app.
+
+### Security
+
+- An email address or subject with a line break in it can no longer add a header or another recipient.
+- The console and the pages behind private links ask search engines not to list them.
+
+## [0.16.0] - 2026-12-28
+
+### Added
+
+- An optional two-way link with Google Calendar. It is off, and no app shows it, until whoever runs the server sets up a
+  Google client ([guide](docs/setup/google-calendar.md)). Each person then chooses for themselves.
+  - Family events go to a calendar called "Family" in their Google account. It can't read their main calendar, email or profile.
+  - A change made in Google comes back only where the person could make it in FamilyOS. Deleting in Google never deletes a
+    family event.
+  - Disconnecting ends the permission at Google and removes the stored key.
+
+## [0.15.0] - 2026-12-28
+
+### Added
+
+- **Calendar on other apps:** a private link that shows your calendar in Google Calendar, Apple Calendar or another app. Choose
+  full details or busy times only, and whether birthdays, your tasks and your reminders go with it. Stop or replace a link any
+  time ([guide](docs/setup/calendar-links.md)).
+- **Add to my phone's calendar** on an event.
+- Guests invited by email get a calendar file. They get a new one when the event changes or is cancelled.
+
+### Security
+
+- The server's log and Caddy's log leave out the secret part of calendar links.
+
+## [0.14.0] - 2026-12-28
+
+### Added
+
+- A **Birthdays** calendar for the family. It shows each living member's birthday every year, by day and month, never the year or
+  the age. Only family members see it, and nobody can add to it or change it.
+- Take your own birthday off it in **Me** (family app) or on your page in **Members** (console).
+
+## [0.13.0] - 2026-12-28
+
+### Added
+
+- A reminder can ring like an alarm. It fills the phone's screen with **Stop**, **Snooze** and, when there is a place,
+  **Directions**. It works without the internet and after a restart.
+- **Ring at the time** on your own events and tasks. FamilyAI's reminders ring unless you ask for a quiet one.
+- Settings for the alarm on each phone: on or off, its sound, and whether it may cover other apps.
+- A guide to [what the phone apps ask for](docs/phone-permissions.md), and what happens if you refuse.
+
+The family app and FamilyAI ask Android for exact alarms, full-screen notices, display over other apps, vibration and starting
+with the phone. Signing out removes the coming alarms from the phone.
+
+## [0.12.0] - 2026-12-28
+
+### Added
+
+- Events and tasks with a time remind you the day before, 2 hours before, 10 minutes before and at the time. Choose other times,
+  up to five, or none. Something with only a date reminds you the day before and that morning.
+- FamilyAI's reminders come at the same times. You can give it a place and other times when you ask.
+- **Directions** on an event or a reminder with a place opens your phone's map app. The console opens OpenStreetMap.
+- Each person's reminders, quiet hours and times said to FamilyAI follow the time zone their phone is in.
+
+### Changed
+
+- Quiet hours let through a reminder you set yourself, 10 minutes before and at its time. Others wait. One that would be too late
+  by then goes in the list without a sound.
+- Reminders are checked every minute instead of every five.
+- A day's task reminders come from 7 in the morning in the family's time zone, not just after midnight.
+
+Events made before this version had no reminder unless someone chose one. They now have the usual times.
+
 ## [0.11.0] - 2026-12-28
 
 ### Added

@@ -504,7 +504,8 @@ def move_membership(*, account, fg, membership: FamilyMembership, status: str, r
 
         create_notification(recipient=membership.requested_by, department="D02", family_group=fg,
                             title="Your submission was " + ("approved" if status != MS.ARCHIVED else "not accepted"),
-                            body=f"{person.display_name}: {reason or status}", locked_preview="Family records update")
+                            body=f"{person.display_name}: {reason or status}", locked_preview="Family records update",
+                            opens=("Person", person.id))
     return membership
 
 
@@ -587,6 +588,8 @@ def profile(account, fg, person) -> dict:
         "name_variations": [{"name": v.name, "name_type": v.name_type} for v in person.name_variations.all()],
         "privacy": {f: ((person.profile_privacy or {}).get(f) or PROFILE_DEFAULTS[f]) for f in PROFILE_FIELDS} if mine else None,
         "hidden": [],
+        # Whether their birthday (day and month only) is on the Birthdays calendar; theirs to choose.
+        "birthday_on_calendar": (person.profile_privacy or {}).get("birthday_calendar") != "off" if mine else None,
     }
     for f in PROFILE_FIELDS:
         if field_visible(account, person, f):
@@ -614,6 +617,13 @@ def profile(account, fg, person) -> dict:
     return data
 
 
+def set_birthday_on_calendar(person, on: bool) -> None:
+    """Their choice to be on the Birthdays calendar (day and month only). Does not save."""
+    privacy = dict(person.profile_privacy or {})
+    privacy["birthday_calendar"] = "on" if on else "off"
+    person.profile_privacy = privacy
+
+
 def update_own_profile(*, account, data) -> Person:
     """The person edits their own non-legal details and privacy directly; legal
     details go through a correction (§3.1)."""
@@ -631,6 +641,8 @@ def update_own_profile(*, account, data) -> Person:
                 raise ValidationPlatformError("Privacy choices are family or private for known profile fields.")
             privacy[f] = v
         person.profile_privacy = privacy
+    if "birthday_on_calendar" in data:
+        set_birthday_on_calendar(person, data.get("birthday_on_calendar") in (True, "true", "True", 1, "1"))
     person.save()
     return person
 
@@ -1634,7 +1646,8 @@ def decide_restriction(*, account, fg, req: RestrictionRequest, uphold: bool, no
         from apps.platform.notifications.services import create_notification
 
         create_notification(recipient=req.requested_by, department="D02", family_group=fg,
-                            title="Your restriction request was " + req.status, body=note, locked_preview="Family archive update")
+                            title="Your restriction request was " + req.status, body=note, locked_preview="Family archive update",
+                            opens=("ArchiveItem", req.item_id))
     return req
 
 
