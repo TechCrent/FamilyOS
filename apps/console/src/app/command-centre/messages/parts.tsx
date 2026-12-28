@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { text } from "@/components/ui/FormDialog";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { DRAFT_EVENT, takeDraft } from "@/lib/draft";
-import { insertMention, mentionAt, mentionParts, suggest } from "@/lib/mentions";
+import { insertMention, linkParts, mentionAt, mentionParts, suggest } from "@/lib/mentions";
 import { formatDateTime, formatTime, labelFor, statusTone } from "@/lib/format";
 import { Status } from "@/components/ui/Status";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -151,7 +151,7 @@ export function MessageItem({ m, base, isAdmin, onReply, onChanged, onError, onF
             {m.retracted || m.removed
               ? m.body
               : mentionParts(m.body, m.mentions || [], Boolean(m.mentions_everyone), getUsername()).map((p, i) =>
-                  p.kind === "plain" ? p.text : <strong key={i} className={p.kind === "me" ? "mention mention-me" : "mention"}>{p.text}</strong>,
+                  p.kind === "plain" ? linkParts(p.text).map((x, j) => x.url ? <a key={`${i}-${j}`} href={x.url} target="_blank" rel="noopener noreferrer">{x.text}</a> : x.text) : <strong key={i} className={p.kind === "me" ? "mention mention-me" : "mention"}>{p.text}</strong>,
                 )}
             {m.removed && m.removed_reason ? ` (${m.removed_reason})` : ""}
           </p>

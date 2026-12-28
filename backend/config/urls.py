@@ -4,6 +4,7 @@ from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.departments.ops.views import ReadinessView
+from apps.platform.updates.views import GetAppsView
 
 urlpatterns = [
     path("api/v1/", include("apps.platform.common.urls")),
@@ -21,6 +22,7 @@ urlpatterns = [
     path("api/v1/dashboards/", include("apps.departments.dashboards.urls")),
     path("api/v1/files/", include("apps.platform.files.urls")),
     path("api/v1/apps/", include("apps.platform.updates.urls")),
+    path("get/<str:token>", GetAppsView.as_view(), name="get-apps-short"),  # the download link people send each other
     path("api/v1/contacts/", include("apps.departments.contacts.urls")),
     path("api/v1/social/", include("apps.departments.social.urls")),
     path("api/v1/properties/", include("apps.departments.properties.urls")),
