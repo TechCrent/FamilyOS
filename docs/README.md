@@ -14,7 +14,7 @@
 | [phone-permissions.md](phone-permissions.md) | What the phone apps ask for, why, and how to refuse |
 | [setup/app-updates.md](setup/app-updates.md) | Publishing a new version of the phone apps |
 | [setup/operations.md](setup/operations.md) | The Operations page, costs and emergency shutdown |
-| [local-ai.md](local-ai.md) | FamilyAI with a model on your own machine |
+| [local-ai.md](local-ai.md) | FamilyAI with a model on your own machine, a cheaper model for easy steps, and checking how well it answers |
 | [backup-recovery.md](backup-recovery.md) | What to back up |
 | [logging-monitoring.md](logging-monitoring.md) | Logs, health checks and start-up safety checks |
 

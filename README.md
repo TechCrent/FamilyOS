@@ -98,6 +98,9 @@ flowchart LR
 - **Signing in:** with a password, two-step codes, or the phone's own lock. Every new phone is approved by hand.
 - **Money:** family funds, requests and approvals, loans, investments. It is a ledger: it never moves real money.
 - **Records:** documents, property, businesses, education, and reports you can export.
+- **FamilyAI, if you want it:** ask in your own words, by voice or in a family chat with `@ai`. It finds people by nickname, counts
+  for you, and prepares tasks, events and plans. It sees only what you may see, and does nothing until you confirm, unless you
+  switch on Easy mode. It can run on your own model ([how](docs/local-ai.md)).
 - **Vault:** passwords and secrets, encrypted on the phone. The server can't read them.
 - **Private by default:** the person managing the system can't open someone's private records without their permission or
   a family vote, and both are recorded.
