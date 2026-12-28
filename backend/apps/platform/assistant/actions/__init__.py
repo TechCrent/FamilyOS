@@ -211,11 +211,12 @@ def _registry() -> dict:
     from .phone import APP_ACTIONS, PHONE_ACTIONS
     from .relationship import AddRelationship
     from .reminder import SetReminder
+    from .several import AddEvents, MakeChanges
     from .share import ShareDocument
     from .tasks import CreateTask, CreateTasks
 
     return {a.code: a for a in (CreateTask(), CreateTasks(), AddEvent(), ReportMaintenance(), PrepareMessage(),
-                                RecordDuePayment(), ShareDocument(), AddRelationship(), MakeChange(), SetReminder(), *PHONE_ACTIONS,
+                                RecordDuePayment(), ShareDocument(), AddRelationship(), MakeChange(), MakeChanges(), AddEvents(), SetReminder(), *PHONE_ACTIONS,
                                 *APP_ACTIONS)}
 
 

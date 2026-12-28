@@ -54,7 +54,7 @@ def test_every_tool_is_offered_and_none_of_them_changes_anything():
     # With actions on (stage 2), the extra tools only prepare cards for the person to confirm.
     extra = {fn.__name__ for fn in all_tools(actions=True)} - names
     assert extra == {"replace_earlier_card", "prepare_task", "prepare_tasks", "prepare_event", "prepare_maintenance_report", "prepare_message",
-                     "prepare_payment_record", "prepare_document_share", "prepare_relationship", "changes_i_can_prepare", "prepare_change",
+                     "prepare_payment_record", "prepare_document_share", "prepare_relationship", "changes_i_can_prepare", "prepare_change", "prepare_several_changes", "prepare_events",
                      "plan_task"}
     # A step of a multi-step task can't start another plan (stage 4).
     assert "plan_task" not in {fn.__name__ for fn in all_tools(actions=True, plans=False)}

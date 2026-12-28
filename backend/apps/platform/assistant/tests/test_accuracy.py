@@ -120,7 +120,7 @@ def test_tasks_for_a_named_person_ask_which_when_two_fit(family_group, people):
 @pytest.mark.django_db
 def test_a_time_said_is_read_and_shown_in_the_persons_own_zone(family_group, people):
     ama = people["ama"]
-    assert str(zone.zone_of(ama)) == "UTC"  # Ghana: nothing changes
+    assert str(zone.zone_of(ama)) == "UTC"  # nothing changes
     with zone.in_zone(ama):
         assert actions.moment("2026-12-24T15:00", what="time").isoformat() == "2026-12-24T15:00:00+00:00"
         assert actions.when(actions.moment("2026-12-24T15:00", what="time")) == "Thu 24 Dec 2026, 15:00"

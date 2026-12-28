@@ -5,6 +5,18 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-28
+
+### Added
+
+- One FamilyAI card can add up to 20 of the same thing: people in a property or household, new family members, contacts, shopping
+  items, or calendar events. One Confirm adds them all, or none.
+- Each one can be corrected on the card, or left out.
+
+### Changed
+
+- Someone added to a property through FamilyAI is linked to them on the family list, when they are in the family.
+
 ## [0.34.0] - 2026-12-28
 
 ### Added

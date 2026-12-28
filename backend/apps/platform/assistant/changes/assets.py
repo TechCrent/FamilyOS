@@ -97,8 +97,8 @@ CHANGES = {
         F("kind", "Kind", "choice", required=True, choices="properties.Encumbrance.kind"), need(ABOUT),
         F("holder_name", "Held by", limit=255), F("amount", "Amount", "money"), CURRENCY), on="property", sensitive=True),
     "add_occupant": Change("property", "Add this occupant?", "Occupant added", "properties/{id}/actions/occupancy/", (
-        F("category", "As", "choice", required=True, choices="properties.Occupancy.category"), F("occupant_name", "Who", required=True, limit=255),
-        need(STARTS)), on="property"),
+        F("category", "As", "choice", required=True, choices="properties.Occupancy.category"), F("occupant_person_id", "Family member", "person"),
+        F("occupant_name", "Someone outside the family", limit=255), need(STARTS)), on="property"),
     "end_occupancy": Change("property", "End this occupancy?", "Occupancy ended", "properties/{id}/occupancies/{item}/end/", (
         F("ends_on", "On", "date", required=True), F("note", "Handover", limit=500)), on="property", part="occupancy"),
     "add_upkeep": Change("property", "Add this regular upkeep?", "Upkeep added", "properties/{id}/actions/schedule/", (
