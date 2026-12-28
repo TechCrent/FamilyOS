@@ -29,6 +29,8 @@ export type Rel = {
   custom_label: string;
   verification_status: string;
   is_disputed: boolean;
+  recorded_by?: string | null;
+  sensitive?: boolean;
 };
 
 export type LifeEvent = {

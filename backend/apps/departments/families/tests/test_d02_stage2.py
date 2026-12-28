@@ -270,6 +270,23 @@ def test_correction_supersedes_and_keeps_history(fam, family_group):
 
 
 @pytest.mark.django_db
+def test_a_wrong_link_is_removed_by_its_author_or_a_verifier(fam, family_group):
+    yaw, ben, kofi = (client_for(fam[n], family_group) for n in ("yaw", "ben", "kofi"))
+    link = {"from_person_id": str(fam["ada"].person_id), "to_person_id": str(fam["esi"].person_id), "relationship_type": "sibling"}
+    rid = yaw.post("/api/v1/families/relationships/", link, format="json").json()["id"]
+    assert act(ben, "relationship-remove", id=rid, reason="Not mine to remove").status_code == 403
+    assert act(yaw, "relationship-remove", id=rid, reason="no").status_code == 400
+    assert act(yaw, "relationship-remove", id=rid, reason="Wrong person").status_code == 200
+    assert yaw.get("/api/v1/families/relationships/").json() == []
+    # Once verified, only a verifier removes it.
+    rid = yaw.post("/api/v1/families/relationships/", link, format="json").json()["id"]
+    assert act(yaw, "evidence-add", kind="relationship", id=rid, source="Their birth certificates").status_code == 200
+    assert act(kofi, "verify", kind="relationship", id=rid, decision="verify").status_code == 200
+    assert act(yaw, "relationship-remove", id=rid, reason="Wrong person").status_code == 403
+    assert act(kofi, "relationship-remove", id=rid, reason="Wrong person").status_code == 200
+
+
+@pytest.mark.django_db
 def test_genealogy_rules_lineage_and_path(fam, family_group):
     ada, ben = client_for(fam["ada"], family_group), client_for(fam["ben"], family_group)
     gm = ancestor(ada, ben, "Grandma Efua", gender="female")["person_id"]

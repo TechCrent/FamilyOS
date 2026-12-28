@@ -553,6 +553,17 @@ function PersonPanel({ p, ov, run }: { p: Profile; ov: Overview; run: Run }) {
     });
   }
 
+  function removeRel(r: Rel) {
+    void askForm({
+      title: "Remove this relationship",
+      intro: `${r.from_person_name} and ${r.to_person_name} are no longer linked this way. Both people stay.`,
+      submitLabel: "Remove",
+      destructive: true,
+      fields: [{ name: "reason", label: "Reason", type: "textarea", required: true, help: "At least 5 characters." }],
+      onSubmit: (v) => run(() => act("relationship-remove", { id: r.id, reason: atLeast(text(v, "reason"), 5) }), "Relationship removed.", true),
+    });
+  }
+
   function setStatus(s: string) {
     const m = p.membership!;
     if (s === "active") {
@@ -736,6 +747,7 @@ function PersonPanel({ p, ov, run }: { p: Profile; ov: Overview; run: Run }) {
                         { label: "Uphold", hidden: !(ov.can.verify && r.verification_status === "disputed"), onSelect: () => verifyRel(r, "resolve_verified") },
                         { label: "Reject", destructive: true, hidden: !(ov.can.verify && r.verification_status === "disputed"), onSelect: () => verifyRel(r, "resolve_rejected") },
                         { label: "Dispute", destructive: true, hidden: r.verification_status === "disputed", onSelect: () => dispute(r) },
+                        { label: "Remove", destructive: true, hidden: !(ov.can.verify || (r.recorded_by === getUsername() && r.verification_status !== "verified" && !r.sensitive)), onSelect: () => removeRel(r) },
                       ]}
                     />
                   </span>
