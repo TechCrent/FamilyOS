@@ -255,10 +255,12 @@ class FileTicketView(APIView):
             raise ValidationPlatformError("That isn't a file path.")
         if request.auth_session.surface == "family_web":
             from apps.platform.common.exceptions import PermissionDeniedError
-            from apps.platform.family_web import allowed
+            from apps.platform.family_web import actions, allowed
 
             if not allowed.may_call(path):
                 raise PermissionDeniedError("This isn't available on the web.")
+            if actions.needs_fresh("GET", path):
+                actions.require_fresh(request.auth_session)
         return Response({"ticket": proof.issue_ticket(request.auth_session, path), "expires_in": proof.TICKET_SECONDS})
 
 

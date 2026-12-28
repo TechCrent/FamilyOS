@@ -107,6 +107,10 @@ class SessionTokenAuthentication(authentication.BaseAuthentication):
         quiet = request.headers.get("X-Quiet-Refresh") == "1"
         if on_web and not session.is_locked:
             gate.check_time(session, request.path, in_use=not quiet)
+            if ticket_session is None:
+                from apps.platform.family_web import actions
+
+                actions.check(request, session)
         if not session.is_locked and not quiet:
             now = timezone.now()
             session.last_activity_at = now
