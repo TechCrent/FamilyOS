@@ -12,7 +12,7 @@ from apps.platform.common.exceptions import PermissionDeniedError, ValidationPla
 from apps.platform.identity.models import Person, UserAccount
 from apps.platform.notifications import lead, rings
 
-from . import birthdays, services
+from . import birthdays, overlay, services
 from .models import Calendar, CalendarAccess, Event, EventOrganiser
 
 
@@ -757,3 +757,12 @@ class GuestRsvpView(APIView):
         if request.data.get("response"):
             return Response(planning.guest_respond(token, request.data["response"], request.data.get("note") or ""))
         return Response(planning.guest_view(token))
+
+
+class AlsoOnView(APIView):
+    """Tasks that are due, the person's own reminders and the meetings they are invited to, for every calendar view."""
+
+    def get(self, request):
+        family = resolve_family_group(request)
+        start, end = _range(request.query_params)
+        return Response(overlay.also_on(account=request.user, family_group=family, start=start, end=end))

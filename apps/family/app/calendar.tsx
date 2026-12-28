@@ -8,7 +8,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import * as FileSystem from "expo-file-system";
 import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
-import { Cake, CalendarDays, CalendarRange, CalendarSync, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout } from "lucide-react-native";
+import { Bell, Cake, CalendarDays, CalendarRange, CalendarSync, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout, Users } from "lucide-react-native";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
 import { Body, Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
@@ -36,6 +36,12 @@ const HIDDEN_KEY = "calendar.hidden";
 
 type Invite = { id: string; response: string; note: string; event: { id: string; title: string; starts_at: string; ends_at: string; all_day: boolean; location: string; calendar: string } };
 type TaskDue = { id: string; title: string; due_date: string; status: string };
+type ReminderDue = { id: string; title: string; remind_at: string; place: string };
+type MeetingDue = { id: string; title: string; starts_at: string; body: string; location: string };
+type AlsoOn = { tasks: TaskDue[]; reminders: ReminderDue[]; meetings: MeetingDue[] };
+type ExtraKind = "task" | "reminder" | "meeting";
+/** One more thing on the calendar: a due task, one of your own reminders, or a meeting you are invited to. */
+type Extra = { key: string; kind: ExtraKind; title: string; day: string; meta: string; open: () => void };
 /** A date money can be taken from an investment you're tagged on or manage. */
 type MoneyDate = { date: string; what: string; investment_id: string; title: string };
 type Slot = { starts_at: string; ends_at: string };
@@ -52,6 +58,19 @@ function dayHeading(key: string) {
   return new Date(`${key}T12:00:00`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 }
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const EXTRA_LABEL: Record<ExtraKind, string> = { task: "Tasks that are due", reminder: "My reminders", meeting: "Meetings" };
+
+/** The icon tile of a task, reminder or meeting: each has its own icon and colour. */
+function ExtraMark({ kind }: { kind: ExtraKind }) {
+  const { colors } = useTheme();
+  const Icon = kind === "task" ? ListTodo : kind === "reminder" ? Bell : Users;
+  const color = kind === "task" ? colors.info : kind === "reminder" ? colors.warning : colors.success;
+  return (
+    <View style={{ width: 36, height: 36, borderRadius: 11, backgroundColor: colors["surface-2"], alignItems: "center", justifyContent: "center" }}>
+      <Icon size={19} color={color} strokeWidth={1.75} />
+    </View>
+  );
+}
 
 /** Hidden calendars, remembered on this phone. */
 function useHiddenCalendars() {
@@ -80,7 +99,8 @@ export default function CalendarScreen() {
   const { hidden, toggle } = useHiddenCalendars();
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [selected, setSelected] = useState(() => isoDate(new Date()));
-  const [showTasks, setShowTasks] = useState(true);
+  // Which of the extras show; each has its own switch.
+  const [shown, setShown] = useState<Record<ExtraKind, boolean>>({ task: true, reminder: true, meeting: true });
   const [past, setPast] = useState(false);
   const grid = useMemo(() => monthGrid(month), [month]);
 
@@ -92,10 +112,10 @@ export default function CalendarScreen() {
     : { from: isoDate(grid[0]), to: isoDate(new Date(grid[41].getFullYear(), grid[41].getMonth(), grid[41].getDate() + 1)) };
   const events = useApi<CalEvent[]>(`/calendar/events/?from=${range.from}&to=${range.to}`, { offline: true });
   const calendars = useApi<Calendar[]>("/calendar/calendars/");
-  const tasks = useApi<TaskDue[]>(page === "month" && showTasks ? `/calendar/tasks-due/?start=${encodeURIComponent(new Date(`${range.from}T00:00:00`).toISOString())}&end=${encodeURIComponent(new Date(`${range.to}T23:59:59`).toISOString())}` : null);
+  const alsoOn = useApi<AlsoOn>(page === "month" || page === "agenda" ? `/calendar/also-on/?start=${encodeURIComponent(new Date(`${range.from}T00:00:00`).toISOString())}&end=${encodeURIComponent(new Date(`${range.to}T23:59:59`).toISOString())}` : null);
   const waiting = usePaged<Invite>("/calendar/invitations/mine/?status=pending");
   const moneyDates = useApi<MoneyDate[]>(page === "month" ? `/finance/investments/dates/?from=${range.from}&to=${range.to}` : null);
-  useRefocus(() => { void events.reload(); void waiting.reload(); void tasks.reload(); refreshAnswered.current(); });
+  useRefocus(() => { void events.reload(); void waiting.reload(); void alsoOn.reload(); refreshAnswered.current(); });
   // Opening the Invites tab fetches afresh, so an invitation sent a moment ago shows.
   useEffect(() => {
     if (page === "invites") void waiting.reload();
@@ -105,11 +125,19 @@ export default function CalendarScreen() {
 
   const shownEvents = useMemo(() => (events.data || []).filter((e) => !hidden.includes(e.calendar_id)), [events.data, hidden]);
   const days = useMemo(() => byDay(shownEvents), [shownEvents]);
-  const tasksByDay = useMemo(() => {
-    const m = new Map<string, TaskDue[]>();
-    for (const t of tasks.data || []) m.set(String(t.due_date).slice(0, 10), [...(m.get(String(t.due_date).slice(0, 10)) || []), t]);
+  const extrasByDay = useMemo(() => {
+    const all: Extra[] = [
+      ...(alsoOn.data?.tasks || []).map((t): Extra => ({ key: `task-${t.id}`, kind: "task", title: t.title, day: String(t.due_date).slice(0, 10), meta: "Task due",
+        open: () => router.push({ pathname: "/task/[id]", params: { id: t.id } }) })),
+      ...(alsoOn.data?.reminders || []).map((x): Extra => ({ key: `reminder-${x.id}`, kind: "reminder", title: x.title, day: isoDate(new Date(x.remind_at)),
+        meta: ["Your reminder", hhmm(x.remind_at), x.place].filter(Boolean).join(" · "), open: () => router.push({ pathname: "/assistant-proactive", params: { reminder: x.id } }) })),
+      ...(alsoOn.data?.meetings || []).map((m): Extra => ({ key: `meeting-${m.id}`, kind: "meeting", title: m.title, day: isoDate(new Date(m.starts_at)),
+        meta: ["Meeting", hhmm(m.starts_at), m.body, m.location].filter(Boolean).join(" · "), open: () => router.push({ pathname: "/meeting/[id]", params: { id: m.id } }) })),
+    ].filter((x) => shown[x.kind]);
+    const m = new Map<string, Extra[]>();
+    for (const x of all) m.set(x.day, [...(m.get(x.day) || []), x]);
     return m;
-  }, [tasks.data]);
+  }, [alsoOn.data, shown]);
   const datesByDay = useMemo(() => {
     const m = new Map<string, MoneyDate[]>();
     for (const x of moneyDates.data || []) m.set(String(x.date).slice(0, 10), [...(m.get(String(x.date).slice(0, 10)) || []), x]);
@@ -118,11 +146,11 @@ export default function CalendarScreen() {
   const today = isoDate(new Date());
   const chosen = days.get(selected) || [];
   const chosenDates = datesByDay.get(selected) || [];
-  const chosenTasks = showTasks ? tasksByDay.get(selected) || [] : [];
+  const chosenExtras = extrasByDay.get(selected) || [];
   const agendaDays = useMemo(() => {
-    const keys = [...days.keys()].sort();
+    const keys = [...new Set([...days.keys(), ...extrasByDay.keys()])].sort();
     return past ? keys.reverse() : keys;
-  }, [days, past]);
+  }, [days, extrasByDay, past]);
 
   function moveMonth(delta: number) {
     const next = new Date(month.getFullYear(), month.getMonth() + delta, 1);
@@ -141,6 +169,8 @@ export default function CalendarScreen() {
       onPress={e.busy_only ? undefined : () => open(e)}
     />
   );
+
+  const extraRow = (x: Extra) => <Row key={x.key} leading={<ExtraMark kind={x.kind} />} strong={false} title={x.title} meta={x.meta} onPress={x.open} />;
 
   // ---------------------------------------------------------------- new event
   // Edit or manage; a shared calendar you can only view takes proposals; someone else's personal calendar takes nothing.
@@ -387,7 +417,7 @@ export default function CalendarScreen() {
                 const inMonth = d.getMonth() === month.getMonth();
                 const isSel = key === selected;
                 const isToday = key === today;
-                const count = (days.get(key)?.length || 0) + (showTasks ? tasksByDay.get(key)?.length || 0 : 0) + (datesByDay.get(key)?.length || 0);
+                const count = (days.get(key)?.length || 0) + (extrasByDay.get(key)?.length || 0) + (datesByDay.get(key)?.length || 0);
                 return (
                   <Pressable
                     key={key}
@@ -406,20 +436,20 @@ export default function CalendarScreen() {
               })}
             </View>
           </Card>
-          <ToggleRow label="Show tasks that are due" value={showTasks} onChange={setShowTasks} style={{ marginTop: 10 }} />
+          {(["task", "reminder", "meeting"] as const).map((kind, i) => (
+            <ToggleRow key={kind} label={`Show ${EXTRA_LABEL[kind].toLowerCase()}`} value={shown[kind]} onChange={(v) => setShown((cur) => ({ ...cur, [kind]: v }))} style={{ marginTop: i === 0 ? 10 : 0 }} />
+          ))}
 
           {conflicts.length ? <View style={{ marginTop: 12 }}><ErrorNote message={`Saved, but it overlaps: ${conflicts.map((c) => c.title).join(", ")}.`} /></View> : null}
 
-          <SectionHead title={dayHeading(selected)} aside={chosen.length + chosenTasks.length + chosenDates.length || undefined} />
-          {events.loading ? <Skeleton rows={2} /> : events.error ? <ErrorNote message={events.error} onRetry={events.refresh} /> : chosen.length || chosenTasks.length || chosenDates.length ? (
+          <SectionHead title={dayHeading(selected)} aside={chosen.length + chosenExtras.length + chosenDates.length || undefined} />
+          {events.loading ? <Skeleton rows={2} /> : events.error ? <ErrorNote message={events.error} onRetry={events.refresh} /> : chosen.length || chosenExtras.length || chosenDates.length ? (
             <Rows>
               {chosen.map(eventRow)}
               {chosenDates.map((x) => (
                 <Row key={`inv-${x.investment_id}-${x.what}`} icon={Sprout} strong={false} title={x.title} meta="Investment, all day" onPress={() => router.push({ pathname: "/investment/[id]", params: { id: x.investment_id } })} />
               ))}
-              {chosenTasks.map((t) => (
-                <Row key={`task-${t.id}`} icon={ListTodo} strong={false} title={t.title} meta="Task due" onPress={() => router.push({ pathname: "/task/[id]", params: { id: t.id } })} />
-              ))}
+              {chosenExtras.map(extraRow)}
             </Rows>
           ) : (
             <Empty icon={CalendarDays}>Nothing on this day.</Empty>
@@ -434,7 +464,7 @@ export default function CalendarScreen() {
               {(keys) => keys.map((k) => (
                 <View key={k} style={{ marginTop: 14 }}>
                   <Meta style={{ marginBottom: 6, marginLeft: 2, fontFamily: FONT.strong }}>{dayHeading(k)}</Meta>
-                  <Rows>{(days.get(k) || []).map(eventRow)}</Rows>
+                  <Rows>{(days.get(k) || []).map(eventRow)}{(extrasByDay.get(k) || []).map(extraRow)}</Rows>
                 </View>
               ))}
             </LocalPages>
@@ -479,6 +509,7 @@ export default function CalendarScreen() {
       )}
 
       <Sheet open={creating} title="New event" onClose={() => setCreating(false)}>
+        <Meta style={{ marginBottom: 12 }}>An event happens at a time and people attend it. Work to finish is a task; a reminder only nudges you.</Meta>
         <TextField label="Title" value={title} onChangeText={setTitle} placeholder="What's happening?" error={formError} />
         <Meta style={{ marginBottom: 2 }}>Calendar</Meta>
         <Chips label="Calendar" value={calendarId} onChange={setCalendarId} options={writable.map((c) => ({ id: c.id, label: c.my_access === "view" ? `${c.name} (proposal)` : c.name }))} />

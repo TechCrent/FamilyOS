@@ -1,0 +1,41 @@
+"""What else shows on a person's calendar besides events: tasks that are due, their own reminders, and the meetings
+they are invited to. One reader each; the apps ask for them together (views.AlsoOnView).
+
+Reminders are the person's own and nobody else's, not even the console administrator. Meetings are read from the
+meeting itself (governance), never copied into the calendar. Nothing is left out for having the name of an event: each
+kind has its own switch.
+"""
+
+from __future__ import annotations
+
+import datetime
+
+from . import planning
+
+MEETING_LENGTH = datetime.timedelta(hours=1)
+
+
+def reminders_due(*, account, family_group, start, end) -> list[dict]:
+    """The person's own waiting reminders in the range. Filtered by account here, so nobody else can get them."""
+    from apps.platform.assistant.models import AssistantReminder
+
+    rows = AssistantReminder.objects.filter(account=account, family_group=family_group,
+                                            status=AssistantReminder.Status.SCHEDULED,
+                                            remind_at__gte=start, remind_at__lt=end).order_by("remind_at")
+    return [{"id": str(r.id), "title": r.text, "remind_at": r.remind_at, "place": r.place} for r in rows]
+
+
+def meetings_due(*, account, family_group, start, end) -> list[dict]:
+    """Meetings this person may see in the range, from governance."""
+    from apps.departments.governance.proceedings import meetings_between
+
+    return [{"id": str(m.id), "title": m.title, "starts_at": m.starts_at, "ends_at": m.starts_at + MEETING_LENGTH,
+             "body": m.body.name if m.body_id else "Whole family", "location": m.location, "status": m.status}
+            for m in meetings_between(account=account, family_group=family_group, start=start, end=end)]
+
+
+def also_on(*, account, family_group, start, end) -> dict:
+    who = {"account": account, "family_group": family_group, "start": start}
+    # `end` is the moment after the last day shown; a task's due date is a whole day, so it stops just before.
+    return {"tasks": planning.tasks_due(**who, end=end - datetime.timedelta(microseconds=1)),
+            "reminders": reminders_due(**who, end=end), "meetings": meetings_due(**who, end=end)}
