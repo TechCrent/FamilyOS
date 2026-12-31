@@ -281,9 +281,11 @@ def preview(*, account, document) -> tuple[str, bytes] | None:
     if ext in IMAGE_TYPES:
         from PIL import Image, UnidentifiedImageError
 
+        from apps.platform.common.images import open_picture
+
         try:
             with document.file.file.open("rb") as fh:
-                img = Image.open(fh)
+                img = open_picture(fh)
                 # Refuse "decompression bombs": tiny files claiming huge sizes (review finding).
                 if img.width * img.height > MAX_PREVIEW_PIXELS:
                     raise ValidationPlatformError("This image is too large to preview. Download it to open it.")

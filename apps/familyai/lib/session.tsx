@@ -13,6 +13,7 @@ export function phoneLockUsable(): boolean {
   }
 }
 import { apiFetch, apiPicture, CHECK_NEEDED, isSignInProblem, setApiBase, setSessionProblemHandler } from "./api";
+import { afterLock } from "./lockNeeded";
 import { subscribePaused } from "./paused";
 import { bindSessionKey, forgetSessionKey, loadSessionKey, newSessionKey } from "./deviceKey";
 import { clearCallPrefs } from "./callsPhone";
@@ -51,6 +52,8 @@ type Ctx = {
   unlockWithPassword: (password: string) => Promise<void>;
   /** Show the password screen (a phone with no screen lock, when an answer needs FamilyAI unlocked). */
   askPassword: () => void;
+  /** Starts something that may read private things: asks for the phone's lock first if the server wants it (C91). */
+  whenUnlocked: <T>(run: () => Promise<T>) => Promise<T>;
   /** `purpose`: "unlock", or `confirm:<card id>:<card fingerprint>` (the server checks the same words). */
   fingerprintSignature: (title: string, purpose?: string, details?: string) => Promise<string>;
   /** For a download made outside `call` (the app's own update). */
@@ -302,6 +305,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const askPassword = useCallback(() => setStatus("locked"), []);
 
+  const whenUnlocked = useCallback(<T,>(run: () => Promise<T>) => afterLock(run, async () => {
+    if (!phoneLockUsable()) {
+      askPassword();
+      return false;
+    }
+    await unlockWithFingerprint();
+    return true;
+  }), [askPassword, unlockWithFingerprint]);
+
   const unlink = useCallback(async () => {
     await SecureStore.setItemAsync(UNLINKED, "1");
     await unregisterPush(call); // while the session still works
@@ -318,8 +330,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [recheck]);
 
   const value = useMemo(
-    () => ({ status, problem, call, picture, recheck, unlockWithFingerprint, unlockWithPassword, askPassword, fingerprintSignature, unlink, linkAgain, access }),
-    [status, problem, call, picture, recheck, unlockWithFingerprint, unlockWithPassword, askPassword, fingerprintSignature, unlink, linkAgain, access],
+    () => ({ status, problem, call, picture, recheck, unlockWithFingerprint, unlockWithPassword, askPassword, whenUnlocked, fingerprintSignature, unlink, linkAgain, access }),
+    [status, problem, call, picture, recheck, unlockWithFingerprint, unlockWithPassword, askPassword, whenUnlocked, fingerprintSignature, unlink, linkAgain, access],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

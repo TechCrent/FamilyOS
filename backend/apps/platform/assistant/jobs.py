@@ -89,9 +89,10 @@ def create(deps, *, question: str, conversation) -> None:
 
 
 def reply(*, account, family_group, conversation, question: str, texts_allowed: bool = False, texts=None,
-          texts_range=None, session=None, phone_name: str = "") -> str | dict | None:
+          texts_range=None, session=None, phone_name: str = "", hold: dict | None = None) -> str | dict | None:
     """A short "yes", "wait" or "no" straight after the offer, typed or said in Live: done here, without the AI.
-    None: it's an ordinary question. {"needs_texts": ...}: the phone must read those first, then say it again."""
+    None: it's an ordinary question. {"needs_texts": ...}: the phone must read those first, then say it again.
+    `hold`: what the phone needs first (its lock, or the owner's voice), as the work may read private things (C91)."""
     if conversation is None or len(question.split()) > 8 or question.rstrip().endswith("?"):
         return None
     last = conversation.messages.order_by("-created_at").first()
@@ -102,6 +103,8 @@ def reply(*, account, family_group, conversation, question: str, texts_allowed: 
         cancel(account=account, family_group=family_group, job_id=job.id)
         return "Okay, I won't."
     if YES.search(question) or WAIT.search(question):
+        if hold:
+            return hold
         if job.texts_range and not texts_allowed:
             return "I can't read your texts. Turn that on in Settings first."
         if job.texts_range and texts_range is None:
@@ -198,8 +201,11 @@ def _take_texts(job) -> tuple[list, dict | None, dict | None]:
 
 
 def start(*, account, family_group, job_id, texts=None, texts_range=None, session=None, phone_name: str = "") -> dict:
+    from apps.platform.authn.familyai import require_unlocked
+
     from .services import _require_available
 
+    require_unlocked(session)
     _require_available(account, family_group)
     busy = "Something is already running in the background. Wait for it, or cancel it first."
     try:
@@ -304,13 +310,13 @@ def _asked(job: AssistantJob, sources: list, wanted: dict | None, phone: dict | 
                                 zone.now_line(job.account), job.question) if x)
 
 
-def _earlier(job: AssistantJob) -> list[tuple[str, str]]:
-    """What was said before this question, without the offer itself."""
+def _earlier(job: AssistantJob) -> list[dict]:
+    """The messages before this question, without the offer itself."""
     from . import services
 
     shown = services.present(job.account, job.conversation)["messages"]
     ends = next((i for i, m in enumerate(shown) if m["id"] == str(job.message_id)), len(shown))
-    return services.turns(shown[:max(0, ends - 1)])
+    return shown[:max(0, ends - 1)]
 
 
 def run(job_id) -> None:
@@ -335,12 +341,14 @@ def run(job_id) -> None:
     answer, problem, sources, phone = None, "", [], None
     try:
         sources, wanted, phone = _take_texts(job)
-        deps.outside = bool(sources)
+        earlier = _earlier(job)
+        deps.outside = bool(sources) or pending.held_outside(job.conversation, [m["id"] for m in earlier])
+        deps.private = bool(sources) or bool(pending.private_ones(job.conversation, [m["id"] for m in earlier]))
         can_act, at_console = pending.actions_allowed(account, family_group), office.is_console(account)
         online = web.allowed(account, family_group)
         answer = services._call(
             family_group=family_group, account=account, question=_asked(job, sources, wanted, phone), sources=sources,
-            history=_earlier(job),
+            history=services.turns(earlier),
             tools=all_tools(actions=can_act, plans=False, pages=usable, office=at_console, web=online), deps=deps, job="planning", max_cost=job.limit_usd,
             extra=(services.ACTION_INSTRUCTIONS if can_act else services.NO_ACTION_INSTRUCTIONS)
             + (services.CONSOLE_INSTRUCTIONS if at_console else services.FAMILYAI_INSTRUCTIONS) + (web.INSTRUCTIONS if online else "") + (phone_texts.INSTRUCTIONS if wanted else "") + RUN_INSTRUCTIONS,
@@ -380,7 +388,8 @@ def _finish(job_id, status: str, reason: str, *, deps=None, answer=None, sources
             parts = phone_texts.mark_parts(parts, {s.ref for s in sources})
             parts = parts or [{"kind": "guess", "text": "The assistant didn't find an answer.", "sources": []}]
             message = services.add_answer(job.conversation, parts, suggestions, seen_by_ai, deps.checked,
-                                          provider=answer.provider, offer="", phone=phone, pictures=deps.pictures)
+                                          provider=answer.provider, offer="", phone=phone, pictures=deps.pictures,
+                                          outside=pending.heard_outside(deps), private=deps.private)
             AssistantConversation.objects.filter(id=job.conversation_id).update(updated_at=now)
             pending.attach(cards, conversation=job.conversation, message=message)
             # Nobody is watching when it ends, so its cards wait as long as the answer does. Confirming one still

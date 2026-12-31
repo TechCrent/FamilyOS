@@ -7,11 +7,22 @@ object NotificationRules {
   const val MAX_KEPT = 500
   const val MAX_CHARS = 400
 
-  private const val WORDS =
-    "(otp|one[\\s-]?time|verification|verify|passcode|pass\\s?code|password|pin|security\\s+code|auth\\w*\\s+code|code|token)"
-  private val codeNear = Regex(
-    "\\b$WORDS\\b[^\\n]{0,40}?\\b\\d{4,8}\\b|\\b\\d{4,8}\\b[^\\n]{0,25}?\\b(is\\s+your|is\\s+the|$WORDS)\\b", RegexOption.IGNORE_CASE)
-  private val pinShared = Regex("\\b(your|new|default|temporary)\\s+(momo\\s+)?(pin|password)\\s*(is|:)", RegexOption.IGNORE_CASE)
+  // A code or secret, in any of these shapes. WORDS: what people and services call one. DIGITS: 4-8 of them, also in groups
+  // ("123-456"). MIXED: letters and digits ("K7QF2M"), only where the text says it is the code. OTHER_KINDS: codes that aren't secret.
+  private const val WORDS = """(otp|one[\s-]?time|verification|verify|passcode|pass\s?code|password|pin|security\s+code|auth\w*\s+code|code|token)"""
+  private const val DIGITS = """\d(?:[ \u00a0\u202f\u2010-\u2015-]?\d){3,7}"""
+  private const val MIXED = """(?=[a-z-]*\d)[a-z0-9](?:-?[a-z0-9]){3,9}"""
+  private const val OTHER_KINDS = """(?<!transaction )(?<!trans )(?<!reference )(?<!ref )(?<!promo )(?<!referral )(?<!merchant )(?<!agent )(?<!branch )(?<!swift )(?<!sort )"""
+  private val shapes = listOf(
+    """\bWORDS\b[^\n]{0,40}?\bDIGITS\b""",
+    """\bDIGITS\b[^\n]{0,25}?\b(is\s+your|is\s+the|to\s+(?:log|sign)[\s-]?(?:in|on)|WORDS)\b""",
+    """\b(?:use|enter|type)\s+(?:the\s+)?DIGITS\s+(?:to|for|as)\b""",
+    """OTHER_KINDS\b(?:otp|passcode|password|pin|code|token)\s*(?:is\s*:?|:)\s*MIXED\b""",
+    """\bMIXED\s+is\s+your\b[^\n]{0,25}?\bWORDS\b""",
+  ).joinToString("|")
+  private val codeNear = Regex(shapes.replace("WORDS", WORDS).replace("DIGITS", DIGITS).replace("MIXED", MIXED)
+    .replace("OTHER_KINDS", OTHER_KINDS), RegexOption.IGNORE_CASE)
+  private val pinShared = Regex("""\b(your|new|default|temporary)\s+(momo\s+)?(pin|password)\s*(is|:)""", RegexOption.IGNORE_CASE)
 
   fun isSecret(text: String) = codeNear.containsMatchIn(text) || pinShared.containsMatchIn(text)
 

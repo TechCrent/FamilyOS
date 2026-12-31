@@ -5,6 +5,38 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.4] - 2026-12-31
+
+### Security
+
+**To update:** run the database migrations, and build and publish the FamilyAI app again: some of the checks are on the phone.
+
+- FamilyAI, Easy mode: once a chat has read words from outside, such as a text or a web page, later questions in it show their
+  cards too. So do questions that look in such a chat. Chats from before this update count as having read some. A timer and other
+  simple things still run by themselves.
+- FamilyAI: while the family app is locked, or when another voice asks, private answers from earlier in the chat or from past chats
+  are held back too, not only new look-ups. Background work and plans start only once unlocked.
+  Chats from before this update count as private.
+- FamilyAI: a memory can't be added or removed while the chat holds words written by other people, such as a text or a web page.
+  Do it under Memory, or in a new chat.
+- FamilyAI in other apps: a **Do it** counts only for what you were asked. If the screen changes meanwhile, such as to another
+  chat, you are asked again.
+- FamilyAI in other apps: buttons that can't be undone are also known in French, Spanish, Portuguese, German, Italian, Dutch,
+  Swahili and Hausa. Reply, donate, tip and top up count too, and in a task that sends something so does a button without a name.
+- FamilyAI: more kinds of one-time codes are kept from the AI: in groups ("123 456"), with letters, and "use 1234 to log in". The
+  phone and the server both check. Update FamilyAI too, so they don't leave the phone.
+
+## [0.72.3] - 2026-12-31
+
+### Security
+
+- The server uses newer versions of Django REST Framework (3.18), Pillow (13), cryptography (50 or 51) and webauthn (3), which
+  close known security holes. One let someone who isn't signed in use up the server's memory. **To update:** install the
+  backend's requirements again, or rebuild its image.
+- Only JPEG, PNG, WebP and GIF pictures are ever read on the server, whatever a file is called. That keeps out made-up files
+  aimed at the other kinds Pillow can read.
+- The phone apps and the console use newer versions of `tar`, `ua-parser-js` and `minimatch`, with known problems fixed.
+
 ## [0.72.2] - 2026-12-28
 
 ### Security

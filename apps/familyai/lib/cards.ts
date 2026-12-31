@@ -57,8 +57,8 @@ async function showAnswer(call: Call, id: string, panel: boolean): Promise<boole
   return c.messages.at(-1)?.role === "answer" && !c.messages.at(-1)?.cards?.length;
 }
 
-/** What Easy mode needs from the screen: how to call the server, and how to ask for the phone's lock. */
-export type Doer = { call: Call; sign: (card: ActionCard) => Promise<string> };
+/** What Easy mode needs from the screen: how to call the server, and how to ask for the phone's lock, for a card or before a plan. */
+export type Doer = { call: Call; sign: (card: ActionCard) => Promise<string>; whenUnlocked: <T>(run: () => Promise<T>) => Promise<T> };
 /** The phone's own prompt shows what is agreed to, so nobody approves money without seeing how much. */
 export const askedOf = (card: ActionCard): [string, string, string] =>
   [card.title, `confirm:${card.id}:${card.fingerprint}`, card.rows.map(([label, value]) => `${label}: ${value}`).join("\n")];
@@ -106,7 +106,7 @@ export async function runPlan(doer: Doer, first: AssistantTask, onChange: (next:
   let task = first;
   const show = (next: AssistantTask) => { task = next; onChange(next); };
   try {
-    if (task.now) show(await doer.call<AssistantTask>(`/assistant/tasks/${task.id}/start/`, { method: "POST", body: "{}" }));
+    if (task.now) show(await doer.whenUnlocked(() => doer.call<AssistantTask>(`/assistant/tasks/${task.id}/start/`, { method: "POST", body: "{}" })));
     for (let missed = 0; goingOn(task) && missed < 5;) {
       const cards = task.steps.flatMap((s) => s.cards).filter((c) => c.status === "waiting");
       const mine = cards.filter((c) => (c.now || c.ask_now) && !tried.has(c.id));

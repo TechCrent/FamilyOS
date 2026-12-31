@@ -23,6 +23,9 @@ assert.equal(recordStep(screen, { kind: "type", n: 3, text: "Highlife", directio
 // Never a step that can't be undone.
 assert.equal(recordStep(screen, { kind: "tap", n: 2, text: "", direction: "" }, task), null);
 for (const w of ["Send", "Pay now", "Delete chat", "Transfer money", "Buy", "Remove"]) assert.ok(looksFinal(w), w);
+for (const w of ["Reply", "Check-out", "Envoyer", "Payer", "Répondre", "S\u2019abonner", "Enviar", "Cerrar sesión", "Löschen", "Bestätigen", "Tuma", "Lipa sasa"])
+  assert.ok(looksFinal(w), w);
+for (const w of ["", "Search", "Next", "Sender", "Postcards", "Payton", "Rechercher", "Buscar", "7", "Отмена"]) assert.ok(!looksFinal(w), w);
 assert.deepEqual(recordStep([], { kind: "back", n: 0, text: "", direction: "" }, task), { do: "back" });
 
 // A step is found only when exactly one control matches.

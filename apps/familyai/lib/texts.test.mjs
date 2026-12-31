@@ -9,6 +9,15 @@ for (const t of [
   "Your new MoMo PIN is 1234",
   "Your password: 99887766",
   "G-Money: your one-time passcode is 552211",
+  "Your WhatsApp code: 123-456",
+  "Your verification code is 482 913",
+  "Use 482913 to log in to your account",
+  "Your login code is K7QF2M",
+  "<#> 123-456 is your WhatsApp code",
+  "K7QF-2M9X is your sign-in code",
+  "Enter 4829 to continue",
+  "OTP: 7F3K9Q",
+  "482913 to sign in to Hubtel",
 ]) assert.equal(isSecret(t), true, t);
 
 for (const t of [
@@ -17,6 +26,12 @@ for (const t of [
   "Telecel Cash: You have received GHS 75.00 from AMA. Your balance is GHS 90.00.",
   "Never share your PIN with anyone. MTN will never ask for it.",
   "Your ECG prepaid token purchase of GHS 100 was successful.",
+  "QGH7TR55XY Confirmed. Ksh 1,500.00 sent to JANE 0712345678. New balance is Ksh 2,300.00.",
+  "Payment of GHS 120.00 received. Transaction code: QGH7TR55. Balance GHS 90.00.",
+  "Your order AB1234 is ready for pickup.",
+  "Meet me at 12 30, use the 200 cedis to buy rice",
+  "Use 0244123456 to reach me",
+  "The code is ready, call me at 5",
 ]) assert.equal(isSecret(t), false, t);
 
 

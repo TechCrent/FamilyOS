@@ -7,7 +7,7 @@ import re
 
 from django.utils import timezone
 
-from . import Row, respond
+from . import LOCKED, Row, respond
 
 MOST = 5
 LOOK_IN = 100
@@ -21,6 +21,7 @@ def my_past_chats(ctx, words: str = "") -> str:
     Args:
         words: A few words to look for. Empty for the latest chats.
     """
+    from .. import pending
     from ..models import AssistantConversation, AssistantMessage
     from ..services import present
 
@@ -35,11 +36,19 @@ def my_past_chats(ctx, words: str = "") -> str:
         hits = sum(1 for w in wanted if w in text)
         if hits or not wanted:
             scored.append((-hits, order, c))
-    rows = []
+    rows, held = [], ""
     for _, _, c in sorted(scored, key=lambda s: s[:2])[:MOST]:
         # As they may be shown now: anything from a record the person can no longer see is left out.
         said, asked = [], ""
-        for m in present(deps.account, c)["messages"][-8:]:
+        shown = present(deps.account, c)["messages"][-8:]
+        if pending.held_outside(c, [m["id"] for m in shown]):
+            deps.outside = True  # old answers may repeat words from outside (C84)
+        private = pending.private_ones(c, [m["id"] for m in shown])
+        if private and deps.private_locked:  # C91: the phone asks for its lock or the owner's voice, then asks again
+            deps.need_unlock, held = True, LOCKED
+            continue
+        deps.private = deps.private or bool(private)
+        for m in shown:
             if m["role"] == AssistantMessage.Role.QUESTION:
                 asked = m["text"]
                 continue
@@ -47,4 +56,5 @@ def my_past_chats(ctx, words: str = "") -> str:
             said.append(f"Asked: {asked[:200]} Answered{where}: {m['text'][:500]}")
         when = f"{timezone.localtime(c.updated_at):%d %B %Y}"
         rows.append(Row(type="Chat", id="", title=f"Your chat of {when}", text=f"{when}. " + " ".join(said)[:1400]))
-    return respond(ctx, tool="my_past_chats", area="Past chats", rows=rows, paged=False, empty="No earlier chat about that.")
+    return respond(ctx, tool="my_past_chats", area="Past chats", rows=rows, note=held, paged=False,
+                   empty="No earlier chat about that that can be shown now." if held else "No earlier chat about that.")

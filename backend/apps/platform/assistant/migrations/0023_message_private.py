@@ -1,0 +1,22 @@
+from django.db import migrations, models
+
+
+def mark_earlier(apps, schema_editor):
+    """What earlier answers were drawn from wasn't kept, so they all count as private. They go after 30 days."""
+    apps.get_model("assistant", "AssistantMessage").objects.filter(role="answer").update(private=True)
+
+
+class Migration(migrations.Migration):
+
+    dependencies = [
+        ("assistant", "0022_message_outside"),
+    ]
+
+    operations = [
+        migrations.AddField(
+            model_name="assistantmessage",
+            name="private",
+            field=models.BooleanField(default=False),
+        ),
+        migrations.RunPython(mark_earlier, migrations.RunPython.noop),
+    ]
