@@ -90,15 +90,8 @@ export default function Home() {
     setFromVoice(false);
     setTimeout(() => box.current?.focus(), 50);
   };
-  // The wake word opened FamilyAI (familyai://listen): start listening straight away.
-  const { listen: woke, chat } = useLocalSearchParams<{ listen?: string; chat?: string }>();
-  useEffect(() => {
-    if (!woke) return;
-    router.setParams({ listen: undefined });
-    asker.setConversation(null); // each wake starts a fresh conversation
-    void listen.start();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [woke]);
+  // No link starts the microphone here: any web page can open one. The wake word opens the panel (lib/panelOpen.ts).
+  const { chat } = useLocalSearchParams<{ chat?: string }>();
   // The pill, or its notification, was tapped (familyai:///?chat=...): the conversation it belongs to.
   useEffect(() => {
     if (!chat) return;

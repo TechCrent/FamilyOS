@@ -17,7 +17,7 @@ object Notices {
 
   /** Opens the floating panel, listening. */
   fun talk(ctx: Context): Intent =
-    Intent(Intent.ACTION_VIEW, Uri.parse("familyai://assist?t=${System.currentTimeMillis()}")).setPackage(ctx.packageName)
+    Intent(Intent.ACTION_VIEW, Uri.parse(PanelKey.link(ctx))).setPackage(ctx.packageName)
       // no opening animation: the panel just appears over what was open
       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
 

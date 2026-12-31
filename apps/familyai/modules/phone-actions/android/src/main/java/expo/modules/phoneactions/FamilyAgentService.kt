@@ -95,7 +95,7 @@ class FamilyAgentService : AccessibilityService() {
       // Completely off while the phone is locked.
       if ((getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked) return false
       runCatching {
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("familyai://assist?t=${System.currentTimeMillis()}"))
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PanelLink.link(System.currentTimeMillis().toString(), PanelLink.key(filesDir))))
           .setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
       }
     }
@@ -339,8 +339,8 @@ class FamilyAgentService : AccessibilityService() {
 
   /** The floating panel over the app in front, with the chat's newest answer (C74). */
   fun showPanel() {
-    val now = System.currentTimeMillis()
-    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("familyai://assist?t=$now&show=$now"))
+    val link = PanelLink.link(System.currentTimeMillis().toString(), PanelLink.key(filesDir), show = true)
+    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link))
       .setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
   }
 

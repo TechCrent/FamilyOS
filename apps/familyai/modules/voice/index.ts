@@ -74,6 +74,8 @@ type Native = {
   /** It's over. `notify`: also a notification. True when the person has been told. */
   pillFinished?(conversation: string, text: string, notify: boolean): boolean;
   pillHide?(): void;
+  /** Whether the link that opened the panel is FamilyAI's own (its `t` and `k`), not a web page's or another app's. */
+  panelMine?(time: string, given: string): boolean;
   /** False: the phone is locked, so the panel mustn't open. */
   phoneUnlocked?(): Promise<boolean>;
   addListener(event: "onProgress", fn: (e: { done: number; total: number }) => void): Subscription;
