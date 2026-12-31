@@ -184,6 +184,7 @@ private object PanelLaunch : ReactActivityLifecycleListener {
         override fun onActivityDestroyed(a: Activity) {}
       })
     }
+    PanelKey.get(activity.filesDir) // made before anything in phone-actions looks for it
     // The theme is see-through (no white placeholder as it opens); the full app turns it solid at once.
     if (PanelWindow.isPanel(activity.intent)) PanelWindow.hideFor(activity) else PanelWindow.set(activity, false)
   }

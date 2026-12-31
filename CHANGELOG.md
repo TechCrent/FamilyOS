@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.6] - 2026-12-31
+
+### Security
+
+**To update:** build and publish the FamilyAI app again.
+
+- FamilyAI: it starts listening only when you call it: its name, the buttons, its notification or a tap. A link from a web page or
+  another app can still open it, and it then waits for a tap.
+  Not tried on a phone yet.
+
 ## [0.72.5] - 2026-12-31
 
 ### Security

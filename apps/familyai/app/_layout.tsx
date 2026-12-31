@@ -55,7 +55,7 @@ function Root() {
         <Gate status={status} />
       )}
       {status === "ready" && !floating ? <TourOffer ready /> : null}
-      <UpdateAsk ready={status === "ready" && !floating && path !== "/listen"} />
+      <UpdateAsk ready={status === "ready" && !floating} />
     </View>
   );
 }
