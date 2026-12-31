@@ -19,6 +19,7 @@ import { useTheme } from "@/design/theme";
 import { WorkingNotes } from "@/design/WorkingNotes";
 import { CaptionsIcon, GLOW, LIVE_IDLE_MS, LiveIcon, LivePill, speech, StillLive, STROKE, SURFACE_TOP, TEXT } from "@/design/live";
 import { TELL_MORE, useAssistantStatus } from "@/lib/assistant";
+import { panelOpen } from "@/lib/panelOpen";
 import { greetAloud, greetingWords, LIVE_GREET_AFTER_MS, liveGreetingWords } from "@/lib/greet";
 import { useAsk } from "@/lib/useAsk";
 import { saidOf, useVoice } from "@/lib/voice";
@@ -39,7 +40,7 @@ let wakes = 0;
 export default function Assist() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { t, show } = useLocalSearchParams<{ t?: string; show?: string }>();
+  const { t, show, k } = useLocalSearchParams<{ t?: string; show?: string; k?: string }>();
   const asker = useAsk();
   const { conversation, setConversation, asking } = asker;
   const listen = useListening(() => undefined);
@@ -119,7 +120,8 @@ export default function Assist() {
   useEffect(() => {
     let gone = false;
     wakes += 1;
-    if (show && show === t) {
+    const how = panelOpen({ t, show }, Voice?.panelMine?.(String(t ?? ""), String(k ?? "")) ?? false);
+    if (how === "answer") {
       // Opened over an app FamilyAI just worked in: the answer, and no listening (C74).
       closed.current = false;
       asker.catchUp();
@@ -131,6 +133,7 @@ export default function Assist() {
     if (!closed.current) {
       // Called while still open: the same chat, listening again.
       requestAnimationFrame(() => Voice?.panelReady?.());
+      if (how === "wait") return;
       if (liveRef.current) {
         touched();
         asker.stopSpeaking();
@@ -153,7 +156,7 @@ export default function Assist() {
       const unlocked = (await Voice?.phoneUnlocked?.()) ?? true;
       if (gone) return;
       if (!unlocked) return close(); // completely off while the phone is locked
-      await talkOnce(GREET_AFTER_MS);
+      if (how === "listen") await talkOnce(GREET_AFTER_MS);
     })();
     return () => {
       gone = true;

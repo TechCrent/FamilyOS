@@ -375,6 +375,9 @@ class VoiceModule : Module() {
       null
     }
 
+    // Whether the link that opened the panel is FamilyAI's own, so it may listen.
+    Function("panelMine") { time: String, given: String -> PanelKey.mine(PanelKey.get(context.filesDir), time, given) }
+
     // The panel never opens over the lock screen. True once the phone is unlocked; Talk on a
     // notice asks for the unlock itself, so the lock may still be on its way out for a moment. False: it stays locked.
     AsyncFunction("phoneUnlocked") { promise: Promise ->

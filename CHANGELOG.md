@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.6] - 2026-12-31
+
+### Security
+
+**To update:** build and publish the FamilyAI app again.
+
+- FamilyAI: it starts listening only when you call it: its name, the buttons, its notification or a tap. A link from a web page or
+  another app can still open it, and it then waits for a tap.
+  Not tried on a phone yet.
+
+## [0.72.5] - 2026-12-31
+
+### Security
+
+- A newer js-yaml in the console, the family app and Family Circle, closing a known problem that could keep it busy with a crafted
+  file. It is only used by tools that build and check the apps.
+
 ## [0.72.4] - 2026-12-31
 
 ### Security
