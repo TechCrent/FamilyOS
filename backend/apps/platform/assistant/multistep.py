@@ -113,6 +113,9 @@ def plan(deps, goal: str, steps: list, uses: list | None = None) -> str:
     if pending.heard_outside(deps):  # Easy mode then waits for Start, and shows each step's card
         task.steps[0]["outside"] = True
         task.save(update_fields=["steps"])
+    if deps.other_voice:  # C91: it may read private things, so it waits for a tap on Start
+        task.steps[0]["other_voice"] = True
+        task.save(update_fields=["steps"])
     _event(task, f"Planned in {len(cleaned)} steps.")
     deps.tasks.append(task.id)
     shown = " ".join(f"{i}. {escape(s)}" for i, s in enumerate(cleaned, 1))
@@ -133,15 +136,19 @@ def attach(task_ids, *, conversation, message) -> None:
 # --- showing it ----------------------------------------------------------------------------------------------
 
 
-def _heard_outside(task) -> bool:
+def heard_outside(task) -> bool:
     return any(s.get("outside") for s in task.steps)
 
 
+def read_private(task) -> bool:
+    return any(s.get("private") for s in task.steps)
+
+
 def _starts_itself(task, account) -> bool:
-    """Easy mode (ADR 0005 C84): a plan made in the FamilyAI app just now, without words from outside."""
+    """Easy mode (ADR 0005 C84): a plan made in the FamilyAI app just now by the owner, without words from outside."""
     from . import pending
 
-    return bool(account and task.phone and task.status == S.PLANNED and not _heard_outside(task)
+    return bool(account and task.phone and task.status == S.PLANNED and not heard_outside(task) and not task.steps[0].get("other_voice")
                 and timezone.now() - task.created_at < pending.EASY_WITHIN and pending.easy_mode(account, task.family_group))
 
 
@@ -225,8 +232,11 @@ def correct(*, account, family_group, task_id, goal, steps) -> dict:
 
 
 def start(*, account, family_group, task_id, session=None) -> dict:
+    from apps.platform.authn.familyai import require_unlocked
+
     from . import pending
 
+    require_unlocked(session)
     with transaction.atomic():
         task = _mine(account, family_group, task_id, lock=True)
         if task.status != S.PLANNED:
@@ -393,6 +403,8 @@ def _claim(task_id) -> AssistantTask | None:
                 why = next((str((pa.result or {}).get("reason") or "") for pa in cards
                             if pa.status == PendingAction.Status.FAILED), "")
                 reason = f"Step {n} couldn't be done{': ' + why if why else ''}. The task stopped."
+                if any(pa.action == "use_apps" for pa in cards):
+                    step["outside"] = step["private"] = True  # the reason may tell what another app showed
             _end(task, S.STOPPED, reason + _what_ran(task))
             _event(task, task.stop_reason)
             return None
@@ -490,7 +502,7 @@ def _run_step(task: AssistantTask) -> None:
 
     n = task.current + 1
     session = task.session if plan_check.usable(task.session) else None
-    deps = Ctx(account=task.account, family_group=task.family_group, phone=task.phone, in_task=True, outside=_heard_outside(task),
+    deps = Ctx(account=task.account, family_group=task.family_group, phone=task.phone, in_task=True, outside=heard_outside(task),
                session=session, question=_asked(task), conversation=task.conversation_id)
     tools = plan_check.tools_for(task.account, task.family_group, phone=task.phone, session=session)
     more = (services.REMINDER_INSTRUCTIONS if proactive.reminders_on(task.account, task.family_group) else "") + (
@@ -517,6 +529,10 @@ def _run_step(task: AssistantTask) -> None:
             current.save(update_fields=["cost_usd", "updated_at"])
             return
         step = current.steps[current.current]
+        if pending.heard_outside(deps):  # also when it fails: why it stopped is told to the AI later
+            step["outside"] = True
+        if deps.private:
+            step["private"] = True
         text = " ".join(p.get("text", "") for p in (answer.parts or [])).strip()[:600] if answer is not None else ""
         if not problem and answer is not None and not answer.declined:
             problem = _stuck(step, deps, text)
@@ -529,8 +545,6 @@ def _run_step(task: AssistantTask) -> None:
             _event(current, current.stop_reason)
             return
         step["result"] = deps.not_needed[:600] or text
-        if pending.heard_outside(deps):
-            step["outside"] = True
         if deps.cards:
             PendingAction.objects.filter(id__in=deps.cards).update(task=current, conversation=current.conversation,
                                                                    message=current.message,

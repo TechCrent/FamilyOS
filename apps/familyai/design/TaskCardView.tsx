@@ -18,7 +18,7 @@ import { Body, Card, LinkButton, Meta, PrimaryButton, SecondaryButton, Tag, useT
 export function TaskCardView({ task, onChange, onRemove }: {
   task: AssistantTask; onChange: (next: AssistantTask) => void; onRemove?: () => void;
 }) {
-  const { call, fingerprintSignature } = useSession();
+  const { call, fingerprintSignature, whenUnlocked } = useSession();
   const toast = useToast();
   const { colors } = useTheme();
   const [busy, setBusy] = useState<"start" | "cancel" | "remove" | null>(null);
@@ -40,14 +40,14 @@ export function TaskCardView({ task, onChange, onRemove }: {
   const goesOn = live && task.steps.some((s) => s.cards.some((c) => c.status === "waiting" && (c.now || c.ask_now)));
   useEffect(() => {
     if (!goesOn) return;
-    void runPlan({ call, sign: (c) => fingerprintSignature(...askedOf(c)) }, task, (t) => changed.current(t), toast);
+    void runPlan({ call, sign: (c) => fingerprintSignature(...askedOf(c)), whenUnlocked }, task, (t) => changed.current(t), toast);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [goesOn, task.id]);
 
   async function act(what: "start" | "cancel") {
     setBusy(what);
     try {
-      onChange(await call<AssistantTask>(`/assistant/tasks/${task.id}/${what}/`, { method: "POST", body: "{}" }));
+      onChange(await whenUnlocked(() => call<AssistantTask>(`/assistant/tasks/${task.id}/${what}/`, { method: "POST", body: "{}" })));
     } catch (err) {
       toast(errorText(err, "That didn't work. Try again."));
     } finally {

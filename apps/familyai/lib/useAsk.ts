@@ -39,7 +39,7 @@ function shortDate(iso: string) {
 /** Asking FamilyAI, shared by Home and the floating panel: the phone round trips for texts and calls (7a, 7b),
  * the "what it's doing" notes, and reading the answer aloud. */
 export function useAsk() {
-  const { call, unlockWithFingerprint, askPassword, fingerprintSignature } = useSession();
+  const { call, unlockWithFingerprint, askPassword, fingerprintSignature, whenUnlocked } = useSession();
   const toast = useToast();
   const voice = useVoice();
   const textPrefs = useTextPrefs();
@@ -80,7 +80,7 @@ export function useAsk() {
    * phone's lock first, and a plan starts by itself. */
   const doMarked = useCallback(async (answered: Conversation, aloud: boolean) => {
     const last = answered.messages.at(-1);
-    const doer = { call, sign: (c: ActionCard) => fingerprintSignature(...askedOf(c)) };
+    const doer = { call, sign: (c: ActionCard) => fingerprintSignature(...askedOf(c)), whenUnlocked };
     for (const task of last?.tasks || []) {
       if (task.now) void runPlan(doer, task, (next) => setConversation((c) => c && { ...c, messages: c.messages.map((m) => ({
         ...m, tasks: m.tasks?.map((t) => (t.id === next.id ? next : t)),
@@ -96,7 +96,7 @@ export function useAsk() {
       });
       if (problem) toast(problem);
     }
-  }, [call, fingerprintSignature, setConversation, toast, voice.prefs, voice.status?.ready]);
+  }, [call, fingerprintSignature, setConversation, toast, voice.prefs, voice.status?.ready, whenUnlocked]);
 
   // A background answer arrives in the conversation that asked for it, if that's the one open.
   useEffect(() => onJobAnswer((c) => {

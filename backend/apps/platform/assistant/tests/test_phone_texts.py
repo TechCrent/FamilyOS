@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import datetime
 import time
+from pathlib import Path
 
 import pytest
 from django.utils import timezone
@@ -31,6 +32,15 @@ OTP = {"from": "Ecobank", "at": NOW, "text": "Your OTP is 482913. Do not share i
     "Your new MoMo PIN is 1234",
     "Your password: 99887766",
     "G-Money: your one-time passcode is 552211",
+    "Your WhatsApp code: 123-456",
+    "Your verification code is 482 913",
+    "Use 482913 to log in to your account",
+    "Your login code is K7QF2M",
+    "<#> 123-456 is your WhatsApp code",
+    "K7QF-2M9X is your sign-in code",
+    "Enter 4829 to continue",
+    "OTP: 7F3K9Q",
+    "482913 to sign in to Hubtel",
 ])
 def test_codes_and_pins_are_secret(text):
     assert phone_texts.is_secret(text)
@@ -42,9 +52,28 @@ def test_codes_and_pins_are_secret(text):
     "Telecel Cash: You have received GHS 75.00 from AMA. Your balance is GHS 90.00.",
     "Never share your PIN with anyone. MTN will never ask for it.",
     "Your ECG prepaid token purchase of GHS 100 was successful.",
+    "QGH7TR55XY Confirmed. Ksh 1,500.00 sent to JANE 0712345678. New balance is Ksh 2,300.00.",
+    "Payment of GHS 120.00 received. Transaction code: QGH7TR55. Balance GHS 90.00.",
+    "Your order AB1234 is ready for pickup.",
+    "Meet me at 12 30, use the 200 cedis to buy rice",
+    "Use 0244123456 to reach me",
+    "The code is ready, call me at 5",
 ])
 def test_money_alerts_are_not_secret(text):
     assert not phone_texts.is_secret(text)
+
+
+def test_the_phone_has_the_same_rules():
+    """The phone drops codes first, so a rule changed in one place only would let them leave it."""
+    app = Path(__file__).resolve().parents[5] / "apps" / "familyai"
+    if not app.exists():
+        pytest.skip("only the backend is here")
+    kotlin = "modules/phone-actions/android/src/main/java/expo/modules/phoneactions/NotificationRules.kt"
+    for name in ("lib/texts.ts", kotlin):
+        text = (app / name).read_text(encoding="utf-8")
+        for rule in (phone_texts._SECRET_WORDS, phone_texts._DIGITS, phone_texts._MIXED, phone_texts._OTHER_KINDS,
+                     *phone_texts._SHAPES, phone_texts._PIN_SHARED.pattern):
+            assert rule in text, (name, rule)
 
 
 def _range(days=30):

@@ -35,9 +35,22 @@ export function isMoney(text: string): boolean {
   return hasAmount(text) && (HAPPENED.test(text) || !ADVERT.test(text));
 }
 
+/** A code or secret, in any of these shapes. WORDS: what people and services call one. DIGITS: 4-8 of them, also in groups
+ * ("123-456"). MIXED: letters and digits ("K7QF2M"), only where the text says it is the code. OTHER_KINDS: codes that aren't secret.
+ * The server's phone_texts.py and NotificationRules.kt have the same text; a test there keeps them equal. */
 const SECRET_WORDS = String.raw`(otp|one[\s-]?time|verification|verify|passcode|pass\s?code|password|pin|security\s+code|auth\w*\s+code|code|token)`;
-const CODE_NEAR = new RegExp(
-  String.raw`\b${SECRET_WORDS}\b[^\n]{0,40}?\b\d{4,8}\b|\b\d{4,8}\b[^\n]{0,25}?\b(is\s+your|is\s+the|${SECRET_WORDS})\b`, "i");
+const DIGITS = String.raw`\d(?:[ \u00a0\u202f\u2010-\u2015-]?\d){3,7}`;
+const MIXED = String.raw`(?=[a-z-]*\d)[a-z0-9](?:-?[a-z0-9]){3,9}`;
+const OTHER_KINDS = String.raw`(?<!transaction )(?<!trans )(?<!reference )(?<!ref )(?<!promo )(?<!referral )(?<!merchant )(?<!agent )(?<!branch )(?<!swift )(?<!sort )`;
+const SHAPES = [
+  String.raw`\bWORDS\b[^\n]{0,40}?\bDIGITS\b`,
+  String.raw`\bDIGITS\b[^\n]{0,25}?\b(is\s+your|is\s+the|to\s+(?:log|sign)[\s-]?(?:in|on)|WORDS)\b`,
+  String.raw`\b(?:use|enter|type)\s+(?:the\s+)?DIGITS\s+(?:to|for|as)\b`,
+  String.raw`OTHER_KINDS\b(?:otp|passcode|password|pin|code|token)\s*(?:is\s*:?|:)\s*MIXED\b`,
+  String.raw`\bMIXED\s+is\s+your\b[^\n]{0,25}?\bWORDS\b`,
+].join("|");
+const CODE_NEAR = new RegExp(SHAPES.replaceAll("WORDS", SECRET_WORDS).replaceAll("DIGITS", DIGITS).replaceAll("MIXED", MIXED)
+  .replaceAll("OTHER_KINDS", OTHER_KINDS), "i");
 const PIN_SHARED = /\b(your|new|default|temporary)\s+(momo\s+)?(pin|password)\s*(is|:)/i;
 
 /** A one-time code, PIN or password: never sent. */

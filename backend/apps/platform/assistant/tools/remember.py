@@ -5,6 +5,10 @@ from __future__ import annotations
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
+# Such words could have been written to make a rule of their own, or to undo one of the person's (ADR 0005 C92).
+NOT_NOW = ("Nothing was changed: this chat holds words written by other people, so memory stays as it is. Tell the person they can "
+           "change it themselves under Memory, or say it in a new chat.")
+
 
 def remember(ctx, fact: str, kind: str = "preference") -> str:
     """Remember one short thing the person said in their own question: how they want you to treat them, or something
@@ -17,8 +21,11 @@ def remember(ctx, fact: str, kind: str = "preference") -> str:
         kind: "rule" (how to treat them, every time), "preference", "fact" (about them) or "routine".
     """
     from .. import memory
+    from ..pending import heard_outside
 
     d = ctx.deps
+    if heard_outside(d):
+        return NOT_NOW
     try:
         m = memory.add(account=d.account, family_group=d.family_group, text=fact, by="person", kind=kind)
     except ValidationPlatformError as exc:
@@ -35,8 +42,11 @@ def forget(ctx, words: str) -> str:
     """
     from .. import memory
     from ..models import AssistantMemory
+    from ..pending import heard_outside
 
     d = ctx.deps
+    if heard_outside(d):
+        return NOT_NOW
     want = [w for w in str(words or "").lower().split() if w]
     if not want:
         return "Say what to forget."

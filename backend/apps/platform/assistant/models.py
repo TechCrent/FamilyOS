@@ -99,6 +99,10 @@ class AssistantMessage(UUIDPrimaryKeyModel):
     provider = models.CharField(max_length=32, blank=True)
     # {"id": device, "name": "Ama's test phone"} when it used something on that phone (C72): another phone can't show it.
     phone = models.JSONField(default=dict, blank=True)
+    # Answers only: words from outside were read for it, or for an earlier answer it could repeat (C84). Never shown.
+    outside = models.BooleanField(default=False)
+    # Answers only: something private was read for it, or for an earlier answer it could repeat (C91). Never shown.
+    private = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

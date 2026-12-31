@@ -31,12 +31,24 @@ MANY = 200  # this many money texts is offered as background work rather than re
 MAX_DAYS = 93
 KIND = "PhoneText"
 
-# A code or secret: the words people and services use for them, near a run of 4-8 digits (either order), or a PIN
-# or password being told or asked for. The phone app uses the same rules (lib/texts.ts).
+# A code or secret, in any of these shapes. WORDS: what people and services call one. DIGITS: 4-8 of them, also in groups
+# ("123-456"). MIXED: letters and digits ("K7QF2M"), only where the text says it is the code. OTHER_KINDS: codes that aren't secret.
+# The phone app has the same text in lib/texts.ts and NotificationRules.kt; a test keeps them equal.
 _SECRET_WORDS = r"(otp|one[\s-]?time|verification|verify|passcode|pass\s?code|password|pin|security\s+code|auth\w*\s+code|code|token)"
-_CODE_NEAR = re.compile(
-    rf"\b{_SECRET_WORDS}\b[^\n]{{0,40}}?\b\d{{4,8}}\b|\b\d{{4,8}}\b[^\n]{{0,25}}?\b(is\s+your|is\s+the|{_SECRET_WORDS})\b",
-    re.IGNORECASE)
+_DIGITS = r"\d(?:[ \u00a0\u202f\u2010-\u2015-]?\d){3,7}"
+_MIXED = r"(?=[a-z-]*\d)[a-z0-9](?:-?[a-z0-9]){3,9}"
+_OTHER_KINDS = (
+    r"(?<!transaction )(?<!trans )(?<!reference )(?<!ref )"
+    r"(?<!promo )(?<!referral )(?<!merchant )(?<!agent )(?<!branch )(?<!swift )(?<!sort )")
+_SHAPES = (
+    r"\bWORDS\b[^\n]{0,40}?\bDIGITS\b",
+    r"\bDIGITS\b[^\n]{0,25}?\b(is\s+your|is\s+the|to\s+(?:log|sign)[\s-]?(?:in|on)|WORDS)\b",
+    r"\b(?:use|enter|type)\s+(?:the\s+)?DIGITS\s+(?:to|for|as)\b",
+    r"OTHER_KINDS\b(?:otp|passcode|password|pin|code|token)\s*(?:is\s*:?|:)\s*MIXED\b",
+    r"\bMIXED\s+is\s+your\b[^\n]{0,25}?\bWORDS\b",
+)
+_CODE_NEAR = re.compile("|".join(_SHAPES).replace("WORDS", _SECRET_WORDS).replace("DIGITS", _DIGITS).replace("MIXED", _MIXED)
+                        .replace("OTHER_KINDS", _OTHER_KINDS), re.IGNORECASE)
 _PIN_SHARED = re.compile(r"\b(your|new|default|temporary)\s+(momo\s+)?(pin|password)\s*(is|:)", re.IGNORECASE)
 
 

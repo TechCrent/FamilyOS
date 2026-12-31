@@ -64,6 +64,8 @@ class Ctx:
     pictures: list = field(default_factory=list)  # shown under the answer (web.py)
     tool_calls: int = 0
     private_locked: bool = False  # the family app is locked and the phone's lock wasn't given since (C79)
+    other_voice: bool = False  # asked aloud by someone else than the phone's owner (C81)
+    private: bool = False  # something private was read, or an earlier answer that may repeat it (C91)
     need_unlock: bool = False  # something private was held back: the phone asks for its lock and asks again
     private_note: str = ""  # in a family chat: why something couldn't be done, told only to the person who asked
     audience: list | None = None  # in a family chat (in_chat.py): everyone in it; a row is shown only if all of them may see it
@@ -135,6 +137,8 @@ def respond(ctx, *, tool: str, area: str, rows: list[Row], note: str = "", empty
         if len(kept) < len(rows):
             deps.need_unlock = True
         rows = kept
+    elif area in PRIVATE_AREAS or any(r.type in PRIVATE_TYPES for r in rows):
+        deps.private = True
     if deps.audience is not None:  # a family chat (in_chat.py): only what everyone in it may see
         from ..in_chat import shared_rows
 

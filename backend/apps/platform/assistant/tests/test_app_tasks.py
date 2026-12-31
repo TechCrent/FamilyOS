@@ -15,6 +15,8 @@ from apps.platform.common.exceptions import ValidationPlatformError
 pytestmark = pytest.mark.django_db
 
 SEND = {"action": "tap", "n": 2, "final": True, "question": "Send “hi” to Esi?"}
+ASKED = {"package": "com.whatsapp", "elements": [{"n": 1, "role": "text", "label": "Esi"},
+                                                 {"n": 2, "role": "button", "label": "Send"}]}
 MOVED = {"package": "com.whatsapp", "elements": [{"n": 1, "role": "text", "label": "Esi"},
                                                  {"n": 7, "role": "button", "label": "Send"},
                                                  {"n": 8, "role": "button", "label": "Delete for everyone"}]}
@@ -23,8 +25,8 @@ MOVED = {"package": "com.whatsapp", "elements": [{"n": 1, "role": "text", "label
 def test_a_screen_that_moved_is_looked_at_again_and_not_asked_twice(family_group, people, monkeypatch):  # noqa: F811
     ama = people["ama"]
     pa = _running(ama, family_group)
-    monkeypatch.setattr(TestProvider, "data", [SEND, {"action": "tap", "n": 7, "final": True}])
-    _step(ama, family_group, pa)
+    monkeypatch.setattr(TestProvider, "data", [SEND, {**SEND, "n": 7}])
+    _step(ama, family_group, pa, screen=ASKED)
     assert _step(ama, family_group, pa, screen=MOVED, answer="yes") == {"do": "tap", "n": 7, "label": "Send", "final": True}
     assert "already agreed" in TestProvider.sent[-1]["question"] and "to Esi?" in TestProvider.sent[-1]["question"]
     # That yes is used up: the next final step asks again.
@@ -36,8 +38,61 @@ def test_a_yes_for_one_button_is_never_used_for_another(family_group, people, mo
     ama = people["ama"]
     pa = _running(ama, family_group)
     monkeypatch.setattr(TestProvider, "data", [SEND, {"action": "tap", "n": 8, "final": True}])
-    _step(ama, family_group, pa)
+    _step(ama, family_group, pa, screen=ASKED)
     assert _step(ama, family_group, pa, screen=MOVED, answer="yes")["do"] == "confirm"
+
+
+OTHER_CHAT = {"package": "com.whatsapp", "elements": [{"n": 1, "role": "text", "label": "Work Group"},
+                                                      {"n": 4, "role": "text", "label": "Esi: see you there"},
+                                                      {"n": 7, "role": "button", "label": "Send"}]}
+
+
+@pytest.mark.parametrize(("screen", "tap"), [
+    (OTHER_CHAT, {"question": "Send “hi” to Work Group?"}),
+    (OTHER_CHAT, {"question": SEND["question"]}),  # the AI repeats the old question in another chat
+    (OTHER_CHAT, {}),  # or says nothing about it
+    (MOVED, {"question": "Send “bye” to Esi?"}),
+    (MOVED, {}),
+])
+def test_a_yes_for_one_chat_is_never_used_for_another(family_group, people, monkeypatch, screen, tap):  # noqa: F811
+    ama = people["ama"]
+    pa = _running(ama, family_group)
+    monkeypatch.setattr(TestProvider, "data", [SEND, {"action": "tap", "n": 7, "final": True, **tap}])
+    _step(ama, family_group, pa, screen=ASKED)
+    assert _step(ama, family_group, pa, screen=screen, answer="yes")["do"] == "confirm"
+
+
+@pytest.mark.parametrize(("between", "do"), [
+    ([{"action": "wait"}], "tap"),
+    ([{"action": "back"}, {"action": "scroll", "n": 1}], "tap"),
+    ([{"action": "wait"}] * 3, "confirm"),  # too long ago
+    ([{"action": "type", "n": 3, "text": "bye"}], "confirm"),  # something else would be sent
+])
+def test_a_yes_lasts_a_step_or_two_and_not_past_typing(family_group, people, monkeypatch, between, do):  # noqa: F811
+    ama = people["ama"]
+    pa = _running(ama, family_group)
+    screen = {**MOVED, "elements": [*MOVED["elements"], {"n": 3, "role": "field", "label": "Message", "editable": True}]}
+    monkeypatch.setattr(TestProvider, "data", [SEND, *between, {**SEND, "n": 7}])
+    _step(ama, family_group, pa, screen=ASKED)
+    _step(ama, family_group, pa, screen=screen, answer="yes")
+    for _ in between[1:]:
+        _step(ama, family_group, pa, screen=screen)
+    assert _step(ama, family_group, pa, screen=screen)["do"] == do
+
+
+@pytest.mark.parametrize(("first", "then"), [
+    ("Send it now?", "Send it now?"),  # names nothing on the screen
+    ("Send it on WhatsApp?", "Send it on WhatsApp?"),  # only the app, which is in every chat
+    ("Send “👍” to Esi?", "Send “👎” to Esi?"),
+    (f"Send “{'hi ' * 80}” to Esi?", f"Send “{'hi ' * 80}” to Kofi?"),  # cut before the name
+])
+def test_a_question_that_cant_show_it_is_the_same_is_asked_again(family_group, people, monkeypatch, first, then):  # noqa: F811
+    ama = people["ama"]
+    pa = _running(ama, family_group)
+    monkeypatch.setattr(TestProvider, "data", [{**SEND, "question": first}, {**SEND, "n": 7, "question": then}])
+    more = [{"n": 20, "role": "text", "label": "WhatsApp"}, {"n": 21, "role": "text", "label": "hi"}]
+    _step(ama, family_group, pa, screen={**ASKED, "elements": [*ASKED["elements"], *more]})
+    assert _step(ama, family_group, pa, screen={**MOVED, "elements": [*MOVED["elements"], *more]}, answer="yes")["do"] == "confirm"
 
 
 @pytest.mark.parametrize(("goal", "n", "question", "easy", "timed", "seconds"), [
