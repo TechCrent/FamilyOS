@@ -45,12 +45,6 @@ class FamilyAgentService : AccessibilityService() {
 
     private const val MAX_ELEMENTS = 150
     private const val BACK_SETTLES_MS = 2_000L
-    private val FINAL = Regex(
-      "\\b(send|post|publish|share|delete|remove|erase|clear all|buy|pay|purchase|order|checkout|check out|submit|" +
-        "confirm|transfer|withdraw|call|book|subscribe|install|uninstall|accept|sign|forward|report|block|unfriend|" +
-        "leave group|exit group|log ?out|sign ?out|reset|save changes|upload|go live)\\b",
-      RegexOption.IGNORE_CASE)
-    fun looksFinal(label: String) = FINAL.containsMatchIn(label)
   }
 
   private val main = Handler(Looper.getMainLooper())
@@ -257,7 +251,7 @@ class FamilyAgentService : AccessibilityService() {
     when (kind) {
       "tap" -> {
         val label = labelOf(n)
-        if (looksFinal(label) && !final) throw PhoneError("FamilyAI asks you before tapping \u201c$label\u201d.")
+        if (FinalRules.looksFinal(label) && !final) throw PhoneError("FamilyAI asks you before tapping \u201c$label\u201d.")
         var target: AccessibilityNodeInfo? = n
         while (target != null && !target.isClickable) target = target.parent
         if (target != null && target.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "Tapped"

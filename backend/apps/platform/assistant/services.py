@@ -858,19 +858,25 @@ def _structured(*, family_group, account, instructions: str, prompt: str, schema
 
 
 def add_answer(conversation, parts, suggestions, sources, checked, *, provider: str, offer: str,
-               phone: dict | None = None, pictures=()) -> AssistantMessage:
+               phone: dict | None = None, pictures=(), outside: bool = False, private: bool = False) -> AssistantMessage:
+    """`outside`: words from outside were read for it, so a later question that sends it again counts them too (C84).
+    `private`: something private was, so it isn't sent again while that waits for the phone's lock (C91)."""
     cited = {r for p in parts for r in p["sources"]}
     return AssistantMessage.objects.create(
         conversation=conversation, role=AssistantMessage.Role.ANSWER, text=whole_text(parts),
         parts=parts, suggestions=suggestions, provider=provider or get_provider().name, checked=list(checked),
-        offer=offer, phone=phone or {}, pictures=list(pictures),
+        offer=offer, phone=phone or {}, pictures=list(pictures), outside=outside, private=private,
         sources=[{"ref": s.ref, "type": s.type, "id": s.id, "title": s.title, **(s.place or {})}
                  for s in sources if s.ref in cited])
 
 
-def turns(shown: list[dict]) -> list[tuple[str, str]]:
+HELD_BACK = ("(This answer was private. It's held back until the person unlocks FamilyAI. If the question needs it, look it up "
+             "again with your tools; never guess what it said.)")
+
+
+def turns(shown: list[dict], held=frozenset()) -> list[tuple[str, str]]:
     """Earlier questions with their answers, for the AI. A background job's answer follows the offer it came from,
-    so both go with that question."""
+    so both go with that question. `held`: the ids of answers left out, with all that belongs to them (C91)."""
     out: list[tuple[str, str]] = []
     asked = None
     for m in shown:
@@ -883,6 +889,8 @@ def turns(shown: list[dict]) -> list[tuple[str, str]]:
         pages = "; ".join(f"{s['site']}: {s['title']}" for s in m.get("sources") or []
                           if s.get("type") == "WebPage" and s.get("site"))
         said = " ".join(x for x in (m["text"], m["offer"], notes, f"[Web pages: {pages}]" if pages else "") if x)
+        if m.get("id") in held:
+            said = HELD_BACK
         if asked is not None:
             out.append((asked, said))
             asked = None
@@ -892,7 +900,8 @@ def turns(shown: list[dict]) -> list[tuple[str, str]]:
 
 
 def _save(account, family_group, conversation, question, parts, suggestions, sources, checked=(),
-          provider: str = "", offer: str = "", phone: dict | None = None, pictures=(), screen: str = "") -> AssistantConversation:
+          provider: str = "", offer: str = "", phone: dict | None = None, pictures=(), screen: str = "",
+          outside: bool = False, private: bool = False) -> AssistantConversation:
     now = timezone.now()
     with transaction.atomic():
         if conversation is None:
@@ -904,7 +913,7 @@ def _save(account, family_group, conversation, question, parts, suggestions, sou
         AssistantMessage.objects.create(conversation=conversation, role=AssistantMessage.Role.QUESTION, text=question,
                                         screen=screen)
         add_answer(conversation, parts, suggestions, sources, checked, provider=provider, offer=offer, phone=phone,
-                   pictures=pictures)
+                   pictures=pictures, outside=outside, private=private)
         _member_usage(account, family_group, _month(), questions=1)
     return conversation
 
@@ -946,27 +955,33 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
     conversation = None
     screen = screen_of(context)
     history: list[tuple[str, str]] = []
+    shown: list[dict] = []
+    private: set[str] = set()
     if conversation_id:
         conversation = _own(account, family_group, conversation_id)
         # Earlier turns as the person sees them now: parts from records they've since lost are left out.
         shown = present(account, conversation)["messages"][-HISTORY_TURNS * 2:]
-        history = turns(shown)
+        from . import pending
+
+        private = pending.private_ones(conversation, [m["id"] for m in shown])
+        history = turns(shown, held=private if locked or other_voice else frozenset())
         if whole:
             if texts and (locked or other_voice):
                 return _hold(account, locked)  # C79, C81: texts wait for the phone's lock or the owner's voice
             # "Yes" to the background offer starts it here, without the AI.
             said = jobs.reply(account=account, family_group=family_group, conversation=conversation, question=question,
                               texts_allowed=bool(texts_allowed), texts=texts, texts_range=texts_range,
-                              session=session, phone_name=phone_name)
+                              session=session, phone_name=phone_name,
+                              hold=_hold(account, locked) if locked or other_voice else None)
             if isinstance(said, dict):
-                return said  # it works on their texts: the phone reads them and says yes again
+                return said  # the phone gives what's needed (their texts, its lock) and says yes again
             if said:
                 _save(account, family_group, conversation, question, [{"kind": "guess", "text": said, "sources": []}], [], [],
                       screen=screen)
                 return present(account, conversation)
 
     from . import pending
-    from .tools import Ctx, all_tools
+    from .tools import PRIVATE_TYPES, Ctx, all_tools
 
     area, on_page = page_context(account=account, family_group=family_group, context=context)
     deps = Ctx(account=account, family_group=family_group, phone=bool(phone), session=session, question=question,
@@ -1007,11 +1022,12 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
         shown_there = phone_notifications.sources_from(notifications)
         deps.notifications_query = (read, len(shown_there))
         from_phone = from_phone + shown_there
-    deps.private_locked = locked or other_voice
+    deps.private_locked, deps.other_voice = locked or other_voice, other_voice
     if deps.private_locked and from_phone:
         return _hold(account, locked)  # C79, C81: texts, calls or notifications wait; no AI call
     sources += from_phone
     deps.outside = bool(sources)
+    deps.private = bool(from_phone) or bool(on_page and on_page.type in PRIVATE_TYPES) or bool(private and not deps.private_locked)
     asked = f"(I'm on the {AREAS[area]} page.) {question}" if area else question
     # The date goes with the question, not the fixed instructions, so those stay cached.
     asked = f"{zone.now_line(account)} {asked}"
@@ -1039,6 +1055,9 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
         done = _phone_command(account, family_group, conversation, question, deps, progress_id)
         if done is not None:
             return done
+    # Earlier answers go to the AI again, and with them any words from outside they repeat (C84).
+    if shown and pending.held_outside(conversation, [m["id"] for m in shown]):
+        deps.outside = True
     from . import memory
 
     # Stage 5: the person's memories go with the question (not the fixed instructions, which stay cached).
@@ -1102,7 +1121,8 @@ def ask(*, account, family_group, question: str, conversation_id=None, context=N
         parts = [{"kind": "guess", "text": "The assistant didn't find an answer.", "sources": []}]
     conversation = _save(account, family_group, conversation, question, parts, suggestions, seen, deps.checked,
                          provider=answer.provider, offer=offer, phone=this_phone if from_phone else None,
-                         pictures=deps.pictures, screen=screen)
+                         pictures=deps.pictures, screen=screen, outside=pending.heard_outside(deps),
+                         private=deps.private)
     if deps.cards or deps.tasks:
         _attach_made(conversation, deps, began=conversation_id is None)
     if deps.background and not (deps.cards or deps.tasks):
@@ -1184,7 +1204,8 @@ def explain_report(*, account, family_group, run_id) -> dict:
     parts, suggestions = ([{"kind": "guess", "text": "The assistant won't explain this one.", "sources": []}], []) \
         if answer.declined else _clean_answer(answer, [source])
     # The run is yours alone, so its figures aren't kept as a source to recheck.
-    conversation = _save(account, family_group, None, f"Explain: {title}", parts, suggestions, [])
+    conversation = _save(account, family_group, None, f"Explain: {title}", parts, suggestions, [], outside=True,
+                         private=True)
     return {"title": title, "parts": parts, "suggestions": suggestions, "conversation": str(conversation.id)}
 
 

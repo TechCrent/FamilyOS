@@ -14,6 +14,7 @@ import datetime
 import hashlib
 import json
 import re
+import unicodedata
 
 from django.conf import settings
 from django.db import transaction
@@ -30,16 +31,49 @@ MAX_ELEMENTS = 150
 MAX_SAY = 800
 CODE = "use_apps"
 
-# Words on a button that mean the step can't be undone: it then needs the person's "Do it" (C24).
-FINAL = re.compile(r"\b(send|post|publish|share|delete|remove|erase|clear all|buy|pay|purchase|order|checkout|"
-                   r"check out|submit|confirm|transfer|withdraw|call|book|subscribe|install|uninstall|accept|"
-                   r"sign|forward|report|block|unfriend|leave group|exit group|log ?out|sign ?out|reset|"
-                   r"save changes|upload|go live)\b", re.IGNORECASE)
+# Words on a button that mean the step can't be undone: it then needs the person's "Do it" (C24). In English, French,
+# Spanish, Portuguese, German, Italian, Dutch, Swahili and Hausa, written as `folded` leaves them. The phone has the same
+# list twice (routes.ts, FinalRules.kt), and a test keeps the three equal.
+SEND_WORDS = (
+    "send|reply|forward|envoyer|envoyez|envoie|repondre|enviar|envia|responder|reenviar|encaminhar|senden|absenden|antworten",
+    "weiterleiten|invia|rispondi|inoltra|verzenden|versturen|beantwoorden|doorsturen|tuma|jibu|aika",
+)
+FINAL_WORDS = (
+    *SEND_WORDS,
+    "post|publish|share|delete|remove|erase|clear all|buy|pay|purchase|order|checkout|check out|submit|confirm|transfer|withdraw",
+    "call|book|subscribe|install|uninstall|accept|sign|report|block|unfriend|leave group|exit group|log ?out|sign ?out|reset",
+    "save changes|upload|go live|donate|tip|top ?up|recharge",
+    "publier|partager|supprimer|effacer|retirer|acheter|payer|commander|valider|confirmer|soumettre|transferer|appeler|reserver",
+    "abonner|installer|desinstaller|accepter|signer|signaler|bloquer|quitter le groupe|deconnecter|deconnexion|reinitialiser",
+    "televerser|donner|recharger",
+    "publicar|compartir|eliminar|borrar|quitar|comprar|pagar|pedir|confirmar|transferir|retirar|llamar|reservar|suscribirse",
+    "suscribirme|instalar|desinstalar|aceptar|firmar|denunciar|reportar|bloquear|salir del grupo|cerrar sesion|restablecer|subir",
+    "guardar cambios|donar|recargar",
+    "postar|compartilhar|partilhar|excluir|apagar|remover|encomendar|finalizar|ligar|assinar|inscrever|aceitar|sair do grupo",
+    "terminar sessao|sair da conta|redefinir|doar|sacar|levantar",
+    "posten|veroffentlichen|teilen|loschen|entfernen|kaufen|zahlen|bezahlen|bestellen|bestatigen|uberweisen|anrufen|buchen",
+    "abonnieren|installieren|deinstallieren|akzeptieren|annehmen|unterschreiben|melden|blockieren|gruppe verlassen|abmelden",
+    "zurucksetzen|hochladen|spenden|aufladen",
+    "pubblica|condividi|elimina|cancella|rimuovi|acquista|compra|paga|ordina|conferma|trasferisci|chiama|prenota|iscriviti|installa",
+    "disinstalla|accetta|firma|segnala|blocca|esci dal gruppo|disconnetti|reimposta|carica|dona|ricarica",
+    "plaatsen|delen|verwijderen|wissen|kopen|betalen|bevestigen|overmaken|bellen|boeken|abonneren|installeren|accepteren",
+    "ondertekenen|rapporteren|blokkeren|groep verlaten|afmelden|uitloggen|doneren|opwaarderen",
+    "lipa|futa|ondoa|nunua|agiza|thibitisha|piga simu|shiriki|chapisha|kubali|wasilisha|zuia|ripoti|changia|toa pesa|jisajili",
+    "biya|goge|tabbatar|raba|kira",
+)
+SEND_LABEL = re.compile(f" (?:{'|'.join(SEND_WORDS)}) ")
+FINAL = re.compile(f" (?:{'|'.join(FINAL_WORDS)}) ")
+
+
+def folded(label) -> str:
+    """Small plain letters and digits with single spaces, so "S\u2019abonner" and "LÖSCHEN" are found whatever the phone's language."""
+    plain = re.sub("[\u0300-\u036f]", "", unicodedata.normalize("NFKD", str(label or ""))).lower()
+    return f" {re.sub('[^a-z0-9]+', ' ', plain).strip()} "
+
 
 # In Easy mode a message goes by itself after this long without an answer (C75). Only messages: a button that sends,
 # in a task that was about sending, with no money in the question. Everything else final still waits for "Do it".
 SEND_SECONDS = 8
-SEND_LABEL = re.compile(r"\b(send|reply|forward)\b", re.IGNORECASE)
 SEND_QUESTION = re.compile(r"^\s*(send|reply|forward)\b", re.IGNORECASE)
 SEND_TASK = re.compile(r"\b(send|reply|forward|message|text|tell|say|snap|chat)\b", re.IGNORECASE)
 _CURRENCY = (r"cedis?|naira|shillings?|rand|dollars?|pounds?|euros?|rupees?|francs?|pesos?|dirhams?|yen|yuan|kwacha|birr|"
@@ -95,6 +129,13 @@ def route_fill(values) -> list[str]:
     return [" ".join(str(v).split())[:100] for v in values if str(v or "").strip()][:MAX_FILL]
 
 
+# The same, or telling someone something, in the languages of the list above: a button without a name may be its Send.
+SENDING_TASK = re.compile(f" (?:{'|'.join(SEND_WORDS)}|message|text|tell|post|publish|share|delete|remove|buy|pay|order|submit|book|"
+                          "publier|supprimer|acheter|payer|commander|publicar|eliminar|borrar|comprar|pagar|loschen|kaufen|"
+                          "bezahlen|bestellen|elimina|compra|paga|futa|nunua|lipa|goge|biya) ")
+NOT_BUTTONS = ("list", "switch", "checkbox", "radio button")
+
+
 def ends_with_final(goal: str) -> bool:
     return bool(FINAL_TASK.match(str(goal or "")))
 
@@ -105,14 +146,20 @@ def blocked(package: str) -> bool:
 
 
 def looks_final(label: str) -> bool:
-    return bool(FINAL.search(label or ""))
+    return bool(FINAL.search(folded(label)))
+
+
+def _final(item: dict, goal: str) -> bool:
+    """By its name; or without a readable one (none, or only a picture sign; "=" is one), when the task ends with something that can't be undone."""
+    nameless = not re.search(r"[\w!-~]", item["label"]) and not item["editable"] and item["role"] not in NOT_BUTTONS
+    return looks_final(item["label"]) or (nameless and bool(SENDING_TASK.match(folded(goal))))
 
 
 def _seconds(pa, account, family_group, label: str, question: str) -> int:
     """How long to wait before a final step goes by itself; 0 waits for the person, always."""
     from .pending import easy_mode
 
-    other = looks_final(SEND_LABEL.sub(" ", label or ""))  # "Send and pay" isn't only a message
+    other = looks_final(SEND_LABEL.sub(" ", folded(label)))  # "Send and pay" isn't only a message
     if other or not SEND_QUESTION.search(question) or MONEY.search(question) \
             or not SEND_TASK.search(pa.values.get("goal", "")):
         return 0
@@ -123,6 +170,33 @@ def _marks(items: list[dict]) -> str:
     """The screen a question was asked about, as a fingerprint: the same one can be tapped without another look."""
     text = "\n".join(f"{e['n']}|{e['role']}|{e['label']}" for e in items)
     return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+MAX_ASKED = 200  # characters of a question
+YES_STEPS = 2  # how many more steps a yes lasts when the screen moved while the person was asked
+
+
+def _plain(text) -> str:
+    return " ".join(re.findall(r"\w+", str(text or "").casefold()))
+
+
+def _named(items: list[dict], question: str, *common: str) -> list[str]:
+    """What the question names that the screen shows: the person or group, the words to send. `common` doesn't count: the
+    button and the app's name, which every chat has. Nor does a question that was cut, as the name may be missing."""
+    if len(question) >= MAX_ASKED:
+        return []
+    asked = f" {_plain(question)} "
+    shown = {_plain(e["label"]) for e in items} - {"", *map(_plain, common)}
+    return sorted(label for label in shown if f" {label} " in asked)
+
+
+def _still_agreed(agreed: dict, target: dict, question: str, items: list[dict]) -> bool:
+    """A yes is for what was asked, not for a button's name: the same button and question, with everything the question
+    named still on the screen. If it named nothing there, nothing shows this is the same place, so it's asked again."""
+    named = agreed.get("named") or []
+    shown = {_plain(e["label"]) for e in items}
+    return bool(named) and agreed["label"] == target["label"] and agreed.get("role") == target["role"] \
+        and question.casefold() == agreed["question"].casefold() and set(named) <= shown
 
 
 SCHEMA = {
@@ -260,13 +334,13 @@ def _outline(items: list[dict]) -> str:
     return "\n".join(lines) or "(nothing readable on this screen)"
 
 
-def _together(decision, by_n: dict, room: int) -> list[dict]:
+def _together(decision, by_n: dict, room: int, goal: str) -> list[dict]:
     """The further taps of a step, up to the first that isn't an ordinary one: a final tap is always its own step."""
     out = []
     more = decision.get("then") if isinstance(decision.get("then"), list) else []
     for n in more[:min(MAX_TOGETHER, max(0, room))]:
         item = by_n.get(n) if isinstance(n, int) else None
-        if item is None or item["password"] or looks_final(item["label"]):
+        if item is None or item["password"] or _final(item, goal):
             break
         out.append({"n": item["n"], "label": item["label"]})
     return out
@@ -348,9 +422,13 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
             if _marks(items) == final.get("marks"):
                 return _final_tap(pa, agent, final, said)
             # The screen moved while they were asked (they scrolled, or it refreshed): look again, and find the same
-            # button without asking twice.
-            agent["agreed"] = {"label": final["label"], "role": final.get("role"), "question": final["question"], "said": said}
+            # button without asking twice, if it's still for the same thing.
+            agent["agreed"] = {"label": final["label"], "role": final.get("role"), "question": final["question"], "said": said,
+                               "named": final.get("named") or [], "steps": 0}
             final = None
+        elif agent.get("agreed"):
+            steps = agent["agreed"].get("steps", 0) + 1
+            agent["agreed"] = {**agent["agreed"], "steps": steps} if steps <= YES_STEPS else None
         if final:
             raise ValidationPlatformError("Waiting for your answer.")
         if agent["count"] >= MAX_ACTIONS:
@@ -370,7 +448,8 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
     if agreed:
         prompt += (f"\n\nThe person already agreed to this: {json.dumps(agreed['question'], ensure_ascii=False)}. The "
                    "screen moved since. If it still shows exactly that (the same person, the same content), tap that "
-                   "button now with final=true. If not, first get back to it. Never use this yes for anything else.")
+                   "button now with final=true and that same question, word for word. If not, first get back to it, or ask a new "
+                   "question. Never use this yes for anything else.")
     reply = _ask_screen(family_group=family_group, account=account, prompt=prompt, easy=easy_step)
     decision = reply.data if isinstance(reply.data, dict) else {}
 
@@ -396,15 +475,17 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
             return _end(pa, agent, "Stopped: FamilyAI lost its place on the screen.", False)
         if kind == "type" and (target["password"] or not target["editable"]):
             return _end(pa, agent, "Stopped: FamilyAI never types into that kind of field.", False)
-        if kind == "tap" and (decision.get("final") is True or looks_final(target["label"])):
-            question = " ".join(str(decision.get("question") or "").split())[:200] \
-                or f"Tap \u201c{target['label'] or 'this'}\u201d in {values['app_name']}?"
+        if kind == "tap" and (decision.get("final") is True or _final(target, values.get("goal", ""))):
+            question = " ".join(str(decision.get("question") or "").split())[:MAX_ASKED] \
+                or (f"Tap \u201c{target['label']}\u201d in {values['app_name']}?" if target["label"]
+                    else f"Tap a button without a name in {values['app_name']}?")
             agreed = agent.pop("agreed", None)
-            if agreed and agreed["label"] == target["label"] and agreed.get("role") == target["role"]:
+            if agreed and _still_agreed(agreed, target, question, items):
                 return _final_tap(pa, agent, target, agreed["said"])
             seconds = _seconds(pa, account, family_group, target["label"], question) if timed else 0
             agent["final"] = {"n": target["n"], "label": target["label"], "role": target["role"], "question": question,
-                              "marks": _marks(items), "seconds": seconds}
+                              "marks": _marks(items), "named": _named(items, question, target["label"], values["app_name"]),
+                              "seconds": seconds}
             pa.result = {**pa.result, "agent": agent}
             pa.save(update_fields=["result"])
             return {"do": "confirm", "question": question, **({"seconds": seconds} if seconds else {})}
@@ -412,11 +493,12 @@ def step(*, account, family_group, action_id, screen, outcome: str = "", answer:
         if target is not None:
             out.update(n=target["n"], label=target["label"])
         if kind == "type":
+            agent["agreed"] = None  # what would be sent isn't what they agreed to any more
             out["text"] = str(decision.get("text") or "")[:1000]
         if kind == "scroll":
             out["direction"] = "up" if decision.get("direction") == "up" else "down"
         agent["count"] += 1
-        then = _together(decision, by_n, MAX_ACTIONS - agent["count"]) if many and kind == "tap" else []
+        then = _together(decision, by_n, MAX_ACTIONS - agent["count"], values.get("goal", "")) if many and kind == "tap" else []
         if then:
             out["then"] = then
             agent["count"] += len(then)

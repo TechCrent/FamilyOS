@@ -88,6 +88,24 @@ def heard_outside(deps) -> bool:
     return bool(deps.outside or OUTSIDE_AREAS & set(deps.checked))
 
 
+def held_outside(conversation, message_ids) -> bool:
+    """These earlier messages, which the AI is about to read again, may repeat such words: in an answer, or in how a plan
+    made with it ended."""
+    from . import multistep
+
+    return (conversation.messages.filter(id__in=message_ids, outside=True).exists()
+            or any(multistep.heard_outside(t) for t in conversation.tasks.filter(message_id__in=message_ids)))
+
+
+def private_ones(conversation, message_ids) -> set[str]:
+    """Which of these earlier messages may tell something private (C91): an answer drawn from it, or how a plan made
+    with it ended."""
+    from . import multistep
+
+    return {str(i) for i in conversation.messages.filter(id__in=message_ids, private=True).values_list("id", flat=True)} | {
+        str(t.message_id) for t in conversation.tasks.filter(message_id__in=message_ids) if multistep.read_private(t)}
+
+
 def _runs_easily(deps, action) -> bool:
     """Easy mode, decided here and never by the AI (ADR 0005 C84): in the FamilyAI app everything runs without a card,
     unless words from outside the family's records were read and it isn't one of the simplest things."""
@@ -445,7 +463,8 @@ def phone_result(*, account, family_group, action_id, ok: bool, note: str, by_pe
         if pa.action == "use_apps" and note and not by_person and pa.conversation_id:
             from .services import add_answer
 
-            add_answer(pa.conversation, [{"text": note, "kind": "phone", "sources": []}], [], [], [], provider="", offer="")
+            add_answer(pa.conversation, [{"text": note, "kind": "phone", "sources": []}], [], [], [], provider="", offer="",
+                       outside=True, private=True)  # it tells what another app showed
             pa.conversation.save(update_fields=["updated_at"])
     return {**present(pa, account), "conversation": str(pa.conversation_id or "")}
 

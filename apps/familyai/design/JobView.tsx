@@ -11,7 +11,7 @@ import { Body, LinkButton, Meta, PrimaryButton, SecondaryButton, useToast } from
 /** Under an answer that said it would take long (ADR 0005 C69): move it to the background, wait for it here, or
  * cancel. While it runs, what it's doing. Once it's done, the answer itself follows in the chat. */
 export function JobView({ job: given, onMoved }: { job: Job; onMoved?: () => void }) {
-  const { call } = useSession();
+  const { call, whenUnlocked } = useSession();
   const toast = useToast();
   const following = useJob();
   const [own, setOwn] = useState<Job | null>(null);
@@ -34,7 +34,7 @@ export function JobView({ job: given, onMoved }: { job: Job; onMoved?: () => voi
     }
   }
   const start = (floating: boolean) => act(async () => {
-    const started = await startJob(call, job, floating);
+    const started = await whenUnlocked(() => startJob(call, job, floating));
     if (floating && started.status === "running") onMoved?.();
     return started;
   });

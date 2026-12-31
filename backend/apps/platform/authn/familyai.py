@@ -21,7 +21,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.utils import timezone
 
-from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
+from apps.platform.common.exceptions import FamilyAILockedError, PermissionDeniedError, ValidationPlatformError
 
 from . import proof
 from .models import AuthenticationEvent, AuthSession, FamilyAILinkCode, hash_token
@@ -259,6 +259,12 @@ def private_locked(session) -> bool:
         return False
     proven, since = session.step_up_at, parent.locked_at
     return not (proven and since and proven >= since)
+
+
+def require_unlocked(session) -> None:
+    """Before work that goes on by itself and may read private things (C91)."""
+    if private_locked(session):
+        raise FamilyAILockedError("Unlock FamilyAI first, then start it again.")
 
 
 def unlock(*, request, signature: str) -> AuthSession:

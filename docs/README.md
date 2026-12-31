@@ -26,6 +26,7 @@
 |---|---|
 | [setup.md](setup.md) | Running every part on your computer |
 | [git-workflow.md](git-workflow.md) | Branches, commits, pull requests, releases |
+| [working-with-contributors.md](working-with-contributors.md) | Answering offers and reports, and what we learned each time |
 | [architecture/overview.md](architecture/overview.md) | How the parts fit together |
 | [architecture/surfaces.md](architecture/surfaces.md) | The console, the family app and Family Circle: who may do what |
 | [architecture/d12-vault-security-architecture.md](architecture/d12-vault-security-architecture.md) | How the vault is encrypted |

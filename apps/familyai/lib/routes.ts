@@ -21,9 +21,35 @@ export const MAX_ROUTES = 24;
 const MAX_LABEL = 30;
 const MAX_LABEL_WORDS = 3;
 
-/** Words on a button that mean the step can't be undone (the same as the server's and the phone's lists). */
-export const FINAL = /\b(send|post|publish|share|delete|remove|erase|clear all|buy|pay|purchase|order|checkout|check out|submit|confirm|transfer|withdraw|call|book|subscribe|install|uninstall|accept|sign|forward|report|block|unfriend|leave group|exit group|log ?out|sign ?out|reset|save changes|upload|go live|reply|donate|tip|top ?up|recharge)\b/i;
-export const looksFinal = (label: string) => FINAL.test(label || "");
+/** Words on a button that mean the step can't be undone, in several languages, as `folded` leaves them. The server
+ * (use_apps.py) and FinalRules.kt have the same list; a server test keeps the three equal. */
+const FINAL_WORDS = [
+  "send|reply|forward|envoyer|envoyez|envoie|repondre|enviar|envia|responder|reenviar|encaminhar|senden|absenden|antworten",
+  "weiterleiten|invia|rispondi|inoltra|verzenden|versturen|beantwoorden|doorsturen|tuma|jibu|aika",
+  "post|publish|share|delete|remove|erase|clear all|buy|pay|purchase|order|checkout|check out|submit|confirm|transfer|withdraw",
+  "call|book|subscribe|install|uninstall|accept|sign|report|block|unfriend|leave group|exit group|log ?out|sign ?out|reset",
+  "save changes|upload|go live|donate|tip|top ?up|recharge",
+  "publier|partager|supprimer|effacer|retirer|acheter|payer|commander|valider|confirmer|soumettre|transferer|appeler|reserver",
+  "abonner|installer|desinstaller|accepter|signer|signaler|bloquer|quitter le groupe|deconnecter|deconnexion|reinitialiser",
+  "televerser|donner|recharger",
+  "publicar|compartir|eliminar|borrar|quitar|comprar|pagar|pedir|confirmar|transferir|retirar|llamar|reservar|suscribirse",
+  "suscribirme|instalar|desinstalar|aceptar|firmar|denunciar|reportar|bloquear|salir del grupo|cerrar sesion|restablecer|subir",
+  "guardar cambios|donar|recargar",
+  "postar|compartilhar|partilhar|excluir|apagar|remover|encomendar|finalizar|ligar|assinar|inscrever|aceitar|sair do grupo",
+  "terminar sessao|sair da conta|redefinir|doar|sacar|levantar",
+  "posten|veroffentlichen|teilen|loschen|entfernen|kaufen|zahlen|bezahlen|bestellen|bestatigen|uberweisen|anrufen|buchen",
+  "abonnieren|installieren|deinstallieren|akzeptieren|annehmen|unterschreiben|melden|blockieren|gruppe verlassen|abmelden",
+  "zurucksetzen|hochladen|spenden|aufladen",
+  "pubblica|condividi|elimina|cancella|rimuovi|acquista|compra|paga|ordina|conferma|trasferisci|chiama|prenota|iscriviti|installa",
+  "disinstalla|accetta|firma|segnala|blocca|esci dal gruppo|disconnetti|reimposta|carica|dona|ricarica",
+  "plaatsen|delen|verwijderen|wissen|kopen|betalen|bevestigen|overmaken|bellen|boeken|abonneren|installeren|accepteren",
+  "ondertekenen|rapporteren|blokkeren|groep verlaten|afmelden|uitloggen|doneren|opwaarderen",
+  "lipa|futa|ondoa|nunua|agiza|thibitisha|piga simu|shiriki|chapisha|kubali|wasilisha|zuia|ripoti|changia|toa pesa|jisajili",
+  "biya|goge|tabbatar|raba|kira",
+];
+const FINAL = new RegExp(` (?:${FINAL_WORDS.join("|")}) `);
+const folded = (label: string) => ` ${label.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+export const looksFinal = (label: string) => FINAL.test(folded(label || ""));
 
 /** Ordinary names of controls. */
 const CONTROL_WORDS = new Set(("search play pause next previous back menu more new add attach photo photos gallery camera video videos " +

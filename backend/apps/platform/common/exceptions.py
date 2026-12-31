@@ -66,6 +66,14 @@ class FamilyAICheckNeededError(PlatformError):
     status_code = status.HTTP_403_FORBIDDEN
 
 
+class FamilyAILockedError(PlatformError):
+    """What was started in the FamilyAI app may read private things, and the family app is locked (ADR 0005 C91): the app
+    asks for the phone's lock and tries again."""
+
+    code = "familyai_locked"
+    status_code = status.HTTP_403_FORBIDDEN
+
+
 class PasskeyNeededError(PlatformError):
     """On the web, this one action has to be signed with the passkey (ADR 0007). `details` holds what to sign."""
 

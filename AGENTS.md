@@ -20,3 +20,9 @@ This covers `.env`, `backend/.env`, `.env.local`, `.env.*.local`, `deploy/.env.p
 
 For Claude Code this is also enforced by a hook (`.claude/hooks/block_env.py`) and deny rules
 (`.claude/settings.json`).
+
+## Working with other people
+
+Before answering a contributor, reviewing their work or handling a security report, read
+[docs/working-with-contributors.md](docs/working-with-contributors.md). Afterwards, add what was learned to its log. The file is
+public: no names, and nothing from a private report.
