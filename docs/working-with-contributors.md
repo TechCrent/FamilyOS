@@ -107,3 +107,19 @@ couldn't be installed. Auditing the server ourselves found more serious problems
 - When a test fails in a part nobody touched, run it on untouched `develop` before blaming the change. One test fails only in the
   first five minutes after midnight UTC.
 - When fixes build on each other, note the order to merge them in, and give each new decision record its own number at the start.
+
+### 2026-12-31: releasing the fixes and publishing the report
+
+**What happened.** Two pull requests, one release and the published advisory went out within an hour or so, with the reporter credited.
+
+**What worked**
+
+- Library updates in one pull request and the reported problems in another, both released the same day. Merged fixes show anyone
+  where the problems were.
+- Rewriting the advisory before publishing it: what was wrong, who is affected, what to update and what to turn off meanwhile.
+  Leave out the steps to repeat it and anything that isn't fixed yet, then read the saved text back before publishing.
+
+**What to do differently**
+
+- Write the private thank-you before publishing. An advisory's comments close once it is published, so ours couldn't be sent.
+- Run the audits again on release day. A new problem in a build tool had been announced since the day before.
