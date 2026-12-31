@@ -5,6 +5,8 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.5] - 2026-12-31
+
 ### Security
 
 - A newer js-yaml in the console, the family app and Family Circle, closing a known problem that could keep it busy with a crafted
