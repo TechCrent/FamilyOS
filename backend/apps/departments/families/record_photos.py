@@ -72,9 +72,11 @@ def reencode(upload):
     """(full, preview) fresh JPEGs; refuses anything that isn't really a photo or is absurdly large."""
     from PIL import Image, ImageOps, UnidentifiedImageError
 
+    from apps.platform.common.images import open_picture
+
     try:
         upload.seek(0)
-        img = Image.open(upload)
+        img = open_picture(upload)
         if img.width * img.height > MAX_PHOTO_PIXELS:
             raise ValidationPlatformError("That photo is too large. Use a smaller one.")
         img = _flat(ImageOps.exif_transpose(img))

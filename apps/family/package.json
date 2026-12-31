@@ -1,6 +1,6 @@
 {
   "name": "familyos-family",
-  "version": "0.72.2",
+  "version": "0.72.3",
   "license": "Apache-2.0",
   "private": true,
   "main": "expo-router/entry",
@@ -69,7 +69,7 @@
     "expo-router": {
       "semver": "^7.8.6"
     },
-    "tar": "^8.2.1",
+    "tar": "^8.2.2",
     "image-size": "^2.4.0",
     "glob": "^15.0.15",
     "minimatch": "^11.0.27",

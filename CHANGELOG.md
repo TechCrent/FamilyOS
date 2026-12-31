@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.3] - 2026-12-31
+
+### Security
+
+- The server uses newer versions of Django REST Framework (3.18), Pillow (13), cryptography (50 or 51) and webauthn (3), which
+  close known security holes. One let someone who isn't signed in use up the server's memory. **To update:** install the
+  backend's requirements again, or rebuild its image.
+- Only JPEG, PNG, WebP and GIF pictures are ever read on the server, whatever a file is called. That keeps out made-up files
+  aimed at the other kinds Pillow can read.
+- The phone apps and the console use newer versions of `tar`, `ua-parser-js` and `minimatch`, with known problems fixed.
+
 ## [0.72.2] - 2026-12-28
 
 ### Security
