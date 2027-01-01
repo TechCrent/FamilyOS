@@ -307,7 +307,7 @@ def can_coordinate(account, incident) -> bool:
 
 def _update(incident, actor, text, kind="update"):
     IncidentUpdate.objects.create(incident=incident, author=actor, text=text[:5000], kind=kind)
-    record_audit(department="D15", action=f"incident.{kind}", summary=f"{incident.reference}: {text}"[:255], actor=actor,
+    record_audit(department="D15", action=f"incident.{kind}", summary=f"{incident.reference}: {'status changed' if kind == 'status' else 'update added'}", actor=actor,
                  family_group=incident.family_group, object_type="Incident", object_id=str(incident.id))
 
 

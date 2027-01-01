@@ -71,7 +71,8 @@ def _console_read_only(callback):
     return guarded.as_view(**(callback.view_initkwargs or {}))
 
 
-_READ_ONLY_FOR_CONSOLE = ("cases/<uuid", "assistance/", "safeguarding/")
+# What the console may change here. Anything else, and any page added later, it can only read.
+_CONSOLE_CHANGES = ("categories/", "incidents/", "emergency-contacts/", "assessment-templates/", "eligibility-rules/", "volunteers/", "volunteer-assignments/")
 for _pattern in urlpatterns:
-    if str(_pattern.pattern).startswith(_READ_ONLY_FOR_CONSOLE):
+    if not str(_pattern.pattern).startswith(_CONSOLE_CHANGES) and str(_pattern.pattern) != "cases/":
         _pattern.callback = _console_read_only(_pattern.callback)
