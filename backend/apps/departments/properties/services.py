@@ -99,6 +99,15 @@ def _who(account, fg) -> dict:
 
 
 def _private_actions(account, prop) -> set[str]:
+    from apps.departments.places import handover
+
+    acts, hold = _private_rights(account, prop), handover.hold_of("property", prop, account)
+    if hold == "caretaker":  # rent, repairs and papers keep going; "owner" (sell, share, give rights) is never theirs
+        return acts | ACTIONS | {"basic"}
+    return acts & {"basic", "view"} if hold == "hold" else acts
+
+
+def _private_rights(account, prop) -> set[str]:
     """A private property is checked first and alone: its owner has everything; people the owner added (grants, the managers
     of its private business) keep exactly what they were given; nobody else, not the console and not any role, learns it exists.
     No review or claim rule applies."""
@@ -167,16 +176,22 @@ def owner_alone(account, prop) -> bool:
     return bool(owner is not None and owner.id == getattr(account, "person_id", None) and not getattr(account, "is_console_holder", False))
 
 
+def is_caretaker(account, prop) -> bool:
+    from apps.departments.places import handover
+
+    return pv.is_private(prop) and handover.hold_of("property", prop, account) == "caretaker"
+
+
 def decides_alone(account, prop) -> str:
     """Why nobody else is needed for rent and repairs of a private property, as a note for its history; "" when someone else is:
-    the owner, or whoever looks after a child who owns it."""
+    the owner, whoever looks after a child who owns it, or the caretaker while its owner is ill."""
     if not pv.is_private(prop):
         return ""
     if owner_alone(account, prop):
         return "owner alone"
     if owner_authority(account, pv.owner_of(prop), prop.family_group) == "guardian":
         return "guardian alone"
-    return ""
+    return "caretaker alone" if is_caretaker(account, prop) else ""
 
 
 def _business_manager(account, business_id) -> bool:
@@ -452,11 +467,21 @@ def resubmit(*, account, prop, note: str) -> Property:
     return prop
 
 
+def _not_frozen(prop, action):
+    """A property on hold while its owner's affairs are settled can only be looked at; a caretaker runs it day to day."""
+    from apps.departments.places import handover
+
+    said = handover.blocks("property", prop, action)
+    if said:
+        raise PermissionDeniedError(said)
+
+
 def update_property(*, account, prop, changes: dict) -> Property:
     acts = actions_for(account, prop)
     own_pending = prop.proposed_by_id == account.id and prop.review_status in (R.PENDING, R.NEEDS_INFORMATION)
     if "edit" not in acts and not own_pending:
         raise PermissionDeniedError("You can't edit this property.")
+    _not_frozen(prop, "edit")
     before = {f: getattr(prop, f) for f in (*DETAIL_FIELDS, "name", "maintenance_limit")}
     for f in (*DETAIL_FIELDS, "name"):
         if f in changes:
@@ -479,6 +504,7 @@ TERMINAL = {P.TRANSFERRED, P.DISPOSED, P.ARCHIVED, P.REJECTED}
 
 def set_status(*, account, prop, status: str, note="") -> Property:
     acts = require(account, prop, "edit")
+    _not_frozen(prop, "edit")
     if status not in P.values or status in (P.PROPOSED, P.UNDER_REVIEW, P.REJECTED):
         raise ValidationPlatformError("Choose a lifecycle status.")
     if prop.review_status != R.APPROVED:
@@ -530,6 +556,7 @@ def _component(prop, component_id):
 
 def grant_access(*, account, prop, grantee, actions: list, purpose: str, expires_on=None, component_ids=(), restrictions="") -> PropertyAccessGrant:
     require(account, prop, "owner")
+    _not_frozen(prop, "share")
     actions = sorted(set(actions or []))
     if not actions or not set(actions) <= ACTIONS:
         raise ValidationPlatformError("Choose what they may do: " + ", ".join(sorted(ACTIONS)) + ".")
@@ -573,6 +600,7 @@ def record_interest(*, account, prop: Property, interest_type: str, holder_perso
                     restrictions="") -> PropertyInterest:
     if "basic" not in actions_for(account, prop):
         raise PermissionDeniedError("Property not found.")
+    _not_frozen(prop, "claim")
     if interest_type not in PropertyInterest.InterestType.values:
         raise ValidationPlatformError("interest_type is required.")
     if holder_person is None and not (holder_name or "").strip():
@@ -669,6 +697,7 @@ def verify_interest(*, account, interest: PropertyInterest, decision: str, basis
 def record_encumbrance(*, account, prop, kind, description, holder_name="", amount=None, currency="", component_id=None,
                        effective_from=None) -> Encumbrance:
     require(account, prop, "view")
+    _not_frozen(prop, "edit")
     if kind not in Encumbrance.Kind.values:
         raise ValidationPlatformError("Choose the kind of encumbrance.")
     if not (description or "").strip():
@@ -1043,12 +1072,12 @@ def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, a
         return request
     cost = _money(approved_cost if approved_cost not in (None, "") else request.estimated_cost, "approved cost", allow_zero=True)
     if _needs_owner(request, cost):
-        if "owner" not in acts:
+        if "owner" not in acts and not is_caretaker(account, prop):
             combined = _window_total(request, cost)
             why = (f"over the manager limit of {money_text(prop.currency, prop.maintenance_limit)}" if cost > prop.maintenance_limit
                    else f"with similar work in the last {SPLIT_WINDOW_DAYS} days it totals {money_text(prop.currency, combined)}, over the manager limit")
             raise PermissionDeniedError(f"This is {why}; it needs the owner's authority.")
-        level = "owner"
+        level = "owner" if "owner" in acts else "caretaker"
     else:
         if not ({"maintenance", "owner"} & acts):
             raise PermissionDeniedError("Only maintenance managers or the owner's authority approve work.")
@@ -1173,7 +1202,7 @@ def progress_maintenance(*, account, request: MaintenanceRequest, action: str, a
         if own_work:
             note = f"{(note or '').strip()} ({alone})".strip()
         over = request.approved_cost is not None and request.actual_cost is not None and request.actual_cost > request.approved_cost * Decimal("1.10")
-        if over and "owner" not in acts:
+        if over and "owner" not in acts and not is_caretaker(account, prop):
             raise PermissionDeniedError("It cost more than 10% over what was approved, so the owner's authority must verify it.")
         request.status, request.verified_by = M.VERIFIED, account
     elif action == "not_fixed":

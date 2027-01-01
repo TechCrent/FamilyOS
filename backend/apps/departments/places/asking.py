@@ -35,6 +35,11 @@ def _context(actor, family_group, kind, target_type, target_id):
             raise PermissionDeniedError(NOT_FOUND)  # nobody else learns it exists, the console included
     elif not can_view_record(account=actor, family_group=family_group, object_type=kobj.source_type, object_id=record.id):
         raise PermissionDeniedError(NOT_FOUND)
+    from . import handover
+
+    stop = handover.blocks(kobj.name, record, kind)
+    if stop:
+        raise ValidationPlatformError(stop)
     if kind == "to_family" and not private and not _unchosen(record):
         raise ValidationPlatformError("It is a family one already.")
     if kind == "to_private" and private:

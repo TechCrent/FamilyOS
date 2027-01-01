@@ -498,6 +498,10 @@ def move_membership(*, account, fg, membership: FamilyMembership, status: str, r
         from apps.departments.households.handoff import person_left_family
 
         person_left_family(fg, person, f"{person.display_name} left the family", account)
+    if old != status:
+        from apps.departments.places.handover import on_membership
+
+        on_membership(fg, person, old, status, account)
     if old == MS.PENDING and membership.requested_by_id and membership.requested_by_id != account.id:
         from apps.platform.notifications.services import create_notification
 

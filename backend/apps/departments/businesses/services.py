@@ -60,6 +60,7 @@ B = Business.Status
 R = Business.Review
 ROLE = BusinessMember.Role
 FULL = set(MODULES)
+CARETAKER_EDITS = {"finance", "documents", "contracts", "compliance", "projects"}
 ROLE_MODULES = {
     ROLE.OWNER: FULL, ROLE.ADMIN: FULL, ROLE.AUDITOR: FULL,
     ROLE.FINANCE: {"registry", "finance", "documents", "contracts"},
@@ -165,7 +166,13 @@ def _private_actions(account, business, who) -> set[str]:
         acts |= {"basic", "manage", "owner", *{f"read:{x}" for x in FULL}, *{f"edit:{x}" for x in active}}
     elif standing == "child":
         acts |= {"basic", "read:registry"}  # the owner under 18 sees it; their guardian runs it
-    return acts | _service_actions(account, business)
+    from apps.departments.places import handover
+
+    hold = handover.hold_of("business", business, account)
+    if hold == "caretaker":  # day to day only: never who owns it, its shares, its people or its rules
+        acts |= {"basic", *{f"read:{x}" for x in FULL}, *{f"edit:{x}" for x in CARETAKER_EDITS & set(business.modules or MODULES)}}
+    acts |= _service_actions(account, business)
+    return {a for a in acts if a == "basic" or a.startswith("read:")} if hold == "hold" else acts
 
 
 def actions_for(account, business: Business, who: dict | None = None) -> set[str]:
@@ -453,8 +460,18 @@ def resubmit(*, account, business, note) -> Business:
     return business
 
 
+def _not_frozen(business, action):
+    """A business on hold while its owner's affairs are settled can only be looked at; a caretaker runs it day to day."""
+    from apps.departments.places import handover
+
+    said = handover.blocks("business", business, action)
+    if said:
+        raise PermissionDeniedError(said)
+
+
 def update_business(*, account, business, changes: dict) -> Business:
     require(account, business, "edit:registry")
+    _not_frozen(business, "edit")
     before = {f: getattr(business, f) for f in (*REGISTRY_FIELDS, "name", "structure", "trading_names", "countries_of_operation")}
     for f in (*REGISTRY_FIELDS, "name"):
         if f in changes:
@@ -478,6 +495,7 @@ def update_business(*, account, business, changes: dict) -> Business:
 
 def set_status(*, account, business, status: str, note="") -> Business:
     acts = require(account, business, "manage")
+    _not_frozen(business, "edit")
     if status not in B.values or status in (B.PROPOSED, B.REJECTED):
         raise ValidationPlatformError("Choose a lifecycle status.")
     if business.review_status != R.APPROVED:
@@ -551,6 +569,7 @@ def end_relationship(*, account, relationship: EntityRelationship, ends_on=None,
 def add_member(*, account, business, member, role, modules=None, expires_on=None, profession="", organisation="", purpose="",
                can_edit=False) -> BusinessMember:
     acts = require(account, business, "manage")
+    _not_frozen(business, "share")
     if role == ROLE.OWNER and "owner" not in acts:
         raise PermissionDeniedError("Only the workspace owner names another owner.")
     return place_member(actor=account, business=business, member=member, role=role, modules=modules, expires_on=expires_on,
@@ -633,6 +652,7 @@ def add_reported_interest(*, account, business: Business, holder_person=None, ho
     acts = actions_for(account, business)
     if "basic" not in acts and not (business.proposed_by_id == account.id and business.ownership != "private"):
         raise PermissionDeniedError("Business not found.")
+    _not_frozen(business, "claim")
     if holder_person is None and not (holder_name or "").strip():
         raise ValidationPlatformError("holder_person or holder_name is required.")
     if kind not in BusinessOwnershipInterest.Kind.values:
@@ -717,6 +737,7 @@ def verify_interest(*, account, interest: BusinessOwnershipInterest, decision: s
 def propose_change(*, account, business, from_interest, percentage, effective_on, reason, to_holder_person=None, to_holder_name="",
                    voting_percentage=None, value=None, currency="", evidence_document_id=None) -> OwnershipChange:
     require(account, business, "edit:ownership")
+    _not_frozen(business, "share_change")
     if from_interest.business_id != business.id or from_interest.verification_status != "verified" or from_interest.ended_on:
         raise ValidationPlatformError("Changes start from a current, verified interest.")
     pct = _pct(percentage)

@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.82.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- **Who takes over**, under **More** on a private business or property: name people in order, for that one or for everything private. Each
+  person is asked and can say no. They don't learn its name.
+- If its owner dies or leaves the family, it is put on hold. After 72 hours it is offered to the first person named, then to the next.
+  With nobody named, the console and one other adult choose together. A mistake that is corrected gives it back.
+- While its owner is seriously ill, the first person named looks after it day to day, without being able to sell, share or delete it.
+- At 18, a young person takes over the private business, property and money a guardian looked after for them.
+
 ## [0.81.0] - 2027-01-01
 
 ### Added

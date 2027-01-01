@@ -5,7 +5,7 @@ import { DateField } from "./DateField";
 import { useWhenOpen } from "./PlaceParts";
 import { errorText } from "@/lib/api";
 import { toDateParam } from "@/lib/format";
-import { changeView, deleteView, placeActionIds, TARGET_TYPE, type PlaceActionId, type PlaceFields, type PlaceOptions, type PlaceThing } from "@/lib/place";
+import { changeView, deleteView, placeActionIds, TARGET_TYPE, type PlaceActionId, type PlaceFields, type PlaceOptions, type PlaceThing, type Successors } from "@/lib/place";
 import { useSession } from "@/lib/session";
 
 export type AskKind = "delete" | "to_family" | "to_private";
@@ -75,6 +75,58 @@ export function PlaceAskSheet({ kind, thing, id, name, onClose, onDone }: { kind
   );
 }
 
+/** Name who takes over: in order, each asked. One list for this one, or for everything private. */
+export function SuccessorsSheet({ open, thing, id, name, onClose }: { open: boolean; thing: PlaceThing; id: string; name: string; onClose: () => void }) {
+  const { call } = useSession();
+  const toast = useToast();
+  const [ids, setIds] = useState<string[]>([]);
+  const [forAll, setForAll] = useState(false);
+  const [add, setAdd] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { data, problem } = useWhenOpen<Successors>(open, () => call(`/places/successors/?target_type=${TARGET_TYPE[thing]}&target_id=${id}`));
+  useEffect(() => {
+    if (data) { setIds(data.rows.slice().sort((a, b) => a.position - b.position).map((r) => r.person_id)); setForAll(data.for_all); setAdd(""); setError(null); }
+  }, [data]);
+  const names = new Map([...(data?.choices || []).map((c) => [c.person_id, c.name] as const), ...(data?.rows || []).map((r) => [r.person_id, r.name] as const)]);
+  const left = (data?.choices || []).filter((c) => !ids.includes(c.person_id));
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      await call("/places/successors/", { method: "PUT", body: JSON.stringify({ person_ids: ids, ...(forAll ? {} : { target_type: TARGET_TYPE[thing], target_id: id }) }) });
+      toast("Saved. Each person is asked.");
+      onClose();
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet open={open} title="Who takes over?" onClose={onClose}>
+      {problem ? <Body>{problem}</Body> : !data ? <Body tone="secondary">One moment.</Body> : (
+        <View style={{ gap: 10, paddingBottom: 8 }}>
+          <Body tone="secondary">If you can't look after {name}, the first person who says yes does. They are asked now.</Body>
+          {ids.map((p, i) => {
+            const row = data.rows.find((r) => r.person_id === p);
+            return (
+              <View key={p} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                <View style={{ flex: 1 }}><Body>{`${i + 1}. ${names.get(p) || "Someone"}`}</Body>{row?.answer_label ? <Meta>{row.answer_label}</Meta> : null}</View>
+                <SecondaryButton label="Remove" onPress={() => setIds(ids.filter((x) => x !== p))} />
+              </View>
+            );
+          })}
+          {left.length ? <Dropdown label="Add someone" value={add} placeholder="Add someone" onChange={(p) => { setIds([...ids, p]); setAdd(""); }} options={left.map((c) => ({ id: c.person_id, label: c.name }))} /> : null}
+          <ToggleRow label="Use this for everything private of mine" value={forAll} onChange={setForAll} />
+          {error ? <Body tone="danger">{error}</Body> : null}
+          <PrimaryButton label="Save" onPress={save} busy={busy} />
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
 /** A household has moved out of a property: the day it ended. */
 export function MovedOutSheet({ open, id, households, onClose, onDone }: { open: boolean; id: string; households?: { id: string; name: string }[]; onClose: () => void; onDone: () => void }) {
   const { call } = useSession();
@@ -112,20 +164,21 @@ export function MovedOutSheet({ open, id, households, onClose, onDone }: { open:
 }
 
 const LABEL: Record<PlaceActionId, string> = {
-  edit: "Edit", make_family: "Make it family", make_private: "Make it private", moved_out: "Someone moved out", delete: "Delete",
+  edit: "Edit", make_family: "Make it family", make_private: "Make it private", successor: "Who takes over", moved_out: "Someone moved out", delete: "Delete",
 };
 
 /**
- * The actions that are not needed every day, on the record's "More" page: edit, make family, make private,
+ * The actions that are not needed every day, on the record's "More" page: edit, make family, make private, who takes over,
  * moved out, delete. A button shows only when the server's `can` list names it.
  */
 export function PlaceMore({ x, thing, id, name, onEdit, onMovedOut, reload }: {
   x: PlaceFields; thing: PlaceThing; id: string; name: string; onEdit?: () => void; onMovedOut?: () => void; reload: () => void;
 }) {
   const [ask, setAsk] = useState<AskKind | null>(null);
+  const [successors, setSuccessors] = useState(false);
   const ids = placeActionIds(x, { edit: Boolean(onEdit), movedOut: Boolean(onMovedOut) });
   const run: Record<PlaceActionId, () => void> = {
-    edit: () => onEdit?.(), make_family: () => setAsk("to_family"), make_private: () => setAsk("to_private"),
+    edit: () => onEdit?.(), make_family: () => setAsk("to_family"), make_private: () => setAsk("to_private"), successor: () => setSuccessors(true),
     moved_out: () => onMovedOut?.(), delete: () => setAsk("delete"),
   };
   if (!ids.length) return null;
@@ -135,6 +188,7 @@ export function PlaceMore({ x, thing, id, name, onEdit, onMovedOut, reload }: {
         {ids.map((a) => <SecondaryButton key={a} label={LABEL[a]} danger={a === "delete"} onPress={run[a]} />)}
       </View>
       <PlaceAskSheet kind={ask} thing={thing} id={id} name={name} onClose={() => setAsk(null)} onDone={reload} />
+      <SuccessorsSheet open={successors} thing={thing} id={id} name={name} onClose={() => setSuccessors(false)} />
     </>
   );
 }

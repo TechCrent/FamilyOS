@@ -33,7 +33,7 @@ NAMES = {
     "publish_scheduled_announcements": "Scheduled announcements",
     "record_health_snapshot_task": "Service checks",
     "nightly_backup_task": "Nightly backup",
-    "places_daily_task": "Requests about businesses and properties",
+    "places_daily_task": "Requests and handovers",
     "property_daily_task": "Property reminders",
     "social_daily_task": "Birthdays and traditions",
     "tasks_daily_task": "Task reminders",

@@ -46,6 +46,24 @@ These are under **More** on its page, and in the actions menu in the console.
 Anything deleted can be brought back for 30 days, from **Recently deleted** in Finance. After that it is erased if it was never used. One with
 real records stays hidden and its records are kept.
 
+## When its owner can't look after a private one
+
+A private business or property shouldn't be lost because nobody else knew about it. Under **More → Who takes over**, its owner names people in
+order, for one place or for everything private. Each is asked and says yes or no. They are told only that it is "a private property" or "a
+private business", not its name.
+
+| What happened | What the app does |
+|---|---|
+| The owner died, or left the family | It is on hold: it can be looked at, and nothing changes. After 72 hours it is offered to the first person named who can still take it. They have 14 days, then the next is asked |
+| The owner is seriously ill | The first person named looks after it day to day: rent, repairs, papers and daily money. They can't sell, share or delete it, or give it a new owner. It ends when the owner recovers |
+| The owner's membership is suspended | It is only on hold |
+| It was a mistake, or the owner came back | It goes back to the owner |
+
+With nobody named, or nobody left, the console and one other adult choose together. Its own book goes with it. The owner's general personal
+money never does.
+
+At 18, a young person takes over what a guardian registered for them, and the guardian's part ends.
+
 ## Private money
 
 In a private book (your own, a child's, or that of a private business or property), the owner corrects and deletes alone, and only the owner

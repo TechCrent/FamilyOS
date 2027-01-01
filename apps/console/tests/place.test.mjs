@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   allowedReview, goesAheadLine, offersConditional, changeView, daysToRestore, deleteView, foldPages, frozenWords, offeredDecisions, ownerLine, placeCan, placeMeta, privacyLabel,
-  ownerAlone, placeActionIds, registerPayload, requestActions, reviewWord,
+  ownerAlone, placeActionIds, registerPayload, requestActions, reviewWord, openAsks, successorAskLine,
 } from "../src/lib/place.ts";
 
 // Buttons come only from the server's list; an older server sends none, so nothing new shows.
@@ -79,7 +79,7 @@ assert.deepEqual(foldPages([p("a"), p("b"), p("c"), p("d")], p("more"), 4, true)
 assert.deepEqual(foldPages([p("a"), p("b"), p("c"), p("d")], p("more"), 4, true).rest.map((x) => x.id), ["d"]);
 
 // The actions offered follow the server's list, in a fixed order.
-assert.deepEqual(placeActionIds({ can: ["delete", "edit", "make_family"] }, { edit: true }), ["edit", "make_family", "delete"]);
+assert.deepEqual(placeActionIds({ can: ["delete", "edit", "successor", "make_family"] }, { edit: true }), ["edit", "make_family", "successor", "delete"]);
 assert.deepEqual(placeActionIds({ can: ["choose_private", "choose_family"] }, {}), ["make_family", "make_private"], "not chosen yet: both ways in");
 assert.deepEqual(placeActionIds({ can: ["edit", "moved_out"] }, {}), [], "no screen for it, no button");
 assert.deepEqual(placeActionIds({}, { edit: true, movedOut: true }), [], "an older server offers nothing new");
@@ -92,6 +92,9 @@ assert.deepEqual(offeredDecisions(all, { decisions: ["approve", "reject"] }), ["
 assert.deepEqual(offeredDecisions(all, { decisions: ["send_back"] }), ["return"]);
 assert.deepEqual(offeredDecisions(all, { decisions: [] }), []);
 
+assert.equal(successorAskLine({ owner: "Ama", what: "a private property" }), "Ama named you to take over a private property.");
+assert.equal(successorAskLine({ owner: "", what: "" }), "Someone named you to take over their things.");
+assert.deepEqual(openAsks([{ answer: "asked" }, { answer: "yes" }, { answer: "no" }]), [{ answer: "asked" }]);
 
 // Your own private book: no approver named means nobody is asked; an older server still names some.
 assert.equal(ownerAlone({ private_book: true, approvers: [], console_approves: false }), true);

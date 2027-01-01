@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import calendar
 import datetime
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -438,13 +438,33 @@ def _access_of_plain(person, entity):
     return Access()
 
 
+def _is_caretaker(account, entity) -> bool:
+    from apps.departments.places.handover import book_caretaker
+
+    c = book_caretaker(entity)
+    return c is not None and c.id == account.id
+
+
 def _access_of(account, entity: FinancialEntity) -> Access:
+    a = _access_unfrozen(account, entity)
+    if not (a.manage or a.approve or a.keeper) or not entity.owner_person_id:
+        return a
+    from apps.departments.places.handover import book_blocks
+
+    # While a private place is on hold (its owner died, left or is ill) its own book can be read but not changed. A caretaker may.
+    return replace(a, manage=False, approve=False, keeper=False) if book_blocks(entity, "record") else a
+
+
+def _access_unfrozen(account, entity: FinancialEntity) -> Access:
     if entity.owner_person_id and entity.owner_person_id == getattr(account, "person_id", None):
         return Access(True, True, True, True, owner=True)
     if entity.is_personal and entity.owner_person_id in wards(account, entity.family_group):
         # Whoever looks after a child's money does what the child's own book allows its owner, so approve-level steps are theirs
         # too; sharing it stays the child's own choice (grant_access).
         return Access(summary=True, view=True, manage=True, approve=True, guardian=True)
+    if entity.entity_type in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY) and _is_caretaker(account, entity):
+        # Looking after a private place for its owner who is seriously ill: day-to-day money only, never approving or deleting.
+        return Access(summary=True, view=True, manage=True)
     if _console_fund(account, entity):
         return Access(summary=True, view=True, manage=True, approve=False)
     levels = set(active_grants(entity).filter(account=account).values_list("access_level", flat=True))

@@ -92,7 +92,7 @@ def detail(p, acts, account) -> dict:
     d["review_decisions"] = ((["reject"] if p.review_status == "needs_information" else ["approve", "reject", "needs_information"])
                              if d["can_review"] else [])
     d["i_own_it_alone"] = svc.owner_alone(account, p)
-    d["decides_alone"] = bool(svc.decides_alone(account, p))  # also a child's guardian
+    d["decides_alone"] = bool(svc.decides_alone(account, p))  # also a child's guardian, or a caretaker
     d["can_resubmit"] = p.proposed_by_id == account.id and p.review_status == "needs_information"
     d["note"] = "Recording a property or an interest doesn't establish ownership; verification is separate."
     mine = [maintenance_dict(r, acts, account) for r in p.maintenance.select_related("reported_by", "component").filter(reported_by=account)]

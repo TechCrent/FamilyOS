@@ -1,14 +1,16 @@
 "use client";
 
 /**
- * "Recently deleted" for businesses and properties (next to the one for money).
+ * "Recently deleted" for businesses and properties (next to the one for money), and handovers: offered to me, or the
+ * choosing step when the console and one other adult must choose who takes over.
  */
 import React from "react";
-import { askConfirm } from "@/components/ui/ask";
+import { askConfirm, askForm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/Button";
+import { text } from "@/components/ui/FormDialog";
 import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { formatDate } from "@/lib/format";
-import { daysToRestore, type DeletedRow } from "@/lib/place";
+import { daysToRestore, type DeletedRow, type Handover } from "@/lib/place";
 import { places } from "./PlaceKit";
 
 const KIND_WORD: Record<string, string> = { business: "Business", property: "Property", deal: "Deal", investment: "Investment" };
@@ -51,6 +53,49 @@ export function DeletedPlaces({ onChanged }: { onChanged?: () => void }) {
         </div>
       ))}
       <Pager page={view} onChange={view.setPage} label="Deleted pages" />
+    </section>
+  );
+}
+
+/** Handovers offered to me, or that the console must help choose for. */
+export function HandoversPanel() {
+  const { rows, reload } = usePlaceList<Handover>("/handovers/");
+  const view = useLocalPages(rows);
+  async function post(h: Handover, what: string, body: object) {
+    try {
+      await places(`/handovers/${h.id}/${what}/`, "POST", body);
+    } catch (err) {
+      await askConfirm(msg(err), { title: "Could not do that", confirmLabel: "OK" });
+    }
+    await reload();
+  }
+  async function choose(h: Handover) {
+    await askForm({
+      title: `Who takes over ${h.name}?`, submitLabel: "Choose",
+      intro: [h.cause_label, h.caretaker ? "They look after it for now." : null].filter(Boolean).join(" ") || undefined,
+      fields: [{ name: "person", label: "Who", type: "select", required: true, options: (h.choices || []).map((c) => ({ value: c.person_id, label: c.name })) }],
+      onSubmit: async (v) => { await places(`/handovers/${h.id}/choose/`, "POST", { person_id: text(v, "person") }); await reload(); },
+    });
+  }
+  if (!rows.length) return null;
+  return (
+    <section aria-label="Handovers" style={{ marginBottom: 16 }}>
+      <h3>Handovers</h3>
+      {view.results.map((h) => (
+        <div key={h.id} className="row" style={{ padding: "8px 0", borderTop: "1px solid var(--line)" }}>
+          <div><strong>{h.name}</strong></div>
+          <div className="muted small">{[h.label, h.cause_label, `from ${h.from}`, h.caretaker ? "To look after it for now" : null, h.offer_ends_at ? `Answer by ${formatDate(h.offer_ends_at)}` : null, h.status_label].filter(Boolean).join(" · ")}</div>
+          <div className="cluster">
+            {h.can_choose ? <Button type="button" size="small" onClick={() => void choose(h)}>{h.my_choice ? "Change who you chose" : "Choose who takes over"}</Button> : !h.can_accept ? null : (
+              <>
+                <Button type="button" size="small" onClick={() => void post(h, "accept", {})}>Accept</Button>
+                <Button type="button" size="small" variant="secondary" onClick={() => void post(h, "decline", {})}>Decline</Button>
+              </>
+            )}
+          </div>
+        </div>
+      ))}
+      <Pager page={view} onChange={view.setPage} label="Handover pages" />
     </section>
   );
 }

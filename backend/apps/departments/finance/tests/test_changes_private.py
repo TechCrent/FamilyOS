@@ -1,16 +1,18 @@
 """Private money: the owner (or a child's guardian) deletes and corrects alone, at once, with 30 days to restore by them only."""
 
+import datetime
 
 import pytest
 from django.utils import timezone
 
-from apps.departments.finance import changes, changes_private
+from apps.departments.finance import changes, changes_private, coming_of_age
 from apps.departments.finance import services as fin
 from apps.departments.finance.models import FinanceChange, FinancialAccessGrant, Transaction
 from apps.platform.common.exceptions import PermissionDeniedError
 from apps.platform.notifications.models import Notification
 
 from .test_changes_delete import _say, console  # noqa: F401
+from .test_finance_children import _child
 from .test_finance_requests import fund  # noqa: F401
 
 TODAY = timezone.localdate()
@@ -93,6 +95,24 @@ def test_the_owner_corrects_a_private_record_alone(fund, console, family_group):
     assert str(new.amount) == "80.00" and new.journal.approved_by is None
     tx.refresh_from_db()
     assert tx.status == "reversed"
+
+
+@pytest.mark.django_db
+def test_a_guardian_deletes_for_a_child_and_it_passes_to_them_at_18(fund, console, family_group):
+    p, e, bank, cash = fund
+    kojo = _child(family_group)
+    fin.name_money_guardian(actor=p["admin"], family_group=family_group, child=kojo.person, account=p["esi"], reason="His big sister")
+    book = fin.create_financial_entity(account=p["esi"], family_group=family_group, name="Kojo's", entity_type="person", owner_person=kojo.person)
+    spare = fin.add_account(actor=p["esi"], entity=book, name="Spare", account_type="cash")
+    c = _delete(p, "esi", family_group, "account", spare)
+    assert c.status == S.DONE and c.requester == p["esi"]
+    assert coming_of_age.pass_to_adults() == 0  # still a child
+    kojo.person.date_of_birth = TODAY - datetime.timedelta(days=365 * 19)
+    kojo.person.save()
+    assert coming_of_age.pass_to_adults() == 1 and coming_of_age.pass_to_adults() == 0  # once
+    c.refresh_from_db()
+    assert c.requester == kojo and [x.id for x in changes.mine(kojo, family_group, scope="deleted")] == [c.id]
+    changes.restore(actor=kojo, family_group=family_group, change_id=c.id)
 
 
 def _waiting_private(p, console_acct, family_group, mine, spare):

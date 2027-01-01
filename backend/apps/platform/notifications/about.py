@@ -134,7 +134,15 @@ def _asked(*fields: str) -> Callable:
 
 
 # kind: (model, fn(account, record)). Only ever for the person the notice was sent to.
+def _handover(account, h) -> bool:
+    from apps.departments.places.handover import concerns
+
+    return concerns(account, h)
+
+
 RULES: dict[str, tuple[str, Callable]] = {
+    "Handover": ("places.Handover", _handover),
+    "PlaceSuccessor": ("places.PlaceSuccessor", lambda a, o: a.person_id in (o.owner_id, o.person_id)),
     "AssistantBriefing": ("assistant.AssistantBriefing", _is("account_id")),
     "AssistantReminder": ("assistant.AssistantReminder", _is("account_id")),
     "AssistantJob": ("assistant.AssistantJob", _is("account_id")),
