@@ -250,7 +250,7 @@ def unwind(tx: Transaction) -> None:
 
 
 def _may_note(account, due) -> bool:
-    if not due.waiting or due.marked_by_id == account.id:
+    if not due.waiting or services._same(due.marked_by, account):
         return False
     a = services.access_of(account, due.plan.entity)
     return a.approve and not a.minor and not a.via_emergency

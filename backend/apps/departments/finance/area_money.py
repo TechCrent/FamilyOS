@@ -330,13 +330,19 @@ def _investments(actor, family, kind, area) -> list[dict]:
 
 
 def _accounts_to_use(actor, book) -> list[dict]:
-    """The accounts this person may record money in or out of: the ones they keep, or any no one keeps when they manage the book."""
+    """The accounts this person may record money in or out of: the ones they keep, or any no one keeps when they manage the book.
+    A manager may also choose an account someone else keeps: the record then waits for that keeper's yes (`waiting_for` names them)."""
     out = []
+    manages = fin.access_of(actor, book).manage
     for fa in keepers.main_accounts(book):
         for leaf in keepers.leaves(fa):
-            if leaf.status in ("closed", "frozen") or not keepers.may_move(actor, leaf):
+            if leaf.status in ("closed", "frozen"):
                 continue
-            out.append({"id": str(leaf.id), "name": keepers.place_label(leaf), "currency": leaf.currency})
+            mine = keepers.may_move(actor, leaf)
+            if not mine and not manages:
+                continue
+            out.append({"id": str(leaf.id), "name": keepers.place_label(leaf), "currency": leaf.currency,
+                        "waiting_for": None if mine else keepers.answers_for(leaf)})
     return out
 
 

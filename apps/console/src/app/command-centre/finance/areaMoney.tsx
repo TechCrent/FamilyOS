@@ -19,8 +19,8 @@ import { fmt, send, today } from "./lib";
 import { PeriodPicker, periodQuery, THIS_MONTH, type Period } from "./PeriodPicker";
 
 type Kind = "business" | "property";
-type Book = { exists: true; id?: string; name?: string; currency?: string; can_record?: boolean; accounts?: { id: string; name: string; currency: string }[] };
-type Item = { id: string; state: "recorded" | "not_yet"; amount: string; currency: string; reference?: string | null; finance_reference?: string | null };
+type Book = { exists: true; id?: string; name?: string; currency?: string; can_record?: boolean; accounts?: { id: string; name: string; currency: string; waiting_for?: string | null }[] };
+type Item = { id: string; state: "recorded" | "not_yet" | "waiting"; waiting_for?: string | null; amount: string; currency: string; reference?: string | null; finance_reference?: string | null };
 type Data = {
   can_link: boolean;
   can_create: boolean;
@@ -95,7 +95,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
   const notYet = (d.rent?.payments.filter((p) => p.state === "not_yet").length ?? 0) + (d.rent?.repairs.filter((r) => r.state === "not_yet").length ?? 0);
   const accountField = (currency?: string) => ({
     name: "account_id", label: "Which account", type: "select" as const, required: true,
-    options: (book?.accounts || []).filter((a) => !currency || a.currency === currency).map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })),
+    options: (book?.accounts || []).filter((a) => !currency || a.currency === currency).map((a) => ({ value: a.id, label: `${a.name} (${a.currency})${a.waiting_for ? `, ${a.waiting_for} confirms` : ""}` })),
   });
   const after = async (done: string) => { await load(); setInfo(done); };
   const post = (path: string, body: object) => send(`${base}${path}`, "POST", body);
@@ -223,11 +223,11 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
           {notYet && !book?.can_record ? <p className="muted small">{book ? "You can't record money in its book." : "Set up its book to put these in Finance."}</p> : null}
           <ul style={LIST}>
             {d.rent.payments.map((p) => (
-              <li key={p.id} style={ROW}>{p.kind === "deposit" ? "Deposit" : "Rent"} from {p.tenant_name} · {formatDate(p.paid_on)} · {money(p.amount, p.currency)} · {p.state === "recorded" ? `In Finance ${p.reference || ""}` : "Not in Finance yet"}{" "}
+              <li key={p.id} style={ROW}>{p.kind === "deposit" ? "Deposit" : "Rent"} from {p.tenant_name} · {formatDate(p.paid_on)} · {money(p.amount, p.currency)} · {p.state === "recorded" ? `In Finance ${p.reference || ""}` : p.state === "waiting" ? `Waiting for ${p.waiting_for || "the keeper"}` : "Not in Finance yet"}{" "}
                 {open(p, `/payments/${p.id}/record/`, p.kind === "deposit" ? "A deposit is money you owe back. It is kept as held, never as income." : "It is recorded once, as Rental income.", p.paid_on)}</li>
             ))}
             {d.rent.repairs.map((r) => (
-              <li key={r.id} style={ROW}>Repair {r.reference} · {r.description} · {money(r.amount, r.currency)} · {r.state === "recorded" ? `In Finance ${r.finance_reference || ""}` : "Not in Finance yet"}{" "}
+              <li key={r.id} style={ROW}>Repair {r.reference} · {r.description} · {money(r.amount, r.currency)} · {r.state === "recorded" ? `In Finance ${r.finance_reference || ""}` : r.state === "waiting" ? `Waiting for ${r.waiting_for || "the keeper"}` : "Not in Finance yet"}{" "}
                 {open(r, `/repairs/${r.id}/record/`, "It is recorded once, as Property and maintenance.", today())}</li>
             ))}
             {d.rent.deposits_held.map((h) => (

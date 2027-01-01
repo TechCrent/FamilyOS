@@ -843,7 +843,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
 
 // --- payments ----------------------------------------------------------------------------------
 
-type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean };
+type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[] };
 
 function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [payments, reload] = useData<Payment[]>(`${base}/payments/`, []);
@@ -905,14 +905,15 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
                 <td><Status tone={statusTone(p.status)}>{label(p.status)}</Status></td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {(() => {
-                    const sender = d.access.manage && (!p.prepared_by_me || d.personal);
+                    // The server says what this person may do (the same checks it enforces), so a button is never offered in vain.
+                    const may = (a: string) => (p.actions || []).includes(a);
                     const actions: MenuAction[] = [
-                      { label: "Approve", hidden: !(p.status === "pending_approval" && d.access.approve && !p.prepared_by_me), onSelect: () => payAction(p, "approve") },
-                      { label: "Mark sent", hidden: !(p.status === "approved" && sender), onSelect: () => payAction(p, "initiate") },
-                      { label: "Confirm paid", hidden: !((p.status === "approved" || p.status === "initiated") && sender), onSelect: () => payAction(p, "settle") },
-                      { label: "Mark failed", destructive: true, hidden: !(p.status === "initiated" && sender), onSelect: () => payAction(p, "fail") },
-                      { label: "Reject", destructive: true, hidden: !(p.status === "pending_approval" && d.access.approve && !p.prepared_by_me), onSelect: () => payAction(p, "reject") },
-                      { label: "Cancel", destructive: true, hidden: !((p.status === "pending_approval" || p.status === "approved") && (p.prepared_by_me || d.access.approve)), onSelect: () => payAction(p, "cancel") },
+                      { label: "Approve", hidden: !may("approve"), onSelect: () => payAction(p, "approve") },
+                      { label: "Mark sent", hidden: !may("initiate"), onSelect: () => payAction(p, "initiate") },
+                      { label: "Confirm paid", hidden: !may("settle"), onSelect: () => payAction(p, "settle") },
+                      { label: "Mark failed", destructive: true, hidden: !may("fail"), onSelect: () => payAction(p, "fail") },
+                      { label: "Reject", destructive: true, hidden: !may("reject"), onSelect: () => payAction(p, "reject") },
+                      { label: "Cancel", destructive: true, hidden: !may("cancel"), onSelect: () => payAction(p, "cancel") },
                     ];
                     return actions.some((x) => !x.hidden) ? <ActionMenu label={`Actions for ${p.reference}`} align="end" actions={actions} /> : null;
                   })()}

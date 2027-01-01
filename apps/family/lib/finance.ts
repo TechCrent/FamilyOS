@@ -103,6 +103,8 @@ export type Payment = {
   approvals: { approver: string; decision: string; reason: string }[];
   prepared_by: string;
   prepared_by_me: boolean;
+  /** What this person may do with it now, from the server: approve, reject, initiate, settle, fail, cancel. Older servers don't send it. */
+  actions?: string[];
 };
 
 export type ClaimRow = {
@@ -137,6 +139,8 @@ export type Mine = {
   requestable: { id: string; name: string; currency: string }[];
   to_confirm?: WaitingTx[];
   handovers?: Handover[];
+  /** Approved payments this person sends or confirms from an account they keep. */
+  payments_to_send?: { id: string; entity_id: string; fund: string; reference: string; status: string; amount: string; currency: string; payee: string; description: string; from_account: string; actions: string[] }[];
 };
 
 /** "GHS 1,250.00". Amounts arrive as decimal strings. */
@@ -191,10 +195,21 @@ export function totals(rows: { amount: string; currency: string }[]): string[] |
   return out.length ? out : null;
 }
 
-/** What the payment list may offer this person (the server enforces the real rule: no approving your own). */
-export function paymentActions(p: Pick<Payment, "status" | "prepared_by_me">, access: Pick<Access, "approve">) {
+/** What the payment list may offer this person. The server sends the list (`actions`), worked out by the same checks that enforce it;
+ * only an older server leaves it out, and then only approving and rejecting are offered. */
+export function paymentActions(p: Pick<Payment, "status" | "prepared_by_me"> & { actions?: string[] }, access: Pick<Access, "approve">) {
+  if (Array.isArray(p.actions)) {
+    const has = (a: string) => p.actions!.includes(a);
+    return { approve: has("approve"), reject: has("reject"), send: has("initiate"), paid: has("settle"), failed: has("fail"), cancel: has("cancel") };
+  }
   const canDecide = p.status === "pending_approval" && access.approve && !p.prepared_by_me;
-  return { approve: canDecide, reject: canDecide };
+  return { approve: canDecide, reject: canDecide, send: false, paid: false, failed: false, cancel: false };
+}
+
+/** A payment that needs this person to do something now: decide it, or send it from the account they keep. */
+export function paymentNeedsYou(p: Pick<Payment, "status" | "prepared_by_me"> & { actions?: string[] }, access: Pick<Access, "approve">) {
+  const a = paymentActions(p, access);
+  return a.approve || a.send || a.paid;
 }
 
 /** A valid positive amount with at most two decimals, as the server expects. */

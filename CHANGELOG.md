@@ -5,6 +5,26 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.17] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server and the console, build the family web app, and publish the family app.
+
+- An approved payment now reaches the person who keeps the account it leaves. They get a notice, see it under **Payments to send**,
+  and mark it sent, paid or failed on the phone. The phone, the web app and the console show the same buttons.
+- Rent, deposits and repairs can go into an account someone else keeps. They count once that person says yes.
+- A payment or claim that nobody else could approve is refused when you make it, and says so, instead of waiting for ever.
+
+### Security
+
+- One person, one voice: the console and its holder's own account can't approve each other's payments, claims, requests, loans
+  or budgets, and can't reopen a month the other closed.
+- A deposit can't be undone while paying it back is still waiting for the person who keeps the account.
+- Only the owner of a personal book, or whoever looks after a child's money, can change or reverse its records. Someone given access
+  can add to it.
+- Money made by an investment is undone from the investment, so the two always agree.
+
 ## [0.72.16] - 2027-01-01
 
 ### Fixed
