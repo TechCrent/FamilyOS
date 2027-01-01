@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.19] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server.
+
+- When two records of one person are merged, their private debts, shared costs and diet notes go with them. Before, those stayed on the
+  record that was put away. Whoever merges the two isn't told that there were any.
+
+### Security
+
+- Nobody can approve a merge of their own record, not from the console they hold either.
+
 ## [0.72.18] - 2027-01-01
 
 ### Fixed

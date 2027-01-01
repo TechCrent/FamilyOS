@@ -1346,12 +1346,20 @@ def outside_references(person) -> list[str]:
     return sorted(set(found))
 
 
+def _refuse_own_merge(account, *people_ids) -> None:
+    """Nobody merges their own record, not from the console they hold either."""
+    from apps.surfaces.console import human_of
+
+    me = human_of(account)
+    if me is not None and me.id in people_ids:
+        raise PermissionDeniedError("You can't merge your own record.")
+
+
 def propose_merge(*, account, fg, keep, duplicate, reason) -> IdentityMerge:
     _require(can_manage(account, fg))
     if keep.id == duplicate.id:
         raise ValidationPlatformError("Pick two different records.")
-    if account.person_id in (keep.id, duplicate.id):
-        raise PermissionDeniedError("You can't merge your own record.")
+    _refuse_own_merge(account, keep.id, duplicate.id)
     reason = _text(reason, "Reason", minimum=10)
     if hasattr(duplicate, "account"):
         raise ValidationPlatformError("The record being merged away has a sign-in account; merge the other way round.")
@@ -1381,6 +1389,16 @@ def withdraw_merge(*, account, fg, merge: IdentityMerge) -> IdentityMerge:
     return merge
 
 
+def _carry_private(keep, dup) -> None:
+    """What only its own people may know of goes with the person. It isn't a reason to refuse the merge and isn't counted in it, because
+    whoever merges two people mustn't learn that there was any."""
+    from apps.departments.finance import debts
+    from apps.departments.households.models import DietaryNote
+
+    debts.merged(keep, dup)
+    DietaryNote.objects.filter(person=dup).update(person=keep)
+
+
 @transaction.atomic
 def decide_merge(*, account, fg, merge: IdentityMerge, approve: bool, note="") -> IdentityMerge:
     _require(can_manage(account, fg))
@@ -1388,6 +1406,7 @@ def decide_merge(*, account, fg, merge: IdentityMerge, approve: bool, note="") -
         raise ValidationPlatformError("This merge was already decided.")
     if merge.proposed_by_id == account.id:
         raise PermissionDeniedError("A different person must approve the merge.")
+    _refuse_own_merge(account, merge.keep_id, merge.duplicate_id)
     merge.decided_by, merge.decided_at, merge.decision_note = account, timezone.now(), note or ""
     if not approve:
         merge.decision_note = _text(note, "Reason", minimum=5)
@@ -1436,6 +1455,7 @@ def decide_merge(*, account, fg, merge: IdentityMerge, approve: bool, note="") -
     for f in ("date_of_birth", "place_of_birth", "gender", "occupation", "date_of_death", "biography"):
         if not getattr(keep, f) and getattr(dup, f):
             setattr(keep, f, getattr(dup, f))
+    _carry_private(keep, dup)
     keep.is_deceased = keep.is_deceased or dup.is_deceased
     keep.save()
     dup.is_archived, dup.merged_into = True, keep
