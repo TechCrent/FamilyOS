@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.15] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- Welfare: the console can change only the pages listed for it, such as categories, emergencies and volunteers. Everything else, and
+  any page added later, it can only read. Before, a page was open to changes unless someone remembered to close it.
+- The activity log says that an emergency had an update or a change of status, not the words that were written.
+
 ## [0.72.14] - 2027-01-01
 
 ### Security
