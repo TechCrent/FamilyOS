@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.77.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- A task can repeat on chosen days of the week, every few days, weeks, months or years, and until a last day or for good. Choose it while
+  making the task, in the app or the console, instead of making the task first and setting its repeat afterwards.
+- Events use the same choice in the app, with the days of the week and "every how many" that only the console had. The days also go along
+  when an event is added to the phone's own calendar.
+
+### Changed
+
+- How a task or event repeats is said in full: "Every 2 weeks on Mon, Wed, until 3 Mar 2027".
+
 ## [0.76.1] - 2027-01-01
 
 ### Fixed

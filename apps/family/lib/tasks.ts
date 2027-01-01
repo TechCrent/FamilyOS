@@ -68,7 +68,7 @@ export type TaskDetail = {
   description?: string;
   priority?: string;
   owner_type?: string;
-  series?: { id: string; frequency: string; interval: number; until: string | null; active: boolean } | null;
+  series?: { id: string; frequency: string; interval: number; weekdays?: number[]; until: string | null; active: boolean } | null;
   /** What this person may do now, from the server. */
   can?: Record<string, boolean>;
   /** Display names for the usernames shown. */

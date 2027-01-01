@@ -29,3 +29,8 @@ test("an all-day event spans whole days, and a repeat is passed on", () => {
   assert.ok(Number(extra.endTime) >= Number(extra.beginTime) + 86_400_000);
   assert.equal(extra.rrule, "FREQ=WEEKLY;INTERVAL=2");
 });
+
+test("the chosen days of the week are passed on", () => {
+  const extra = insertExtras({ title: "Class", starts_at: "2026-12-30T18:00:00Z", ends_at: "2026-12-30T19:00:00Z", all_day: false, repeat: { frequency: "weekly", interval: 1, weekdays: [0, 2], until: null } });
+  assert.equal(extra.rrule, "FREQ=WEEKLY;BYDAY=MO,WE");
+});

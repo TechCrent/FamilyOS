@@ -18,6 +18,8 @@ import { PagedList } from "@/design/PagedList";
 import { useRefocus } from "@/lib/useRefocus";
 import { useApi } from "@/lib/useApi";
 import { TimeField } from "@/design/TimeField";
+import { RepeatFields } from "@/design/RepeatFields";
+import { NO_REPEAT, repeatBody, repeatProblem, type RepeatForm } from "@/lib/repeat";
 import { DateField } from "@/design/DateField";
 import { ISO_DATE } from "@/lib/dates";
 import { useOpenDetail, withSplit } from "@/design/Split";
@@ -89,6 +91,7 @@ function TasksScreen() {
   const [priority, setPriority] = useState<string>("normal");
   const [due, setDue] = useState<Due>("none");
   const [dueTime, setDueTime] = useState("");
+  const [repeat, setRepeat] = useState<RepeatForm>(NO_REPEAT);
   const [picked, setPicked] = useState("");
   const [forWhom, setForWhom] = useState<string[]>([]);
   // A family task from someone who doesn't manage family tasks is a proposal, and isn't assigned until accepted.
@@ -119,6 +122,7 @@ function TasksScreen() {
     setPriority("normal");
     setDue("none");
     setDueTime("");
+    setRepeat(NO_REPEAT);
     setPicked("");
     setForWhom([]);
     setSubtasks([]);
@@ -141,13 +145,20 @@ function TasksScreen() {
       setFormError(due_date ? "Write the time as hours and minutes, e.g. 14:30." : "Choose a due date before a time.");
       return;
     }
+    // A repeat is counted from the due date.
+    const rule = due_date && !proposal ? repeatBody(repeat) : undefined;
+    const unclear = rule ? repeatProblem(repeat, due_date || "") : null;
+    if (unclear) {
+      setFormError(unclear);
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
       // Same payload as the console's New task form.
       const made = await call<{ id: string; undo?: string }>("/tasks/", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined, owner_type: owner, assignees: proposal || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, subtasks: proposal || !subtasks.length ? undefined : newSubtaskBody(subtasks), requires_verification: false }),
+        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined, owner_type: owner, assignees: proposal || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, repeat: rule, subtasks: proposal || !subtasks.length ? undefined : newSubtaskBody(subtasks), requires_verification: false }),
       });
       setCreating(false);
       toast("Task created", undoAction(call, made?.undo, () => { void refresh(); router.navigate("/tasks"); }, toast));
@@ -219,6 +230,11 @@ function TasksScreen() {
         {due !== "none" ? (
           <View style={{ marginTop: 8 }}>
             <TimeField label="Time (optional)" value={dueTime} onChange={setDueTime} hint="Overdue from this time on the day." optional />
+          </View>
+        ) : null}
+        {due !== "none" && !proposal ? (
+          <View style={{ marginTop: 8 }}>
+            <RepeatFields value={repeat} onChange={setRepeat} first={dueFrom(due, picked) || ""} />
           </View>
         ) : null}
         <Meta style={{ marginTop: 16, marginBottom: 2 }}>Priority</Meta>
