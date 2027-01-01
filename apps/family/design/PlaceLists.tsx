@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
 import { Body, Card, ErrorNote, Meta, PrimaryButton, SecondaryButton, SectionHead, useToast } from "./ui";
+import { ChoiceSheet } from "./ChoiceSheet";
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
 import { formatDate } from "@/lib/format";
-import { daysToRestore, type DeletedRow } from "@/lib/place";
+import { daysToRestore, openAsks, successorAskLine, type DeletedRow, type Handover, type SuccessorAsk } from "@/lib/place";
 import { LocalPages } from "./PagedList";
 import { useSession } from "@/lib/session";
 
@@ -64,6 +65,90 @@ export function DeletedPlaces({ onChanged }: { onChanged?: () => void }) {
           setAsking(null);
           await reload();
           onChanged?.();
+        }} />
+    </>
+  );
+}
+
+/** People who named me to take over: "Someone named you", with Yes and No. */
+export function SuccessorsAsked() {
+  const { call } = useSession();
+  const toast = useToast();
+  const { rows, reload } = usePlaceList<SuccessorAsk>("/places/successors/asked/");
+  const open = openAsks(rows);
+  if (!open.length) return null;
+  const answer = async (r: SuccessorAsk, yes: boolean) => {
+    try {
+      await call(`/places/successors/${r.id}/answer/`, { method: "POST", body: JSON.stringify({ yes }) });
+      toast(yes ? "Thank you. You are named." : "Answered.");
+    } catch (err) {
+      toast(errorText(err));
+    }
+    await reload();
+  };
+  return (
+    <>
+      <SectionHead title="Someone named you" aside={open.length} />
+      <LocalPages rows={open} keepScroll>{(page) => (
+        <Card>
+          {page.map((r) => (
+            <View key={r.id} style={{ padding: 16, gap: 8 }}>
+              <Body>{successorAskLine(r)}</Body>
+              <PrimaryButton label="Yes" onPress={() => void answer(r, true)} />
+              <SecondaryButton label="No" onPress={() => void answer(r, false)} />
+            </View>
+          ))}
+        </Card>
+      )}</LocalPages>
+    </>
+  );
+}
+
+/** Handovers offered to me, or that I must choose for. Accept or decline, or choose the person. */
+export function HandoversOffered() {
+  const { call } = useSession();
+  const toast = useToast();
+  const { rows, reload } = usePlaceList<Handover>("/places/handovers/");
+  const [choosing, setChoosing] = useState<Handover | null>(null);
+  if (!rows.length) return null;
+  const post = async (h: Handover, what: string, body: object, done: string) => {
+    try {
+      await call(`/places/handovers/${h.id}/${what}/`, { method: "POST", body: JSON.stringify(body) });
+      toast(done);
+    } catch (err) {
+      toast(errorText(err));
+    }
+    await reload();
+  };
+  return (
+    <>
+      <SectionHead title="Handovers" aside={rows.length} />
+      <LocalPages rows={rows} keepScroll>{(page) => (
+        <Card>
+          {page.map((h) => (
+            <View key={h.id} style={{ padding: 16, gap: 8 }}>
+              <Body>{h.name}</Body>
+              <Meta>{[h.label, h.cause_label, `from ${h.from}`, h.caretaker ? "To look after it for now" : null, h.offer_ends_at ? `Answer by ${formatDate(h.offer_ends_at)}` : null, h.status_label].filter(Boolean).join(" · ")}</Meta>
+              {h.can_choose ? (
+                <PrimaryButton label={h.my_choice ? "Change who you chose" : "Choose who takes over"} onPress={() => setChoosing(h)} />
+              ) : !h.can_accept ? null : (
+                <>
+                  <PrimaryButton label="Accept" onPress={() => void post(h, "accept", {}, "Accepted.")} />
+                  <SecondaryButton label="Decline" onPress={() => void post(h, "decline", {}, "Declined.")} />
+                </>
+              )}
+            </View>
+          ))}
+        </Card>
+      )}</LocalPages>
+      <ChoiceSheet open={Boolean(choosing)} title="Who takes over?" intro={choosing?.name} submitLabel="Choose"
+        fields={[{ name: "person", label: "Who", required: true, kind: "choice", options: (choosing?.choices || []).map((c) => ({ id: c.person_id, label: c.name })) }]}
+        onClose={() => setChoosing(null)}
+        onSubmit={async (v) => {
+          if (!choosing) return;
+          await call(`/places/handovers/${choosing.id}/choose/`, { method: "POST", body: JSON.stringify({ person_id: v.person }) });
+          toast("Chosen. They are asked.");
+          await reload();
         }} />
     </>
   );

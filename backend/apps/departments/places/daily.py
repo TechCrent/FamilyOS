@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.platform.common.exceptions import ValidationPlatformError
 
-from . import lifecycle, people, registry
+from . import handover, lifecycle, people, registry
 from . import requests as pr_
 from .models import PlaceRequest
 
@@ -83,6 +83,15 @@ def adopt_waiting() -> int:
     return opened
 
 
+def move_handovers(now=None) -> int:
+    """Kept apart so a fault in one handover never stops the requests from being looked after, or the other way round."""
+    try:
+        return handover.advance(now)
+    except Exception:
+        log.exception("moving handovers on failed")
+        return 0
+
+
 def settle_books() -> int:
     from apps.departments.finance.place_ownership import settle_older_books
 
@@ -95,7 +104,7 @@ def settle_books() -> int:
 
 def places_daily(now=None) -> dict:
     now = now or timezone.now()
-    out = {"opened": adopt_waiting(), "reassigned": reassign_all(), "books": settle_books()}
+    out = {"opened": adopt_waiting(), "reassigned": reassign_all(), "handovers": move_handovers(now), "books": settle_books()}
     out["lapsed"] = lapse_stale(now)
     out["went_ahead"] = lifecycle.go_ahead(now)
     out.update(lifecycle.clean_up(now))

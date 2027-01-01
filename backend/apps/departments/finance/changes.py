@@ -153,6 +153,11 @@ def _pick(actor, entity, kind: str, approver_id) -> list:
 
 def may_ask(actor, entity, target_type: str, obj) -> None:
     a = fin.access_of(actor, entity)
+    from apps.departments.places import handover
+
+    stop = handover.book_blocks(entity, "delete" if target_type != "transaction" else "edit")
+    if stop:
+        raise ValidationPlatformError(stop)
     if not getattr(actor, "is_active", True) or fin.is_circle(actor):
         raise PermissionDeniedError("Not allowed.")
     if fin.is_child(actor) and not a.guardian:

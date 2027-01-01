@@ -9,14 +9,15 @@ from apps.departments.businesses import services as bs
 from apps.departments.businesses.models import Business, BusinessMember
 from apps.departments.finance import area_money, place_ownership
 from apps.departments.finance import services as fin
-from apps.departments.finance.models import FinancialAccount, FinancialEntity
-from apps.departments.places import asking, lifecycle, registry
+from apps.departments.finance.models import FinancialAccessGrant, FinancialAccount, FinancialEntity
+from apps.departments.places import asking, handover, lifecycle, registry, successors
 from apps.departments.places import requests as pr
 from apps.departments.places.daily import places_daily
-from apps.departments.places.models import PlaceRequest
+from apps.departments.places.models import Handover, PlaceRequest
 from apps.departments.properties import services as ps
 from apps.departments.properties.models import FarmUnit, Property, PropertyAccessGrant
 
+from .test_handover import stand_in  # noqa: F401
 from .test_review_findings import _reviewer
 
 
@@ -68,6 +69,20 @@ def test_its_propertys_book_becomes_family_money_with_it_and_private_again(folks
     place_ownership.make_private(Business.objects.get(id=shop.id), folks["ada"].person, folks["ada"])
     book.refresh_from_db()
     assert book.owner_person_id == folks["ada"].person_id
+
+
+@pytest.mark.django_db
+def test_the_propertys_book_freezes_and_goes_to_the_successor(folks, family_group, held):
+    _, plot, book = held
+    FinancialAccessGrant.objects.create(entity=book, account=folks["yaw"], access_level="manage")
+    successors.set_line(account=folks["ada"], family_group=family_group, person_ids=[str(folks["kofi"].person_id)])
+    handover.begin(family_group, folks["ada"].person, "left")
+    assert not fin.access_of(folks["yaw"], book).manage
+    Handover.objects.update(starts_at=timezone.now() - datetime.timedelta(hours=1))
+    places_daily()
+    handover.accept(account=folks["kofi"], handover_id=Handover.objects.get().id)
+    book.refresh_from_db()
+    assert fin.access_of(folks["kofi"], book).owner and not fin.access_of(folks["ada"], book).summary
 
 
 @pytest.mark.django_db
@@ -124,3 +139,5 @@ def test_living_there_does_not_show_a_private_propertys_name(folks, family_group
     HouseholdProperty.objects.create(household=h, property=flat)
     seen = {who: _household(h, hs.View(level="admin"), True, folks[who])["properties"][0]["name"] for who in ("ada", "kofi", "console")}
     assert seen == {"ada": "Secret flat", "kofi": "A private property", "console": "A private property"}
+
+

@@ -225,6 +225,14 @@ def _place_of(pr):
     return pr.target_type, kind.find(pr.family_group, pr.target_id) if kind is not None else None
 
 
+def on_hold(pr) -> str:
+    """Why it can't be carried out while its owner's affairs are being settled, or ""."""
+    from . import handover
+
+    name, record = _place_of(pr)
+    return (handover.blocks(name, record, pr.kind) or "") if record is not None else ""
+
+
 def open_alone(*, actor, family_group, kind, target_type, record_id, name, reason="", details=None, fingerprint="", private=False,
                days=people.ALONE_DAYS) -> PlaceRequest:
     """Only one adult in the family: no answer is needed. It goes ahead after `days` days unless it is called off."""
@@ -341,7 +349,7 @@ def _unsound(pr, voters) -> str:
         if h in humans:
             return "Two answers must come from two different people."
         humans.add(h)
-    return changed_since_asked(pr)
+    return on_hold(pr) or changed_since_asked(pr)
 
 
 def changed_since_asked(pr) -> str:

@@ -8,14 +8,15 @@ from django.apps import apps as django_apps
 from django.utils import timezone
 
 from apps.departments.businesses import services as bs
-from apps.departments.businesses.models import Business
+from apps.departments.businesses.models import Business, BusinessMember
 from apps.departments.finance import area_money
 from apps.departments.finance import changes as fin_changes
 from apps.departments.finance import services as fin
 from apps.departments.finance.models import FinancialAccessGrant, FinancialEntity
-from apps.departments.places import asking
+from apps.departments.places import asking, handover, successors
 from apps.departments.places import requests as pr
-from apps.departments.places.models import PlaceRequest
+from apps.departments.places.daily import places_daily
+from apps.departments.places.models import Handover, PlaceRequest
 from apps.departments.properties import services as ps
 from apps.departments.properties.models import Property
 from apps.platform.approvals import escalation
@@ -23,6 +24,7 @@ from apps.platform.approvals.models import ApprovalRequest
 from apps.platform.common.exceptions import PermissionDeniedError
 from apps.platform.notifications.models import Notification
 
+from .test_handover import stand_in  # noqa: F401
 
 SECRET = "Ada Secret Shop"
 
@@ -73,6 +75,19 @@ def test_a_private_business_has_private_money_its_owner_changes_alone(folks, fam
 
 
 @pytest.mark.django_db
+def test_its_book_freezes_and_goes_with_it(folks, family_group, shop, book):
+    FinancialAccessGrant.objects.create(entity=book, account=folks["yaw"], access_level="manage")
+    successors.set_line(account=folks["ada"], family_group=family_group, person_ids=[str(folks["kofi"].person_id)])
+    handover.begin(family_group, folks["ada"].person, "left")
+    assert not fin.access_of(folks["yaw"], book).manage
+    Handover.objects.update(starts_at=timezone.now() - datetime.timedelta(hours=1))
+    places_daily()
+    handover.accept(account=folks["kofi"], handover_id=Handover.objects.get().id)
+    book.refresh_from_db()
+    assert fin.access_of(folks["kofi"], book).owner and not fin.access_of(folks["ada"], book).summary
+
+
+@pytest.mark.django_db
 def test_family_and_private_money_follow_the_business(folks, family_group, shop, book):
     _reviewer(folks["esi"], family_group)
     req = asking.ask(actor=folks["ada"], family_group=family_group, kind="to_family", target_type="business", target_id=shop.id, reason="We share it")
@@ -88,9 +103,56 @@ def test_family_and_private_money_follow_the_business(folks, family_group, shop,
 
 
 @pytest.mark.django_db
-def test_a_child_registers_nothing_private(folks, family_group):
+def test_an_answer_that_comes_during_a_hold_changes_nothing(folks, family_group, shop):
+    _reviewer(folks["esi"], family_group)
+    req = asking.ask(actor=folks["ada"], family_group=family_group, kind="to_family", target_type="business", target_id=shop.id, reason="We share it")
+    handover.begin(family_group, folks["ada"].person, "illness")
+    pr.decide(request=req, actor=folks["esi"], decision="approve")
+    shop.refresh_from_db(), req.refresh_from_db()
+    assert shop.ownership == "private" and req.status == PlaceRequest.Status.LAPSED
+
+
+@pytest.mark.django_db
+def test_at_18_the_young_person_runs_it_and_the_guardian_no_longer_does(folks, family_group, monkeypatch):
+    kid, esi = folks["kid"], folks["esi"]
+    monkeypatch.setattr("apps.departments.finance.services.is_guardian_of", lambda a, child, fg: a.id == esi.id and child.id == kid.person_id)
+    b = bs.propose_business(account=esi, family_group=family_group, name="Kid's stall", ownership_choice="private", owner_person=kid.person)
+    assert "owner" in bs.actions_for(esi, b) and "manage" not in bs.actions_for(kid, b)
+    places_daily()
+    assert "owner" in bs.actions_for(esi, b)  # still a child: nothing moves
+    kid.person.date_of_birth = datetime.date.today().replace(year=datetime.date.today().year - 19)
+    kid.person.save()
+    places_daily()
+    b = Business.objects.get(id=b.id)
+    assert "owner" in bs.actions_for(kid, b) and bs.actions_for(esi, b) == set()
+    # Somebody they add as an owner themselves stays.
+    bs.add_member(account=kid, business=b, member=folks["yaw"], role="owner")
+    places_daily()
+    assert BusinessMember.objects.filter(business=b, account=folks["yaw"], ended_at__isnull=True).exists()
+
+
+@pytest.mark.django_db
+def test_a_child_registers_nothing_private_and_names_nobody(folks, family_group):
     with pytest.raises(PermissionDeniedError):
         bs.propose_business(account=folks["kid"], family_group=family_group, name="Stall", ownership_choice="private")
+    with pytest.raises(PermissionDeniedError):
+        successors.set_line(account=folks["kid"], family_group=family_group, person_ids=[str(folks["esi"].person_id)])
+
+
+@pytest.mark.django_db
+def test_with_no_other_adult_the_console_chooses_alone(folks, family_group, shop):
+    handover.begin(family_group, folks["ada"].person, "left")
+    from apps.departments.families.models import FamilyMembership
+
+    keep = {folks["ada"].person_id, folks["nana"].person_id}
+    FamilyMembership.objects.filter(family_group=family_group).exclude(person_id__in=keep).update(status="inactive")
+    Handover.objects.update(starts_at=timezone.now() - datetime.timedelta(hours=1))
+    places_daily()
+    h = Handover.objects.get()
+    assert h.status == Handover.Status.CHOOSING
+    handover.choose(account=folks["console"], handover_id=h.id, person_id=str(folks["nana"].person_id))
+    shop.refresh_from_db()
+    assert shop.owner_person_id == folks["nana"].person_id
 
 
 @pytest.mark.django_db
@@ -142,6 +204,8 @@ def test_text_that_is_not_text_is_refused_in_plain_words(folks, family_group, sh
         assert c.post("/api/v1/places/requests/", body, format="json").status_code in (400, 403)
 
 
+
+
 @pytest.mark.django_db
 def test_the_console_shows_and_answers_what_its_holder_is_asked_but_never_a_private_one(folks, family_group, shop):
     from apps.platform.approvals.depth import waiting_for
@@ -164,3 +228,35 @@ def test_the_console_shows_and_answers_what_its_holder_is_asked_but_never_a_priv
     private = pr.open_for("business_interest", i.id, "claim")
     assert waiting_for(nana, family_group).filter(id=private.approval_id).exists()
     assert not waiting_for(console, family_group).filter(id=private.approval_id).exists()
+
+
+@pytest.mark.django_db
+def test_nobody_adds_a_mortgage_to_a_property_on_hold(folks, family_group):
+    flat = Property.objects.create(family_group=family_group, name="Flat", ownership="individual", owner_person=folks["ada"].person,
+                                   review_status="approved", status="active")
+    ps.grant_access(account=folks["ada"], prop=flat, grantee=folks["esi"], actions=["view"], purpose="Helps")
+    handover.begin(family_group, folks["ada"].person, "death")
+    with pytest.raises(PermissionDeniedError, match="on hold"):
+        ps.record_encumbrance(account=folks["esi"], prop=flat, kind="mortgage", description="A loan")
+    # A leak can't wait: a repair may still be reported.
+    assert ps.report_maintenance(account=folks["esi"], prop=flat, category="plumbing", description="Burst pipe")
+
+
+@pytest.mark.django_db
+def test_a_caretaker_is_not_replaced_when_the_owner_recovers_at_that_moment(folks, family_group, monkeypatch):
+    flat = Property.objects.create(family_group=family_group, name="Flat", ownership="individual", owner_person=folks["ada"].person,
+                                   review_status="approved", status="active")
+    h = handover.begin(family_group, folks["ada"].person, "illness")[0]
+    Handover.objects.filter(id=h.id).update(status="caretaker", to_person=folks["kofi"].person)
+    real = successors.eligible
+
+    def recovers_meanwhile(person, family):
+        if person.id == folks["kofi"].person_id:
+            Handover.objects.filter(id=h.id).update(status="cancelled")
+            return False
+        return real(person, family)
+
+    monkeypatch.setattr(successors, "eligible", recovers_meanwhile)
+    handover.advance()
+    h.refresh_from_db()
+    assert h.status == "cancelled" and h.offered_to is None and flat.pk

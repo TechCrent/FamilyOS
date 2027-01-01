@@ -24,6 +24,7 @@ import { useEvery } from "@/lib/useEvery";
 import Link from "next/link";
 import { offersConditional, offeredDecisions } from "@/lib/place";
 import { recordPage } from "@/lib/recordPages";
+import { HandoversPanel } from "@/components/place/PlaceLists";
 import { Part, Split } from "@/components/ui/Split";
 
 type QueueItem = {
@@ -210,6 +211,7 @@ export default function ApprovalsPage() {
         onChange={(id) => router.replace(id === "mine" ? pathname : `${pathname}?section=${id}`, { scroll: false })}
       />
       {section === "family" ? <FamilyRequests /> : null}
+      {section === "mine" ? <HandoversPanel /> : null}
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
 

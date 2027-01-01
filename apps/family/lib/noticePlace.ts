@@ -12,7 +12,7 @@ const BY_SOURCE: Record<string, string> = {
   ConsoleOffice: "/console-office", AuthSession: "/me", UserAccount: "/me", RegisteredDevice: "/me", SuccessionRelease: "/vault",
   AdminEditDispute: "/family-log", FullLogRequest: "/family-log", LifeStatusReport: "/family",
   FamilyTree: "/family?page=review", FamilyNews: "/family", Dashboard: "/boards", CircleRequest: "/circle", Office: "/governance?part=offices", GovernanceBody: "/governance", Subscription: "/services", DirectoryRequest: "/services",
-  ApprovalRequest: "/approvals", PlaceRequest: "/approvals", ApprovalDelegation: "/approvals-away",
+  ApprovalRequest: "/approvals", PlaceRequest: "/approvals", Handover: "/approvals", PlaceSuccessor: "/approvals", ApprovalDelegation: "/approvals-away",
   AssistantJob: "/assistant", PrivateAccessRequest: "/private-access", MessageReport: "/messages", SocialRelationship: "/relationships",
 };
 

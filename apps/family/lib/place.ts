@@ -31,6 +31,15 @@ export type PlaceOptions = {
   alone?: "now" | "after_7_days" | null; words?: string;
 };
 export type DeletedRow = { id: string; target_type: string; name: string; deleted_at: string; restorable_until: string };
+export type SuccessorRow = { id: string; person_id: string; name: string; position: number; answer: string | null; answer_label: string | null };
+export type Successors = { rows: SuccessorRow[]; choices: { person_id: string; name: string }[]; for_all: boolean };
+/** `what` is only the kind ("a private property"), never its name. `answer` is "asked", "yes" or "no". */
+export type SuccessorAsk = { id: string; owner: string; owner_id: string; what: string; position: number; answer: string; answer_label: string };
+export type Handover = {
+  id: string; target_type: string; name: string; label: string; cause: string; cause_label: string; status: string; status_label: string;
+  from: string; offer_ends_at: string | null; caretaker: boolean; choices: { person_id: string; name: string }[];
+  my_choice: string | null; can_accept: boolean; can_choose: boolean;
+};
 
 /** The server's list of actions; with none, nothing new is offered. */
 export function placeCan(x: Pick<PlaceFields, "can"> | null | undefined, action: string): boolean {
@@ -145,13 +154,14 @@ export function openPage<T extends string>(section: T, sub: T | null, bar: { id:
   return { tab, page: tab === "more" && sub !== null && under(sub) ? sub : tab };
 }
 
-export type PlaceActionId = "edit" | "make_family" | "make_private" | "moved_out" | "delete";
+export type PlaceActionId = "edit" | "make_family" | "make_private" | "successor" | "moved_out" | "delete";
 /** The actions to offer, in order: only those the server lists (a choice made now counts as making it family or private). */
 export function placeActionIds(x: Pick<PlaceFields, "can">, has: { edit?: boolean; movedOut?: boolean }): PlaceActionId[] {
   const out: PlaceActionId[] = [];
   if (placeCan(x, "edit") && has.edit) out.push("edit");
   if (placeCan(x, "make_family") || placeCan(x, "choose_family")) out.push("make_family");
   if (placeCan(x, "make_private") || placeCan(x, "choose_private")) out.push("make_private");
+  if (placeCan(x, "successor")) out.push("successor");
   if (placeCan(x, "moved_out") && has.movedOut) out.push("moved_out");
   if (placeCan(x, "delete")) out.push("delete");
   return out;
@@ -162,6 +172,16 @@ export function offeredDecisions<T extends string>(all: readonly T[], you: { dec
   if (!you.decisions) return [...all];
   const words = new Set(you.decisions.map((d) => (d === "send_back" ? "return" : d)));
   return all.filter((d) => words.has(d));
+}
+
+/** "Someone named you": a line for each ask. */
+export function successorAskLine(a: Pick<SuccessorAsk, "owner" | "what">): string {
+  return `${a.owner || "Someone"} named you to take over ${a.what || "their things"}.`;
+}
+
+/** Asks still waiting for my answer. */
+export function openAsks<T extends { answer?: string | null }>(rows: T[]): T[] {
+  return rows.filter((r) => r.answer !== "yes" && r.answer !== "no");
 }
 
 /**

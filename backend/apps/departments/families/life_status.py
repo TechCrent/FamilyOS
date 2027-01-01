@@ -235,6 +235,10 @@ def _apply(row: LifeStatusReport, actor, method: str) -> None:
     from apps.departments.vault.succession import on_life_status_confirmed
 
     on_life_status_confirmed(row)
+    # Private businesses and properties freeze and pass on, or a correction gives them back (places/handover.py).
+    from apps.departments.places.handover import on_life_status
+
+    on_life_status(row, actor)
 
 
 def visible_reports(*, account, family_group):

@@ -16,7 +16,7 @@ def maintenance_allowed(account, r, acts) -> list[str]:
     prop = r.property
     managers = bool({"maintenance", "owner"} & acts)
     alone = bool(svc.decides_alone(account, prop))
-    full = "owner" in acts
+    full = "owner" in acts or svc.is_caretaker(account, prop)
     mine = r.contractor_account_id == account.id
     out: list[str] = []
     if "maintenance" in acts and r.status in (M.REPORTED, M.AWAITING_APPROVAL, M.REJECTED):
