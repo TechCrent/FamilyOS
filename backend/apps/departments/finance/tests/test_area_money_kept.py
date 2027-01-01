@@ -121,6 +121,22 @@ def test_a_waiting_payback_in_another_currency_balances_to_the_pesewa(kept_house
 
 
 @pytest.mark.django_db
+def test_a_repair_reopened_after_it_was_recorded_keeps_its_cost(kept_house):
+    from apps.departments.properties import services as ps
+
+    p, house, book, bank = kept_house
+    fix = _repair(p, house)
+    cost = fix.actual_cost
+    rec.record_repair(actor=p["esi"], prop=house, request_id=fix.id, account_id=bank.id)
+    fix.refresh_from_db()
+    ps.progress_maintenance(account=fix.reported_by, request=fix, action="not_fixed", note="Still broken")
+    with pytest.raises(ValidationPlatformError, match="already in Finance"):
+        ps.progress_maintenance(account=p["admin"], request=fix, action="complete", actual_cost="900", note="Done again")
+    ps.progress_maintenance(account=p["admin"], request=fix, action="complete", note="Done again")
+    assert fix.actual_cost == cost
+
+
+@pytest.mark.django_db
 def test_a_deposit_is_not_undone_while_its_payback_waits_for_a_keeper(kept_house):
     p, house, book, bank = kept_house
     t, dep = _rent(p, house, kind="deposit", amount="1000")

@@ -7,6 +7,7 @@
 export type BusinessRow = {
   id: string; public_id: string; name: string; structure: string; structure_label: string; industry: string; status: string;
   status_label: string; review_status: string; my_access: string[];
+  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[];
 };
 export type BusinessInterest = {
   id: string; kind_label: string; holder: string; share_percentage: string | null; voting_percentage: string | null;
@@ -72,4 +73,13 @@ export function percentProblem(value: string) {
   if (!v) return null;
   const n = Number(v);
   return /^\d+(\.\d{1,2})?$/.test(v) && n >= 0 && n <= 100 ? null : "A share is a percentage from 0 to 100.";
+}
+
+/** The decisions a reviewer may make on a registration now; while it waits for its sender, only to reject it. Older servers
+ *  don't send the list, so the access token decides as before. */
+export function reviewDecisions(b: Pick<BusinessRow, "my_access" | "review_status" | "can_review" | "review_decisions">): ("approve" | "needs_information" | "reject")[] {
+  const may = b.can_review ?? (b.my_access.includes("review") && ["pending", "needs_information"].includes(b.review_status));
+  if (!may) return [];
+  const all = ["approve", "needs_information", "reject"] as const;
+  return b.review_decisions ? all.filter((d) => b.review_decisions!.includes(d)) : [...all];
 }

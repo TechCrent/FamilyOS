@@ -6,7 +6,10 @@ from django.utils import timezone
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError  # noqa: F401
 from apps.platform.identity.models import Person, UserAccount  # noqa: F401
 
+from apps.departments.businesses import reviewing
+
 from . import services as svc  # noqa: F401
+from .allowed import payment_allowed
 from .models import (  # noqa: F401
     Contractor,
     Encumbrance,
@@ -57,11 +60,14 @@ def basic(p, acts) -> dict:
 
 
 def maintenance_dict(r, acts, account) -> dict:
+    from .allowed import maintenance_allowed
+
     money = bool({"maintenance", "owner", "finance"} & acts)
     d = {"id": str(r.id), "reference": r.reference, "category": r.category, "category_label": r.get_category_display(),
          "description": r.description, "priority": r.priority, "status": r.status, "status_label": r.get_status_display(),
          "reported_by": r.reported_by.username if r.reported_by_id else None, "created_at": r.created_at,
-         "component": r.component.name if r.component_id else None}
+         "component": r.component.name if r.component_id else None,
+         "allowed": maintenance_allowed(account, r, acts), "reported_by_me": bool(r.reported_by_id) and reviewing.is_party(account, accounts=[r.reported_by])}
     if money:
         d.update(manager=r.manager.username if r.manager_id else None, currency=r.currency, estimated_cost=_s(r.estimated_cost),
                  approved_cost=_s(r.approved_cost), actual_cost=_s(r.actual_cost),
@@ -76,8 +82,11 @@ def maintenance_dict(r, acts, account) -> dict:
 def detail(p, acts, account) -> dict:
     d = basic(p, acts)
     # Review goes to someone other than the submitter or claimed owner; the submitter resubmits.
-    own = p.proposed_by_id == account.id or bool(p.owner_person_id and p.owner_person_id == account.person_id)
-    d["can_review"] = "review" in acts and not own and p.review_status in ("pending", "needs_information")
+    pending = p.review_status in ("pending", "needs_information")
+    d["can_review"] = "review" in acts and pending and svc._may_review(account, p)[0]
+    d["review_decisions"] = ((["reject"] if p.review_status == "needs_information" else ["approve", "reject", "needs_information"])
+                             if d["can_review"] else [])
+    d["i_own_it_alone"] = svc.owner_alone(account, p)
     d["can_resubmit"] = p.proposed_by_id == account.id and p.review_status == "needs_information"
     d["note"] = "Recording a property or an interest doesn't establish ownership; verification is separate."
     mine = [maintenance_dict(r, acts, account) for r in p.maintenance.select_related("reported_by", "component").filter(reported_by=account)]
@@ -114,7 +123,7 @@ def detail(p, acts, account) -> dict:
         d["documents"] = [{"id": str(x.id), "document_id": str(x.document_id), "doc_type": x.doc_type, "original_location": x.original_location,
                            "custodian": x.custodian, "expires_on": x.expires_on} for x in p.document_links.all()]
     if {"tenants", "finance"} & acts:
-        d["tenancies"] = [tenancy_dict(t) for t in p.tenancies.all()]
+        d["tenancies"] = [tenancy_dict(t, account, acts) for t in p.tenancies.all()]
     if {"maintenance", "owner", "finance"} & acts:
         d["maintenance"] = [maintenance_dict(r, acts, account) for r in p.maintenance.select_related("reported_by", "manager", "component",
                                                                                                     "approved_by", "contractor_account", "verified_by")]
@@ -137,7 +146,7 @@ def interest_dict(i) -> dict:
             "notes": i.notes, "restrictions": i.restrictions}
 
 
-def tenancy_dict(t) -> dict:
+def tenancy_dict(t, account=None, acts=()) -> dict:
     return {"id": str(t.id), "tenant_name": t.tenant_name, "tenant_contact": t.tenant_contact, "rent_amount": str(t.rent_amount),
             "currency": t.currency, "frequency": t.frequency, "deposit_amount": str(t.deposit_amount),
             "deposit_returned": _s(t.deposit_returned), "starts_on": t.starts_on, "ends_on": t.ends_on, "status": t.status,
@@ -146,7 +155,9 @@ def tenancy_dict(t) -> dict:
                          "status": c.status, "payment_id": _s(c.payment_id)} for c in t.charges.all()[:200]],
             "payments": [{"id": str(p.id), "amount": str(p.amount), "paid_on": p.paid_on, "method": p.method, "reference": p.reference,
                           "kind": p.kind, "status": p.status, "recorded_by": p.recorded_by.username if p.recorded_by_id else None,
-                          "verified_by": p.verified_by.username if p.verified_by_id else None}
+                          "verified_by": p.verified_by.username if p.verified_by_id else None,
+                          "verify_note": p.verify_note, "in_finance": bool(p.finance_transaction_id),
+                          "allowed": payment_allowed(account, p, acts) if account is not None else []}
                          for p in t.payments.select_related("recorded_by", "verified_by")],
             "move_out_note": t.move_out_note, "notice_note": t.notice_note}
 

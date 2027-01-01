@@ -508,6 +508,10 @@ def create_task(
     if status != S.DRAFT:
         _activity(task, account, "proposed" if status == S.PROPOSED else "created")
         _notify_assignee(task, account)
+    if status == S.PROPOSED:
+        from .system import tell_publishers
+
+        tell_publishers(task, account)
     return task
 
 
@@ -789,6 +793,10 @@ def perform_action(*, account, task, action: str, reason: str = "") -> Task:
                                   "verify": "verified", "cancel": "cancelled", "reopen": "reopened"}[action])
     if action == "publish":
         _notify_assignee(task, account)
+    if action == "propose":
+        from .system import tell_publishers
+
+        tell_publishers(task, account)
     from . import work
 
     if action == "decline":

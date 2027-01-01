@@ -33,6 +33,8 @@ export type ShoppingItem = {
 export type Repair = {
   id: string; description: string; location: string; urgency: string; status: string; reported_by: string | null;
   property_status: string | null; resolution: string;
+  /** New fields: where a repair passed to property management stands ("open", "done", "not_fixed", "cancelled"), and whether the reporter may say it is not fixed. */
+  progress?: string | null; can_say_not_fixed?: boolean; passed_on?: boolean;
 };
 export type Visit = { id: string; guest_name: string; arrives_on: string; leaves_on: string | null; host?: string; staff_preparation: string; status?: string };
 export type ChecklistRun = { id: string; name: string; tasks: string[]; due_on: string; status: string; assignee: string | null };

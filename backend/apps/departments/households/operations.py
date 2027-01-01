@@ -54,6 +54,10 @@ from .models import (
     UtilityReading,
     Visit,
 )
+from apps.platform.authz.services import has_active_membership
+from apps.surfaces.console import same_human
+
+from .handoff import finish as finish_work
 from .services import Ctx, _log, active_roles, get_household, view_of
 
 FIGURES_LIVE_IN_FINANCE = "figures live in Finance"
@@ -106,25 +110,22 @@ def _notify(accounts, household, title, priority="normal"):
                             locked_preview="Household update", source_object_type="Household", source_object_id=str(household.id))
 
 
+def _still_here(household, account) -> bool:
+    """A role means nothing once its holder has left the family."""
+    return has_active_membership(person=account.person, family_group=household.family_group)
+
+
 def _with_power(household, power) -> list:
     now = timezone.now()
-    rows = household.roles.filter(revoked_at__isnull=True).exclude(expires_at__lt=now).select_related("account")
-    return [r.account for r in rows if power in (r.powers or [])]
+    rows = household.roles.filter(revoked_at__isnull=True).exclude(expires_at__lt=now).select_related("account__person")
+    return [r.account for r in rows if power in (r.powers or []) and _still_here(household, r.account)]
 
 
 def _task(account, household, assignee, title, description="", due=None, review=False, source=None):
-    """D09 owns the task (§7.2, rule 7). If D09 refuses (e.g. an outside
-    worker with no family membership), the D17 record still stands."""
-    from apps.departments.tasks.services import create_task
+    """D09 owns the task (§7.2, rule 7). If the maker can't make it, a coordinator does; if nobody can, a coordinator is told."""
+    from .handoff import make_task
 
-    try:
-        t = create_task(account=account, family_group=household.family_group, title=title[:255], description=description,
-                        assignee=assignee, due_date=due, requires_verification=review, originating_department="D17",
-                        source_object_type=type(source).__name__ if source else "Household",
-                        source_object_id=str(source.id) if source else str(household.id))
-        return t.id
-    except (ValidationPlatformError, PermissionDeniedError):
-        return None
+    return make_task(account, household, assignee, title, description, due, review, source)
 
 
 # --- routines (§7) -----------------------------------------------------------------------------
@@ -166,7 +167,7 @@ def routines_daily(today=None) -> dict:
 
     today = today or timezone.localdate()
     created = missed = 0
-    for r in Responsibility.objects.filter(active=True, next_due__lte=today).select_related("household", "assignee", "created_by"):
+    for r in Responsibility.objects.filter(active=True, next_due__lte=today).exclude(household__status="archived").select_related("household", "assignee", "created_by"):
         guard = 0
         while r.next_due and r.next_due <= today and guard < 400:
             occ, made = RoutineOccurrence.objects.get_or_create(responsibility=r, due_on=r.next_due)
@@ -349,12 +350,28 @@ def add_shopping(*, account, household, view, name, quantity=1, unit="each", ite
                                     priority=priority if priority in ("urgent", "normal", "low") else "normal",
                                     preferred_brand=preferred_brand or "", note=note or "", requested_by=account,
                                     estimated_cost=_qty(estimated_cost, "estimate", allow_zero=True) if estimated_cost not in (None, "") else None)
+    if no_other_approver(household, account):  # a home with one adult: nobody else could say yes, so it doesn't wait
+        s.status, s.approved_by, s.shopper = ShoppingItem.Status.APPROVED, account, account
+        s.save(update_fields=["status", "approved_by", "shopper", "updated_at"])
     return s
+
+
+def no_other_approver(household, requester) -> bool:
+    """True when the requester is an adult and nobody else in the household could approve shopping: a one-adult home."""
+    from apps.platform.authz.audience import accounts_with_permission
+    from apps.platform.authz.authority import is_minor
+
+    from .services import PERM_ADMIN
+
+    if requester is None or is_minor(requester.person):
+        return False
+    others = [*_with_power(household, "approve_requests"), *accounts_with_permission(household.family_group, PERM_ADMIN)]
+    return not any(not same_human(a, requester) and not is_minor(a.person) for a in others)
 
 
 def decide_shopping(*, account, household, view, entry: ShoppingItem, approve: bool, shopper=None, note="") -> ShoppingItem:
     _need(view, "approve_requests", "Only people who approve household requests decide shopping.")
-    if entry.requested_by_id == account.id:
+    if entry.requested_by_id is not None and same_human(entry.requested_by, account) and not no_other_approver(household, account):
         raise PermissionDeniedError("Someone other than the person who asked approves it.")
     if entry.status != ShoppingItem.Status.REQUESTED:
         raise ValidationPlatformError("Already decided.")
@@ -368,8 +385,8 @@ def decide_shopping(*, account, household, view, entry: ShoppingItem, approve: b
         entry.shopper = shopper
         entry.task_id = _task(account, household, shopper, f"Buy {entry.quantity:g} {entry.unit} {entry.name}", entry.note, source=entry)
     entry.save()
-    if approve and shopper is not None:
-        _notify([shopper], household, f"Shopping for {household.name}: {entry.name}")
+    if approve and shopper is not None and not entry.task_id and shopper.id != account.id:
+        _notify([shopper], household, f"Shopping for {household.name}: {entry.name}")  # a task already tells them once
     return entry
 
 
@@ -382,6 +399,7 @@ def mark_bought(*, account, household, view, entry: ShoppingItem, actual_cost=No
     entry.actual_cost = _qty(actual_cost, "cost", allow_zero=True) if actual_cost not in (None, "") else None
     entry.receipt_reference = receipt_reference or ""
     entry.save()
+    finish_work(entry.task_id, account, "Bought.")
     if entry.item_id:  # stock follows the purchase (estimated until counted)
         with transaction.atomic():
             item = InventoryItem.objects.select_for_update().get(pk=entry.item_id)
@@ -446,7 +464,9 @@ def report_request(*, account, household, view, description, location="", urgenc
     r = HouseholdRequest.objects.create(household=household, description=description.strip(), location=location or "",
                                         urgency=urgency if urgency in ("emergency", "urgent", "normal", "low") else "normal",
                                         reported_by=account)
-    _notify([a for a in _with_power(household, "report_maintenance") if a.id != account.id], household,
+    from .repairs import audience
+
+    _notify(audience(household, account), household,
             f"Repair reported at {household.name}: {location or 'household'}", priority="high" if urgency in ("emergency", "urgent") else "normal")
     return r
 
@@ -467,38 +487,28 @@ def update_request(*, account, household, view, request: HouseholdRequest, statu
     if note:
         request.resolution = note.strip()
     request.save()
+    if status in ("resolved", "cancelled"):
+        finish_work(request.task_id, account, "Repair dealt with.")
     return request
 
 
 def escalate_to_property(*, account, household, view, request: HouseholdRequest, category="general") -> HouseholdRequest:
     """Building, structural and systems work belongs to D05 (§15.2). The D05
     request becomes the record; this one points to it."""
-    from apps.departments.properties import services as ps
+    from .repairs import pass_on
 
     _need(view, "report_maintenance")
     if request.property_request_id or request.status in ("resolved", "cancelled"):
         raise ValidationPlatformError("Already passed on or closed.")
-    link = household.properties.filter(ended_on__isnull=True).order_by("-is_primary").select_related("property").first()
-    if link is None:
-        raise ValidationPlatformError("Link the household to its property first.")
-    prop = link.property
-    pr = ps.report_maintenance(account=account, prop=prop, category=category,
-                               description=f"From household {household.name}: {request.description}"
-                               + (f" ({request.location})" if request.location else ""),
-                               priority={"emergency": "emergency", "urgent": "urgent", "low": "low"}.get(request.urgency, "normal"))
-    request.property_request_id, request.status = pr.id, HouseholdRequest.Status.ESCALATED
-    request.save()
-    _log(household, account, "request_escalated", "Repair passed to property management", {"property_request": str(pr.id)})
+    request = pass_on(account=account, household=household, request=request, category=category)
+    _log(household, account, "request_escalated", "Repair passed to property management", {"property_request": str(request.property_request_id)})
     return request
 
 
 def property_status(request: HouseholdRequest) -> str | None:
-    if not request.property_request_id:
-        return None
-    from apps.departments.properties.models import MaintenanceRequest
+    from .repairs import progress
 
-    pr = MaintenanceRequest.objects.filter(id=request.property_request_id).first()
-    return pr.get_status_display() if pr else None
+    return progress(request)["label"]
 
 
 # --- visits (§21) ---------------------------------------------------------------------------------
@@ -613,8 +623,8 @@ def _coordinators(household) -> list:
     now = timezone.now()
     rows = household.roles.filter(revoked_at__isnull=True).filter(
         Q(starts_at__isnull=True) | Q(starts_at__lte=now), Q(expires_at__isnull=True) | Q(expires_at__gt=now),
-    ).select_related("account")
-    return [r.account for r in rows if r.role == "coordinator" or "organise_activities" in (r.powers or [])]
+    ).select_related("account__person")
+    return [r.account for r in rows if (r.role == "coordinator" or "organise_activities" in (r.powers or [])) and _still_here(household, r.account)]
 
 
 def _same_household(obj, household, what="Not found."):
@@ -664,6 +674,7 @@ def complete_cleaning(*, account, household, view, occurrence: CleaningOccurrenc
         raise ValidationPlatformError("It is already finished.")
     occurrence.status = CleaningOccurrence.Status.DONE
     occurrence.save(update_fields=["status", "updated_at"])
+    finish_work(occurrence.task_id, account, "Cleaning done.")
     return occurrence
 
 
@@ -673,7 +684,8 @@ def checklists_daily(today=None) -> dict:
 
     today = today or timezone.localdate()
     missed = done = 0
-    pending = CleaningOccurrence.objects.filter(status=CleaningOccurrence.Status.PENDING).select_related("checklist")
+    pending = CleaningOccurrence.objects.filter(status=CleaningOccurrence.Status.PENDING).exclude(
+        checklist__household__status="archived").select_related("checklist")
     for occ in pending:
         task = Task.objects.filter(id=occ.task_id).first() if occ.task_id else None
         if task is not None and task.status in ("completed", "verified"):
@@ -722,7 +734,7 @@ def warranty_reminders(today=None) -> dict:
     sent = 0
     due = Appliance.objects.filter(
         warranty_reminded=False, warranty_until__isnull=False, warranty_until__gte=today, warranty_until__lte=horizon,
-    ).select_related("household")
+    ).exclude(household__status="archived").select_related("household")
     for item in due:
         people = _coordinators(item.household)
         if not people:
@@ -732,7 +744,7 @@ def warranty_reminders(today=None) -> dict:
             f"Warranty reminder: {item.name} at {item.household.name}",
             f"The warranty on {item.name} ends on {item.warranty_until:%d %b %Y}. "
             "This is a reminder only, not proof of a warranty claim.",
-            source=item, metadata={"reminder": "warranty", "is_claim": False},
+            source=item.household, metadata={"reminder": "warranty", "is_claim": False, "appliance_id": str(item.id)},
         )
         item.warranty_reminded = True
         item.save(update_fields=["warranty_reminded", "updated_at"])
@@ -791,7 +803,7 @@ def utility_reading_tasks(today=None) -> dict:
     opened = 0
     due = UtilityAccount.objects.filter(
         task_id__isnull=True, assignee__isnull=False, next_reading_on__isnull=False, next_reading_on__lte=today,
-    ).select_related("household", "assignee")
+    ).exclude(household__status="archived").select_related("household", "assignee")
     for util in due:
         before = util.task_id
         _open_reading_task(util, util.assignee, today)
@@ -816,6 +828,14 @@ def record_reading(*, account, household, view, utility: UtilityAccount, read_on
         account=utility, read_on=_date(read_on, "reading date"), value=_qty(value, "reading", allow_zero=True),
         unit=unit[:32], recorded_by=account,
     )
+    due = utility.next_reading_on
+    if due and reading.read_on >= due - datetime.timedelta(days=14):
+        # The reading is the work: close its task, and the next period gets a new one.
+        if utility.task_id:
+            finish_work(utility.task_id, account, "Reading recorded.")
+        utility.task_id = None
+        utility.next_reading_on = _next(max(due or reading.read_on, reading.read_on), "monthly")
+        utility.save(update_fields=["task_id", "next_reading_on", "updated_at"])
     return reading
 
 

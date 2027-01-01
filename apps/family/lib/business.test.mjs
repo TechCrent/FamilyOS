@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { canAddMilestone, canFinishMilestone, contractActions, percentProblem, projectLive, standingWords } from "./business.ts";
+import { canAddMilestone, canFinishMilestone, contractActions, percentProblem, projectLive, reviewDecisions, standingWords } from "./business.ts";
 
 const editor = { my_access: ["basic", "read:contracts", "edit:contracts", "read:projects", "edit:projects"] };
 const reader = { my_access: ["basic", "read:contracts", "read:projects"] };
@@ -28,3 +28,8 @@ assert.equal(percentProblem("40"), null);
 assert.match(percentProblem("120"), /percentage/);
 
 console.log("business ok");
+
+assert.deepEqual(reviewDecisions({ my_access: ["review"], review_status: "pending" }), ["approve", "needs_information", "reject"]);
+assert.deepEqual(reviewDecisions({ my_access: ["review"], review_status: "needs_information", can_review: true, review_decisions: ["reject"] }), ["reject"]);
+assert.deepEqual(reviewDecisions({ my_access: ["review"], review_status: "approved" }), [], "nothing to review once decided");
+assert.deepEqual(reviewDecisions({ my_access: [], review_status: "pending", can_review: false }), []);

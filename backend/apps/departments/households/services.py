@@ -254,6 +254,10 @@ def change_member_status(*, account, household, view: View, member: HouseholdMem
     member.save()
     _log(household, account, "member_status", "Household membership changed",
          {"person_id": str(member.person_id), "from": old, "to": status, "reason": reason})
+    if status == M.ENDED:
+        from .handoff import member_left
+
+        member_left(household, member.person, reason, account)
     say(f"The household “{household.name}” was updated",
         named=f"{member.person.display_name} is no longer in the household “{household.name}”" if status == M.ENDED else "",
         may_name=_may_name(household, member.person))

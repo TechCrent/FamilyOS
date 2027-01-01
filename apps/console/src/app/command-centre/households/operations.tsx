@@ -32,7 +32,7 @@ type Ops = Stage3Data & {
   meals: { id: string; date: string; slot: string; dish: string; alternatives: string; cook: string | null }[];
   dietary_notes: { id: string; person: string; kind: string; text: string }[];
   requests: { id: string; description: string; location: string; urgency: string; status: string; reported_by: string | null;
-    property_status: string | null; resolution: string }[];
+    property_status: string | null; resolution: string; progress?: string | null; can_say_not_fixed?: boolean }[];
   visits: { id: string; guest_name: string; arrives_on: string; leaves_on: string | null; host?: string; staff_preparation: string;
     requirements?: string; status?: string }[];
 };
@@ -304,9 +304,13 @@ export function Operations({ householdId, me, residents = [], hasProperty = true
             {ops.requests.map((r) => (
               <li key={r.id} aria-label={`Repair ${r.description}`}>
                 <span>{r.description}{r.location ? <span className="muted small"> · {r.location}</span> : null}
-                  {r.property_status || r.resolution ? <span className="muted small block">{[r.property_status ? `Property management: ${label(r.property_status)}` : null, r.resolution || null].filter(Boolean).join(" · ")}</span> : null}</span>
+                  {r.property_status || r.resolution ? <span className="muted small block">{[r.progress === "not_fixed" ? "Reported as not fixed" : r.property_status ? `Property management: ${label(r.property_status)}` : null, r.resolution || null].filter(Boolean).join(" · ")}</span> : null}</span>
                 <span className="cluster">
                   <Status tone={statusTone(r.status)}>{label(r.status)}</Status>
+                  {r.can_say_not_fixed ? (
+                    <Button type="button" size="small" variant="secondary" onClick={() => dialog("It's not fixed", "Tell them", [{ name: "note", label: "What is still wrong?", type: "textarea" }],
+                      (v) => ["request-not-fixed", { id: r.id, note: text(v, "note") }], "They have been told.")}>It's not fixed</Button>
+                  ) : null}
                   {can("report_maintenance") && ["reported", "acknowledged", "in_progress"].includes(r.status) ? (
                     <ActionMenu label={`Actions for ${r.description}`} actions={[
                       { label: "Mark resolved", onSelect: () => dialog("Mark the repair resolved", "Mark resolved", [{ name: "note", label: "How was it fixed?", type: "textarea", required: true }],

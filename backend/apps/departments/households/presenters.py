@@ -56,6 +56,17 @@ def _stage3(household, view, account) -> dict:
     }
 
 
+def _request_row(r, me) -> dict:
+    """A repair report. A passed-on repair shows what the property record says; nothing of that is copied."""
+    from . import repairs
+
+    p = repairs.progress(r)
+    return {"id": str(r.id), "description": r.description, "location": r.location, "urgency": r.urgency, "status": repairs.shown_status(r),
+            "reported_by": _u(r.reported_by), "coordinator": _u(r.coordinator), "resolution": r.resolution,
+            "property_status": p["label"], "progress": p["state"], "can_say_not_fixed": repairs.can_say_not_fixed(r, me),
+            "passed_on": bool(r.property_request_id)}
+
+
 def overview(household, view, account) -> dict:
     limited = view.level == "limited"
     me = account
@@ -102,9 +113,7 @@ def overview(household, view, account) -> dict:
         "meals": [{"id": str(m.id), "date": m.date, "slot": m.slot, "dish": m.dish, "alternatives": m.alternatives, "cook": _u(m.cook)} for m in meals],
         "dietary_notes": [{"id": str(n.id), "person": n.person.display_name, "kind": n.kind, "text": n.text, "share_with_cooks": n.share_with_cooks}
                           for n in ops.visible_dietary_notes(view, me, household)],
-        "requests": [{"id": str(r.id), "description": r.description, "location": r.location, "urgency": r.urgency, "status": r.status,
-                      "reported_by": _u(r.reported_by), "coordinator": _u(r.coordinator), "resolution": r.resolution,
-                      "property_status": ops.property_status(r)} for r in requests[:100]],
+        "requests": [_request_row(r, me) for r in requests[:100]],
         "visits": [({"id": str(v.id), "guest_name": v.guest_name, "arrives_on": v.arrives_on, "leaves_on": v.leaves_on,
                      "accommodation": v.accommodation, "staff_preparation": v.staff_preparation}
                     if limited else

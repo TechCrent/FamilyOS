@@ -11,7 +11,7 @@ import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, 
 import { FormSheet, type FormField } from "@/design/forms";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, formatPercent, labelFor, statusTone } from "@/lib/format";
-import { canAddMilestone, canFinishMilestone, contractActions, has, percentProblem, standingWords, type Business } from "@/lib/business";
+import { canAddMilestone, canFinishMilestone, contractActions, has, percentProblem, reviewDecisions, standingWords, type Business } from "@/lib/business";
 import { dateProblem } from "@/lib/households";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -126,13 +126,29 @@ export default function BusinessScreen() {
           <ErrorNote message={error} />
         </View>
       ) : null}
-      {b.my_access?.includes("review") && ["pending", "needs_information"].includes(b.review_status) ? (
+      {reviewDecisions(b).length ? (
         <Card style={{ padding: 16, marginTop: 16, gap: 10 }}>
-          <Body>This registration is waiting for review.</Body>
-          <PrimaryButton label="Approve registration" onPress={() => review("approve")} />
-          <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} />
-          <SecondaryButton danger label="Reject" onPress={() => review("reject")} />
+          <Body>{b.review_status === "needs_information" ? "Waiting for the sender to add what you asked for." : "This registration is waiting for review."}</Body>
+          {reviewDecisions(b).includes("approve") ? <PrimaryButton label="Approve registration" onPress={() => review("approve")} /> : null}
+          {reviewDecisions(b).includes("needs_information") ? <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} /> : null}
+          {reviewDecisions(b).includes("reject") ? <SecondaryButton danger label="Reject" onPress={() => review("reject")} /> : null}
         </Card>
+      ) : null}
+      {b.can_resubmit ? (
+        <View style={{ marginTop: 16 }}>
+          <PrimaryButton
+            label="Send it back for review"
+            onPress={() =>
+              setForm({
+                title: "Send it back for review",
+                intro: b.review_note ? `Asked for: ${b.review_note}` : undefined,
+                submitLabel: "Send",
+                fields: [{ name: "note", label: "What did you add?", required: true, multiline: true }],
+                run: (v) => send("actions/resubmit/", "POST", { note: v.note }, "Sent back for review."),
+              })
+            }
+          />
+        </View>
       ) : null}
 
       {!sections.length ? <View style={{ marginTop: 16 }}><Empty>Only people its owners add can open this workspace.</Empty></View> : null}

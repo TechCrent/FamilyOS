@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { router } from "expo-router";
-import { Building2, Plus } from "lucide-react-native";
+import { Building2, Hammer, Plus } from "lucide-react-native";
 import { Body, Card, Chips, Dropdown, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
 import { LocalPages } from "@/design/PagedList";
 import { FONT } from "@/design/fonts";
@@ -9,7 +9,7 @@ import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
 import { COUNTRIES, HOME_COUNTRY } from "@/lib/choices";
 import { labelFor } from "@/lib/format";
-import { OWNERSHIP, ownershipWords, PROPERTY_TYPES, type Property, type PropertyRow } from "@/lib/property";
+import { OWNERSHIP, ownershipWords, PROPERTY_TYPES, type Job, type Property, type PropertyRow } from "@/lib/property";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
@@ -20,8 +20,11 @@ export default function PropertiesScreen() {
   const { call } = useSession();
   const toast = useToast();
   const list = useApi<PropertyRow[]>("/properties/");
-  useRefocus(() => void list.reload());
+  // Repairs given to me as a contractor: only those jobs, nothing about the property itself.
+  const jobList = useApi<Job[]>("/properties/jobs/");
+  useRefocus(() => { void list.reload(); void jobList.reload(); });
   const rows = list.data || [];
+  const jobs = jobList.data || [];
 
   // Register a property (same payload as the console). Registering doesn't establish ownership.
   const [open, setOpen] = useState(false);
@@ -84,6 +87,19 @@ export default function PropertiesScreen() {
       refreshing={list.refreshing}
     >
       {list.error ? <ErrorNote message={list.error} onRetry={list.refresh} /> : null}
+      {jobs.length ? (
+        <>
+          <Meta style={{ marginBottom: 6 }}>Your jobs</Meta>
+          <Rows>
+            {jobs.map((j) => (
+              <Row key={j.id} icon={Hammer} title={`${j.category_label}: ${j.property.name}`} meta={[j.reference, j.property.address || null].filter(Boolean).join(" · ")}
+                status={{ label: j.status_label, tone: j.status === "approved" || j.status === "in_progress" ? "warning" : "success" }}
+                onPress={() => router.push(`/property/job/${j.id}`)} />
+            ))}
+          </Rows>
+          <View style={{ height: 16 }} />
+        </>
+      ) : null}
       {list.loading ? (
         <Skeleton rows={3} />
       ) : rows.length ? (
@@ -101,7 +117,7 @@ export default function PropertiesScreen() {
           ))}
         </Rows>
         )}</LocalPages>
-      ) : list.data ? (
+      ) : list.data && !jobs.length ? (
         <Empty icon={Building2}>No property you can see.</Empty>
       ) : null}
 

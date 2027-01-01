@@ -100,8 +100,9 @@ def test_staff_and_guests_cannot_see_utility_references(family_group, house):
     assert "reference" not in nanny["readings_due"][0] and "provider" not in nanny["readings_due"][0]
     assert guest_view["readings_due"] == [] and cook["readings_due"] == []
     assert ref in _dump(ama["utilities"])
-    ops.record_reading(account=p["ama"], household=home, view=av, utility=util, read_on=today, value="10", unit="kWh")
-    ops.record_reading(account=p["nanny"], household=home, view=V(p, "nanny", family_group, home), utility=util, read_on=today, value="12", unit="kWh")
+    old = today - datetime.timedelta(days=60)  # earlier readings, so this period's task is still open for the nanny
+    ops.record_reading(account=p["ama"], household=home, view=av, utility=util, read_on=old, value="10", unit="kWh")
+    ops.record_reading(account=p["nanny"], household=home, view=V(p, "nanny", family_group, home), utility=util, read_on=old, value="12", unit="kWh")
     assert list(UtilityReading.objects.filter(account=util).order_by("created_at").values_list("value", flat=True)) == [Decimal("10.00"), Decimal("12.00")]
     with pytest.raises(PermissionDeniedError):
         ops.record_reading(account=p["cook"], household=home, view=V(p, "cook", family_group, home), utility=util,
@@ -133,13 +134,14 @@ def test_warranty_reminder_is_not_a_claim(family_group, house):
     item.refresh_from_db()
     far.refresh_from_db()
     assert item.warranty_reminded and not far.warranty_reminded
-    note = Notification.objects.get(source_object_id=str(item.id), department="D17")
+    note = Notification.objects.get(source_object_type="Household", source_object_id=str(home.id), department="D17", metadata__reminder="warranty")
     assert note.recipient == p["ama"]
+    assert note.metadata["appliance_id"] == str(item.id)
     assert "not proof of a warranty claim" in note.body
     assert note.metadata["is_claim"] is False
     assert Transaction.objects.count() == before_tx and ExpenseClaim.objects.count() == before_claims
     ops.warranty_reminders(today=today)
-    assert Notification.objects.filter(source_object_id=str(item.id)).count() == 1
+    assert Notification.objects.filter(metadata__appliance_id=str(item.id)).count() == 1
     shown = overview(home, av, p["ama"])["appliances"]
     assert {row["name"]: row["warranty_is_claim"] for row in shown} == {"Fridge": False, "Pump": False}
     assert overview(home, V(p, "nanny", family_group, home), p["nanny"])["appliances"] == []
