@@ -79,7 +79,7 @@ export default function WorkflowScreen() {
   ];
 
   return (
-    <Screen back onRefresh={() => void load()}>
+    <Screen name={run.title} back onRefresh={() => void load()}>
       <Title size={25}>{run.title}</Title>
       <Meta style={{ marginTop: 6 }}>{`${run.status_label} · ${run.done} of ${run.total} steps done · started by ${run.started_by || "someone"} ${formatDateTime(run.started_at)}`}</Meta>
       {run.people?.length ? <Meta style={{ marginTop: 4 }}>{`Taking part: ${run.people.join(", ")}`}</Meta> : null}

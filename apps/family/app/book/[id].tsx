@@ -307,7 +307,7 @@ export default function BookScreen() {
   const page: Page = pages.some((x) => x.id === savedPage) ? savedPage : "overview";
 
   return (
-    <Screen
+    <Screen name={b.name}
       back
       pin={nav}
       action={canRecord && !keeper ? { icon: Plus, label: "Record money in or out", onPress: () => startRecord() } : undefined}

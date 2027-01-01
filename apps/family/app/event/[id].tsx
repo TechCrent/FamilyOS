@@ -218,7 +218,7 @@ export default function EventScreen() {
   }
 
   return (
-    <Screen
+    <Screen name={ev.title || "Untitled event"}
       pin={nav}
       back
       action={actions.length ? { icon: MoreHorizontal, label: "Event actions", onPress: () => setMenu(true) } : undefined}

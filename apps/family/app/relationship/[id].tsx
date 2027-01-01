@@ -32,7 +32,7 @@ export default function RelationshipScreen() {
   const kinds = (overview.data?.interaction_kinds || ["call", "visit", "message", "other"]).map((k) => ({ id: k, label: labelFor(k) }));
   const upcoming = dueFirst(r.reminders);
   return (
-    <Screen back onRefresh={rel.refresh} refreshing={rel.refreshing}>
+    <Screen name={r.counterpart_name} back onRefresh={rel.refresh} refreshing={rel.refreshing}>
       <Appear>
         <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
           {isOrganisation(r) ? (

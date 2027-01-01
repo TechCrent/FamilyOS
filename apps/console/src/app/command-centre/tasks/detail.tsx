@@ -587,8 +587,10 @@ export function ProjectsSection({ onChanged }: { onChanged: () => void }) {
       {!projects && !error ? <LoadState label="Loading projects" /> : null}
       {projects ? (
         <ListDetail
+          crumbLevel={2}
           open={Boolean(open)}
           onBack={() => setOpenId(null)}
+          crumb={projects.find((x) => x.id === openId)?.name}
           placeholder="Choose a project to see its progress and people."
           list={
             <RecordList

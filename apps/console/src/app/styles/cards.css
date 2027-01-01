@@ -606,3 +606,15 @@ input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
 /* A subtask being written in the New task form. */
 .subtask-draft { display: grid; gap: 10px; padding: 12px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; }
 .subtask-draft > button { justify-self: start; }
+
+/* The "you are here" trail above the page title. Long names shorten; it wraps and never widens the page. */
+.crumbs { min-width: 0; margin: 0 0 12px; font-size: 14px; }
+.crumbs ol { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 2px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.crumbs li { display: flex; align-items: center; min-width: 0; max-width: 100%; }
+.crumb-link, .crumb-here { display: block; min-width: 0; max-width: min(46ch, 70vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumb-link { padding: 4px 6px; margin-left: -6px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); font: inherit; cursor: pointer; }
+.crumb-link:hover { background: var(--hover); color: var(--text); }
+.crumb-here { padding: 4px 0; color: var(--text); font-weight: 600; }
+.crumb-sep { flex: none; margin: 0 2px; color: var(--text-muted); }
+li:first-child > .crumb-link { margin-left: -6px; }
+@media (max-width: 760px) { .crumb-link, .crumb-here { max-width: 60vw; } .crumb-link { min-height: 32px; } }

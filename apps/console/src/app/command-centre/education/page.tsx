@@ -111,12 +111,14 @@ export default function EducationPage() {
         note="You see what each person shows the whole family, and anything they share with you. Everything else stays private unless they grant you read-only access. Self-reported, documented and verified records are always shown as such."
       />
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
-      <SectionNav label="Education sections" sections={tabs} value={tab} onChange={(id) => router.replace(id === "shared" ? pathname : `${pathname}?section=${id}`, { scroll: false })} />
+      <SectionNav crumb={1} label="Education sections" sections={tabs} value={tab} onChange={(id) => router.replace(id === "shared" ? pathname : `${pathname}?section=${id}`, { scroll: false })} />
 
       {tab === "shared" ? (
         <ListDetail
+          crumbLevel={2}
           open={Boolean(other)}
           onBack={() => setOther(null)}
+          crumb={other?.name}
           placeholder="Choose someone to see what they share with you."
           list={
             <RecordList

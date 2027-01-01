@@ -201,6 +201,7 @@ export default function HouseholdsPage() {
       <ListDetail
         open={Boolean(recordId)}
         onBack={() => { selectHousehold(null); setOpen(null); }}
+        crumb={open && open.id === recordId ? open.name : null}
         placeholder="Choose a household to see who lives there, its rules and how it runs."
         list={
           <>

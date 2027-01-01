@@ -74,7 +74,7 @@ export default function DocumentScreen() {
   const current = versions.find((v) => v.current);
 
   return (
-    <Screen back pin={nav}>
+    <Screen name={d.title} back pin={nav}>
       <Title size={25}>{d.title}</Title>
       <AskAboutThis area="documents" type="Document" id={String(d.id)} />
       <View style={{ flexDirection: "row", gap: 12, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>

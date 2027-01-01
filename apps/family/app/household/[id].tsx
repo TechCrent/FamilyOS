@@ -580,7 +580,7 @@ export default function HouseholdScreen() {
   };
 
   return (
-    <Screen
+    <Screen name={hh.name}
       pin={nav}
       back
       onRefresh={async () => {

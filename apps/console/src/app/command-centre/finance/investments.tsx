@@ -22,6 +22,9 @@ import { Pager } from "@/components/ui/Pager";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { ctx, fmt, send, today, type Act } from "./lib";
+import { useOpenRecord } from "@/components/ui/ListDetail";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL } from "@/lib/crumbs";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Chart } from "@/components/charts/Chart";
 import { InvestorParts, readParts } from "./InvestorParts";
@@ -412,14 +415,15 @@ function Register({ rows, onOpen, showBook }: { rows: InvRow[]; onOpen: (id: str
 }
 
 /** Everything about one investment: details, expected against actual, holdings, history, and what can be recorded. */
-export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: string; accounts: { id: string; name: string; currency: string }[];
-  onChanged: () => void; onClose: () => void }) {
+export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { id: string; accounts: { id: string; name: string; currency: string }[];
+  onChanged: () => void; onClose: () => void; /** Where it sits in the trail at the top of the page. */ level: number }) {
   const [d, setD] = useState<InvDetail | null>(null);
   const [history, setHistory] = useState<HistoryRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [openChain, setOpenChain] = useState<string | null>(null);
   const platforms = usePlatforms();
+  useCrumb(level, d?.name, onClose);
 
   const load = useCallback(async () => {
     try {
@@ -650,7 +654,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose }: { id: stri
               </li>
             ))}
           </ul>
-          {openChain ? <InvestmentPanel key={openChain} id={openChain} accounts={accounts} onChanged={onChanged} onClose={() => setOpenChain(null)} /> : null}
+          {openChain ? <InvestmentPanel key={openChain} id={openChain} level={level + 1} accounts={accounts} onChanged={onChanged} onClose={() => setOpenChain(null)} /> : null}
         </>
       ) : null}
       <h4>Records</h4>
@@ -723,7 +727,8 @@ function addInvestment(book: Book, platforms: string[], after: (id: string) => v
 export function BookInvestments({ book, canManage, act, base }: { book: Book; canManage: boolean; act: Act; base: string }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("active");
-  const [open, setOpen] = useState<string | null>(null);
+  // The open investment is in the address (?investment=), so Back and Refresh keep to it.
+  const [open, setOpen] = useOpenRecord("investment");
   const platforms = usePlatforms();
   const path = `${base}/investments/?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) }).toString()}`;
   const reg = usePagedRegister(path);
@@ -749,7 +754,7 @@ export function BookInvestments({ book, canManage, act, base }: { book: Book; ca
           <Pager page={reg.data} onChange={reg.setPage} />
         </>
       )}
-      {open ? <InvestmentPanel key={open} id={open} accounts={book.accounts || []} onChanged={reg.reload} onClose={() => setOpen(null)} /> : null}
+      {open ? <InvestmentPanel key={open} id={open} level={CRUMB_LEVEL.inner} accounts={book.accounts || []} onChanged={reg.reload} onClose={() => setOpen(null)} /> : null}
     </div>
   );
 }
@@ -931,7 +936,7 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
           <Pager page={reg.data} onChange={reg.setPage} />
         </>
       )}
-      {open ? <InvestmentPanel key={open} id={open} accounts={(openBookId && fullBooks[openBookId]?.accounts) || []} onChanged={reg.reload} onClose={() => setOpen(null)} /> : null}
+      {open ? <InvestmentPanel key={open} id={open} level={CRUMB_LEVEL.tab} accounts={(openBookId && fullBooks[openBookId]?.accounts) || []} onChanged={reg.reload} onClose={() => setOpen(null)} /> : null}
 
       {analysis ? (
         <div className="finance-grid" style={{ marginTop: 16 }}>

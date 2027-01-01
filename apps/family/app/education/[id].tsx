@@ -329,7 +329,7 @@ export default function EducationPersonScreen() {
   };
 
   return (
-    <Screen
+    <Screen name={p.name}
       back
       onRefresh={async () => { setRefreshing(true); await load(); setRefreshing(false); }}
       refreshing={refreshing}

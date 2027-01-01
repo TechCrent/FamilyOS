@@ -44,7 +44,7 @@ export default function JobScreen() {
   if (!job) return <Screen back title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={3} />}</Screen>;
 
   return (
-    <Screen back>
+    <Screen name={job.description} back>
       <Title size={25}>{job.description}</Title>
       <View style={{ flexDirection: "row", gap: 12, marginTop: 8, alignItems: "center" }}>
         <StatusDot label={job.status_label} tone={statusTone(job.status)} />

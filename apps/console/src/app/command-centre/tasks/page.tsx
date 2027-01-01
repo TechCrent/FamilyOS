@@ -299,7 +299,7 @@ export default function TasksPage() {
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
 
-      <SectionNav label="Task sections" sections={SECTIONS} value={section} onChange={chooseSection} />
+      <SectionNav crumb={1} label="Task sections" sections={SECTIONS} value={section} onChange={chooseSection} />
 
       {section === "projects" ? (
         <ProjectsSection onChanged={() => void load()} />
@@ -380,8 +380,10 @@ export default function TasksPage() {
           {!tasks && !error ? <LoadState label="Loading tasks" /> : null}
           {tasks ? (
             <ListDetail
+              crumbLevel={2}
               open={Boolean(open)}
               onBack={() => setOpenId(null)}
+              crumb={tasks.find((t) => t.id === openId)?.title}
               placeholder="Choose a task to see its people, checklist and conversation."
               list={
                 <RecordList

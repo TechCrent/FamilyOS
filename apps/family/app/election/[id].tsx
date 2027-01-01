@@ -46,7 +46,7 @@ export default function ElectionScreen() {
   }
 
   return (
-    <Screen back onRefresh={list.refresh} refreshing={list.refreshing}>
+    <Screen name={e.office.title} back onRefresh={list.refresh} refreshing={list.refreshing}>
       <Appear>
         <Meta>{e.electorate_body}</Meta>
         <Title size={26}>{e.office.title}</Title>

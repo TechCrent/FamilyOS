@@ -10,10 +10,12 @@ const TYPED = "textarea, input:not([type=search]):not([type=checkbox]):not([type
  * The page on screen, loaded again when FamilyAI changes something. The open record and tab are
  * in the address, so they stay. Words someone is still typing are never thrown away: they are asked first.
  */
-export function FreshPage({ page, skip, children }: {
+export function FreshPage({ page, skip, top, children }: {
   page: string;
   /** The Ask page shows the chat itself, so it is left alone. */
   skip: boolean;
+  /** Kept above the page and not loaded again with it (the "you are here" trail). */
+  top?: ReactNode;
   children: ReactNode;
 }) {
   const main = useRef<HTMLElement>(null);
@@ -50,6 +52,7 @@ export function FreshPage({ page, skip, children }: {
         const el = e.target as HTMLElement;
         if (el.matches(TYPED)) typed.current.add(el as HTMLInputElement);
       }}>
+        {top}
         <Fragment key={round}>{children}</Fragment>
       </main>
       {stale === page && !skip ? (

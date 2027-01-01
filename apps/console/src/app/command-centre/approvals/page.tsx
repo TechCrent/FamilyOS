@@ -194,7 +194,7 @@ export default function ApprovalsPage() {
         intro="Requests waiting for your decision, and every request in the family."
         note="You decide your own request only where nobody else can. Rejecting or returning a request needs a reason, which the requester sees."
       />
-      <SectionNav
+      <SectionNav crumb={1}
         label="Approval sections"
         sections={[{ id: "mine", label: "Waiting for you" }, { id: "family", label: "Everyone's requests" }]}
         value={section}
@@ -207,8 +207,10 @@ export default function ApprovalsPage() {
       {section === "mine" && !queue && !error ? <LoadState label="Loading the queue" /> : null}
       {section === "mine" && queue ? (
         <ListDetail
+          crumbLevel={2}
           open={Boolean(openId)}
           onBack={() => setOpenId(null)}
+          crumb={queue.find((item) => item.id === openId)?.title}
           placeholder="Choose a request to read it and decide."
           list={
             <RecordList

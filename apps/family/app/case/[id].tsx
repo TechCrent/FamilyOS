@@ -134,7 +134,7 @@ export default function CaseScreen() {
   }
 
   return (
-    <Screen back pin={nav}>
+    <Screen name={c.summary || c.category} back pin={nav}>
       <Title size={23}>{c.summary || c.category}</Title>
       <View style={{ flexDirection: "row", gap: 12, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
         <StatusDot label={labelFor(c.status)} tone={statusTone(c.status)} />

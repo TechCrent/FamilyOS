@@ -20,6 +20,8 @@ import { directionsTo } from "@/lib/directions";
 import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { addEach, usePersonNames } from "@/lib/addMany";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL } from "@/lib/crumbs";
 
 type Full = {
   id: string;
@@ -77,6 +79,7 @@ export function ConflictNote({ conflicts }: { conflicts: Conflict[] }) {
 
 export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string; occurrence: string | null; onChanged: () => void; onClose: () => void }) {
   const [e, setE] = useState<Full | null>(null);
+  useCrumb(CRUMB_LEVEL.record, e?.title, onClose);
   const [invites, setInvites] = useState<Invitation[]>([]);
   const personName = usePersonNames("username");
   const [error, setError] = useState<string | null>(null);

@@ -220,6 +220,7 @@ export default function ContactsPage() {
             <ListDetail
               open={Boolean(recordId)}
               onBack={() => setId(null)}
+              crumb={rows.find((r) => r.id === recordId)?.display_name}
               placeholder="Choose a contact to see their details."
               list={
                 <RecordList
