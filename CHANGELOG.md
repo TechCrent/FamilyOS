@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.14] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- Files sent to the server's general file address are checked like those in Documents: the type must be allowed, the contents must
+  match it, programs are refused, and the size limit holds. The apps don't use that address, but a signed-in person could reach it.
+
 ## [0.72.13] - 2027-01-01
 
 ### Security
