@@ -109,7 +109,7 @@ export default function ContactScreen() {
   }
 
   return (
-    <Screen back pin={nav} action={actions.length ? { icon: MoreHorizontal, label: "Contact actions", onPress: () => setMenu(true) } : undefined}>
+    <Screen name={c.display_name} back pin={nav} action={actions.length ? { icon: MoreHorizontal, label: "Contact actions", onPress: () => setMenu(true) } : undefined}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 16, marginTop: 4 }}>
         <Avatar letters={initials(c.display_name)} size={64} />
         <View style={{ flexShrink: 1 }}>

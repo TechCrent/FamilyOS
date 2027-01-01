@@ -77,7 +77,7 @@ export default function ChatInfoScreen() {
   const isGroup = d.kind === "group";
 
   return (
-    <Screen back pin={nav}>
+    <Screen name={d.title} back pin={nav}>
       <Title size={25}>{d.title}</Title>
       {error ? <View style={{ marginTop: 12 }}><ErrorNote message={error} /></View> : null}
       {error && /administrator/i.test(error) && isGroup ? (

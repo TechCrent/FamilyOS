@@ -35,6 +35,8 @@ import { useReducedMotion } from "./motionSetting";
 import { isTourRunning, TourPress, TourScroll, TourSheet, TourTarget, useTourPart, useTourScroller } from "./Tour";
 import { isPaused } from "@/lib/paused";
 import { useInPane } from "./pane";
+import { TrailLine, TrailProvider, useTrail } from "./Trail";
+import type { Parent } from "@/lib/trail";
 import { Appear, Pop, Ring, Rise, RowCard, Tap, Toggle, useCardPress } from "./Motion";
 
 /**
@@ -123,6 +125,8 @@ function Count({ value }: { value: string | number }) {
  */
 export function Screen({
   title,
+  name,
+  parents,
   lead,
   back,
   bell = true,
@@ -136,6 +140,10 @@ export function Screen({
   onEndReached,
 }: {
   title?: string;
+  /** What the open record is called, for the line at the very top ("Business › Corner Hardware"). A plain title does it too. */
+  name?: string | null;
+  /** The pages this one belongs to, when its address doesn't say (lib/trail.ts). */
+  parents?: Parent[];
   lead?: ReactNode;
   back?: boolean;
   bell?: boolean;
@@ -159,14 +167,16 @@ export function Screen({
   const inPane = useInPane();
   if (inPane) bell = false;
   const toTop = useCallback(() => scroller.current?.scrollTo({ y: 0, animated: false }), []);
-  const goBack = () => (router.canGoBack() ? router.back() : router.replace("/home"));
+  const offset = useRef(0);
+  const trail = useTrail({ name: name ?? title, parents, scroller, offset });
   return (
     <ScrollTopContext.Provider value={toTop}>
+    <TrailProvider store={trail.store} deep={trail.deep}>
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <View style={{ paddingTop: insets.top + 4, backgroundColor: colors.bg }}>
         {back ? (
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, minHeight: TOUCH }}>
-            {inPane ? <View /> : <IconButton icon={ArrowLeft} label="Back" onPress={goBack} />}
+            {inPane && !trail.open ? <View /> : <IconButton icon={ArrowLeft} label="Back" onPress={trail.goBack} />}
             <View style={{ flexDirection: "row" }}>
               {pin ? <IconButton icon={pin.icon} label={pin.label} onPress={pin.onPress} /> : null}
               {ON_WEB && onRefresh ? <IconButton icon={RefreshCw} label="Refresh" onPress={onRefresh} /> : null}
@@ -184,15 +194,17 @@ export function Screen({
             </View>
           </View>
         )}
+        {back ? <TrailLine line={trail.line} onPress={trail.press} /> : null}
       </View>
       <ScrollView
         ref={scroller}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        scrollEventThrottle={onEndReached ? 250 : undefined}
-        onScroll={onEndReached ? ({ nativeEvent: n }) => {
-          if (n.layoutMeasurement.height + n.contentOffset.y >= n.contentSize.height - 480) onEndReached();
-        } : undefined}
+        scrollEventThrottle={250}
+        onScroll={({ nativeEvent: n }) => {
+          offset.current = n.contentOffset.y;
+          if (onEndReached && n.layoutMeasurement.height + n.contentOffset.y >= n.contentSize.height - 480) onEndReached();
+        }}
         contentContainerStyle={{ paddingHorizontal: GUTTER, paddingBottom: 32 + (footer ? 0 : insets.bottom) }}
         refreshControl={
           onRefresh ? (
@@ -207,6 +219,7 @@ export function Screen({
       </ScrollView>
       {footer}
     </View>
+    </TrailProvider>
     </ScrollTopContext.Provider>
   );
 }

@@ -68,7 +68,7 @@ export default function ReportScreen() {
   const people = (members.data || []).filter((m) => m.username && m.username !== session?.username).map((m) => ({ username: m.username as string, name: m.display_name }));
 
   return (
-    <Screen back>
+    <Screen name={def.title} back>
       <Title size={25}>{def.title}</Title>
       {def.description ? <Meta style={{ marginTop: 6 }}>{def.description}</Meta> : null}
       <View style={{ marginTop: 14, gap: 10 }}>

@@ -221,8 +221,10 @@ export function DecisionsSection({
         people. A decision here isn&apos;t by itself a legal act.
       </p>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(open)}
         onBack={() => setOpenId(null)}
+        crumb={open?.title}
         placeholder="Choose a proposal to see its votes and what you can do."
         list={
           <RecordList
@@ -447,8 +449,10 @@ export function MeetingsSection({ meetings, bodies, openId, setOpenId, run }: Co
         <NewButton onClick={schedule}>Schedule a meeting</NewButton>
       </div>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(open)}
         onBack={() => setOpenId(null)}
+        crumb={open?.title}
         placeholder="Choose a meeting to see its agenda, attendance and minutes."
         list={
           <RecordList
@@ -703,8 +707,10 @@ export function ElectionsSection({
       </div>
       <p className="muted small measure">Ranked ballots are counted by instant runoff. A tie is not broken here, and nobody is appointed until the result is certified.</p>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(open)}
         onBack={() => setOpenId(null)}
+        crumb={open?.office.title}
         placeholder="Choose an election to see the candidates."
         list={
           <RecordList
@@ -904,8 +910,10 @@ export function SuccessionSection({
         Activating a plan does not appoint anyone, and it is not by itself a legal act. A vacancy still needs the ordinary appointment.
       </p>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(open)}
         onBack={() => setOpenId(null)}
+        crumb={open?.office.title}
         placeholder="Choose a plan to see who is named."
         list={
           <RecordList

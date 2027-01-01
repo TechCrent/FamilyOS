@@ -191,6 +191,7 @@ export default function DocumentsPage() {
         <ListDetail
           open={Boolean(open)}
           onBack={() => setOpen(null)}
+          crumb={docs.find((d) => d.id === open)?.title}
           placeholder="Choose a document to see its versions, sharing and how long it is kept."
           list={
             <RecordList

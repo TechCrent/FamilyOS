@@ -16,6 +16,7 @@ import { dateProblem } from "@/lib/households";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
+import { RecordTop } from "@/design/Trail";
 
 type Section = "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; destructive?: boolean; run: (v: Record<string, string>) => Promise<void> };
@@ -99,7 +100,7 @@ export default function BusinessScreen() {
   }
 
   return (
-    <Screen
+    <Screen name={b.name}
       back
       pin={nav}
       onRefresh={async () => {
@@ -110,6 +111,7 @@ export default function BusinessScreen() {
       refreshing={refreshing}
       footer={sections.length ? <AreaBar pages={sections} value={current || sections[0].id} onChange={setSection} action={b.interests && has(b, "basic") ? { label: "Claim", icon: Scale, onPress: reportClaim } : undefined} /> : undefined}
     >
+      <RecordTop>
       <Title size={25}>{b.name}</Title>
       <View style={{ flexDirection: "row", gap: 12, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
         <StatusDot label={b.status_label || labelFor(b.status)} tone={statusTone(b.status)} />
@@ -150,6 +152,7 @@ export default function BusinessScreen() {
           />
         </View>
       ) : null}
+      </RecordTop>
 
       {!sections.length ? <View style={{ marginTop: 16 }}><Empty>Only people its owners add can open this workspace.</Empty></View> : null}
 

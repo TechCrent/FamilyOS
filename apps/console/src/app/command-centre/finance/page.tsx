@@ -8,7 +8,9 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 import { askForm } from "@/components/ui/ask";
 import { text, type FormValues } from "@/components/ui/FormDialog";
 import { LoadState } from "@/components/ui/LoadState";
@@ -34,6 +36,7 @@ type Run = (fn: () => Promise<unknown>, done?: string, fromDialog?: boolean) => 
 
 const GROUPS = [["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
 const VIEWS = ["workspaces", "investments", "history", "debt", "permissions"] as const;
+const VIEW_LABELS: Record<(typeof VIEWS)[number], string> = { workspaces: "Workspaces", investments: "Investments", history: "Money history", debt: "Family debt", permissions: "Permissions" };
 
 const ENTITY_TYPES = [
   { value: "household", label: "Household" },
@@ -64,6 +67,7 @@ export default function FinancePage() {
     const query = new URLSearchParams(params.toString());
     if (id) query.set("id", id);
     else query.delete("id");
+    INNER_PARAMS.forEach((x) => query.delete(x));
     const next = query.toString();
     const url = next ? `${pathname}?${next}` : pathname;
     if (id) router.push(url, { scroll: false });
@@ -136,13 +140,14 @@ export default function FinancePage() {
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
   }
 
+  const viewLabel = VIEW_LABELS[view];
+  // A book is the first level of the trail. Without one, a view other than Workspaces is.
+  useCrumb(CRUMB_LEVEL.record, current?.name, () => setOpen(null), Boolean(current));
+  useCrumb(CRUMB_LEVEL.record, viewLabel, () => setView("workspaces"), !current && view !== "workspaces");
+
   if (current) {
     return (
       <div>
-        <button type="button" className="ui-btn quiet small back-link" onClick={() => setOpen(null)}>
-          <ArrowLeft size={16} aria-hidden="true" />
-          Finance
-        </button>
         {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
         <EntityWorkspace key={current.id} entity={current} onChanged={load} />
       </div>

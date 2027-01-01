@@ -142,7 +142,7 @@ export default function PersonScreen() {
   ];
 
   return (
-    <Screen
+    <Screen name={p.display_name}
       pin={nav}
       back
       action={actions.length ? { icon: MoreHorizontal, label: "Person actions", onPress: () => setMenu(true) } : undefined}

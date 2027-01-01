@@ -47,7 +47,7 @@ export default function MeetingScreen() {
   }
 
   return (
-    <Screen back onRefresh={list.refresh} refreshing={list.refreshing}>
+    <Screen name={m.title} back onRefresh={list.refresh} refreshing={list.refreshing}>
       <Appear>
         <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
           <DateTile at={m.starts_at} />

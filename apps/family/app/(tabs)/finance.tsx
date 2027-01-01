@@ -234,7 +234,13 @@ function FinanceScreen() {
   const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
-  const { ask: askedFromQuick } = useLocalSearchParams<{ ask?: string }>();
+  const { ask: askedFromQuick, page: askedPage } = useLocalSearchParams<{ ask?: string; page?: string }>();
+  // Back from one investment to the list it is in.
+  useEffect(() => {
+    if (askedPage !== "investments") return;
+    setPage("investments");
+    clearParams({ page: undefined });
+  }, [askedPage, setPage]);
   useEffect(() => {
     if (!askedFromQuick || !m) return;
     // Requests lists what you've asked for, and says so when there's no fund you can ask.

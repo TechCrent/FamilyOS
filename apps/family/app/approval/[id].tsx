@@ -109,7 +109,7 @@ export default function ApprovalScreen() {
   }
 
   return (
-    <Screen back pin={nav}>
+    <Screen name={d.title} back pin={nav}>
       <Title size={25}>{d.title}</Title>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8, flexWrap: "wrap" }}>
         <StatusDot label={d.status_label} tone={statusTone(d.status)} />

@@ -31,6 +31,9 @@ import { askChange, askEdit, ChangesPanel } from "./changes";
 import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
+import { useClearInner } from "@/components/ui/ListDetail";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 
 type Account = FundAccount;
 type Category = { id: string; code: string; name: string; kind: string; system: boolean };
@@ -93,7 +96,10 @@ const GROUPS = [
 export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChanged: () => Promise<void> }) {
   const params = useSearchParams();
   const wanted = params.get("record");
-  const [tab, setTab] = useState<string>(wanted === "income" || wanted === "expense" ? "transactions" : "overview");
+  const [tab, setTabOnly] = useState<string>(wanted === "income" || wanted === "expense" ? "transactions" : "overview");
+  // Changing the section closes whatever was open inside the old one (an investment).
+  const clearInner = useClearInner();
+  const setTab = (next: string) => { setTabOnly(next); clearInner(); };
   const [detail, setDetail] = useState<Detail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -114,6 +120,8 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
     router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
   }, [params, pathname, router]);
 
+  // The section joins the trail when it is not Overview, or when something is open inside it.
+  useCrumb(CRUMB_LEVEL.tab, TABS.find(([key]) => key === tab)?.[1] as string | undefined, () => setTab("overview"), tab !== "overview" || INNER_PARAMS.some((x) => params.get(x)));
   const load = useCallback(async () => {
     try {
       setDetail(await send<Detail>(`${base}/`, "GET"));

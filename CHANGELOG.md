@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.73.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console and the family web app, and publish the family app again.
+
+- The top of every page inside another one says where you are, like **Finance › Family fund › Investments**. Press any part to go there.
+- **Back** goes one step at a time. It closes what you opened last before it leaves the page, and the list is where you left it. The
+  phone's own Back and the browser's Back do the same.
+
+### Changed
+
+- In the console, opening a business, an investment or a Circle person puts it in the address, so a reload or a shared link keeps it.
+
 ## [0.72.23] - 2027-01-01
 
 ### Changed

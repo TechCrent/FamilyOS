@@ -32,6 +32,8 @@ import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { addEach, usePersonNames } from "@/lib/addMany";
 import { useRecordOpened } from "@/lib/navigation";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 
 type Row = {
   id: string; public_id: string; name: string; property_type: string; status: string; status_label: string; ownership: string;
@@ -102,6 +104,7 @@ export default function PropertyPage() {
     if (id) query.set("id", id);
     else query.delete("id");
     query.delete("tab");
+    INNER_PARAMS.forEach((x) => query.delete(x));
     const next = query.toString();
     const url = next ? `${pathname}?${next}` : pathname;
     if (id) router.push(url, { scroll: false });
@@ -282,6 +285,7 @@ export default function PropertyPage() {
         <ListDetail
           open={Boolean(recordId)}
           onBack={() => { selectProperty(null); setOpen(null); }}
+          crumb={open && open.id === recordId ? open.name : null}
           placeholder="Choose a property to see its record, tenancies and upkeep."
           list={
             <RecordList
@@ -368,6 +372,8 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
     ...(p.events?.length ? [{ id: "history", label: "History" }] : []),
   ];
   const current = sections.some((item) => item.id === section) ? section : "record";
+  // The tab joins the trail when it is not Details, or when something is open inside it.
+  useCrumb(CRUMB_LEVEL.tab, sections.find((item) => item.id === current)?.label, () => setSection("record"), current !== "record" || INNER_PARAMS.some((x) => params.get(x)));
   // The address keeps the inner section, so older links still open the right one.
   const groups = GROUPS.map((g) => ({ ...g, inside: g.has.map((id) => sections.find((x) => x.id === id)).filter((x): x is { id: string; label: string } => Boolean(x)) }))
     .filter((g) => g.inside.length);

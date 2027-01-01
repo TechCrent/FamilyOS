@@ -22,7 +22,7 @@ export default function ListingScreen() {
   const Icon = provider ? Building2 : AppWindow;
   const read = shownReviews(reviews.data || []);
   return (
-    <Screen back onRefresh={item.refresh} refreshing={item.refreshing}>
+    <Screen name={l.name} back onRefresh={item.refresh} refreshing={item.refreshing}>
       <Appear>
         <View style={{ flexDirection: "row", gap: 14, alignItems: "center" }}>
           <View style={{ width: 56, height: 56, borderRadius: 16, backgroundColor: colors["surface-2"], alignItems: "center", justifyContent: "center" }}>

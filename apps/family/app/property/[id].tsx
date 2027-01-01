@@ -17,6 +17,7 @@ import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, payme
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
+import { RecordTop } from "@/design/Trail";
 import { useRefocus } from "@/lib/useRefocus";
 import { dateProblem } from "@/lib/households";
 
@@ -140,7 +141,7 @@ export default function PropertyScreen() {
   }
 
   return (
-    <Screen
+    <Screen name={p.name}
       back
       pin={nav}
       onRefresh={async () => {
@@ -151,6 +152,7 @@ export default function PropertyScreen() {
       refreshing={refreshing}
       footer={<AreaBar pages={sections} value={current} onChange={setSection} action={approved ? { label: "Report", icon: TriangleAlert, onPress: () => setReporting(true) } : undefined} />}
     >
+      <RecordTop>
       <Title size={25}>{p.name}</Title>
       <AskAboutThis area="properties" type="Property" id={String(p.id)} />
       <View style={{ flexDirection: "row", gap: 12, marginTop: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -187,6 +189,7 @@ export default function PropertyScreen() {
           />
         </View>
       ) : null}
+      </RecordTop>
 
       {current === "about" ? (
         <>

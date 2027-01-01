@@ -113,7 +113,7 @@ export function Operations({ householdId, me, residents = [], hasProperty = true
 
   return (
     <section aria-label="Household operations" className="household-ops">
-      <SectionNav label="Household operations" sections={[
+      <SectionNav crumb={2} label="Household operations" sections={[
         { id: "running", label: "Routines" },
         { id: "meals", label: "Meals" },
         { id: "shopping", label: "Shopping" },

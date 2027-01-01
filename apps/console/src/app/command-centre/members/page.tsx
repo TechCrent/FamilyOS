@@ -296,14 +296,16 @@ export default function MembersPage() {
       />
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {info ? <Notice onDismiss={() => setInfo(null)}>{info}</Notice> : null}
-      <SectionNav label="Family sections" sections={sections} value={tab} onChange={(id) => setQuery((q) => { q.set("section", id); q.delete("id"); })} />
+      <SectionNav crumb={1} label="Family sections" sections={sections} value={tab} onChange={(id) => setQuery((q) => { q.set("section", id); q.delete("id"); })} />
 
       {tab === "directory" ? (
         <>
           <Directory ov={ov} rows={rows} filters={filters} setFilters={setFilters} />
           <ListDetail
+            crumbLevel={2}
             open={Boolean(recordId)}
             onBack={closePerson}
+            crumb={recordId ? rows.find((r) => r.person_id === recordId)?.display_name : null}
             placeholder={<MySubmissions ov={ov} />}
             list={
               <RecordList

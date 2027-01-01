@@ -16,6 +16,7 @@ import { AskHost } from "./ui/ask";
 import { StepUpDialog } from "./StepUpDialog";
 import { ToastProvider } from "./ui/Toast";
 import { AppearanceSwitch } from "./shell/AppearanceSwitch";
+import { CrumbProvider, CrumbTrail } from "./ui/Crumbs";
 import { FreshPage } from "./shell/FreshPage";
 import { Mark } from "./brand/Mark";
 import { AskPopup } from "./assistant/AskPopup";
@@ -318,6 +319,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
+      <CrumbProvider>
       <MembersProvider>
       <PeopleFilterProvider>
       <TourProvider>
@@ -404,7 +406,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </header>
-          <FreshPage page={pathname} skip={pathname.startsWith(ASK)}>{familyReady ? children : null}</FreshPage>
+          <FreshPage page={pathname} skip={pathname.startsWith(ASK)} top={<CrumbTrail />}>{familyReady ? children : null}</FreshPage>
         </div>
         {sheetOpen ? (
           <div
@@ -465,6 +467,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </TourProvider>
       </PeopleFilterProvider>
       </MembersProvider>
+      </CrumbProvider>
     </ToastProvider>
   );
 }

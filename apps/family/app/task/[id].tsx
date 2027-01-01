@@ -242,7 +242,7 @@ export default function TaskScreen() {
   ];
 
   return (
-    <Screen
+    <Screen name={d.title}
       back
       pin={nav}
       action={sheetActions.length ? { icon: MoreHorizontal, label: "More actions", onPress: () => setMenu(true) } : undefined}
