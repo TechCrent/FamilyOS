@@ -469,9 +469,17 @@ def has_emergency_access(
         starts_at__lte=at,
         expires_at__gt=at,
     )
-    if resource_id:
-        qs = qs.filter(Q(resource_id="") | Q(resource_id=str(resource_id)))
-    return qs.exists()
+    if not resource_id:
+        return qs.exists()
+    # A grant that came from a private-access request opens only what the member chose to share. Its own resource_id is
+    # blank when they were asked for a whole area, so the request decides, never the blank.
+    if qs.filter(private_access_requests__isnull=True).filter(Q(resource_id="") | Q(resource_id=str(resource_id))).exists():
+        return True
+    if not qs.filter(private_access_requests__isnull=False).exists():
+        return False
+    from .private_access import granted_object_ids
+
+    return bool(granted_object_ids(account=account, family_group=family_group, object_type=resource_type, object_ids=[resource_id]))
 
 
 def revoke_emergency_access(*, grant, actor):

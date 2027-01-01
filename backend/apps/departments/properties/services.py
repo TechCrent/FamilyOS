@@ -155,6 +155,19 @@ def get_property(*, account, family_group, property_id) -> tuple[Property, set[s
     return prop, acts
 
 
+def read_property(*, account, family_group, property_id) -> tuple[Property, set[str]]:
+    """The property to look at only: also opens for the console when the owner approved its private-access request.
+    Anything that changes a property uses get_property."""
+    try:
+        return get_property(account=account, family_group=family_group, property_id=property_id)
+    except PermissionDeniedError:
+        from apps.platform.authz.private_access import opened_for
+
+        if not opened_for(account=account, family_group=family_group, object_type="Property", object_id=property_id):
+            raise
+        return Property.objects.get(id=property_id, family_group=family_group), {"basic", "view"}
+
+
 def visible_properties(*, account, family_group):
     if not has_active_membership(person=account.person, family_group=family_group):
         return []

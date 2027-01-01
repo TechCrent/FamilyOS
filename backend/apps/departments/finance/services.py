@@ -480,7 +480,12 @@ def get_entity(account, family_group, entity_id, level="summary") -> tuple[Finan
     entity = FinancialEntity.objects.filter(id=entity_id, family_group=family_group, is_archived=False).first()
     if entity is None:
         raise PermissionDeniedError("You don't have access to this financial entity.")
-    return entity, require(account, entity, level)
+    access = require(account, entity, level)
+    if access.via_emergency and getattr(account, "is_console_holder", False):
+        from apps.platform.authz.private_access import record_private_access_use
+
+        record_private_access_use(account=account, family_group=family_group, object_type="FinancialEntity", object_ids=[entity.id])
+    return entity, access
 
 
 def visible_entities(*, account, family_group):
@@ -492,6 +497,11 @@ def visible_entities(*, account, family_group):
         family_group=family_group, requested_by=account, department="D07", resource_type="FinancialEntity",
         revoked_at__isnull=True, starts_at__lte=now, expires_at__gt=now).values_list("resource_id", flat=True))
     qs = FinancialEntity.objects.filter(family_group=family_group, is_archived=False)
+    from apps.platform.authz.private_access import granted_object_ids
+
+    # Private books a member agreed to show the console: only those, and only while the approval lasts.
+    emergency |= granted_object_ids(account=account, family_group=family_group, object_type="FinancialEntity",
+                                    object_ids=list(qs.values_list("id", flat=True))) if getattr(account, "is_console_holder", False) else set()
     family_approver = any(a.id == account.id for a in family_approvers(family_group))
     mine_to_mind = wards(account, family_group)
     kept = kept_funds(account)

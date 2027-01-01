@@ -39,13 +39,14 @@ from .presenters import (  # noqa: F401  (moved out unchanged; the assistant use
 )
 
 
-def _get(request, property_id):
+def _get(request, property_id, look=False):
     family = resolve_family_group(request)
     if svc._uuid(property_id) and Property.objects.filter(id=property_id).exclude(family_group=family).exists():
         from rest_framework.exceptions import NotFound
 
         raise NotFound("Not found.")
-    return svc.get_property(account=request.user, family_group=family, property_id=property_id)
+    load = svc.read_property if look else svc.get_property
+    return load(account=request.user, family_group=family, property_id=property_id)
 
 
 def _detail_response(request, prop, code=status.HTTP_200_OK):
@@ -114,7 +115,7 @@ class PropertyListCreateView(APIView):
 
 class PropertyDetailView(APIView):
     def get(self, request, property_id):
-        prop, acts = _get(request, property_id)
+        prop, acts = _get(request, property_id, look=True)
         return Response(detail(prop, acts, request.user))
 
     def patch(self, request, property_id):

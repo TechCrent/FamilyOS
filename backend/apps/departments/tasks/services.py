@@ -234,6 +234,19 @@ def get_task(*, account, task_id, family_group) -> Task:
     return task
 
 
+def read_task(*, account, task_id, family_group) -> Task:
+    """The task to look at only: also opens for the console when the member approved its private-access request.
+    Anything that changes a task uses get_task."""
+    try:
+        return get_task(account=account, task_id=task_id, family_group=family_group)
+    except PermissionDeniedError:
+        from apps.platform.authz.private_access import opened_for
+
+        if not opened_for(account=account, family_group=family_group, object_type="Task", object_id=task_id):
+            raise
+        return Task.objects.select_related("category", "created_by", "assignee").get(id=task_id, family_group=family_group)
+
+
 # ---- history, audit, search -------------------------------------------------------
 
 
