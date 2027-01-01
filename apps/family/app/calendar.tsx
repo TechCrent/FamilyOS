@@ -168,7 +168,7 @@ export default function CalendarScreen() {
       key={`${e.id}-${startOf(e)}`}
       icon={e.kind === "birthday" ? Cake : e.repeats ? Repeat : CalendarDays}
       title={e.busy_only ? "Busy" : e.title || "Untitled event"}
-      meta={[timeRange({ ...e, starts_at: startOf(e) }), e.location].filter(Boolean).join(" · ")}
+      meta={[timeRange({ ...e, starts_at: startOf(e) }), e.busy_only ? null : e.location].filter(Boolean).join(" · ")}
       status={e.status && e.status !== "confirmed" && e.status !== "scheduled" ? { label: e.status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), tone: e.status === "cancelled" ? "danger" : "warning" } : null}
       onPress={e.busy_only ? (e.can_free ? () => setFreeing(e) : undefined) : () => open(e)}
     />

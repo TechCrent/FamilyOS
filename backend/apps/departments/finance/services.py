@@ -34,6 +34,7 @@ from apps.platform.common.exceptions import PermissionDeniedError, ValidationPla
 from apps.platform.common.text import money_text
 
 from . import ledger, payment_rules
+from .private_names import scrub
 from .keepers import (
     answers_for,
     check_closing,
@@ -254,19 +255,24 @@ def no_longer_looked_after(account, family_group) -> set:
 
 def owner_side(entity) -> list:
     """Who hears about a personal book: its owner and, for a child's, whoever looks after their money."""
-    from .models import ChildMoneyGuardian
-
     if not entity.owner_person_id:
         return []
-    people = accounts_of(entity.owner_person)
-    people += [g.account for g in ChildMoneyGuardian.objects.filter(child_id=entity.owner_person_id, family_group=entity.family_group,
+    people = [*accounts_of(entity.owner_person), *guardians_of(entity.owner_person, entity.family_group)]
+    return list({a.id: a for a in people if a.is_active}.values())
+
+
+def guardians_of(child, family_group) -> list:
+    """The accounts that look after this child's money and private things."""
+    from .models import ChildMoneyGuardian
+
+    people = [g.account for g in ChildMoneyGuardian.objects.filter(child_id=child.id, family_group=family_group,
                                                                     ended_at__isnull=True).select_related("account__person")
-               if entity.owner_person_id in wards(g.account, entity.family_group)]
+               if child.id in wards(g.account, family_group)]
     from apps.platform.authz.models import DelegatedAuthority
 
-    for d in DelegatedAuthority.objects.filter(represented_id=entity.owner_person_id, family_group=entity.family_group,
+    for d in DelegatedAuthority.objects.filter(represented_id=child.id, family_group=family_group,
                                                status=DelegatedAuthority.Status.APPROVED).select_related("representative"):
-        people += [a for a in accounts_of(d.representative) if entity.owner_person_id in wards(a, entity.family_group)]
+        people += [a for a in accounts_of(d.representative) if child.id in wards(a, family_group)]
     return list({a.id: a for a in people if a.is_active}.values())
 
 
@@ -681,7 +687,8 @@ def remove_family_approver(*, actor, family_group, row: FamilyFinanceApprover, r
 
 
 def create_financial_entity(*, account, family_group, name, entity_type, description="", primary_currency="",
-                            owner_person=None, purpose="", restricted=False) -> FinancialEntity:
+                            owner_person=None, purpose="", restricted=False, place_owner=None) -> FinancialEntity:
+    """`place_owner`: whose the private business or property is that this book is made for (area_money checks it is theirs to do)."""
     _member(account, family_group)
     name = (name or "").strip()
     if not name:
@@ -696,6 +703,8 @@ def create_financial_entity(*, account, family_group, name, entity_type, descrip
             owner_person = account.person
         elif owner_person.id not in wards(account, family_group):
             raise PermissionDeniedError("You can only set up a book for yourself, or for a child whose money you look after.")
+    elif place_owner is not None and kind in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY):
+        owner_person = place_owner
     else:
         owner_person = None
         if not has_permission(account=account, family_group=family_group, permission_code=PERM_CREATE_COLLECTIVE):
@@ -2478,7 +2487,7 @@ def request_dict(req, account) -> dict:
     return {
         "id": str(req.id), "reference": req.reference, "entity_id": str(req.entity_id), "entity": req.entity.name,
         "status": req.status, "status_label": req.get_status_display(),
-        "amount": None if hide else str(req.amount), "currency": req.currency, "description": req.description,
+        "amount": None if hide else str(req.amount), "currency": req.currency, "description": scrub(req.description, account, req.entity.family_group),
         "needed_by": str(req.needed_by) if req.needed_by else None,
         "requester": {"id": str(req.requester_id), "name": name_of(req.requester)} if req.requester_id else None,
         "mine": req.requester_id == account.id,
@@ -2534,8 +2543,8 @@ def requests_to_act(*, account, family_group) -> list:
 
 def claimable_entities(*, account, family_group):
     """Collective entities a member can claim from: names only, no figures."""
-    return FinancialEntity.objects.filter(family_group=family_group, is_archived=False, status=FinancialEntity.Status.ACTIVE).exclude(
-        entity_type=FinancialEntity.EntityType.PERSON)
+    return FinancialEntity.objects.filter(family_group=family_group, is_archived=False, status=FinancialEntity.Status.ACTIVE,
+                                          owner_person__isnull=True).exclude(entity_type=FinancialEntity.EntityType.PERSON)
 
 
 def submit_claim(*, actor, entity, category_id, amount, spent_on, description, receipt_document_id=None) -> ExpenseClaim:
@@ -3028,7 +3037,8 @@ def my_finance(*, account, family_group) -> dict:
 def waiting_dict(tx, account) -> dict:
     return {"id": str(tx.id), "reference": tx.reference, "entity_id": str(tx.entity_id), "fund": tx.entity.name, "kind": tx.kind,
             "kind_label": tx.get_kind_display(), "amount": str(tx.to_amount if tx.to_amount is not None else tx.amount),
-            "currency": tx.to_account.currency if tx.to_account_id else tx.currency, "date": str(tx.date), "description": tx.description,
+            "currency": tx.to_account.currency if tx.to_account_id else tx.currency, "date": str(tx.date),
+            "description": scrub(tx.description, account, tx.entity.family_group),
             "counterparty": tx.counterparty, "account": place_label(tx.account),
             "to_account": place_label(tx.to_account) if tx.to_account_id else None,
             "by": name_of_keeper(tx.created_by) if tx.created_by_id else None, "actions": tx_actions(account, tx)}

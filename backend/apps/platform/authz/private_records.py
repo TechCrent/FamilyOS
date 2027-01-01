@@ -65,7 +65,14 @@ def _finance(subject, fg):
 def _property(subject, fg):
     from apps.departments.properties.models import Property
 
-    return Property.objects.filter(family_group=fg, owner_person=subject), "name", "created_at"
+    # Private ones only: a family property can name a claimed owner, and it is not private.
+    return Property.objects.filter(family_group=fg, owner_person=subject, ownership="individual", is_archived=False), "name", "created_at"
+
+
+def _business(subject, fg):
+    from apps.departments.businesses.models import Business
+
+    return Business.objects.filter(family_group=fg, owner_person=subject, ownership="private", is_archived=False), "name", "created_at"
 
 
 def _contact(subject, fg):
@@ -89,6 +96,7 @@ OWNED = {
     "Enrolment": _enrolment,
     "FinancialEntity": _finance,
     "Property": _property,
+    "Business": _business,
     "ContactRecord": _contact,
 }
 

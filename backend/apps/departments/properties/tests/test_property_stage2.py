@@ -57,7 +57,8 @@ def ppl(family_group):
 
 def _family_house(ppl, family_group, **kw):
     prop = ps.propose_property(account=ppl["kofi"], family_group=family_group, name="East Legon House", city="Accra", **kw)
-    ps.review_registration(account=ppl["admin"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["admin"], prop=prop, decision="approve")
     return prop
 
 
@@ -65,7 +66,8 @@ def _family_house(ppl, family_group, **kw):
 def test_a_hidden_propertys_inspection_is_invisible_to_a_non_grantee(family_group, ppl):
     prop = ps.propose_property(account=ppl["ama"], family_group=family_group, name="Ama's plot", ownership="individual",
                                property_type="land")
-    ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
     contractor = ps.register_contractor(account=ppl["ama"], family_group=family_group, name="Kofi Build", trade="mason",
                                         username="kofi")
     inspection = ps.schedule_inspection(account=ppl["ama"], prop=prop, purpose="Boundary check", timing="one_off",
@@ -202,3 +204,29 @@ def test_another_family_gets_404(family_group, other_family, ppl):
     assert outsider.post(f"/api/v1/properties/{prop.id}/inspections/", {"purpose": "Look", "timing": "one_off"},
                          format="json").status_code == 404
     assert outsider.get("/api/v1/properties/").json() == []
+
+
+@pytest.mark.django_db
+def test_a_fund_others_approve_never_learns_the_name_of_a_private_property(family_group, ppl):
+    from apps.departments.finance import services as fin
+    from apps.departments.finance.models import FinancialAccessGrant, PaymentRequest
+    from apps.departments.properties.models import Property
+    from apps.platform.notifications.models import Notification
+
+    prop = Property.objects.create(family_group=family_group, name="Hidden Flat", ownership="individual", owner_person=ppl["admin"].person,
+                                   review_status="approved", status="active")
+    tenancy = ps.create_tenancy(account=ppl["admin"], prop=prop, tenant_name="A tenant", rent_amount="1500", frequency="monthly",
+                                starts_on=timezone.localdate() - datetime.timedelta(days=40))
+    ps.change_tenancy(account=ppl["admin"], tenancy=tenancy, action="activate")
+    shared = fin.create_financial_entity(account=ppl["admin"], family_group=family_group, name="Family fund", entity_type="person")
+    account = fin.add_account(actor=ppl["admin"], entity=shared, name="Cash", account_type="cash")
+    FinancialAccessGrant.objects.create(entity=shared, account=ppl["admin"], access_level="manage")
+    FinancialAccessGrant.objects.create(entity=shared, account=ppl["esi"], access_level="approve")
+    shared.entity_type, shared.owner_person = "family_fund", None  # a fund the family shares
+    shared.save()
+    charge = ps.request_rent_payment(account=ppl["admin"], charge=tenancy.charges.order_by("due_on").first(), entity_id=shared.id,
+                                     from_account_id=account.id)
+    payment = PaymentRequest.objects.get(id=charge.payment_id)
+    assert payment.payee == "a private property" and "Hidden Flat" not in payment.description
+    told = Notification.objects.filter(recipient=ppl["esi"])
+    assert told.exists() and not [n for n in told if "Hidden Flat" in f"{n.title} {n.body}"]

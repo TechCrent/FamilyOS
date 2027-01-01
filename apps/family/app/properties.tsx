@@ -9,7 +9,11 @@ import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
 import { COUNTRIES, HOME_COUNTRY } from "@/lib/choices";
 import { labelFor } from "@/lib/format";
-import { OWNERSHIP, ownershipWords, PROPERTY_TYPES, type Job, type Property, type PropertyRow } from "@/lib/property";
+import { ownershipWords, PROPERTY_TYPES, type Job, type Property, type PropertyRow } from "@/lib/property";
+import { placeMeta, registerPayload } from "@/lib/place";
+import type { BusinessRow } from "@/lib/business";
+import { MoreOptions } from "@/design/MoreOptions";
+import { PlaceChoice } from "@/design/PlaceParts";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
@@ -26,11 +30,20 @@ export default function PropertiesScreen() {
   const rows = list.data || [];
   const jobs = jobList.data || [];
 
-  // Register a property (same payload as the console). Registering doesn't establish ownership.
+  // Register a property: first Private or Family, then the form. A family one is reviewed; registering doesn't establish ownership.
   const [open, setOpen] = useState(false);
+  const [choosing, setChoosing] = useState(false);
+  const [choice, setChoice] = useState<"private" | "family">("family");
+  // A guardian may register a private one for a child they look after.
+  const wards = useApi<{ child: { id: string; name: string } }[]>(open && choice === "private" ? "/finance/children/" : null);
+  const [forWhom, setForWhom] = useState("");
+  // Under Family: the family owns it, or a business does (a private business's property follows it).
+  const [ownerKind, setOwnerKind] = useState<"family" | "business">("family");
+  const [businessId, setBusinessId] = useState("");
+  const businesses = useApi<BusinessRow[]>(open && choice === "family" && ownerKind === "business" ? "/businesses/" : null);
+  const mine = (businesses.data || []).filter((b) => b.my_access.includes("owner") || b.my_access.includes("manage"));
   const [name, setName] = useState("");
   const [type, setType] = useState<string>("residential");
-  const [ownership, setOwnership] = useState<string>("collective");
   const [city, setCity] = useState("");
   const [country, setCountry] = useState(HOME_COUNTRY);
   const [address, setAddress] = useState("");
@@ -43,7 +56,9 @@ export default function PropertiesScreen() {
   function start() {
     setName("");
     setType("residential");
-    setOwnership("collective");
+    setForWhom("");
+    setOwnerKind("family");
+    setBusinessId("");
     setCity("");
     setCountry(HOME_COUNTRY);
     setAddress("");
@@ -51,23 +66,24 @@ export default function PropertiesScreen() {
     setDescription("");
     setFormError(null);
     setDuplicate(null);
-    setOpen(true);
+    setChoosing(true);
   }
 
   async function submit(confirmDuplicate: boolean) {
     if (!name.trim()) return setFormError("Give the property a name.");
+    if (choice === "family" && ownerKind === "business" && !businessId) return setFormError("Choose the business.");
     setBusy(true);
     setFormError(null);
     try {
       const made = await call<Property>("/properties/", {
         method: "POST",
-        body: JSON.stringify({
-          name: name.trim(), property_type: type, ownership, city: city.trim(), country: country.trim(),
+        body: JSON.stringify(registerPayload(choice, {
+          name: name.trim(), property_type: type, ownership: choice === "private" ? "individual" : ownerKind === "business" ? "business" : "collective", ...(choice === "family" && ownerKind === "business" ? { business_id: businessId } : {}), city: city.trim(), country: country.trim(),
           address_line: address.trim(), title_reference: titleRef.trim(), description: description.trim(), confirm_duplicate: confirmDuplicate,
-        }),
+        }, forWhom)),
       });
       setOpen(false);
-      toast("Submitted for review.");
+      toast(choice === "private" ? "Registered. It is private." : "Submitted for review.");
       void list.reload();
       if (made?.id) router.push({ pathname: "/property/[id]", params: { id: made.id } });
     } catch (err) {
@@ -110,7 +126,7 @@ export default function PropertiesScreen() {
               key={p.id}
               icon={Building2}
               tour="property.first" title={p.name}
-              meta={[labelFor(p.property_type), p.city || null, p.ownership === "individual" && p.owner ? `owned by ${p.owner}` : ownershipWords(p.ownership)].filter(Boolean).join(" · ")}
+              meta={p.ownership_choice ? placeMeta(p, [labelFor(p.property_type), p.city || null]) : [labelFor(p.property_type), p.city || null, p.ownership === "individual" && p.owner ? `owned by ${p.owner}` : ownershipWords(p.ownership)].filter(Boolean).join(" · ")}
               status={p.review_status !== "approved" ? { label: labelFor(p.review_status), tone: "warning" } : null}
               onPress={() => router.push({ pathname: "/property/[id]", params: { id: p.id } })}
             />
@@ -121,22 +137,29 @@ export default function PropertiesScreen() {
         <Empty icon={Building2}>No property you can see.</Empty>
       ) : null}
 
-      <Sheet open={open} title="Register a property" onClose={() => setOpen(false)}>
-        <Body tone="secondary" style={{ marginBottom: 12 }}>Registering doesn't establish ownership; someone else reviews and verifies it.</Body>
-        <TextField label="Property name" value={name} onChangeText={setName} />
-        <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 13, marginBottom: 6 }}>Type</Text>
-        <Chips label="Type" value={type} options={PROPERTY_TYPES.map((t) => ({ id: t, label: labelFor(t) }))} onChange={setType} />
-        <View style={{ height: 16 }} />
-        <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 13, marginBottom: 6 }}>Who owns it</Text>
-        <Segmented label="Who owns it" value={ownership} onChange={setOwnership} options={OWNERSHIP.map((o) => ({ id: o.id, label: o.label }))} />
-        <View style={{ height: 16 }} />
-        <TextField label="Town or city" value={city} onChangeText={setCity} />
-        <Meta style={{ marginBottom: 6 }}>Country</Meta>
-        <Dropdown label="Country" value={country} onChange={setCountry} options={COUNTRIES.map((c) => ({ id: c.value, label: c.label }))} />
-        <View style={{ height: 16 }} />
-        <TextField label="Address" value={address} onChangeText={setAddress} />
-        <TextField label="Title or registry reference" value={titleRef} onChangeText={setTitleRef} />
-        <TextField label="Description" value={description} onChangeText={setDescription} multiline style={{ minHeight: 72, textAlignVertical: "top" }} error={formError} />
+      <PlaceChoice open={choosing} noun="property" onClose={() => setChoosing(false)} onPick={(c) => { setChoice(c); setChoosing(false); setOpen(true); }} />
+      <Sheet open={open} title={choice === "private" ? "Register a private property" : "Register a family property"} onClose={() => setOpen(false)}>
+        <Body tone="secondary" style={{ marginBottom: 12 }}>{choice === "private" ? "Only you see it. Nobody has to approve it." : "Registering doesn't establish ownership; someone else reviews and verifies it."}</Body>
+        <TextField label="Property name" value={name} onChangeText={setName} error={formError} />
+        {choice === "family" ? (
+          <>
+            <Meta style={{ marginBottom: 6 }}>Who owns it?</Meta>
+            <Segmented label="Who owns it?" value={ownerKind} onChange={setOwnerKind} options={[{ id: "family", label: "The family" }, { id: "business", label: "A business" }]} />
+            {ownerKind === "business" ? (
+              <View style={{ marginTop: 10 }}>
+                {mine.length || businesses.loading ? <Dropdown label="Which business?" value={businessId} onChange={setBusinessId} options={mine.map((b) => ({ id: b.id, label: b.name }))} /> : <Meta>You don't run a business yet.</Meta>}
+              </View>
+            ) : null}
+            <View style={{ height: 16 }} />
+          </>
+        ) : null}
+        {choice === "private" && (wards.data || []).length ? (
+          <>
+            <Meta style={{ marginBottom: 6 }}>Who is it for?</Meta>
+            <Dropdown label="Who is it for?" value={forWhom} onChange={setForWhom} options={[{ id: "", label: "Me" }, ...(wards.data || []).map((w) => ({ id: w.child.id, label: w.child.name }))]} />
+            <View style={{ height: 16 }} />
+          </>
+        ) : null}
         {duplicate ? (
           <Card style={{ marginBottom: 12 }}>
             <View style={{ padding: 14, gap: 10 }}>
@@ -145,7 +168,20 @@ export default function PropertiesScreen() {
             </View>
           </Card>
         ) : null}
-        <PrimaryButton label="Submit for review" busy={busy} onPress={() => void submit(false)} />
+        <MoreOptions label="More">
+          <Text style={{ color: colors["text-secondary"], fontFamily: FONT.strong, fontSize: 13, marginBottom: 6, marginTop: 8 }}>Type</Text>
+          <Chips label="Type" value={type} options={PROPERTY_TYPES.map((t) => ({ id: t, label: labelFor(t) }))} onChange={setType} />
+          <View style={{ height: 16 }} />
+          <TextField label="Town or city" value={city} onChangeText={setCity} />
+          <Meta style={{ marginBottom: 6 }}>Country</Meta>
+          <Dropdown label="Country" value={country} onChange={setCountry} options={COUNTRIES.map((c) => ({ id: c.value, label: c.label }))} />
+          <View style={{ height: 16 }} />
+          <TextField label="Address" value={address} onChangeText={setAddress} />
+          <TextField label="Title or registry reference" value={titleRef} onChangeText={setTitleRef} />
+          <TextField label="Description" value={description} onChangeText={setDescription} multiline style={{ minHeight: 72, textAlignVertical: "top" }} />
+        </MoreOptions>
+        <View style={{ height: 12 }} />
+        <PrimaryButton label={choice === "private" ? "Register it" : "Submit for review"} busy={busy} onPress={() => void submit(false)} />
       </Sheet>
     </Screen>
   );

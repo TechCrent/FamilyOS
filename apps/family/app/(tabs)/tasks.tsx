@@ -223,6 +223,7 @@ function TasksScreen() {
         <TextField label="Description (optional)" value={description} onChangeText={setDescription} placeholder="Anything they need to know" multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
         <Meta style={{ marginBottom: 6 }}>Owned by</Meta>
         <Segmented label="Owned by" value={owner} onChange={setOwner} options={[{ id: "personal", label: "Me" }, { id: "family", label: "The family" }]} />
+        {owner === "personal" ? <Meta style={{ marginTop: 6 }}>Only you can see it, and anyone you add.</Meta> : null}
         {owner === "family" ? <Meta style={{ marginTop: 6 }}>A proposal unless you manage family tasks.</Meta> : null}
         <Meta style={{ marginTop: 16, marginBottom: 2 }}>Due</Meta>
         <Chips label="Due" value={due} onChange={setDue} options={DUES} />

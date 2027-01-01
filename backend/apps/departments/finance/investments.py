@@ -97,7 +97,7 @@ def _console(actor) -> bool:
 
 def is_shared_book(entity: FinancialEntity) -> bool:
     """Family investments live in any book that isn't one person's own (§5)."""
-    return entity.entity_type != FinancialEntity.EntityType.PERSON
+    return not entity.is_personal
 
 
 # --- who sees what ----------------------------------------------------------------------------
@@ -152,7 +152,7 @@ def tagged_investments(account, family_group):
     pid = getattr(account, "person_id", None)
     if not pid:
         return Investment.objects.none()
-    mine = Q(entity__owner_person_id=pid) | ~Q(entity__entity_type=FinancialEntity.EntityType.PERSON)
+    mine = Q(entity__owner_person_id=pid) | (~Q(entity__entity_type=FinancialEntity.EntityType.PERSON) & Q(entity__owner_person__isnull=True))
     return Investment.objects.filter(mine, investors__person_id=pid, entity__family_group=family_group, entity__is_archived=False) \
         .select_related("entity").distinct().order_by("-invested_on", "-created_at", "id")
 
@@ -542,7 +542,7 @@ def _investors(entity, rows, principal: Decimal | None = None, check: bool = Tru
         person = Person.objects.filter(id=pid).first()
         if person is None or not has_active_membership(person=person, family_group=entity.family_group):
             raise ValidationPlatformError("Tag family members only.")
-        if entity.entity_type == FinancialEntity.EntityType.PERSON and person.id != entity.owner_person_id:
+        if entity.is_personal and person.id != entity.owner_person_id:
             raise ValidationPlatformError("A personal book's investments are its owner's; record shared ones in a family fund.")
         seen.add(pid)
         amount = _decimal(row.get("amount"), "their amount", low=Decimal("0"), high=Decimal("1e14"))

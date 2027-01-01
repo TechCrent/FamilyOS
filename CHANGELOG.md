@@ -5,6 +5,38 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.81.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- A business or a property is **private** or **family**, and you choose when you register it. Nobody approves a private one, and nobody else
+  sees it: not the rest of the family, not administrators, not the console. Only its owner and the people they add do. A property that
+  belongs to a business follows that business.
+- Ask to make a private one a family one, to make a family one private, or to delete one. The page says first who will answer and what
+  happens. Deleting a family one needs the console and one other adult. If you are the only adult, it goes ahead after 7 days unless you
+  call it off.
+- **Recently deleted** in Finance brings back a business or a property for 30 days.
+- Shares with proof that the people named confirm, and roles that say who looks after something.
+- The small *i* beside each choice says what it means, with an example.
+- A new guide: [Businesses and properties](docs/businesses-and-properties.md).
+
+### Changed
+
+- A property one person owns is private now. One that was still waiting for approval is approved. Businesses registered earlier ask whoever
+  runs them to choose.
+- In a private book, its owner corrects and deletes alone. Requests about private money that were waiting for someone else are closed, and
+  the owner is told.
+- Pages of a business or property that don't fit in the bar, and actions you seldom need, are under **More**.
+- Registering asks for the name first. The other details are optional.
+- **Operations → Phone apps** says when a version is still waiting for its 32-bit or 64-bit file.
+
+### Security
+
+- Warnings about a name that is already taken, lines in money records and the log no longer give away that someone else's private business or
+  property exists.
+
 ## [0.80.0] - 2027-01-01
 
 ### Added

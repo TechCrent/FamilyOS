@@ -90,6 +90,10 @@ class Business(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     review_note = models.TextField(blank=True)
     modules = models.JSONField(default=list, blank=True, help_text="Active modules; disabling keeps the records (§2.3).")
     finance_entity_id = models.UUIDField(null=True, blank=True, help_text="Its D07 ledger.")
+    # Blank: registered before this was asked, so it keeps the behaviour it had until someone chooses.
+    ownership = models.CharField(max_length=8, blank=True, default="", choices=[("private", "Private"), ("family", "Family")])
+    owner_person = models.ForeignKey("identity.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="owned_businesses",
+                                     help_text="For a private business: whose it is.")
 
     class Meta:
         verbose_name_plural = "businesses"

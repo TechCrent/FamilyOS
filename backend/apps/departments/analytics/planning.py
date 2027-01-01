@@ -182,7 +182,11 @@ def data_quality(*, account, family_group) -> list[dict]:
     if _perm(account, family_group, "d05.property.administer"):
         from apps.departments.properties.models import Property
 
-        props = Property.objects.filter(family_group=family_group, is_archived=False)
+        from apps.departments.properties.services import visible_properties
+
+        # Only properties this person may see: a private one is never counted for someone else.
+        props = Property.objects.filter(id__in=[p.id for p, _ in visible_properties(account=account, family_group=family_group)],
+                                        is_archived=False)
         add("Property", "Properties with no valuation", props.filter(valuations__isnull=True).count(), "properties")
         # Documents attach to a property through the older property link or the Documents area's own link.
         from apps.departments.documents.models import DocumentLink

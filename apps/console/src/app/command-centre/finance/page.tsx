@@ -26,6 +26,7 @@ import { InvestmentsOverview } from "./investments";
 import { PermissionsPage } from "./permissions";
 import { FinanceTotals } from "./totals";
 import { ChangesPanel } from "./changes";
+import { DeletedPlaces } from "@/components/place/PlaceLists";
 import { MoneyHistory } from "./MoneyHistory";
 import { FamilyDebtPage } from "./familyDebt";
 import { groupOfBook } from "./areaMoney";
@@ -211,6 +212,7 @@ export default function FinancePage() {
         })}
       </section>
       <ChangesPanel deleted onChanged={() => void load()} />
+      <DeletedPlaces />
       </> : null}
     </div>
   );

@@ -40,6 +40,9 @@ from apps.platform.identity.models import UserAccount
 
 from apps.departments.businesses import reviewing
 
+from apps.departments.businesses.privacy import owner_authority
+
+from . import privacy as pv
 from .models import (
     Contractor,
     ContractorEngagement,
@@ -95,17 +98,35 @@ def _who(account, fg) -> dict:
     return {"member": member, "admin": member and _perm(account, fg, PERM_ADMIN), "verify": member and _perm(account, fg, PERM_VERIFY)}
 
 
+def _private_actions(account, prop) -> set[str]:
+    """A private property is checked first and alone: its owner has everything; people the owner added (grants, the managers
+    of its private business) keep exactly what they were given; nobody else, not the console and not any role, learns it exists.
+    No review or claim rule applies."""
+    from apps.departments.businesses.privacy import owner_authority
+
+    standing = owner_authority(account, pv.owner_of(prop), prop.family_group)
+    if standing in ("owner", "guardian"):
+        return set(ALL)
+    if prop.ownership == Property.Ownership.BUSINESS and prop.business_id and _business_manager(account, prop.business_id):
+        return set(ALL)
+    acts: set[str] = {"basic"} if standing == "child" else set()  # under 18: that it exists, not its amounts
+    for g in active_grants(prop, account):
+        acts |= {"basic", "view", *[a for a in g.actions if a in ACTIONS]}
+    return acts
+
+
 def actions_for(account, prop: Property, who: dict | None = None) -> set[str]:
     fg = prop.family_group
     who = who or _who(account, fg)
     if not who["member"]:
         return set()
+    if pv.is_private(prop):
+        return _private_actions(account, prop)
     acts: set[str] = set()
     admin = who["admin"]
-    is_owner = prop.ownership == Property.Ownership.INDIVIDUAL and prop.owner_person_id == account.person_id
     pending = prop.review_status in (R.PENDING, R.NEEDS_INFORMATION)
-    if is_owner or (admin and prop.ownership != Property.Ownership.INDIVIDUAL):
-        return set(ALL) | ({"review"} if pending and not is_owner and _may_review(account, prop)[0] else set())
+    if admin:
+        return set(ALL) | ({"review"} if pending and _may_review(account, prop)[0] else set())
     if prop.ownership == Property.Ownership.BUSINESS:
         if prop.proposed_by_id == account.id:
             acts |= {"basic", "view"}
@@ -142,8 +163,20 @@ def _may_review(account, prop) -> tuple[bool, str]:
 
 def owner_alone(account, prop) -> bool:
     """The owner of a private (individual) property, deciding on their own money and repairs: nobody else is needed."""
-    return bool(prop.ownership == Property.Ownership.INDIVIDUAL and prop.owner_person_id
-                and prop.owner_person_id == getattr(account, "person_id", None) and not getattr(account, "is_console_holder", False))
+    owner = pv.owner_of(prop)
+    return bool(owner is not None and owner.id == getattr(account, "person_id", None) and not getattr(account, "is_console_holder", False))
+
+
+def decides_alone(account, prop) -> str:
+    """Why nobody else is needed for rent and repairs of a private property, as a note for its history; "" when someone else is:
+    the owner, or whoever looks after a child who owns it."""
+    if not pv.is_private(prop):
+        return ""
+    if owner_alone(account, prop):
+        return "owner alone"
+    if owner_authority(account, pv.owner_of(prop), prop.family_group) == "guardian":
+        return "guardian alone"
+    return ""
 
 
 def _business_manager(account, business_id) -> bool:
@@ -217,8 +250,9 @@ def _uuid(value) -> bool:
 def _owners(prop) -> list:
     """People holding the owner's authority, for notifications: the owner of a private property; for family or business
     property everyone who can administer properties now (the console included), and the business's managers."""
-    if prop.ownership == Property.Ownership.INDIVIDUAL:
-        acc = getattr(prop.owner_person, "account", None) if prop.owner_person_id else None
+    if pv.is_private(prop):
+        owner = pv.owner_of(prop)
+        acc = getattr(owner, "account", None) if owner is not None else None
         return [acc] if acc is not None and acc.is_active else []
     from apps.platform.authz.audience import accounts_with_permission
 
@@ -286,12 +320,17 @@ DETAIL_FIELDS = ("description", "country", "region", "district", "city", "locali
                  "parcel_reference", "acquisition_method", "condition", "area_unit")
 
 
-def find_duplicates(family_group, name, city="", title_reference="", exclude=None):
+def find_duplicates(family_group, name, city="", title_reference="", exclude=None, account=None):
+    """Properties that look like this one. A private one is counted only when `account` may see it, so a warning never says
+    that someone else's private property exists (with no account given, private ones are left out)."""
     q = Q(name__iexact=(name or "").strip(), city__iexact=(city or "").strip())
     if (title_reference or "").strip():
         q |= Q(title_reference__iexact=title_reference.strip())
     qs = Property.objects.filter(family_group=family_group, is_archived=False).filter(q).exclude(status=P.REJECTED)
-    return qs.exclude(id=exclude.id) if exclude else qs
+    if exclude is not None:
+        qs = qs.exclude(id=exclude.id)
+    found = [p for p in qs if not pv.is_private(p) or (account is not None and "basic" in actions_for(account, p))]
+    return Property.objects.filter(id__in=[p.id for p in found])
 
 
 def propose_property(*, account, family_group, name: str, confirm_duplicate=False, **fields) -> Property:
@@ -300,13 +339,16 @@ def propose_property(*, account, family_group, name: str, confirm_duplicate=Fals
     name = (name or "").strip()
     if not name:
         raise ValidationPlatformError("name is required.")
-    ownership = fields.get("ownership") or Property.Ownership.COLLECTIVE
+    choice = {"private": Property.Ownership.INDIVIDUAL, "family": Property.Ownership.COLLECTIVE, "business": Property.Ownership.BUSINESS}
+    if fields.get("ownership_choice") and fields["ownership_choice"] not in choice:
+        raise ValidationPlatformError("Say whether it is private, a family property or a business's.")
+    ownership = choice.get(fields.get("ownership_choice")) or fields.get("ownership") or Property.Ownership.COLLECTIVE
     if ownership not in Property.Ownership.values:
         raise ValidationPlatformError("Say who owns it: an individual, the family, or a business.")
     ptype = fields.get("property_type") or Property.PropertyType.RESIDENTIAL
     if ptype not in Property.PropertyType.values:
         raise ValidationPlatformError("Unknown property type.")
-    if not confirm_duplicate and find_duplicates(family_group, name, fields.get("city"), fields.get("title_reference")).exists():
+    if not confirm_duplicate and find_duplicates(family_group, name, fields.get("city"), fields.get("title_reference"), account=account).exists():
         err = ValidationPlatformError("A property with this name and town, or this title reference, is already registered. "
                                       "Check it isn't the same one; confirm to register it anyway.")
         err.code = "possible_duplicate"
@@ -330,8 +372,15 @@ def propose_property(*, account, family_group, name: str, confirm_duplicate=Fals
             owner_account = getattr(owner_person, "account", None)
             if owner_account is None or getattr(owner_account, "is_console_holder", False) or is_minor(owner_person):
                 raise ValidationPlatformError("The owner must be an adult family member with an account.")
-    prop = Property(family_group=family_group, name=name, property_type=ptype, status=P.PROPOSED, ownership=ownership,
-                    owner_person=owner_person, proposed_by=account, review_status=R.PENDING, business_id=business_id)
+        elif owner_authority(account, owner_person, family_group) not in ("owner", "guardian"):
+            raise ValidationPlatformError("You can register a private property for yourself, or for a child you look after.")
+    from apps.departments.businesses.models import Business
+
+    biz = Business.objects.filter(id=business_id).first() if business_id else None
+    private = ownership == Property.Ownership.INDIVIDUAL or bool(biz is not None and biz.ownership == "private")
+    prop = Property(family_group=family_group, name=name, property_type=ptype, ownership=ownership, owner_person=owner_person,
+                    proposed_by=account, business_id=business_id,
+                    status=P.ACTIVE if private else P.PROPOSED, review_status=R.APPROVED if private else R.PENDING)
     for f in DETAIL_FIELDS:
         if fields.get(f):
             setattr(prop, f, str(fields[f]).strip())
@@ -342,10 +391,16 @@ def propose_property(*, account, family_group, name: str, confirm_duplicate=Fals
             except InvalidOperation as exc:
                 raise ValidationPlatformError(f"{f.replace('_', ' ').capitalize()} must be a number.") from exc
     prop.acquired_on = _date(fields.get("acquired_on"), "acquisition date", required=False)
+    from . import places_flow
+
     with transaction.atomic():
         prop.save()
-        _event(prop, account, "proposed", "Submitted for review. This does not establish ownership.", "", P.PROPOSED)
-    _notify(reviewing.one_per_person(_may_review_list(prop)), prop, f"Property registration to review: {prop.public_id}")
+        if private:
+            _event(prop, account, "registered_private", "Registered as private. Nobody needs to approve it.", "", P.ACTIVE)
+        else:
+            _event(prop, account, "proposed", "Submitted for review. This does not establish ownership.", "", P.PROPOSED)
+            if reviewing.reviewers(family_group, REVIEW_CODES, allow_adult=True, **_review_parties(prop))[1] != reviewing.CONSOLE_ALONE:
+                places_flow.ask_register(prop, account)
     if owner_person is not None and owner_person.id != account.person_id and getattr(owner_person, "account", None) is not None:
         _notify([owner_person.account], prop, f"{prop.name} was registered for you.")
     if ownership == Property.Ownership.COLLECTIVE:
@@ -361,6 +416,9 @@ def _may_review_list(prop) -> list:
 
 
 def review_registration(*, account, prop, decision: str, note="") -> Property:
+    from . import places_flow
+
+    places_flow.sync_review(prop)
     if prop.review_status in (R.APPROVED, R.REJECTED):
         raise ValidationPlatformError("Already decided.")
     if reviewing.is_party(account, **_review_parties(prop)):
@@ -374,23 +432,10 @@ def review_registration(*, account, prop, decision: str, note="") -> Property:
         raise ValidationPlatformError("This is waiting for the sender to add what you asked for. You can reject it, or wait until it is sent back.")
     if decision != "approve" and not (note or "").strip():
         raise ValidationPlatformError("Say why.")
-    if mode == reviewing.CONSOLE_ALONE:
-        note = f"{(note or '').strip()} {reviewing.NO_ONE_ELSE}".strip()
-    before = prop.status
-    if decision == "approve":
-        prop.review_status, prop.status = R.APPROVED, (P.ACTIVE if prop.status in (P.PROPOSED, P.UNDER_REVIEW) else prop.status)
-    elif decision == "reject":
-        prop.review_status, prop.status = R.REJECTED, P.REJECTED
-    else:
-        prop.review_status = R.NEEDS_INFORMATION
-    prop.reviewed_by, prop.review_note = account, (note or "").strip()
-    prop.save()
-    _event(prop, account, f"registration_{decision}", note, before, prop.status)
-    # Plain words with the property's name.
-    said = {"approve": "was approved", "reject": "was not approved", "needs_information": "needs more information"}.get(decision, decision.replace("_", " "))
-    _notify([prop.proposed_by], prop, f"Your registration of {prop.name} {said}.")
-    if prop.owner_person_id and getattr(prop.owner_person, "account", None) is not None and prop.owner_person_id != prop.proposed_by.person_id:
-        _notify([prop.owner_person.account], prop, f"The registration of {prop.name} {said}.")
+    from . import places_flow
+
+    places_flow.decide_registration(prop, account, decision, (note or "").strip())
+    prop.refresh_from_db()
     return prop
 
 
@@ -399,10 +444,11 @@ def resubmit(*, account, prop, note: str) -> Property:
         raise ValidationPlatformError("Only a registration waiting for more information can be resubmitted, by its submitter.")
     if not (note or "").strip():
         raise ValidationPlatformError("Say what you added or changed.")
-    prop.review_status = R.PENDING
-    prop.save(update_fields=["review_status", "updated_at"])
+    from . import places_flow
+
+    places_flow.resubmit_registration(prop, account, note)
     _event(prop, account, "resubmitted", note)
-    _notify(reviewing.one_per_person(_may_review_list(prop)), prop, f"Property registration sent back to review: {prop.public_id}")
+    prop.refresh_from_db()
     return prop
 
 
@@ -411,20 +457,20 @@ def update_property(*, account, prop, changes: dict) -> Property:
     own_pending = prop.proposed_by_id == account.id and prop.review_status in (R.PENDING, R.NEEDS_INFORMATION)
     if "edit" not in acts and not own_pending:
         raise PermissionDeniedError("You can't edit this property.")
-    changed = []
+    before = {f: getattr(prop, f) for f in (*DETAIL_FIELDS, "name", "maintenance_limit")}
     for f in (*DETAIL_FIELDS, "name"):
         if f in changes:
             setattr(prop, f, str(changes[f] or "").strip())
-            changed.append(f)
     if not prop.name:
         raise ValidationPlatformError("name is required.")
     if "maintenance_limit" in changes:
         if "owner" not in acts:
             raise PermissionDeniedError("Only the owner's authority sets the maintenance approval limit.")
         prop.maintenance_limit = _money(changes["maintenance_limit"], "limit", allow_zero=True)
-        changed.append("maintenance_limit")
     prop.save()
-    _event(prop, account, "updated", ", ".join(changed))
+    # What changed, with the old and the new value, so nothing is lost (the event keeps both).
+    said = [f"{f}: {before[f]!r} -> {getattr(prop, f)!r}" for f in before if str(before[f]) != str(getattr(prop, f))]
+    _event(prop, account, "updated", "; ".join(said) or ", ".join(f for f in changes if f in before))
     return prop
 
 
@@ -556,14 +602,13 @@ def record_interest(*, account, prop: Property, interest_type: str, holder_perso
         link_if_allowed(account=account, family_group=prop.family_group, record_type="Property", record_id=str(prop.id),
                         document_id=evidence_document_id, kind="ownership_evidence")
     _event(prop, account, "interest_reported", interest.get_interest_type_display())
-    if prop.ownership == Property.Ownership.INDIVIDUAL:
-        told = _owners(prop)  # a private property's claims go to its owner only
-        persons = []
+    from . import places_flow
+
+    alone = pv.is_private(prop) and places_flow.confirmers(prop, account, holder_person)[1]
+    if alone:  # a private property with nobody else to confirm it: the owner's own word is enough
+        places_flow.apply_verification(interest, account, "verified", "Recorded by the owner alone.")
     else:
-        told = reviewing.holders_to_tell(prop.family_group, (PERM_VERIFY,), accounts=[account], persons=[holder_person])
-        persons = [holder_person]
-    _notify([a for a in told if not reviewing.is_party(a, accounts=[account], persons=persons)], prop,
-            f"Ownership claim to verify on {prop.name}")
+        places_flow.ask_claim(interest, account)
     if prop.ownership == Property.Ownership.COLLECTIVE and prop.review_status == R.APPROVED:
         publish_activity_event(family_group=prop.family_group, department="D05", event_type="property.interest_reported",
                                title=f"Interest reported on {prop.name}",
@@ -581,18 +626,28 @@ def total_verified_share(prop, interest_type=None, exclude=None) -> Decimal:
     return qs.aggregate(t=Sum("share_percentage"))["t"] or Decimal(0)
 
 
+def _may_verify(account, interest) -> bool:
+    prop = interest.property
+    if pv.is_private(prop):
+        from . import places_flow
+
+        return places_flow.may_answer_claim(account, interest)
+    return bool(_perm(account, prop.family_group, PERM_VERIFY) and has_active_membership(person=account.person, family_group=prop.family_group))
+
+
 def verify_interest(*, account, interest: PropertyInterest, decision: str, basis: str) -> PropertyInterest:
     """§4.4: independent verification. The system records the decision; it
     doesn't establish legal title."""
     prop = interest.property
-    if not (_perm(account, prop.family_group, PERM_VERIFY) and has_active_membership(person=account.person, family_group=prop.family_group)):
-        raise PermissionDeniedError("Only designated verifiers verify interests.")
+    if not _may_verify(account, interest):
+        raise PermissionDeniedError("Only designated verifiers verify interests." if not pv.is_private(prop)
+                                    else "Only the owner and the person named confirm this, and not who recorded it.")
     if interest.verification_status in ("verified", "rejected") and decision != "disputed":
         raise ValidationPlatformError("Already decided; it can only be disputed now.")
     if reviewing.is_party(account, accounts=[interest.recorded_by]):
         raise PermissionDeniedError("You reported this claim, so someone else must verify it.")
-    if reviewing.is_party(account, persons=[interest.holder_person]):
-        raise PermissionDeniedError("You can't verify your own interest.")
+    if not pv.is_private(prop) and reviewing.is_party(account, persons=[interest.holder_person]):
+        raise PermissionDeniedError("You can't verify your own interest.")  # a private one is confirmed by the person named
     if decision not in ("verified", "disputed", "rejected", "under_review"):
         raise ValidationPlatformError("Verify, dispute, reject or mark under review.")
     if not (basis or "").strip():
@@ -603,12 +658,11 @@ def verify_interest(*, account, interest: PropertyInterest, decision: str, basis
             # Don't pick a winner silently (§4.3): flag the conflict instead.
             raise ValidationPlatformError(f"Verified ownership shares would total {over}%. Dispute the competing claim first, or "
                                           "mark this one disputed.")
-    interest.verification_status = decision
-    interest.verified_by, interest.verified_at, interest.verification_basis = account, timezone.now(), basis.strip()
-    _hist(interest, account, decision, basis)
-    interest.save()
-    _event(prop, account, f"interest_{decision}", f"{interest.get_interest_type_display()}: {basis}")
-    _notify([interest.recorded_by], prop, f"Interest on {prop.public_id}: {decision.replace('_', ' ')}", obj=prop)
+    from . import places_flow
+
+    if not places_flow.decide_claim(interest, account, decision, basis.strip()):
+        places_flow.apply_verification(interest, account, decision, basis)  # a claim from before requests: answered directly
+    interest.refresh_from_db()
     return interest
 
 
@@ -849,7 +903,7 @@ def verify_payment(*, account, payment: RentPayment, accept: bool, note="") -> R
         raise PermissionDeniedError("Only people with the property's finance access verify payments.")
     if payment.status != RentPayment.Status.RECORDED:
         raise ValidationPlatformError("Already decided.")
-    alone = owner_alone(account, prop) and payment.recorded_by_id == account.id
+    alone = decides_alone(account, prop) if payment.recorded_by_id == account.id else ""
     if reviewing.is_party(account, accounts=[payment.recorded_by]) and not alone:
         raise PermissionDeniedError("Someone other than the person who recorded it must verify it.")
     if payment.finance_transaction_id:  # never in Finance before it is verified; refuse if it somehow is
@@ -857,7 +911,7 @@ def verify_payment(*, account, payment: RentPayment, accept: bool, note="") -> R
     if not accept and not (note or "").strip():
         raise ValidationPlatformError("Say why it's rejected.")
     payment.status = RentPayment.Status.VERIFIED if accept else RentPayment.Status.REJECTED
-    payment.verified_by, payment.verify_note = account, ((note or "").strip() + (" (owner alone)" if alone else "")).strip()
+    payment.verified_by, payment.verify_note = account, ((note or "").strip() + (f" ({alone})" if alone else "")).strip()
     payment.save()
     _event(prop, account, "payment_verified" if accept else "payment_rejected", payment.verify_note)
     return payment
@@ -974,11 +1028,11 @@ def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, a
         raise PermissionDeniedError("A contractor can't approve their own work.")
     # A second person approves the cost, the owner's authority included. The one
     # exception is someone who owns the property outright: it's their own money and there may be nobody else.
-    own_property = owner_alone(account, prop)
+    own_property = decides_alone(account, prop)
     own_item = reviewing.is_party(account, accounts=[request.reported_by, request.manager])
     if own_item and not own_property:
         raise PermissionDeniedError("Someone other than the requester or the manager pricing it must approve it.")
-    alone_note = " (owner alone)" if own_property and own_item else ""
+    alone_note = f" ({own_property})" if own_property and own_item else ""
     if not approve:
         if not ({"maintenance", "owner"} & acts) or not (note or "").strip():
             raise ValidationPlatformError("Give the reason for rejecting.")
@@ -1113,10 +1167,11 @@ def progress_maintenance(*, account, request: MaintenanceRequest, action: str, a
         last_completer = next((h["by"] for h in reversed(request.history) if h["action"] == "complete"), None)
         completer = UserAccount.objects.filter(username=last_completer).first() if last_completer else None
         own_work = is_contractor or reviewing.is_party(account, accounts=[request.contractor_account, completer])
-        if own_work and not owner_alone(account, prop):
+        alone = decides_alone(account, prop)
+        if own_work and not alone:
             raise PermissionDeniedError("Someone other than the contractor or the person who marked it complete verifies it.")
         if own_work:
-            note = f"{(note or '').strip()} (owner alone)".strip()
+            note = f"{(note or '').strip()} ({alone})".strip()
         over = request.approved_cost is not None and request.actual_cost is not None and request.actual_cost > request.approved_cost * Decimal("1.10")
         if over and "owner" not in acts:
             raise PermissionDeniedError("It cost more than 10% over what was approved, so the owner's authority must verify it.")
@@ -1551,10 +1606,14 @@ def request_rent_payment(*, account, charge: RentCharge, entity_id, from_account
     category = entity.ledger_accounts.filter(name="Housing and rent").first()
     if category is None:
         raise ValidationPlatformError("This fund has no housing and rent category.")
-    description = f"Rent {prop.name} due {charge.due_on.isoformat()}"
+    from .privacy import is_private
+
+    # A fund other people read and approve never learns the name of a private property.
+    named = "a private property" if is_private(prop) and not entity.is_personal else prop.name
+    description = f"Rent {named} due {charge.due_on.isoformat()}"
     payment = fin.prepare_payment(
         actor=account, entity=entity, kind="other", amount=charge.amount, from_account_id=from_account_id,
-        payee=prop.name, description=description, category_id=category.id,
+        payee=named, description=description, category_id=category.id,
         source_type="property_rent", source_id=str(charge.id),
     )
     charge.payment_id = payment.id

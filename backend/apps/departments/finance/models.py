@@ -111,7 +111,8 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
 
     @property
     def is_personal(self) -> bool:
-        return self.entity_type == self.EntityType.PERSON
+        """Private money: someone's own book, or the book of a private business or property (place_ownership.py)."""
+        return self.entity_type == self.EntityType.PERSON or self.owner_person_id is not None
 
 
 class LedgerAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):

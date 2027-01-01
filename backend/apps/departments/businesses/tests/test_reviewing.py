@@ -90,9 +90,9 @@ def test_a_sent_back_registration_waits_for_the_sender_and_goes_back_to_reviewer
         bs.review_registration(account=ppl["ama"], business=b, decision="approve")
     with pytest.raises(ValidationPlatformError, match="Say what"):
         bs.resubmit(account=ppl["kofi"], business=b, note="")
-    before = _told(ppl["ama"], "sent back to review")
+    before = _told(ppl["ama"], "Sent again")
     bs.resubmit(account=ppl["kofi"], business=b, note="Number added")
-    assert _told(ppl["ama"], "sent back to review") == before + 1
+    assert _told(ppl["ama"], "Sent again") == before + 1
     bs.review_registration(account=ppl["ama"], business=b, decision="approve")
 
 

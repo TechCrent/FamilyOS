@@ -176,6 +176,15 @@ def update_household(*, account, household, view: View, data: dict) -> Household
     return household
 
 
+def _may_house_people_in(account, prop) -> bool:
+    """A family property: whoever may see it. A private one: its owner, or the guardian of the child who owns it."""
+    from apps.departments.places import people, registry
+
+    registry.load()
+    kind = registry.kind_of("property")
+    return not kind.is_private(prop) or people.is_owner(account, kind, prop, prop.family_group)
+
+
 def link_property(*, account, household, view: View, property_id, basis: str, is_primary=False, starts_on=None):
     """Occupancy, not ownership (§3.2, rule 1). The property must be one the
     person linking it is allowed to see in D05."""
@@ -185,6 +194,8 @@ def link_property(*, account, household, view: View, property_id, basis: str, is
     if not can_view_record(account=account, family_group=household.family_group, object_type="Property", object_id=property_id):
         raise ValidationPlatformError("Property not found.")
     prop = Property.objects.get(id=property_id)
+    if not _may_house_people_in(account, prop):
+        raise PermissionDeniedError("Only the owner of a private property can say a household lives there.")
     try:
         basis = HouseholdProperty.Basis(basis).value
     except ValueError as exc:
@@ -193,6 +204,26 @@ def link_property(*, account, household, view: View, property_id, basis: str, is
         household.properties.filter(is_primary=True).update(is_primary=False)
     link = HouseholdProperty.objects.create(household=household, property=prop, basis=basis, is_primary=bool(is_primary), starts_on=starts_on)
     _log(household, account, "property_linked", "Property linked to household", {"property_id": str(prop.id), "basis": basis})
+    return link
+
+
+def end_property_link(*, account, household, link, ended_on=None, view: View | None = None, by_owner=False):
+    """"Moved out": the household no longer lives at the property. Nothing else ended this link before.
+    The household's managers may do it, and so may the owner of the property (`by_owner`, checked by the property's own rules)."""
+    if view is not None and not by_owner:
+        _require(view, "manage_information")
+    if link.household_id != household.id:
+        raise ValidationPlatformError("That property isn't linked to this household.")
+    if link.ended_on:
+        raise ValidationPlatformError("They have already moved out.")
+    when = ended_on or timezone.localdate()
+    if when > timezone.localdate():
+        raise ValidationPlatformError("The date they moved out can't be in the future.")
+    if link.starts_on and when < link.starts_on:
+        raise ValidationPlatformError("The date they moved out can't be before they moved in.")
+    link.ended_on = when
+    link.save(update_fields=["ended_on", "updated_at"])
+    _log(household, account, "property_moved_out", "Moved out of a property", {"property_id": str(link.property_id), "ended_on": str(when)})
     return link
 
 

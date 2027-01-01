@@ -4,6 +4,7 @@ import { Body, Card, ErrorNote, Meta, PrimaryButton, SecondaryButton, SectionHea
 import { ChoiceSheet, type ChoiceField } from "./ChoiceSheet";
 import { ReasonSheet } from "./forms";
 import { errorText } from "@/lib/api";
+import { ownerAlone } from "@/lib/place";
 import { useSession } from "@/lib/session";
 
 export type TargetType = "account" | "book" | "investment" | "budget" | "plan" | "transaction" | "opening_balance" | "debt" | "debt_repayment";
@@ -30,6 +31,8 @@ type Preview = {
   name: string;
   notice?: string | null;
   private_book: boolean;
+  /** Your own private book: nobody else is asked. Older servers don't send it. */
+  owner_alone?: boolean;
   approvers: { id: string; name: string }[];
   console_approves: boolean;
   blockers?: string[];
@@ -72,29 +75,30 @@ export function ChangeAsk({ open, kind, targetType, targetId, name, action, titl
       </Sheet>
     );
   }
-  const who = [p.console_approves ? "the console" : null, p.approvers.length === 1 ? p.approvers[0].name : null].filter(Boolean).join(" and ");
+  const alone = ownerAlone(p);
+  const who = alone ? "" : [p.console_approves ? "the console" : null, p.approvers.length === 1 ? p.approvers[0].name : null].filter(Boolean).join(" and ");
   const fields: ChoiceField[] = [];
   for (const f of p.fields || []) {
     if (f.kind === "money") fields.push({ name: f.key, label: f.label, initial: f.value ?? "", money: true });
     else if (f.kind === "date") fields.push({ name: f.key, label: f.label, initial: f.value ?? "", kind: "date" });
     else if (f.options) fields.push({ name: f.key, label: f.label, initial: f.value ?? "", kind: "choice", options: f.options.map((o) => ({ id: o.id, label: o.name })) });
   }
-  if (p.approvers.length > 1) {
+  if (!alone && p.approvers.length > 1) {
     fields.push({ name: "approver", label: "Who else approves?", required: true, kind: "choice", options: p.approvers.map((a) => ({ id: a.id, label: a.name })) });
   }
   fields.push({ name: "reason", label: "Why?", required: true });
-  const intro = [kind === "delete" ? p.impact : action ? "The approver sees what changes before they answer." : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null,
+  const intro = [kind === "delete" ? p.impact : alone ? "It is your own private book, so nobody else needs to agree." : action ? "The approver sees what changes before they answer." : "The approver sees the old and new figures side by side.", who ? `Needs ${who}.` : null,
     p.notice].filter(Boolean).join(" ");
   return (
     <ChoiceSheet open title={title || (kind === "delete" ? `Delete ${name}?` : `Correct figures: ${name}`)} intro={intro} fields={fields}
-      submitLabel={submitLabel || (kind === "delete" ? "Ask to delete" : "Ask for the change")} destructive={kind === "delete" || Boolean(action)} onClose={onClose}
+      submitLabel={submitLabel || (alone ? (kind === "delete" ? "Delete" : "Save the change") : kind === "delete" ? "Ask to delete" : "Ask for the change")} destructive={kind === "delete" || Boolean(action)} onClose={onClose}
       onSubmit={async (v) => {
         const changes: Record<string, string> = Object.fromEntries((p.fields || []).filter((f) => v[f.key] !== undefined && v[f.key] !== (f.value ?? "")).map((f) => [f.key, v[f.key]]));
         if (action) changes.action = action;
         await call("/finance/changes/", { method: "POST", body: JSON.stringify({
           kind, target_type: targetType, target_id: targetId, reason: v.reason,
-          approver_id: v.approver || p.approvers[0]?.id || undefined, changes: kind === "correct" ? changes : undefined }) });
-        toast("Asked. You'll be told when it's answered.");
+          approver_id: alone ? undefined : v.approver || p.approvers[0]?.id || undefined, changes: kind === "correct" ? changes : undefined }) });
+        toast(alone ? "Done." : "Asked. You'll be told when it's answered.");
         onDone();
       }} />
   );

@@ -229,6 +229,8 @@ def is_watcher(*, request, actor) -> bool:
 
 
 def is_standing_in(*, request, actor) -> bool:
+    if (request.metadata or {}).get("no_stand_in"):  # only the people named, themselves
+        return False
     ids = [p.id for p in delegators_for(actor, request.family_group)]
     return bool(ids) and ApprovalAssignment.objects.filter(request=request, is_active=True, assignee_id__in=ids).exists()
 
@@ -288,9 +290,10 @@ def waiting_for(account, family_group):
     assigned = ApprovalAssignment.objects.filter(
         Q(assignee=account) | Q(assignee_id__in=away), is_active=True, request__family_group=family_group,
     ).values_list("request_id", flat=True)
-    open_ids = list(ApprovalRequest.objects.filter(id__in=assigned, is_archived=False, status__in=DECIDABLE_STATUSES)
-                    .values_list("id", flat=True))
-    return ApprovalRequest.objects.filter(id__in=_still_to_vote(account, away, open_ids))
+    open_rows = ApprovalRequest.objects.filter(id__in=assigned, is_archived=False, status__in=DECIDABLE_STATUSES).values_list("id", "metadata")
+    only_them = {rid for rid, meta in open_rows if (meta or {}).get("no_stand_in")}  # never shown to a stand-in
+    shared = [rid for rid, _ in open_rows if rid not in only_them]
+    return ApprovalRequest.objects.filter(id__in=[*_still_to_vote(account, away, shared), *_still_to_vote(account, [], list(only_them))])
 
 
 def _still_to_vote(account, away: list, request_ids: list) -> list:
@@ -653,6 +656,10 @@ def export(*, account, family_group, scope: str, fmt: str) -> dict:
             raise PermissionDeniedError("Only the console exports every request.")
         reqs = list(ApprovalRequest.objects.filter(family_group=family_group, is_archived=False)
                     .exclude(status=S.DRAFT).select_related("requester").order_by("created_at"))
+        # Requests about someone's private business or property are theirs and their answerers' alone.
+        reqs = [r for r in reqs if not ((r.metadata or {}).get("private") and r.source_object_type == "PlaceRequest"
+                                        and r.requester_id != account.id
+                                        and not ApprovalAssignment.objects.filter(request=r, assignee=account).exists())]
         shown = shown_titles(account, family_group, reqs)
         title = lambda r: r.title if r.id in shown else f"A request in {_area(r)}"  # noqa: E731
         decisions = (ApprovalDecision.objects.filter(request__in=reqs).select_related("actor", "on_behalf_of", "request")

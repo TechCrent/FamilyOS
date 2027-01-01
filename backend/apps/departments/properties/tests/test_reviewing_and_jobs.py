@@ -32,7 +32,8 @@ def ppl(family_group):
 def _approved(ppl, family_group, **kw):
     prop = ps.propose_property(account=ppl["ama"], family_group=family_group, name="Ama's flat", **kw)
     _grant(ppl["yaw"], family_group, ps.PERM_VERIFY)
-    ps.review_registration(account=ppl["yaw"], prop=prop, decision="approve")
+    if kw.get("ownership") != "individual":  # a private property needs nobody's review
+        ps.review_registration(account=ppl["yaw"], prop=prop, decision="approve")
     return prop
 
 
@@ -71,7 +72,7 @@ def test_when_only_the_console_could_review_another_adult_may_and_it_waits_until
     with pytest.raises(ValidationPlatformError, match="waiting for the sender"):
         ps.review_registration(account=ppl["kofi"], prop=prop, decision="approve")
     ps.resubmit(account=console, prop=prop, note="Title added")
-    assert _told(ppl["kofi"], "sent back to review") == 1
+    assert _told(ppl["kofi"], "Sent again") == 1
     ps.review_registration(account=ppl["kofi"], prop=prop, decision="approve")
     with pytest.raises(ValidationPlatformError, match="Already decided"):
         ps.review_registration(account=ppl["kofi"], prop=prop, decision="reject", note="no")
@@ -147,7 +148,6 @@ def test_an_assigned_contractor_opens_starts_and_completes_only_their_job_and_th
     prop = ps.propose_property(account=ppl["kofi"], family_group=family_group, name="Kofi's flat", ownership="individual",
                                address_line="1 Palm Road", city="Accra")
     _grant(ppl["yaw"], family_group, ps.PERM_ADMIN)
-    ps.review_registration(account=ppl["yaw"], prop=prop, decision="approve")
     r = ps.report_maintenance(account=ppl["kofi"], prop=prop, category="plumbing", description="Leaking pipe")
     other = ps.report_maintenance(account=ppl["kofi"], prop=prop, category="roofing", description="Roof")
     ps.plan_maintenance(account=ppl["kofi"], request=r, estimated_cost="100", contractor_account=ppl["ama"])

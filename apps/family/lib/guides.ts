@@ -384,10 +384,10 @@ export const GUIDE_AREAS: GuideArea[] = [
       { id: "add-property", title: "Register land or a house", words: "building plot new", steps: [
         ...more("property", "Property"),
         tap("Register a property", "Tap Register a property.", { none: "Only some people can register property." }),
+        see("tap:Private", "Private is only yours. Family is seen by the family. Tap the i to read more."),
+        tap("Family", "Tap Family."),
         field("Property name", "Name it."),
-        field("Type", "Land, a house or something else."),
-        field("Who owns it", "Say who owns it."),
-        field("Town or city", "Where it is."),
+        tap("More", "Type, town and address are under More."),
         end("Submit for review"),
       ] },
       { id: "report-problem", title: "Report a problem with a property", words: "repair broken maintenance leak", steps: [
@@ -403,9 +403,10 @@ export const GUIDE_AREAS: GuideArea[] = [
       { id: "add-business", title: "Register a business", words: "company new", steps: [
         ...more("business", "Business"),
         tap("Register a business", "Tap Register a business.", { none: "Only some people can register a business." }),
+        see("tap:Private", "Private is only yours. Family is seen by the family. Tap the i to read more."),
+        tap("Family", "Tap Family."),
         field("Business name", "Name it."),
-        field("Legal structure", "Company, partnership or other."),
-        field("Industry", "What it does."),
+        tap("More", "Structure, industry and country are under More."),
         end("Submit for review"),
       ] },
       { id: "business-look", title: "See a business's projects and owners", words: "contracts shares documents", steps: [
@@ -414,7 +415,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("page:Projects", "Its projects."),
         see("page:Contracts", "Its contracts."),
         see("page:Ownership", "Who owns what share."),
-        see("page:People", "Who works in it."),
+        see("page:More", "People, money, documents, and editing or deleting it."),
       ] },
     ],
   },

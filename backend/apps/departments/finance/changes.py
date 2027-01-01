@@ -24,6 +24,7 @@ import datetime
 import logging
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.platform.approvals import hooks
@@ -160,7 +161,7 @@ def may_ask(actor, entity, target_type: str, obj) -> None:
         raise PermissionDeniedError("Not found, or you don't have access to it.")
     if entity.is_personal:
         if not (a.owner or a.guardian):
-            raise PermissionDeniedError("Only the owner, or whoever looks after their money, can ask for this.")
+            raise PermissionDeniedError("Only the owner, or whoever looks after their money, can do this.")
     elif not a.manage and not (target_type in ("transaction", "opening_balance", "debt_repayment") and obj.account_id and obj.account.is_kept
                                and keepers.may_move(actor, obj.account)):
         # Whoever keeps an account asks to correct its records, managing the book or not: nobody else may. An adult still approves.
@@ -202,6 +203,11 @@ def ask(*, actor, family_group, kind: str, target_type: str, target_id, reason: 
         impact = chk.impact(target_type, obj)
     else:
         before, after = cor.plan(actor, target_type, obj, entity, changes or {})
+    if entity.is_personal:  # private money: the owner (or a child's guardian) does it alone, at once; approver_id from old phones is ignored
+        from . import changes_private
+
+        return changes_private.act(actor=actor, family_group=family_group, kind=kind, target_type=target_type, obj=obj, entity=entity,
+                                   reason=reason, before=before, after=after, impact=impact)
     approvers = _pick(actor, entity, kind, approver_id)
     name = chk.name_of(target_type, obj)
     with transaction.atomic():
@@ -313,6 +319,10 @@ def on_decision(approval: ApprovalRequest) -> None:
         return
     assignees = _assignees(change)
     votes = _votes(approval, assignees)
+    if change.private_book and approval.status != AS.WITHDRAWN:  # private money is changed by its owner alone: an answer that comes now is not carried out
+        from .changes_private import CLOSED_WORDS
+
+        return _finish(change, S.LAPSED, CLOSED_WORDS)
     if approval.status == AS.WITHDRAWN:
         return _finish(change, S.WITHDRAWN, "Withdrawn by the person who asked.")
     if approval.status == AS.REJECTED or any(v == "reject" for v in votes.values()):
@@ -470,6 +480,10 @@ def _hide(change, obj, entity, actor) -> None:
 def may_restore(actor, change) -> bool:
     from apps.surfaces.console import is_console_office
 
+    if change.private_book:  # the owner or guardian only, never the console
+        from . import changes_private
+
+        return changes_private.may_restore(actor, change)
     return actor is not None and (change.requester_id == actor.id or is_console_office(actor))
 
 
@@ -512,13 +526,14 @@ def restore(*, actor, family_group, change_id) -> FinanceChange:
     now = timezone.now()
     change.status, change.restored_at, change.restored_by, change.closed_at = S.RESTORED, now, actor, now
     change.save()
-    fin._event(entity, actor, "restored", f"Restored the {_label(t)} {change.target_name}", None)
-    record_audit(department="D07", action="finance.change_restored", summary=f"Restored {change.target_name}"[:255], actor=actor,
+    fin._event(entity, actor, "restored", f"Restored a private {_label(t)}" if change.private_book else f"Restored the {_label(t)} {change.target_name}", None)
+    record_audit(department="D07", action="finance.change_restored",
+                 summary=("A private item was restored" if change.private_book else f"Restored {change.target_name}")[:255], actor=actor,
                  family_group=family_group, object_type="FinanceChange", object_id=str(change.id))
     from apps.surfaces.console import is_console_office
 
     others = [change.requester] if change.requester_id != actor.id else []
-    others += [console_account()] if not is_console_office(actor) else []
+    others += [console_account()] if not is_console_office(actor) and not change.private_book else []
     _tell(others, change, f"Restored: {change.target_name}", f"{_who(actor)} restored it.")
     return change
 
@@ -629,16 +644,19 @@ def detail_for_approval(req, viewer):
 
 def mine(viewer, family_group, *, scope: str = "open", entity=None) -> list[FinanceChange]:
     """open: waiting and just answered, for the people who asked or answer. deleted: what can still be restored."""
-    from django.db.models import Q
-
     qs = FinanceChange.objects.filter(family_group=family_group).select_related("requester__person", "approval")
     who = Q(requester=viewer) | Q(approval__assignments__assignee=viewer, approval__assignments__is_active=True)
     if scope == "deleted":
         from apps.surfaces.console import is_console_office
 
         # Whoever asked can restore it, and so can the console.
+        from . import changes_private
+
         qs = qs.filter(kind="delete", status=S.DONE, restorable_until__gt=timezone.now())
-        qs = qs if is_console_office(viewer) else qs.filter(requester=viewer)
+        qs = qs.filter(Q(private_book=True) | Q(requester=viewer)) if not is_console_office(viewer) else qs
+        if entity is not None:
+            qs = qs.filter(entity_ref=entity)
+        return changes_private.visible_deleted(viewer, qs.order_by("-created_at")[:100])
     else:
         qs = qs.filter(who).exclude(status__in=[S.RESTORED, S.ERASED, S.KEPT])
         qs = qs.exclude(closed_at__lt=timezone.now() - datetime.timedelta(days=ANSWERED_DAYS))
@@ -665,6 +683,17 @@ def preview(actor, family_group, kind, target_type, target_id) -> dict:
         raise PermissionDeniedError("Not found, or you don't have access to it.")
     obj, entity = found
     may_ask(actor, entity, target_type, obj)
+    if entity.is_personal:
+        from . import changes_private
+
+        out = {"notice": changes_private.preview_words(kind), "name": chk.name_of(target_type, obj), "label": _label(target_type), "private_book": True,
+               "alone": True, "approvers": [], "console_approves": False, "console_can_approve": False, "console": None}
+        if kind == "delete":
+            out["blockers"] = chk.blockers(target_type, obj)
+            out["impact"] = chk.describe(target_type, chk.impact(target_type, obj))
+        else:
+            out["fields"] = cor.fields_of(target_type, obj)
+        return out
     c = candidates(actor, entity, kind)
     out = {"notice": ("They will see this record's old and new figures, nothing else in the book." if kind == "correct" and entity.is_personal
                       else "They will see only the name and your reason." if entity.is_personal else None),

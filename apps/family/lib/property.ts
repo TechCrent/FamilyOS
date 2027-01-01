@@ -4,10 +4,12 @@
  * only decide which actions to offer.
  */
 
-export type PropertyRow = {
+import type { PlaceFields } from "./place";
+
+export type PropertyRow = PlaceFields & {
   id: string; public_id: string; name: string; property_type: string; status: string; status_label: string; ownership: string;
   review_status: string; city: string; country: string; owner: string | null; my_access: string[];
-  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[]; i_own_it_alone?: boolean;
+  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[]; i_own_it_alone?: boolean; decides_alone?: boolean;
 };
 export type Maintenance = {
   id: string; reference: string; category: string; category_label: string; description: string; priority: string; status: string;
@@ -29,6 +31,8 @@ export type Interest = {
 export type Property = PropertyRow & {
   note: string; description?: string; address_line?: string; title_reference?: string; review_note?: string; proposed_by?: string;
   maintenance_limit?: string; currency?: string;
+  /** Households living there, for "Someone moved out". Older servers don't send it. */
+  households?: { id: string; name: string }[];
   components?: { id: string; name: string; component_type: string }[];
   interests?: Interest[];
   tenancies?: Tenancy[];
