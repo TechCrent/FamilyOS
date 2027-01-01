@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.7] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server, and build and publish the family app and Family Circle again.
+
+- The family app and Family Circle no longer close when a notice arrives while the phone is open. Apps from 0.18.0 to 0.72.6 did,
+  whenever a notice had separate words for the lock screen. Until a phone has the new app, the server sends it only the short words,
+  so updating the server alone already stops it. Not tried on a phone yet.
+
 ## [0.72.6] - 2026-12-31
 
 ### Security

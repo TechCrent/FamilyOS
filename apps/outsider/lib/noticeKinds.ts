@@ -1,12 +1,12 @@
 /**
  * The kinds of notice this app sets up on Android, each with its own sound and its own switch in the phone's settings
  *, and registering this phone for them. The server only uses a kind once the app says it made it:
- * CHANNEL_SET goes up whenever this list changes (backend notifications/channels.py). Android never lets a kind's sound
- * be changed, so a new sound needs a new id. The family app and Family Circle have the same file.
+ * CHANNEL_SET goes up whenever this list changes (backend notifications/channels.py); 2 also says lock-screen words are
+ * safe to send. Android never lets a kind's sound be changed, so a new sound needs a new id. The family app and Family Circle have the same file.
  */
 import { Linking, Platform } from "react-native";
 
-export const CHANNEL_SET = 1;
+export const CHANNEL_SET = 2;
 const BRAND = "#52B788";
 const KINDS = [
   { id: "familyos-messages", name: "Messages", sound: "familyos_message.wav" },
