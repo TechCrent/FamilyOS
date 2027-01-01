@@ -5,6 +5,7 @@
 import * as FileSystem from "expo-file-system";
 import * as Sharing from "expo-sharing";
 import { apiUpload, checkDownload, fileUrl } from "./api";
+import { withExtension } from "./fileKinds";
 
 type Who = { token?: string | null; familyGroupId?: string | null } | null | undefined;
 
@@ -30,22 +31,6 @@ export async function uploadToChat(conversationId: string, picked: { uri: string
   return made.document.id;
 }
 
-const EXT: Record<string, string> = {
-  "application/pdf": "pdf", "image/jpeg": "jpg", "image/png": "png", "image/gif": "gif", "image/webp": "webp", "image/heic": "heic",
-  "audio/mp4": "m4a", "audio/m4a": "m4a", "audio/mpeg": "mp3", "video/mp4": "mp4", "text/plain": "txt", "text/csv": "csv",
-  "application/zip": "zip", "application/msword": "doc", "application/vnd.ms-excel": "xls",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
-  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xlsx",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
-};
-
-/** A file name that ends in its kind's extension, from its type when the name has none. */
-export function withExtension(filename: string, contentType?: string | null): string {
-  if (/\.[A-Za-z0-9]{1,5}$/.test(filename) || !contentType) return filename;
-  const ext = EXT[contentType.split(";")[0].trim().toLowerCase()];
-  return ext ? `${filename}.${ext}` : filename;
-}
-
 /** Copies opened more than a day ago are removed, so they don't pile up in the cache. */
 async function clearOldCopies(olderThanMs = 24 * 3600 * 1000) {
   const root = `${FileSystem.cacheDirectory}chat/`;
@@ -59,9 +44,9 @@ async function clearOldCopies(olderThanMs = 24 * 3600 * 1000) {
   }
 }
 
-/** Download a chat file and hand it to the phone's apps to open. */
-export async function openChatFile(conversationId: string, a: ChatAttachment, who: Who) {
-  if (!a.document_id) return;
+/** Download a chat file into the app's cache, to be shown here. */
+export async function fetchChatFile(conversationId: string, a: ChatAttachment, who: Who): Promise<{ uri: string; name: string }> {
+  if (!a.document_id) throw new Error("This file isn't available.");
   await clearOldCopies();
   const folder = `${FileSystem.cacheDirectory}chat/${Date.now()}/`;
   await FileSystem.makeDirectoryAsync(folder, { intermediates: true });
@@ -70,8 +55,13 @@ export async function openChatFile(conversationId: string, a: ChatAttachment, wh
   const res = await FileSystem.downloadAsync(url, `${folder}${name}`);
   await checkDownload(res.status);
   if (res.status !== 200) throw new Error("This file isn't available.");
+  return { uri: res.uri, name };
+}
+
+/** Hand a file to the phone's other apps. */
+export async function openOrShare(uri: string, mimeType: string | undefined, title: string) {
   if (!(await Sharing.isAvailableAsync())) throw new Error("This phone can't open files from apps.");
-  await Sharing.shareAsync(res.uri, { mimeType: a.content_type || undefined, dialogTitle: a.title || "File" });
+  await Sharing.shareAsync(uri, { mimeType: mimeType || undefined, dialogTitle: title });
 }
 
 export function sizeText(bytes?: number) {

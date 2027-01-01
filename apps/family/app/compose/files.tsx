@@ -5,12 +5,11 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as DocumentPicker from "expo-document-picker";
 import { Plus, SendHorizontal, X } from "lucide-react-native";
 import { FONT } from "@/design/fonts";
+import { ChosenFile } from "@/design/FilePreview";
 import { useTheme } from "@/design/theme";
 import { IconButton, Meta, Title, useToast } from "@/design/ui";
 import { errorText } from "@/lib/api";
 import { sendToChat } from "@/lib/chatSend";
-import { sizeText } from "@/lib/documents";
-import { extensionLabel, fileIcon } from "@/lib/fileKinds";
 import { markSent, takeOutgoing, type Outgoing, type Picked } from "@/lib/outbox";
 import { useSession } from "@/lib/session";
 
@@ -88,18 +87,11 @@ export default function ComposeFiles() {
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
         {rows.map((r, i) => {
-          const Icon = fileIcon(r.name, r.type);
           return (
             <View key={`${r.uri}-${i}`} style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface, overflow: "hidden" }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14 }}>
-                <View style={{ width: 46, height: 46, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: colors["surface-2"] }}>
-                  <Icon size={24} color={colors.text} />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text numberOfLines={2} style={{ color: colors.text, fontFamily: FONT.strong, fontSize: 14 }}>{r.name}</Text>
-                  <Meta>{[extensionLabel(r.name) || null, r.size ? sizeText(r.size) : null].filter(Boolean).join(" · ")}</Meta>
-                </View>
-                <IconButton icon={X} label={`Take out ${r.name}`} onPress={() => (rows.length === 1 ? router.back() : setRows((all) => all.filter((_, j) => j !== i)))} />
+              <View style={{ padding: 14 }}>
+                <ChosenFile file={{ uri: r.uri, name: r.name, mimeType: r.type, size: r.size }}
+                  onRemove={() => (rows.length === 1 ? router.back() : setRows((all) => all.filter((_, j) => j !== i)))} />
               </View>
               <TextInput value={r.caption} onChangeText={(t) => setRows((all) => all.map((x, j) => (j === i ? { ...x, caption: t } : x)))}
                 placeholder="Add a caption…" placeholderTextColor={colors["text-muted"]} multiline accessibilityLabel={`Caption for ${r.name}`}

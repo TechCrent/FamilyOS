@@ -22,6 +22,7 @@ import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
 import { forgetPlace, keepPlace, placeFrom, settled, takePlace, visit } from "@/lib/comeBack";
 import { useComeBackKeeper } from "@/lib/comeBackStore";
+import { clearPreviews } from "@/lib/previewFile";
 import { openWhenSignedOut } from "@/lib/invite";
 
 lockPhonesUpright();
@@ -36,6 +37,8 @@ function useSessionGate() {
   const path = usePathname();
   const params = useGlobalSearchParams();
   useComeBackKeeper(status, session?.username);
+  // Pictures of private files don't outlive the app being closed or the person signing out.
+  useEffect(() => { void clearPreviews(); }, [session?.username]);
   const place = placeFrom(path, segments as string[], params as Record<string, string | string[]>);
   useEffect(() => { if (status !== "loading" && status !== "signed-out") visit(path, place); }, [status, path, place]);
   useEffect(() => {

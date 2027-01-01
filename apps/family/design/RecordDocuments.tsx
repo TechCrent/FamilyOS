@@ -12,6 +12,7 @@ import { sizeText } from "@/lib/documents";
 import { extensionLabel, fileIcon } from "@/lib/fileKinds";
 import { formatDate } from "@/lib/format";
 import { fetchDocument, needsSaveFolder, openOrShare, saveToPhone } from "@/lib/fileSave";
+import { ChosenFile, FilePreview, type PreviewFile } from "./FilePreview";
 import { SaveFolderSheet } from "./SaveFolderSheet";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
@@ -51,8 +52,10 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [menu, setMenu] = useState<Linked | null>(null);
   const [confirming, setConfirming] = useState(false);
-  const [getting, setGetting] = useState<"open" | "save" | null>(null);
+  const [getting, setGetting] = useState<"see" | "open" | "save" | null>(null);
+  const [seeing, setSeeing] = useState<PreviewFile | null>(null);
   const [explain, setExplain] = useState<Linked | null>(null);
+
 
   // This person may not see this record's documents: nothing on a page, a short note in a sheet.
   if (docs.forbidden) return forbiddenNote ? <Body tone="secondary">{forbiddenNote}</Body> : null;
@@ -89,8 +92,10 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
       setFormError("The camera couldn't be opened. Choose a file instead.");
       return;
     }
-    if (res.canceled || !res.assets?.length) return;
-    const a = res.assets[0];
+    if (!res.canceled && res.assets?.length) takeIn(res.assets[0]);
+  }
+
+  function takeIn(a: ImagePicker.ImagePickerAsset) {
     // The camera names files with a random code; name it by the day and time instead.
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
@@ -134,7 +139,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
   }
 
   /** Save a copy on the phone, or hand it to another app; downloads are recorded on the server. */
-  async function get(row: Linked, how: "open" | "save", explained = false) {
+  async function get(row: Linked, how: "see" | "open" | "save", explained = false) {
     if (how === "save" && !explained && (await needsSaveFolder())) {
       closeMenu();
       setExplain(row);
@@ -144,13 +149,14 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
     try {
       const uri = await fetchDocument(row.document.id, row.document.file.filename, session);
       closeMenu();
-      if (how === "open") await openOrShare(uri, row.document.file.content_type, row.document.title);
+      if (how === "see") setSeeing({ uri, name: row.document.file.filename, mimeType: row.document.file.content_type, size: row.document.file.size_bytes });
+      else if (how === "open") await openOrShare(uri, row.document.file.content_type, row.document.title);
       else {
         const where = await saveToPhone(uri, row.document.file.filename, row.document.file.content_type, row.document.title);
         if (where) toast(`Saved to ${where}`);
       }
     } catch (err) {
-      toast(errorText(err, how === "open" ? "Couldn't open it" : "Couldn't save it"));
+      toast(errorText(err, how !== "save" ? "Couldn't open it" : "Couldn't save it"));
     } finally {
       setGetting(null);
     }
@@ -192,6 +198,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
           ))}
         </Rows>
       ) : null}
+      <FilePreview file={seeing} onClose={() => setSeeing(null)} />
       <SaveFolderSheet
         open={explain !== null}
         onClose={() => setExplain(null)}
@@ -208,7 +215,8 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
           </View>
         ) : (
           <View style={{ gap: 8 }}>
-            <PrimaryButton label={getting === "save" ? "Saving…" : ON_WEB ? "Save" : "Save to phone"} busy={getting === "save"} disabled={getting !== null} onPress={() => void get(menu!, "save")} />
+            <PrimaryButton label="Preview" busy={getting === "see"} disabled={getting !== null} onPress={() => void get(menu!, "see")} />
+            <SecondaryButton label={getting === "save" ? "Saving…" : ON_WEB ? "Save" : "Save to phone"} disabled={getting !== null} onPress={() => void get(menu!, "save")} />
             <SecondaryButton label={getting === "open" ? "Getting the file…" : "Open or share"} disabled={getting !== null} onPress={() => void get(menu!, "open")} />
             <SecondaryButton label="Details and versions" disabled={getting !== null} onPress={() => { const row = menu!; closeMenu(); open(row); }} />
             {menu?.can_unlink ? <SecondaryButton danger label="Remove from here" disabled={getting !== null} onPress={() => setConfirming(true)} /> : null}
@@ -222,7 +230,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
           <SecondaryButton label="Take a photo" onPress={() => void takePhoto()} />
           <SecondaryButton label="Choose a file" onPress={() => void pickFile()} />
         </View>
-        {file ? <Meta style={{ marginBottom: 12 }}>{`${file.name}${file.size ? ` · ${sizeText(file.size)}` : ""}`}</Meta> : null}
+        {file ? <View style={{ marginBottom: 14 }}><ChosenFile file={file} /></View> : null}
         <TextField label="Title" value={docTitle} onChangeText={setDocTitle} placeholder="For example, Land title certificate" />
         <Meta style={{ marginBottom: 2 }}>What it is</Meta>
         <Chips label="What it is" value={kind} onChange={setKind} options={(data?.kinds || []).map((k) => ({ id: k.code, label: k.label }))} />
