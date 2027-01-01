@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { CircleCheck, Hourglass, ListTodo, Plus, UserRound, Users } from "lucide-react-native";
 import { Chips, Empty, ErrorNote, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
 import { ChoiceSheet } from "@/design/ChoiceSheet";
+import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDue, formatDueAt, priorityLabel, toDateParam } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
@@ -107,7 +108,7 @@ function TasksScreen() {
     if (!askedNew) return;
     startNew();
     // Used once: a revisit doesn't reopen it, and the next quick action does.
-    router.setParams({ new: undefined });
+    clearParams({ new: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedNew]);
 

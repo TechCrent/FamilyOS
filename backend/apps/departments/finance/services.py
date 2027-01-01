@@ -33,7 +33,7 @@ from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.text import money_text
 
-from . import ledger
+from . import ledger, payment_rules
 from .keepers import (
     answers_for,
     check_closing,
@@ -436,7 +436,9 @@ def _access_of(account, entity: FinancialEntity) -> Access:
     if entity.owner_person_id and entity.owner_person_id == getattr(account, "person_id", None):
         return Access(True, True, True, True, owner=True)
     if entity.is_personal and entity.owner_person_id in wards(account, entity.family_group):
-        return Access(summary=True, view=True, manage=True, guardian=True)  # sharing it stays the child's own choice
+        # Whoever looks after a child's money does what the child's own book allows its owner, so approve-level steps are theirs
+        # too; sharing it stays the child's own choice (grant_access).
+        return Access(summary=True, view=True, manage=True, approve=True, guardian=True)
     if _console_fund(account, entity):
         return Access(summary=True, view=True, manage=True, approve=False)
     levels = set(active_grants(entity).filter(account=account).values_list("access_level", flat=True))
@@ -480,7 +482,12 @@ def get_entity(account, family_group, entity_id, level="summary") -> tuple[Finan
     entity = FinancialEntity.objects.filter(id=entity_id, family_group=family_group, is_archived=False).first()
     if entity is None:
         raise PermissionDeniedError("You don't have access to this financial entity.")
-    return entity, require(account, entity, level)
+    access = require(account, entity, level)
+    if access.via_emergency and getattr(account, "is_console_holder", False):
+        from apps.platform.authz.private_access import record_private_access_use
+
+        record_private_access_use(account=account, family_group=family_group, object_type="FinancialEntity", object_ids=[entity.id])
+    return entity, access
 
 
 def visible_entities(*, account, family_group):
@@ -492,6 +499,11 @@ def visible_entities(*, account, family_group):
         family_group=family_group, requested_by=account, department="D07", resource_type="FinancialEntity",
         revoked_at__isnull=True, starts_at__lte=now, expires_at__gt=now).values_list("resource_id", flat=True))
     qs = FinancialEntity.objects.filter(family_group=family_group, is_archived=False)
+    from apps.platform.authz.private_access import granted_object_ids
+
+    # Private books a member agreed to show the console: only those, and only while the approval lasts.
+    emergency |= granted_object_ids(account=account, family_group=family_group, object_type="FinancialEntity",
+                                    object_ids=list(qs.values_list("id", flat=True))) if getattr(account, "is_console_holder", False) else set()
     family_approver = any(a.id == account.id for a in family_approvers(family_group))
     mine_to_mind = wards(account, family_group)
     kept = kept_funds(account)
@@ -562,13 +574,36 @@ def _notify(recipients, entity, title, body="", obj=None):
                             source_object_id=str(obj.id) if obj else "")
 
 
+def _same(a, b) -> bool:
+    """One person, one voice: the console and its holder's own account count as the same person."""
+    from apps.surfaces.console import same_human
+
+    return same_human(a, b)
+
+
+def _is_person(person_id, account) -> bool:
+    """This person is the one behind the account (for the console, its holder)."""
+    from apps.surfaces.console import human_of
+
+    human = human_of(account)
+    return human is not None and human.id == person_id
+
+
+def _need_other_approver(actor, entity, what: str) -> None:
+    """Nobody approves their own: refuse at the start when the only approver is the person asking (or their other account)."""
+    if not entity.is_personal and not approvers(entity, exclude=[actor]):
+        raise ValidationPlatformError(f"There's nobody else who can approve {what}. Another approver has to be added to this fund first.")
+
+
 def approvers(entity, exclude=()):
-    """The fund's own approvers, or else the family-wide ones (family and purpose funds)."""
-    excluded = {getattr(x, "id", x) for x in exclude}
+    """The fund's own approvers, or else the family-wide ones (family and purpose funds). An excluded account also
+    drops the same person's other account."""
+    excluded = {getattr(x, "id", x) for x in exclude if x is not None}
+    people_out = [x for x in exclude if getattr(x, "id", None) is not None]
     people = [g.account for g in active_grants(entity).filter(access_level=G.APPROVE).select_related("account")]
     if not people and entity.entity_type in FAMILY_APPROVER_TYPES:
         people = family_approvers(entity.family_group)
-    return [p for p in people if p.id not in excluded]
+    return [p for p in people if p.id not in excluded and not any(_same(p, x) for x in people_out)]
 
 
 # --- roles -------------------------------------
@@ -932,6 +967,10 @@ def _parse_date(value, what="date") -> datetime.date:
 
 
 def _lines_for(tx: Transaction) -> list[Line]:
+    if tx.source_type == "deposit_return":  # waited for its keeper: the payback has its own lines
+        from .area_money_records import deposit_return_lines
+
+        return deposit_return_lines(tx)
     entity, base = tx.entity, ledger.to_base(tx.amount, tx.exchange_rate)
     acct = ledger.ledger_for(tx.account)
     native = {"currency": tx.currency, "original_amount": tx.amount, "rate": tx.exchange_rate}
@@ -1088,6 +1127,20 @@ def _post_tx(tx: Transaction, actor, approved_by=None):
     _check_large_payment(tx)  # every settled payment out, whenever it settles (D19 Phase 5)
 
 
+def may_alter_records(account, entity) -> bool:
+    """A personal book's records are changed (reversed, disputed, corrected) only by its owner, or by whoever looks after a child's
+    money: a manager someone gave access to may add records but never change what is there."""
+    if not entity.is_personal:
+        return True
+    a = access_of(account, entity)
+    return bool(a.owner or a.guardian)
+
+
+def require_alter(actor, entity) -> None:
+    if not may_alter_records(actor, entity):
+        raise PermissionDeniedError("Only the owner of a personal book, or whoever looks after a child's money, can change its records.")
+
+
 def _check_reversal(actor, tx) -> None:
     require_move(actor, tx.account, "change this")
     if tx.to_account_id and not may_move(actor, tx.to_account):
@@ -1106,6 +1159,8 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
         return confirm_waiting(actor=actor, tx=tx)
     if action == "decline" or (tx.status == T.Status.AWAITING and action == "cancel"):
         return refuse_waiting(actor=actor, tx=tx, reason=reason)
+    if action in ("reverse", "dispute", "resolve"):
+        require_alter(actor, tx.entity)
     if action in ("settle", "reverse"):
         _check_reversal(actor, tx)
     elif not access_of(actor, tx.entity).keeper:
@@ -1132,6 +1187,9 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
                     "Only settled or disputed transactions can be reversed. A reconciled one must be disputed first.")
             if not reason:
                 raise ValidationPlatformError("Say why it's being reversed.")
+            if tx.source_type == "investment":
+                raise ValidationPlatformError(
+                    "This was made by an investment. Undo it from the investment itself, so its capital stays right.")
             if tx.source_type in ("payment", "loan") or hasattr(tx, "payment"):
                 raise ValidationPlatformError(
                     "This came from a payment or loan; correct it there, so the loan or payment stays in step.")
@@ -1171,7 +1229,11 @@ EXPECTED_FIELDS = {"amount", "date", "account_id", "counterparty", "description"
 
 def may_change_expected(account, tx) -> bool:
     a = access_of(account, tx.entity)
-    return (a.manage or a.approve or holds(account, tx.account)) and not a.minor and not a.via_emergency
+    return (a.manage or a.approve or holds(account, tx.account)) and not a.minor and not a.via_emergency and may_alter_records(account, tx.entity)
+
+
+# Money made by one of these is undone where it was made, so the payment, loan or investment stays in step with the books.
+WORKFLOW_SOURCES = ("payment", "loan", "investment")
 
 
 def tx_actions(account, tx) -> dict:
@@ -1188,9 +1250,11 @@ def tx_actions(account, tx) -> dict:
         "confirm": yes,
         "decline": yes and tx.created_by_id != account.id,
         "withdraw": waiting and (tx.created_by_id == account.id or bool(tx.to_account_id and may_move(account, tx.account))),
-        "reverse": (tx.status in (T.Status.SETTLED, T.Status.DISPUTED) and tx.source_type not in ("payment", "loan")
+        "reverse": (tx.status in (T.Status.SETTLED, T.Status.DISPUTED) and tx.source_type not in WORKFLOW_SOURCES
+                    and may_alter_records(account, tx.entity)
                     and may_move(account, tx.account) and (tx.to_account_id is None or may_move(account, tx.to_account))),
-        "dispute": posted and tx.status != T.Status.DISPUTED and (a.manage or a.keeper) and not a.minor and not a.via_emergency,
+        "dispute": posted and tx.status != T.Status.DISPUTED and (a.manage or a.keeper) and may_alter_records(account, tx.entity)
+                   and not a.minor and not a.via_emergency,
     }
 
 
@@ -1400,7 +1464,7 @@ def reopen_period(*, actor, entity, period: AccountingPeriod, reason: str) -> Ac
         raise ValidationPlatformError("Say why the month is being reopened.")
     if period.status != AccountingPeriod.Status.CLOSED:
         raise ValidationPlatformError("That month is open.")
-    if period.closed_by_id == actor.id and not a.owner:
+    if _same(period.closed_by, actor) and not (a.owner or a.guardian):
         raise PermissionDeniedError("Someone other than the person who closed the month must reopen it.")
     period.status = AccountingPeriod.Status.OPEN
     period.history = [*period.history, {"action": "reopened", "by": actor.username, "at": timezone.now().isoformat(), "reason": reason}]
@@ -1465,7 +1529,7 @@ def change_budget(*, actor, budget: Budget, action: str, lines=None) -> Budget:
         a = require(actor, entity, "approve")
         if budget.status != Budget.Status.DRAFT:
             raise ValidationPlatformError("Only a draft budget can be approved.")
-        if budget.created_by_id == actor.id and not a.owner:
+        if _same(budget.created_by, actor) and not (a.owner or a.guardian):
             raise PermissionDeniedError("Someone other than the person who drafted it must approve the budget.")
         with transaction.atomic():
             if budget.revision_of_id:
@@ -1743,7 +1807,7 @@ def due_notice_deciders(notice) -> list:
 
     def others(people):
         return [p for p in {p.id: p for p in people}.values()
-                if p.id != notice.reported_by_id and (p.person_id is None or p.person_id != notice.due.contributor_id)]
+                if p.id != notice.reported_by_id and not _same(p, notice.reported_by) and not _is_person(notice.due.contributor_id, p)]
 
     fa = notice.account
     if fa is not None and fa.is_kept:
@@ -1758,7 +1822,7 @@ def may_decide_due_notice(actor, notice) -> bool:
     if a.minor or a.via_emergency:
         return False
     fa = notice.account
-    if (fa is None or not fa.is_kept) and a.manage and notice.reported_by_id != actor.id and notice.due.contributor_id != actor.person_id:
+    if (fa is None or not fa.is_kept) and a.manage and not _same(notice.reported_by, actor) and not _is_person(notice.due.contributor_id, actor):
         return True
     return actor.id in {d.id for d in due_notice_deciders(notice)}
 
@@ -1781,7 +1845,7 @@ def decide_due_notice(*, actor, notice, decision: str, account_id=None, reason="
 
     due = notice.due
     entity = due.plan.entity
-    if notice.reported_by_id == actor.id:
+    if _same(notice.reported_by, actor):
         raise PermissionDeniedError("Someone else must confirm a payment you reported.")
     if not may_decide_due_notice(actor, notice):
         raise PermissionDeniedError("Only the keeper of the account it was paid into confirms this.")
@@ -1819,7 +1883,7 @@ def change_due(*, actor, due: ContributionDue, action: str, reason: str) -> Cont
         require(actor, entity, "approve")
         if due.status == ContributionDue.Status.PAID:
             raise ValidationPlatformError("It's already paid.")
-        if due.contributor_id == actor.person_id:
+        if _is_person(due.contributor_id, actor):
             raise PermissionDeniedError("You can't waive your own contribution.")
         due.status = ContributionDue.Status.WAIVED
     elif action == "dispute":
@@ -1901,6 +1965,7 @@ def prepare_payment(*, actor, entity, kind, amount, from_account_id, payee, desc
     require(actor, entity, "manage")
     if kind not in PAYMENT_CATEGORY_KINDS:
         raise ValidationPlatformError("Reimbursements and loan disbursements are paid from their own records.")
+    _need_other_approver(actor, entity, "this payment")
     amount = positive(amount)
     fa = _account(entity, from_account_id, "account to pay from")
     category = _category(entity, category_id, [LedgerAccount.Kind.EXPENSE])
@@ -1930,14 +1995,14 @@ def _create_payment(*, actor, entity, kind, amount, fa, category, payee, descrip
     if pay.status == P.PENDING_APPROVAL:
         _notify(approvers(entity, exclude=[actor]), entity, f"Payment to approve: {money_text(pay.currency, pay.amount)} to {pay.payee}",
                 pay.description, pay)
+    elif pay.status == P.APPROVED:
+        payment_rules.tell_keeper_to_send(pay, actor)
     return pay
 
 
 def decide_payment(*, actor, payment: PaymentRequest, decision: str, reason="") -> PaymentRequest:
     entity = payment.entity
-    require(actor, entity, "approve")
-    if payment.prepared_by_id == actor.id:
-        raise PermissionDeniedError("You prepared this payment, so someone else must approve it.")
+    payment_rules.decide_check(actor, payment)
     if decision not in PaymentApproval.Decision.values:
         raise ValidationPlatformError("Approve or reject.")
     if decision == PaymentApproval.Decision.REJECTED and not (reason or "").strip():
@@ -1946,7 +2011,7 @@ def decide_payment(*, actor, payment: PaymentRequest, decision: str, reason="") 
         payment = PaymentRequest.objects.select_for_update().get(pk=payment.pk)
         if payment.status != P.PENDING_APPROVAL:
             raise ValidationPlatformError("This payment isn't waiting for approval.")
-        if payment.approvals.filter(approver=actor).exists():
+        if payment_rules.already_decided(actor, payment):
             raise ValidationPlatformError("You've already decided on this payment.")
         PaymentApproval.objects.create(payment=payment, approver=actor, decision=decision, reason=reason)
         if decision == PaymentApproval.Decision.REJECTED:
@@ -1956,7 +2021,8 @@ def decide_payment(*, actor, payment: PaymentRequest, decision: str, reason="") 
             payment.status = P.APPROVED
         payment.save(update_fields=["status", "status_reason", "updated_at"])
         _event(entity, actor, f"payment_{decision}", f"{payment.reference} {decision}" + (f": {reason}" if reason else ""), payment)
-    _notify([payment.prepared_by], entity, f"Payment {payment.reference} {payment.get_status_display().lower()}", reason, payment)
+    _notify([] if _same(payment.prepared_by, actor) else [payment.prepared_by], entity, f"Payment {payment.reference} {payment.get_status_display().lower()}", reason, payment)
+    payment_rules.tell_keeper_to_send(payment, actor)
     # The other approvers hear who decided, so nobody acts on it twice.
     _notify(approvers(entity, exclude=[actor, payment.prepared_by]), entity,
             f"{actor.username} {decision} {payment.reference}: {money_text(payment.currency, payment.amount)} to {payment.payee}", reason, payment)
@@ -1964,13 +2030,7 @@ def decide_payment(*, actor, payment: PaymentRequest, decision: str, reason="") 
 
 
 def _executor_check(actor, payment):
-    require_move(actor, payment.from_account, "send this")
-    if payment.entity.is_personal or payment.prepared_by_id != actor.id:
-        return
-    # An account has only one keeper, so they may send what they prepared, once someone else has approved it.
-    approved = payment.approvals.filter(decision=PaymentApproval.Decision.APPROVED).exclude(approver_id=actor.id).exists()
-    if not (holds(actor, payment.from_account) and approved):
-        raise PermissionDeniedError("The person who prepared a payment can't also send it.")
+    payment_rules.executor_check(actor, payment)
 
 
 def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", provider_reference="", date=None) -> PaymentRequest:
@@ -1993,17 +2053,14 @@ def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", pr
             payment.status = P.SETTLED
             payment.transaction = _settle_payment_tx(actor, payment, _parse_date(date) if date else timezone.localdate())
         elif action == "fail":
-            require_move(actor, payment.from_account, "change this")
+            payment_rules.fail_check(actor, payment)
             if payment.status != P.INITIATED:
                 raise ValidationPlatformError("Only a sent payment can fail.")
             if not (reason or "").strip():
                 raise ValidationPlatformError("Say what went wrong.")
             payment.status, payment.status_reason = P.APPROVED, f"Failed: {reason}"  # back to approved, to retry or cancel
         elif action == "cancel":
-            if payment.prepared_by_id != actor.id:
-                require(actor, entity, "approve")
-            else:
-                require(actor, entity, "manage")
+            payment_rules.cancel_check(actor, payment)
             if payment.status not in (P.PENDING_APPROVAL, P.APPROVED):
                 raise ValidationPlatformError("Only a payment that hasn't been sent can be cancelled.")
             payment.status, payment.status_reason = P.CANCELLED, reason
@@ -2131,8 +2188,9 @@ def _console_fund_only(account, entity) -> bool:
 def _request_people(req, *exclude):
     """Everyone with a say in a request: the paying account's keeper (or its managers), approvers and the requester."""
     excluded = {getattr(x, "id", x) for x in exclude if x is not None}
+    out = [x for x in exclude if getattr(x, "id", None) is not None]
     people = keeper_or_managers(req.from_account) + approvers(req.entity) + ([req.requester] if req.requester_id else [])
-    return [p for p in {p.id: p for p in people}.values() if p.id not in excluded]
+    return [p for p in {p.id: p for p in people}.values() if p.id not in excluded and not any(_same(p, x) for x in out)]
 
 
 def _req_event(req, actor, action, summary):
@@ -2173,7 +2231,7 @@ def request_money(*, actor, entity, amount, description, needed_by=None, is_loan
 
 
 def _other_approvers(req, *also):
-    return approvers(req.entity, exclude=[req.requester_id, *also])
+    return approvers(req.entity, exclude=[req.requester, *also])
 
 
 def request_actions(account, req) -> dict:
@@ -2182,7 +2240,7 @@ def request_actions(account, req) -> dict:
     a = access_of(account, e)
     mine = req.requester_id == account.id
     keeper = holds(account, req.from_account) and not a.minor
-    approver = a.approve and not mine
+    approver = a.approve and not _same(req.requester, account)
     requester_is_keeper = holds(req.requester, req.from_account)
     open_ = req.status in OPEN_REQUEST
     waiting_ack = req.status == R.RELEASED and req.released_early and req.acknowledged_at is None
@@ -2194,8 +2252,8 @@ def request_actions(account, req) -> dict:
         "decline": keeper and open_,
         "change_account": (keeper or (a.manage and not a.via_emergency)) and open_,
         "cancel": mine and open_,
-        "acknowledge": waiting_ack and approver and req.executed_by_id != account.id,
-        "concern": waiting_ack and approver and req.executed_by_id != account.id,
+        "acknowledge": waiting_ack and approver and not _same(req.executed_by, account),
+        "concern": waiting_ack and approver and not _same(req.executed_by, account),
     }
 
 
@@ -2208,7 +2266,7 @@ def decide_request(*, actor, req, decision: str, reason="") -> PaymentRequest:
     reason = (reason or "").strip()
     with transaction.atomic():
         req = _locked(req)
-        if req.requester_id == actor.id:
+        if _same(req.requester, actor):
             raise PermissionDeniedError("You can't approve your own request. Another approver has to.")
         require(actor, req.entity, "approve")
         if req.status == R.RELEASED:
@@ -2292,7 +2350,7 @@ def release_request(*, actor, req, category_id=None, date=None, reference="", ac
         # the requesting approver had no other approver to ask.
         # (A fund with no approvers at all is just released; nothing to flag.)
         has_approvers = bool(approvers(entity))
-        req.self_requested = req.requester_id == actor.id or (early and nobody_else and has_approvers)
+        req.self_requested = _same(req.requester, actor) or (early and nobody_else and has_approvers)
         req.category = _release_category(entity, category_id)
         if req.category is None:
             raise ValidationPlatformError("This fund has no spending category to book it under.")
@@ -2360,7 +2418,7 @@ def cancel_request(*, actor, req, reason: str) -> PaymentRequest:
 def _early_release_check(actor, req):
     if not (req.status == R.RELEASED and req.released_early and req.acknowledged_at is None):
         raise ValidationPlatformError("This isn't waiting for an acknowledgement.")
-    if req.requester_id == actor.id or req.executed_by_id == actor.id:
+    if _same(req.requester, actor) or _same(req.executed_by, actor):
         raise PermissionDeniedError("Another approver has to look at this.")
     require(actor, req.entity, "approve")
 
@@ -2484,6 +2542,7 @@ def submit_claim(*, actor, entity, category_id, amount, spent_on, description, r
     _member(actor, entity.family_group)
     if entity.is_personal:
         raise ValidationPlatformError("Claims are made against a collective fund or household, not a personal workspace.")
+    _need_other_approver(actor, entity, "a claim")
     category = _category(entity, category_id, [LedgerAccount.Kind.EXPENSE])
     amount = positive(amount)
     spent_on = _parse_date(spent_on, "date spent")
@@ -2507,7 +2566,7 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
     prepares the payment; someone else must then send it (§24.3-24.4)."""
     entity = claim.entity
     require(actor, entity, "approve")
-    if claim.claimant_id == actor.id:
+    if _same(claim.claimant, actor):
         raise PermissionDeniedError("You can't review your own claim.")
     reason = (reason or "").strip()
     with transaction.atomic():
@@ -2530,7 +2589,7 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                 if not reason:
                     raise ValidationPlatformError("Say why only part is approved.")
             fa = _account(entity, pay_from_account_id, "account to pay from")
-            if holds(actor, fa):  # only its keeper can pay it, and whoever approves a claim never does
+            if holds(actor, fa) or (fa.keeper_id and _same(actor, fa.keeper)):  # only its keeper can pay it, and whoever approves a claim never does
                 raise ValidationPlatformError(f"You {'record' if fa.held_by_id else 'keep'} that account, so you'd be paying a claim you approved. Choose an account "
                                               "someone else keeps, or ask another approver.")
             if fa.currency != claim.currency:
@@ -2690,9 +2749,9 @@ def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, a
             a = require(actor, entity, "approve")
             if loan.status != Loan.Status.APPLICATION:
                 raise ValidationPlatformError("This loan isn't waiting for approval.")
-            if loan.created_by_id == actor.id and not a.owner:
+            if _same(loan.created_by, actor) and not (a.owner or a.guardian):
                 raise PermissionDeniedError("Someone other than the person who recorded it must approve the loan.")
-            if loan.counterparty_person_id and loan.counterparty_person_id == actor.person_id:
+            if loan.counterparty_person_id and _is_person(loan.counterparty_person_id, actor):
                 raise PermissionDeniedError("You can't approve a loan to yourself.")
             if action == "reject" and not reason:
                 raise ValidationPlatformError("Say why it's rejected.")
@@ -2795,7 +2854,7 @@ def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, a
 
 
 def _is_borrower(account, loan) -> bool:
-    return bool(loan.counterparty_person_id and getattr(account, "person_id", None) == loan.counterparty_person_id)
+    return bool(loan.counterparty_person_id and _is_person(loan.counterparty_person_id, account))
 
 
 def _keeper_is_the_borrower(loan) -> bool:
@@ -2957,6 +3016,7 @@ def my_finance(*, account, family_group) -> dict:
             requester=account, kind=PaymentRequest.Kind.MEMBER_REQUEST, entity__family_group=family_group, entity__is_archived=False).select_related(
             "entity", "requester__person", "from_account__parent", "transaction")[:100]],
         "requests_to_act": [request_dict(r, account) for r in requests_to_act(account=account, family_group=family_group)],
+        "payments_to_send": payment_rules.payments_to_send(account, family_group),
         "requestable": [{"id": str(e.id), "name": e.name, "currency": e.primary_currency}
                         for e in requestable_entities(account=account, family_group=family_group)],
         "claimable": [{"id": str(e.id), "name": e.name,

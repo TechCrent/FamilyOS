@@ -20,6 +20,8 @@ export type CalEvent = {
   ends_at: string;
   all_day: boolean;
   busy_only: boolean;
+  /** A private event whose people have all left: whoever runs the calendar may free the time. */
+  can_free?: boolean;
   title?: string;
   location?: string;
   status?: string;

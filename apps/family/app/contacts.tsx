@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { Contact as ContactIcon, Plus, Siren } from "lucide-react-native";
 import { Body, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
 import { Avatar } from "@/design/Avatar";
+import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { labelFor } from "@/lib/format";
 import { primaryChannel, type Contact, type ContactsOverview } from "@/lib/contacts";
@@ -70,7 +71,7 @@ export default function ContactsScreen() {
     if (!askedNew) return;
     startNew();
     // Used once: a revisit doesn't reopen it, and the next quick action does.
-    router.setParams({ new: undefined });
+    clearParams({ new: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedNew]);
 

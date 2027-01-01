@@ -135,7 +135,9 @@ def test_the_app_and_version_are_read_from_the_file(tmp_path):
     assert apk.read(path) == apk.Manifest(AI, 70000, "3.1", hashlib.sha256(b"our key").hexdigest(), A64)
 
 
-@pytest.mark.parametrize("data", [b"", b"not an app", manifest(FAMILY, 1), app_file()[:-40]])
+# Names of their own: a file holds the time it was made, so its bytes as a name differ between two test runners.
+@pytest.mark.parametrize("data", [b"", b"not an app", manifest(FAMILY, 1), app_file()[:-40]],
+                         ids=["empty", "not an app", "only a manifest", "cut short"])
 def test_anything_else_is_refused(tmp_path, data):
     path = tmp_path / "a.apk"
     path.write_bytes(data)

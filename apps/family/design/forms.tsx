@@ -5,11 +5,11 @@ import { errorText } from "@/lib/api";
 import { useTheme } from "./theme";
 import { FONT } from "./fonts";
 import { MoneyField } from "./MoneyField";
-import { Body, Meta, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
+import { Body, ErrorNote, Meta, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
 
-/** Ask for a reason (or an optional note) before an action, then run it. Errors stay in the sheet. */
+/** Ask for a reason (or an optional note) before an action, then run it. Errors stay in the sheet. With no `prompt` it only asks "are you sure?". */
 export function ReasonSheet({
   open,
   title,
@@ -24,7 +24,7 @@ export function ReasonSheet({
   open: boolean;
   title: string;
   intro?: string;
-  prompt: string;
+  prompt?: string;
   submitLabel: string;
   required?: boolean;
   destructive?: boolean;
@@ -42,7 +42,7 @@ export function ReasonSheet({
   }, [open]);
 
   async function submit() {
-    if (required && !reason.trim()) {
+    if (prompt && required && !reason.trim()) {
       setError("Please give a reason.");
       return;
     }
@@ -61,7 +61,7 @@ export function ReasonSheet({
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       {intro ? <Body tone="secondary" style={{ marginBottom: 12 }}>{intro}</Body> : null}
-      <TextField label={prompt} value={reason} onChangeText={setReason} multiline style={{ minHeight: 96, textAlignVertical: "top" }} error={error} autoFocus />
+      {prompt ? <TextField label={prompt} value={reason} onChangeText={setReason} multiline style={{ minHeight: 96, textAlignVertical: "top" }} error={error} autoFocus /> : error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}
       {destructive ? (
         <SecondaryButton danger label={busy ? "Working…" : submitLabel} onPress={submit} disabled={busy} />
       ) : (
@@ -156,7 +156,9 @@ export function FormSheet({
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // `at` is the field that is wrong; a problem from the server belongs to none.
+  const [error, setProblem] = useState<{ text: string; at?: string } | null>(null);
+  const setError = (text: string | null, at?: string) => setProblem(text ? { text, at } : null);
   const key = fields.map((f) => `${f.name}=${f.initial ?? ""}`).join("|");
   useEffect(() => {
     if (open) {
@@ -170,9 +172,9 @@ export function FormSheet({
   async function submit() {
     for (const f of fields) {
       const v = f.secure ? (values[f.name] ?? "") : (values[f.name] ?? "").trim();
-      if (f.required && !v) return setError(`Fill in "${f.label}".`);
+      if (f.required && !v) return setError(`Fill in "${f.label}".`, f.name);
       const problem = v && f.date && !ISO_DATE.test(v) ? `Write "${f.label}" as day/month/year.` : v && f.check ? f.check(v) : null;
-      if (problem) return setError(problem);
+      if (problem) return setError(problem, f.name);
     }
     setBusy(true);
     setError(null);
@@ -196,7 +198,7 @@ export function FormSheet({
           hint={f.hint}
           value={values[f.name] ?? ""}
           onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
-          error={i === fields.length - 1 ? error : null}
+          error={error?.at === f.name ? error.text : null}
         />
       ) : f.money ? (
         <MoneyField
@@ -206,7 +208,7 @@ export function FormSheet({
           value={values[f.name] ?? ""}
           onChangeText={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
           autoFocus={i === 0}
-          error={i === fields.length - 1 ? error : null}
+          error={error?.at === f.name ? error.text : null}
         />
       ) : (
         <TextField
@@ -222,9 +224,11 @@ export function FormSheet({
           keyboardType={f.keyboard ?? "default"}
           autoFocus={i === 0}
           style={f.multiline ? { minHeight: 80, textAlignVertical: "top" } : undefined}
-          error={i === fields.length - 1 ? error : null}
+          error={error?.at === f.name ? error.text : null}
         />
       ))}
+      {/* Said again by the button when the field itself may be scrolled out of sight. */}
+      {error && error.at !== fields[fields.length - 1]?.name ? <View style={{ marginBottom: 12 }}><ErrorNote message={error.text} /></View> : null}
       {destructive ? (
         <SecondaryButton danger label={busy ? "Working…" : submitLabel} onPress={submit} disabled={busy} />
       ) : (

@@ -45,7 +45,8 @@ backup_one() {  # kind  source-command  file-name
 
 status=0
 backup_one database "$COMPOSE exec -T db pg_dump -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" --format=custom" db.dump || status=1
-backup_one storage  "$COMPOSE exec -T backend tar -C /app -czf - media" media.tar.gz || status=1
+# The phone apps are left out: they can be built and uploaded again.
+backup_one storage  "$COMPOSE exec -T backend tar -C /app --exclude=media/app-builds -czf - media" media.tar.gz || status=1
 
 # Old backups are cleared only after a fully successful run, so failing runs can never wear the good ones away.
 if [ "$status" -eq 0 ]; then

@@ -169,6 +169,16 @@ def granted_object_ids(*, account, family_group, object_type, object_ids, action
     return _covered(rows, ids)
 
 
+def opened_for(*, account, family_group, object_type, object_id) -> bool:
+    """Does an approved request open this one record to the console now? Looking at it is written in the request's log."""
+    if not getattr(account, "is_console_holder", False) or not object_id:
+        return False
+    if not granted_object_ids(account=account, family_group=family_group, object_type=object_type, object_ids=[object_id]):
+        return False
+    record_private_access_use(account=account, family_group=family_group, object_type=object_type, object_ids=[object_id])
+    return True
+
+
 def record_private_access_use(*, account, family_group, object_type, object_ids, action="view"):
     ids = {str(i) for i in object_ids}
     rows = list(

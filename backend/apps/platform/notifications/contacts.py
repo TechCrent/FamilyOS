@@ -264,9 +264,9 @@ def send_delivery(delivery: NotificationDelivery) -> NotificationDelivery:
 
                 result = web_push.send(contact)
             else:
-                title, preview = channels.push_content(notification, contact.app)
+                title, preview, locked = channels.phone_words(notification, contact)
                 result = channels.send_push(contact.address, title, preview,
-                                            {**_push_data(notification, contact), **channels.locked_push(notification, contact.app)}, app=contact.app,
+                                            {**_push_data(notification, contact), **locked}, app=contact.app,
                                             channel=channels.android_channel(notification, contact))
             sent.append({"contact": str(contact.id), **result})
             ContactMethod.objects.filter(id=contact.id).update(last_used_at=timezone.now())

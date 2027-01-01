@@ -76,6 +76,12 @@ class FileAssetListCreateView(APIView):
         upload = request.FILES.get("file")
         if not upload:
             raise ValidationPlatformError("file is required.")
+        from apps.departments.documents.lifecycle import inspect_upload
+        from apps.departments.documents.services import _validate_file
+
+        _validate_file(upload)
+        inspect_upload(upload)
+        upload.seek(0)
         family = resolve_family_group(request, required=False)
         digest = hashlib.sha256()
         for chunk in upload.chunks():

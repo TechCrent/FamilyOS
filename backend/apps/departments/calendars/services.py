@@ -21,6 +21,7 @@ Event access is separate (§13.2):
 
 from __future__ import annotations
 
+import copy
 import datetime
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -62,6 +63,9 @@ TRANSITIONS = {
     S.ARCHIVED: set(),
 }
 CLOSED = {S.CANCELLED, S.COMPLETED, S.ARCHIVED}
+WAITING = {S.PROPOSED, S.PENDING}  # someone who may change the calendar still has to say yes
+FREED = {S.CANCELLED, S.ARCHIVED}
+PRIVATE_EVENT = "Private event"
 
 
 def _higher(a, b):
@@ -198,7 +202,11 @@ def get_calendar(*, account, calendar_id, family_group, minimum="busy"):
 
 def _event_access(ctx: _Context, event: Event, cal_level=None, organiser_role=None):
     """Returns (visibility, edit) where visibility is None, "busy" or "full"
-    and edit is None, "contribute" or "manage"."""
+    and edit is None, "contribute", "answer" or "manage".
+
+    A private event is open only to its own people: who made it, its organisers and helpers, who is invited, and the
+    owner of the personal calendar it is in. Whoever runs the calendar, the console included, sees "busy", but reads
+    one that waits for their yes until they answer it ("answer": confirm or cancel, and nothing else)."""
     if not ctx.member or event.family_group_id != ctx.family_group.id:
         return None, None
     if cal_level is None:
@@ -210,7 +218,7 @@ def _event_access(ctx: _Context, event: Event, cal_level=None, organiser_role=No
     if (
         event.owner_id == ctx.account.id
         or organiser_role == EventOrganiser.Role.ORGANISER
-        or _at_least(cal_level, "edit")
+        or (_at_least(cal_level, "edit") and (not event.details_private or _own_calendar(ctx, event.calendar)))
     ):
         return "full", "manage"
     if organiser_role == EventOrganiser.Role.CONTRIBUTOR:
@@ -223,9 +231,54 @@ def _event_access(ctx: _Context, event: Event, cal_level=None, organiser_role=No
         return "full", None
     if event.status == S.DRAFT or cal_level is None:
         return None, None
+    if event.details_private:
+        if event.status in WAITING and _at_least(cal_level, "edit"):
+            return "full", "answer"
+        if event.status in FREED:
+            return None, None  # a private event that is off takes nobody's time
     if cal_level == "busy" or event.details_private:
         return "busy", None
     return "full", None
+
+
+def _own_calendar(ctx: _Context, calendar: Calendar) -> bool:
+    return calendar.owner_type == Calendar.OwnerType.PERSONAL and calendar.owner_person_id == ctx.account.person_id
+
+
+def _still_here(person, family_group) -> bool:
+    """In the family, or only away from it for now (suspended, or waiting to be let in)."""
+    from apps.departments.families.models import FamilyMembership
+
+    M = FamilyMembership.MembershipStatus
+    return has_active_membership(person=person, family_group=family_group) or FamilyMembership.objects.filter(
+        family_group=family_group, person=person, status__in=[M.PENDING, M.SUSPENDED]).exists()
+
+
+def can_free(ctx: _Context, event: Event, cal_level=None) -> bool:
+    """A private event whose own people have all left the family: whoever runs the calendar may free the time, unseen."""
+    if not event.details_private or event.status in CLOSED | {S.DRAFT}:
+        return False
+    if not _at_least(cal_level or _level(ctx, event.calendar), "edit"):
+        return False
+    own = [event.owner.person, *(o.account.person for o in event.organisers.select_related("account__person"))]
+    if event.calendar.owner_type == Calendar.OwnerType.PERSONAL and event.calendar.owner_person_id:
+        own.append(event.calendar.owner_person)
+    own += [i.account.person for i in event.invitations.filter(account__isnull=False).exclude(response="declined").select_related("account__person")]
+    return not any(_still_here(person, event.family_group) for person in own)
+
+
+def free_time(*, account, event) -> Event:
+    with transaction.atomic():
+        event = Event.objects.select_for_update(of=("self",)).select_related("calendar", "owner").get(pk=event.pk)
+        if not can_free(_Context(account, event.family_group), event):
+            raise PermissionDeniedError("You are not allowed to change this event.")
+        old, event.status = event.status, S.CANCELLED
+        event.save()
+        _record(event, account, "status_changed", {"status": [old, S.CANCELLED]}, "Its people have left the family")
+    from .planning import _notify_invitees
+
+    _notify_invitees(event, f"Cancelled: {event.title}", account)
+    return event
 
 
 def event_access(*, account, event):
@@ -294,6 +347,7 @@ def list_events(*, account, family_group, start, end, calendar_ids=None, include
         )
         if not visibility:
             continue
+        event.can_free = visibility == "busy" and can_free(ctx, event, calendars.get(event.calendar_id))
         if event.repeats:
             for occ in occurrences(event, start, end):
                 out.append((as_occurrence(event, occ), visibility, edit))
@@ -524,12 +578,21 @@ def revoke_calendar_access(*, account, calendar, grant_id):
 # ---- events -------------------------------------------------------------------------
 
 
+# What the log may say about a private event: when it is and where it stands, never what it is or who comes.
+OPEN_IN_LOG = {"status", "starts_at", "ends_at", "timezone", "details_private"}
+
+
 def _record(event, actor, action, changes=None, reason=""):
     EventChange.objects.create(
         event=event, actor=actor, action=action, changes=changes or {}, reason=reason or ""
     )
+    # The event's own history keeps what changed; the family's log never holds what a private event says.
+    private = event.details_private or "details_private" in (changes or {})
+    if private:
+        changes = {k: (v if k in OPEN_IN_LOG else ["", ""]) for k, v in (changes or {}).items()}
+        reason = ""
     _audit(
-        event.family_group, actor, f"event.{action}", f"Event {action.replace('_', ' ')}: {event.title}",
+        event.family_group, actor, f"event.{action}", f"Event {action.replace('_', ' ')}: {PRIVATE_EVENT if private else event.title}",
         "Event", event.id, {"changes": changes or {}, "reason": reason or ""},
     )
     _index(event)
@@ -575,7 +638,7 @@ def _activity(event, actor, verb):
         family_group=event.family_group,
         department="D08",
         event_type=f"event.{verb}",
-        title=f"Event {verb}: {event.title}",
+        title=f"Event {verb}: {PRIVATE_EVENT if event.details_private else event.title}",
         actor=actor,
         source_object_type="Event",
         source_object_id=str(event.id),
@@ -686,10 +749,17 @@ CONTRIBUTOR_FIELDS = {"description", "location"}
 TIME_FIELDS = {"starts_at", "ends_at", "all_day", "timezone"}
 
 
+def _stays_open(ctx, event) -> bool:
+    """Would this person still see the event once it is private?"""
+    shut = copy.copy(event)
+    shut.details_private = True
+    return _event_access(ctx, shut)[1] == "manage"
+
+
 def update_event(*, account, event, changes: dict, reason: str = "") -> Event:
     ctx = _Context(account, event.family_group)
     _, edit = _event_access(ctx, event)
-    if edit is None:
+    if edit not in ("manage", "contribute"):
         raise PermissionDeniedError("You are not allowed to change this event.")
     if event.status in CLOSED:
         raise ValidationPlatformError(f"A {event.status} event can no longer be changed.")
@@ -697,6 +767,9 @@ def update_event(*, account, event, changes: dict, reason: str = "") -> Event:
     refused = (set(changes) & (MANAGER_FIELDS | TIME_FIELDS)) - allowed
     if refused:
         raise PermissionDeniedError(f"You may not change: {', '.join(sorted(refused))}.")
+
+    if bool(changes.get("details_private")) and not event.details_private and not _stays_open(ctx, event):
+        raise PermissionDeniedError("Only the person who made this event, or an organiser, can make it private.")
 
     diff = {}
     for field in MANAGER_FIELDS & set(changes):
@@ -768,12 +841,14 @@ def change_status(*, account, event, status: str, reason: str = "") -> Event:
     ctx = _Context(account, event.family_group)
     cal_level = _level(ctx, event.calendar)
     _, edit = _event_access(ctx, event, cal_level=cal_level)
-    if edit != "manage":
+    if edit not in ("manage", "answer"):
         raise PermissionDeniedError("You are not allowed to change this event's status.")
     try:
         status = S(status).value
     except ValueError as exc:
         raise ValidationPlatformError("Unknown status.") from exc
+    if edit == "answer" and status not in {S.CONFIRMED, S.CANCELLED}:
+        raise PermissionDeniedError("You can only approve this event or turn it down.")
     if status not in TRANSITIONS.get(event.status, set()):
         raise ValidationPlatformError(f"An event cannot go from {event.status} to {status}.")
     if status == S.CONFIRMED:

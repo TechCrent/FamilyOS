@@ -32,6 +32,7 @@ from .models import BackupRun
 
 MIN_TABLES = 20
 RESTORE_DB = "familyos_restore_test"
+NOT_COPIED = "app-builds"  # the phone apps: most of the disk, and they can be built and uploaded again
 _LOCK_ID = 7_202_612_26
 GOOD = (BackupRun.Status.VERIFIED, BackupRun.Status.RESTORE_TESTED)
 _FOLDER = {BackupRun.Kind.DATABASE: "database", BackupRun.Kind.STORAGE: "uploads"}
@@ -162,7 +163,7 @@ def _gpg(work: Path, *args: str, **pipes) -> subprocess.Popen:
 
 def _encrypt(work: Path, command: list[str], target: Path, *, ok=(0,), env=None, compress="none") -> None:
     """Run the command and encrypt what it prints, so the plain data is never written to disk. pg_dump compresses its own
-    file; the uploads need it here (it halves the app files among them)."""
+    file; the uploads need it here."""
     source = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=env)
     gpg = _gpg(work, "--symmetric", "--cipher-algo", "AES256", "--compress-algo", compress, "-o", str(target),
                stdin=source.stdout)
@@ -191,15 +192,24 @@ def _sha256(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def uploads_command() -> list[str]:
+    media = Path(settings.MEDIA_ROOT)
+    return ["tar", "-C", str(media.parent), f"--exclude={media.name}/{NOT_COPIED}", "-cf", "-", media.name]
+
+
+def _sees_uploads() -> bool:
+    media = Path(settings.MEDIA_ROOT)
+    return media.is_dir() and any(p.is_file() and p.relative_to(media).parts[0] != NOT_COPIED for p in media.rglob("*"))
+
+
 def _make(kind, work: Path, target: Path) -> None:
     if kind == BackupRun.Kind.DATABASE:
         _encrypt(work, ["pg_dump", "--format=custom", "--no-owner", "--no-acl"], target, env=_db_env())
         return
-    media = Path(settings.MEDIA_ROOT)
-    if FileAsset.objects.exists() and not (media.is_dir() and any(p.is_file() for p in media.rglob("*"))):
+    if FileAsset.objects.exists() and not _sees_uploads():
         raise OffsiteError("this part of the server can't see the uploaded files")  # never copy an empty folder as if it were them
     # tar says 1 when a file changed while it was being read, which is fine for a live server.
-    _encrypt(work, ["tar", "-C", str(media.parent), "-cf", "-", media.name], target, ok=(0, 1), compress="zlib")
+    _encrypt(work, uploads_command(), target, ok=(0, 1), compress="zlib")
 
 
 def _prove(kind, work: Path, copy: Path) -> None:
@@ -216,7 +226,7 @@ def uploads_fingerprint() -> str:
     """Changes when any uploaded file does. Keyed with the passphrase, so a new passphrase also means a new copy."""
     root = Path(settings.MEDIA_ROOT)
     lines = sorted(f"{p.relative_to(root).as_posix()}|{s.st_size}|{s.st_mtime_ns}"
-                   for p in root.rglob("*") if p.is_file() and (s := p.stat()))
+                   for p in root.rglob("*") if p.relative_to(root).parts[0] != NOT_COPIED and p.is_file() and (s := p.stat()))
     return hmac.new(settings.BACKUP_PASSPHRASE.encode(), "\n".join(lines).encode(), "sha256").hexdigest()
 
 

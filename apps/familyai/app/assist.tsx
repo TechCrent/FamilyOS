@@ -201,6 +201,14 @@ export default function Assist() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // The panel can be gone by the time a held timer runs (the app locked or unlinked meanwhile): then there is nothing to take
+  // off, and moving anywhere without the screens there ends the app.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+
   /** To the full app: the panel is taken off the screens behind it (replacing it left one more copy of the home
    * screen each time, so Back had to be pressed several times to leave). */
   function toFullApp() {
@@ -235,7 +243,7 @@ export default function Assist() {
     // the panel is open again and must stay (it used to jump to the full app).
     const at = wakes;
     setTimeout(() => {
-      if (wakes === at) toFullApp();
+      if (mounted.current && wakes === at) toFullApp();
     }, 600); // after the fade-out, once it's behind the other app
   }
 

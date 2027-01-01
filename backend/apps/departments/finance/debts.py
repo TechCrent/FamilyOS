@@ -24,7 +24,7 @@ from apps.platform.identity.models import Person
 
 from . import ledger, services
 from .models import ZERO
-from .models_debts import DebtChange, DebtEvent, DebtRepayment, PersonDebt
+from .models_debts import CostSplit, DebtChange, DebtEvent, DebtRepayment, PersonDebt
 
 S, R, C = PersonDebt.Status, DebtRepayment.Status, DebtChange.Status
 LENDER, BORROWER = "lender", "borrower"
@@ -446,3 +446,10 @@ def nudge(*, actor, family_group, debt_id) -> PersonDebt:
         event(debt, actor, f"{actor.person.display_name} sent a reminder.")
     tell(debt.borrower, debt, f"{actor.person.display_name} reminds you of a debt", f"{amount_text(debt, left(debt))} left")
     return debt
+
+
+def merged(keep, dup) -> None:
+    """Two records of one person became one: their debts go with them. One between the two can't be owed to themselves, so it stays."""
+    PersonDebt.objects.filter(lender=dup).exclude(borrower=keep).update(lender=keep)
+    PersonDebt.objects.filter(borrower=dup).exclude(lender=keep).update(borrower=keep)
+    CostSplit.objects.filter(paid_by=dup).update(paid_by=keep)

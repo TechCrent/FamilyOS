@@ -39,6 +39,7 @@ EXACT = tuple((re.compile(pattern, re.DOTALL), words) for pattern, words in (
     (r"families/(actions|import)/.+", "Change the family tree"),
     (r"properties/[^/]+/(interests|valuations|tenancies|insurance|actions)(/.+)?", "Change a property"),
     (r"properties/[^/]+/[^/]+/[^/]+/[^/]+", "Change a property"),
+    (r"properties/jobs/.+", "Update a job"),
     (r"businesses/[^/]+/(interests|actions|contracts|parties)(/.+)?", "Change a business"),
     (r"workflows/runs/[^/]+/steps/.+", "Answer a workflow step"),
     # FamilyAI does what this confirms, whatever it is, without asking again.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { BookOpen, Image as ImageIcon, PenLine, Plus, ScrollText } from "lucide-react-native";
 import { Appear, Tap } from "@/design/Motion";
 import { ChoiceSheet, type ChoiceField } from "@/design/ChoiceSheet";
@@ -11,6 +11,7 @@ import ArchiveItemDetail from "@/app/archive-item/[id]";
 import { useTheme } from "@/design/theme";
 import { FONT } from "@/design/fonts";
 import { Empty, ErrorNote, greenText, Meta, RADIUS, Rows, Row, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast, Body, Title } from "@/design/ui";
+import { clearParams } from "@/lib/usedParams";
 import { formatDate, labelFor } from "@/lib/format";
 import { itemLine, storyAbout, storyPreview, thumbOf, type ArchiveItem, type ArchiveOverview, type Story } from "@/lib/history";
 import { photoPath } from "@/lib/recordPhotos";
@@ -32,7 +33,7 @@ function HistoryScreen() {
   // A quick action ("Tell a story") opens the form straight away.
   const { tell } = useLocalSearchParams<{ tell?: string }>();
   const [telling, setTelling] = useState(Boolean(tell));
-  useEffect(() => { if (tell) router.setParams({ tell: undefined }); }, [tell]);
+  useEffect(() => { if (tell) clearParams({ tell: undefined }); }, [tell]);
   const [adding, setAdding] = useState(false);
   const reload = part === "stories" ? stories.refresh : archive.refresh;
   return (

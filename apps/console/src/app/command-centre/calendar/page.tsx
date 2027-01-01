@@ -67,6 +67,8 @@ type CalEvent = {
   ends_at: string;
   all_day: boolean;
   busy_only: boolean;
+  /** A private event whose people have all left: whoever runs the calendar may free the time. */
+  can_free?: boolean;
   title?: string;
   location?: string;
   status?: string;
@@ -381,7 +383,7 @@ export default function CalendarPage() {
         { name: "end", label: "Ends", type: "time", defaultValue: "10:00" },
         { name: "location", label: "Location", type: "text" },
         { name: "event_type", label: "Type", type: "select", defaultValue: "other", options: EVENT_TYPES.map(([value, label]) => ({ value, label })) },
-        { name: "details_private", label: "Keep details private (others see only busy)", type: "checkbox" },
+        { name: "details_private", label: "Keep details private (others see only busy)", type: "checkbox", help: "If the event needs a yes, whoever approves it can read it until they answer." },
       ],
       onSubmit: async (v: FormValues) => {
         const allDay = v.all_day === true;
@@ -436,6 +438,13 @@ export default function CalendarPage() {
     setSelectedDay(isoDate(now));
   }
 
+  function free(e: CalEvent) {
+    void askForm({
+      title: "Free this time?", intro: `Whoever made this private event has left the family.${e.repeats ? " It repeats, and every one of them goes." : ""}`, submitLabel: "Free this time", destructive: true, fields: [],
+      onSubmit: () => post(`/calendar/events/${e.id}/free/`, {}, "The time is free."),
+    });
+  }
+
   function eventRow(e: CalEvent, withTime = true) {
     const cal = byId.get(e.calendar_id);
     const canConfirm = e.status === "proposed" && ["edit", "manage"].includes(cal?.my_access || "");
@@ -443,7 +452,10 @@ export default function CalendarPage() {
       <li key={`${e.id}-${e.occurrence_start ?? ""}`} className="cal-event">
         {withTime ? <span className="cal-event-time num">{timeRange(e)}</span> : null}
         {e.busy_only ? (
-          <span className="cal-event-main"><span className="cal-event-title muted">Busy</span></span>
+          <>
+            <span className="cal-event-main"><span className="cal-event-title muted">Busy</span></span>
+            {e.can_free ? <Button type="button" size="small" variant="quiet" onClick={() => free(e)}>Free this time</Button> : null}
+          </>
         ) : (
           <button type="button" className="cal-event-main" onClick={() => setOpen({ id: e.id, occurrence: e.occurrence_start ?? null })}>
             <span className="cal-event-title">

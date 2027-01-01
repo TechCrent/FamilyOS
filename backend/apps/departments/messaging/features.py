@@ -409,13 +409,15 @@ def report(*, account, conversation, member, message: Message, reason: str) -> M
 
 
 def reviewers(conversation) -> list:
-    """Conversation administrators, plus family moderators (d10.moderation.review)."""
-    from apps.platform.authz.models import RoleAssignment
+    """Conversation administrators, plus family moderators (d10.moderation.review). The console moderates only the conversations it
+    may see: a private chat stays between its people."""
+    from apps.platform.authz.audience import accounts_with_permission
+
+    from .services import is_public
 
     admins = [m.account for m in conversation.members.filter(role=Role.ADMIN, left_at__isnull=True).select_related("account")]
-    mods = {ra.account for ra in RoleAssignment.objects.filter(family_group=conversation.family_group,
-                                                               role__permissions__code=PERM_MODERATE).select_related("account")}
-    mods = [a for a in mods if has_permission(account=a, family_group=conversation.family_group, permission_code=PERM_MODERATE)]
+    mods = [a for a in accounts_with_permission(conversation.family_group, PERM_MODERATE)
+            if is_public(conversation) or not getattr(a, "is_console_holder", False)]
     return list({a.id: a for a in admins + mods}.values())
 
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hideAmount, isAmount, maskFigures, money, paymentActions, signedMoney, totals, txTone } from "./finance.ts";
+import { hideAmount, isAmount, maskFigures, money, paymentActions, paymentNeedsYou, signedMoney, totals, txTone } from "./finance.ts";
 
 assert.equal(hideAmount("−GHS 1,250.00"), "GHS *****", "no sign, no size");
 assert.equal(hideAmount("+GHS 4.00"), "GHS *****");
@@ -14,9 +14,16 @@ assert.deepEqual(totals([{ amount: "10.50", currency: "GHS" }, { amount: "4.50",
 assert.equal(totals([]), null);
 assert.equal(totals([{ amount: "0.00", currency: "GHS" }]), null, "nothing owed reads as nothing");
 
-assert.deepEqual(paymentActions({ status: "pending_approval", prepared_by_me: false }, { approve: true }), { approve: true, reject: true });
-assert.deepEqual(paymentActions({ status: "pending_approval", prepared_by_me: true }, { approve: true }), { approve: false, reject: false }, "nobody approves what they prepared");
-assert.deepEqual(paymentActions({ status: "approved", prepared_by_me: false }, { approve: true }), { approve: false, reject: false });
+const none = { send: false, paid: false, failed: false, cancel: false };
+assert.deepEqual(paymentActions({ status: "pending_approval", prepared_by_me: false }, { approve: true }), { approve: true, reject: true, ...none });
+assert.deepEqual(paymentActions({ status: "pending_approval", prepared_by_me: true }, { approve: true }), { approve: false, reject: false, ...none }, "nobody approves what they prepared");
+assert.deepEqual(paymentActions({ status: "approved", prepared_by_me: false }, { approve: true }), { approve: false, reject: false, ...none });
+// The server's own list wins: a keeper sees Sent and Paid, whoever may not sees nothing.
+assert.deepEqual(paymentActions({ status: "approved", prepared_by_me: false, actions: ["initiate", "settle"] }, { approve: false }), { approve: false, reject: false, send: true, paid: true, failed: false, cancel: false });
+assert.deepEqual(paymentActions({ status: "approved", prepared_by_me: false, actions: [] }, { approve: true }), { approve: false, reject: false, ...none });
+assert.equal(paymentNeedsYou({ status: "approved", prepared_by_me: false, actions: ["initiate", "settle"] }, { approve: false }), true);
+assert.equal(paymentNeedsYou({ status: "initiated", prepared_by_me: false, actions: ["settle", "fail"] }, { approve: false }), true);
+assert.equal(paymentNeedsYou({ status: "approved", prepared_by_me: false, actions: ["cancel"] }, { approve: true }), false);
 
 assert.ok(isAmount("12"));
 assert.ok(isAmount("12.5"));

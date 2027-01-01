@@ -234,6 +234,19 @@ def get_task(*, account, task_id, family_group) -> Task:
     return task
 
 
+def read_task(*, account, task_id, family_group) -> Task:
+    """The task to look at only: also opens for the console when the member approved its private-access request.
+    Anything that changes a task uses get_task."""
+    try:
+        return get_task(account=account, task_id=task_id, family_group=family_group)
+    except PermissionDeniedError:
+        from apps.platform.authz.private_access import opened_for
+
+        if not opened_for(account=account, family_group=family_group, object_type="Task", object_id=task_id):
+            raise
+        return Task.objects.select_related("category", "created_by", "assignee").get(id=task_id, family_group=family_group)
+
+
 # ---- history, audit, search -------------------------------------------------------
 
 
@@ -495,6 +508,10 @@ def create_task(
     if status != S.DRAFT:
         _activity(task, account, "proposed" if status == S.PROPOSED else "created")
         _notify_assignee(task, account)
+    if status == S.PROPOSED:
+        from .system import tell_publishers
+
+        tell_publishers(task, account)
     return task
 
 
@@ -776,6 +793,10 @@ def perform_action(*, account, task, action: str, reason: str = "") -> Task:
                                   "verify": "verified", "cancel": "cancelled", "reopen": "reopened"}[action])
     if action == "publish":
         _notify_assignee(task, account)
+    if action == "propose":
+        from .system import tell_publishers
+
+        tell_publishers(task, account)
     from . import work
 
     if action == "decline":

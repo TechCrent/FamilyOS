@@ -35,8 +35,10 @@ class QuietLockPresentation(context: Context) : ExpoPresentationDelegate(context
   private fun phoneLocked(): Boolean =
     (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked ?: true
 
+  /** Made from a copy: recoverBuilder changes the notice it is given, and a notice holding itself as its public version
+   *  never finishes copying, which ended the app each time one arrived with the phone open. */
   private fun plain(built: android.app.Notification, title: String, text: String): android.app.Notification =
-    android.app.Notification.Builder.recoverBuilder(context, built)
+    android.app.Notification.Builder.recoverBuilder(context, built.clone())
       .setContentTitle(title)
       .setContentText(text)
       .setStyle(android.app.Notification.BigTextStyle().bigText(text))

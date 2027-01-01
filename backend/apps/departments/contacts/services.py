@@ -568,16 +568,16 @@ def add_channel(*, account, record, acts, data, log=True) -> ContactChannel:
 
 
 def _notify_editors(record, actor, title, body):
-    from apps.platform.authz.models import DirectPermissionGrant, RoleAssignment
+    from apps.platform.authz.audience import accounts_with_permission
     from apps.platform.notifications.services import create_notification
+    from apps.surfaces.console import same_human
 
     fg = record.family_group
-    accounts = {ra.account for ra in RoleAssignment.objects.filter(family_group=fg, is_archived=False, role__permissions__code=PERM_MANAGE).select_related("account")}
-    accounts |= {g.account for g in DirectPermissionGrant.objects.filter(family_group=fg, is_archived=False, permission__code=PERM_MANAGE).select_related("account")}
+    accounts = {a.id: a for a in accounts_with_permission(fg, PERM_MANAGE)}
     if record.responsible_account:
-        accounts.add(record.responsible_account)
-    for a in accounts:
-        if a.id != actor.id and "edit" in access(a, record):
+        accounts[record.responsible_account_id] = record.responsible_account
+    for a in accounts.values():
+        if not same_human(a, actor) and "edit" in access(a, record):
             create_notification(recipient=a, department="D04", title=title, body=body, family_group=fg, locked_preview="Contacts update",
                                 opens=("ContactRecord", record.id))
 

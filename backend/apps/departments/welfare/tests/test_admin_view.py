@@ -87,3 +87,31 @@ def test_a_grant_opens_details_but_the_console_still_cannot_change_the_case(setu
     client = _client("admin", family_group)
     r = client.post(f"/api/v1/welfare/cases/{case.id}/status/", {"status": "closed", "reason": "x"}, format="json")
     assert r.status_code == 403, r.content
+
+
+def test_every_page_is_closed_to_console_changes_unless_it_is_listed():
+    """A page added later is closed too, until someone lists it."""
+    from apps.departments.welfare import urls
+
+    opened = {str(p.pattern).split("/")[0] for p in urls.urlpatterns if p.callback.__qualname__.startswith("View.as_view")
+              and "initial" not in vars(p.callback.view_class)}
+    assert opened == {"categories", "cases", "incidents", "emergency-contacts", "assessment-templates", "eligibility-rules", "volunteers",
+                      "volunteer-assignments"}
+    assert [str(p.pattern) for p in urls.urlpatterns if str(p.pattern).startswith("cases/") and "initial" not in vars(p.callback.view_class)] == ["cases/"]
+
+
+@pytest.mark.django_db
+def test_the_console_cannot_change_care_arrangements(setup, family_group):
+    r = _client("admin", family_group).post("/api/v1/welfare/care-arrangements/", {}, format="json")
+    assert r.status_code == 403, r.content
+
+
+@pytest.mark.django_db
+def test_the_log_says_an_emergency_changed_but_not_what_was_written(setup, family_group):
+    _, ama, _ = setup
+    inc = wr.report_incident(account=ama, family_group=family_group, kind="medical", priority="high", description="Fall at home")
+    wr.add_update(account=ama, incident=inc, text="She is in ward 3")
+    from apps.platform.audit.models import AuditRecord
+
+    said = [a.summary for a in AuditRecord.objects.filter(object_type="Incident", object_id=str(inc.id))]
+    assert f"{inc.reference}: update added" in said and not any("ward 3" in s for s in said)

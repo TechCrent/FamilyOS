@@ -975,11 +975,10 @@ def request_assistance(*, account, fg, person, data) -> AssistanceRequest:
                                          estimated_cost=_text(data.get("estimated_cost"), "Estimated cost", maximum=64),
                                          needed_by=_date(data.get("needed_by"), "Needed by"), requested_by=account,
                                          history=[{"at": timezone.now().isoformat(), "by": account.username, "action": "requested"}])
-    from apps.platform.authz.models import DirectPermissionGrant, RoleAssignment
+    from apps.platform.authz.audience import accounts_with_permission
 
-    for acc in {ra.account for ra in RoleAssignment.objects.filter(family_group=fg, is_archived=False, role__permissions__code=PERM_ASSIST)} | {
-            g.account for g in DirectPermissionGrant.objects.filter(family_group=fg, is_archived=False, permission__code=PERM_ASSIST)}:
-        if acc.person_id != person.id and _perm(acc, fg, PERM_ASSIST):
+    for acc in accounts_with_permission(fg, PERM_ASSIST, exclude=[account]):
+        if acc.person_id != person.id:
             _notify(acc, fg, "An educational support request is waiting", preview="Education support")
     return a
 

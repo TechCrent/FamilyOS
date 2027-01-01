@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import { FileText, FileUp, Upload } from "lucide-react-native";
+import { clearParams } from "@/lib/usedParams";
 import { ON_WEB } from "@/lib/onWeb";
 import { appendFile } from "@/lib/formFile";
 import { Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
@@ -72,7 +73,7 @@ function DocumentsScreen() {
     if (!askedNew) return;
     startAdd();
     // Used once: a revisit doesn't reopen it, and the next quick action does.
-    router.setParams({ new: undefined });
+    clearParams({ new: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedNew]);
 

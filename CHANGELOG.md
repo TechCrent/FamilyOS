@@ -5,6 +5,194 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.23] - 2027-01-01
+
+### Changed
+
+**To update:** update the server. If you use `deploy/backup.sh`, take the new one.
+
+- Backups leave out the phone app files you publish. They took most of the room, and every new version made a new copy of all your
+  files. After a restore, publish them again under **Operations → Phone apps**.
+
+## [0.72.22] - 2027-01-01
+
+### Fixed
+
+**To update:** build the family web app, and publish the family app.
+
+- A page opened straight from its address, such as one that opens a form at once, no longer comes up empty in the family web app.
+- Date and time boxes no longer run off the side of a narrow browser window.
+
+## [0.72.21] - 2027-01-01
+
+### Fixed
+
+**To update:** build the family web app, and publish the family app.
+
+- Forms in the family app say what is missing under the box it belongs to, and again by the button. Before, it always showed under the
+  last box, which could be a different one.
+
+## [0.72.20] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server.
+
+- One notice that can't be delivered no longer stops the others that are due. It is tried again the next time.
+- A notice waiting for later, because of quiet hours or a reminder set ahead, stays out of the inbox and the unread count until its
+  time. Opening it early no longer stops it from coming.
+
+## [0.72.19] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server.
+
+- When two records of one person are merged, their private debts, shared costs and diet notes go with them. Before, those stayed on the
+  record that was put away. Whoever merges the two isn't told that there were any.
+
+### Security
+
+- Nobody can approve a merge of their own record, not from the console they hold either.
+
+## [0.72.18] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server and the console, build the family web app, and publish the family app.
+
+- Businesses and properties: a registration always reaches someone who can review it, never the person who sent it. One sent back can
+  be corrected and sent again. The console names a family member to own or run what it registers.
+- The owner of a private property accepts its rent and repairs themselves.
+- A contractor opens, starts and finishes their own job in the family app, seeing only that job and where it is.
+- Whoever reports a repair hears what happened, and can answer **Not fixed**.
+- When someone leaves a household or has died, their roles there end, the work they had goes back, and whoever organises the household
+  hears of it. A death recorded by mistake puts them back.
+- Finishing household work closes its task. If a task can't be made, someone is told.
+- A task suggested for the family reaches the people who can publish it.
+
+## [0.72.17] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server and the console, build the family web app, and publish the family app.
+
+- An approved payment now reaches the person who keeps the account it leaves. They get a notice, see it under **Payments to send**,
+  and mark it sent, paid or failed on the phone. The phone, the web app and the console show the same buttons.
+- Rent, deposits and repairs can go into an account someone else keeps. They count once that person says yes.
+- A payment or claim that nobody else could approve is refused when you make it, and says so, instead of waiting for ever.
+
+### Security
+
+- One person, one voice: the console and its holder's own account can't approve each other's payments, claims, requests, loans
+  or budgets, and can't reopen a month the other closed.
+- A deposit can't be undone while paying it back is still waiting for the person who keeps the account.
+- Only the owner of a personal book, or whoever looks after a child's money, can change or reverse its records. Someone given access
+  can add to it.
+- Money made by an investment is undone from the investment, so the two always agree.
+
+## [0.72.16] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server.
+
+- Notices that ask someone to check or decide something now reach everyone who can, the console included: changes to people and the
+  family tree, contacts, trusted roles, education support, welfare, reported messages and help getting back into an account.
+- They no longer go to someone whose role has ended, to children, or to the same person under their other account.
+- A message reported in a private chat stays there: the console is told only about chats it can already see.
+
+## [0.72.15] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- Welfare: the console can change only the pages listed for it, such as categories, emergencies and volunteers. Everything else, and
+  any page added later, it can only read. Before, a page was open to changes unless someone remembered to close it.
+- The activity log says that an emergency had an update or a change of status, not the words that were written.
+
+## [0.72.14] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- Files sent to the server's general file address are checked like those in Documents: the type must be allowed, the contents must
+  match it, programs are refused, and the size limit holds. The apps don't use that address, but a signed-in person could reach it.
+
+## [0.72.13] - 2027-01-01
+
+### Security
+
+**To update:** update the server, build the console and the family web app, and publish the family app again.
+
+- An event with "Busy only" shows its details only to the people in it: who made it, its organisers and helpers, who is invited,
+  and the owner of the personal calendar it is in. Anyone who could change the calendar, the console included, used to see everything.
+- Whoever has to approve such an event can read it until they answer, and can only say yes or no. Then it is "Busy" to them too.
+- Its papers stay with the same people. A paper added there and taken off later becomes its uploader's own.
+- New lines in the activity log say "Private event", not what it is or where. Filters no longer give it away.
+- A private event that is cancelled no longer takes up time for others. If everyone it belongs to has left the family, whoever runs
+  the calendar can free the time, still without seeing what it was.
+
+## [0.72.12] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- Showing a picture or a file no longer leaves its address in the activity log. The address could say whose private photo it was.
+  Entries made before this update stay, as the log can't be changed.
+
+## [0.72.11] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- When a member approves a private-access request about their money, the console sees only the books that member shared. Before,
+  one approval opened every private book in the family.
+- An approved task or property can now be looked at on its own page, never changed, and each look is written in the request's log.
+  Before, the approval opened nothing.
+
+## [0.72.10] - 2027-01-01
+
+### Security
+
+**To update:** build and publish the family app and Family Circle again.
+
+- Android no longer copies the family app's or Family Circle's own data to a phone's Google backup. FamilyAI already refused. On a
+  new phone you sign in again, as before.
+
+## [0.72.9] - 2027-01-01
+
+### Fixed
+
+**To update:** build and publish the FamilyAI app again.
+
+- FamilyAI no longer closes when its floating panel was put away just as the app locked or was unlinked.
+  Not tried on a phone yet.
+
+## [0.72.8] - 2027-01-01
+
+### Fixed
+
+**To update:** build and publish the family app and Family Circle again.
+
+- The family app and Family Circle open on the page you were on, not on Home, if Android closed them while you were briefly away.
+  Only the page's address is kept: encrypted on the phone, for 15 minutes, without any words you typed, and gone when you sign out.
+  Not tried on a phone yet.
+
+## [0.72.7] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server, and build and publish the family app and Family Circle again.
+
+- The family app and Family Circle no longer close when a notice arrives while the phone is open. Apps from 0.18.0 to 0.72.6 did,
+  whenever a notice had separate words for the lock screen. Until a phone has the new app, the server sends it only the short words,
+  so updating the server alone already stops it. Not tried on a phone yet.
+
 ## [0.72.6] - 2026-12-31
 
 ### Security

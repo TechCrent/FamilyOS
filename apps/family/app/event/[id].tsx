@@ -2,7 +2,7 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal, Users } from "lucide-react-native";
 import { ActionSheet, Body, Card, Empty, ErrorNote, Facts, Meta, Row, Rows, Screen, SectionHead, Segmented, Sheet, Skeleton, StatusDot, TextField, Title, useToast } from "@/design/ui";
 import { ChoiceSheet, type ChoiceField } from "@/design/ChoiceSheet";
@@ -20,6 +20,8 @@ import { Directions, RemindersOn } from "@/design/ReminderParts";
 
 type Full = {
   id: string;
+  /** Private, and not for this person: only when it is. */
+  busy_only?: boolean;
   title: string;
   starts_at: string;
   ends_at: string;
@@ -85,6 +87,15 @@ export default function EventScreen() {
 
   if (!ev) return <Screen back pin={nav} title=" ">{error ? <ErrorNote message={error} onRetry={() => void load()} /> : <Skeleton rows={3} />}</Screen>;
 
+  if (ev.busy_only) {
+    return (
+      <Screen back pin={nav} title="Busy">
+        <Meta style={{ marginTop: 8 }}>{`${formatDate(at || ev.starts_at, { weekday: true })} · ${timeRange({ all_day: Boolean(ev.all_day), starts_at: ev.starts_at, ends_at: ev.ends_at })}`}</Meta>
+        <Body style={{ marginTop: 12 }}>This event is private.</Body>
+      </Screen>
+    );
+  }
+
   const mine = invites.find((i) => i.is_me);
   const coming = invites.filter((i) => i.response === "accepted").length;
   // A repeating event opened from one occurrence shows that occurrence's day.
@@ -96,8 +107,10 @@ export default function EventScreen() {
   const base = `/calendar/events/${id}`;
   const send = (path: string, body?: unknown, method = "POST") => call(path, { method, body: body === undefined ? undefined : JSON.stringify(body) });
   const saveFrom = async (fn: () => Promise<unknown>, done: string) => {
-    await fn();
+    const now = await fn();
     toast(done);
+    // A private event someone else made: once it is answered it is closed to whoever answered.
+    if ((now as { busy_only?: boolean } | null)?.busy_only) return router.canGoBack() ? router.back() : router.replace("/calendar");
     await load();
   };
   async function quick(fn: () => Promise<unknown>, done: string) {

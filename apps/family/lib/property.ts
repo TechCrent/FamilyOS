@@ -7,18 +7,20 @@
 export type PropertyRow = {
   id: string; public_id: string; name: string; property_type: string; status: string; status_label: string; ownership: string;
   review_status: string; city: string; country: string; owner: string | null; my_access: string[];
-  can_review?: boolean; can_resubmit?: boolean;
+  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[]; i_own_it_alone?: boolean;
 };
 export type Maintenance = {
   id: string; reference: string; category: string; category_label: string; description: string; priority: string; status: string;
   status_label: string; reported_by: string | null; estimated_cost?: string | null; approved_cost?: string | null; actual_cost?: string | null;
   approved_by?: string | null; contractor?: string; currency?: string; completion_note?: string;
+  /** What the server would accept from this person now. Older servers don't send it. */
+  allowed?: string[]; reported_by_me?: boolean;
 };
 export type Tenancy = {
   id: string; tenant_name: string; rent_amount: string; currency: string; frequency: string; deposit_amount: string; starts_on: string;
   ends_on: string | null; status: string;
   statement: { due_to_date: string; paid_verified: string; awaiting_verification: string; arrears: string; credit: string };
-  payments: { id: string; amount: string; paid_on: string; reference: string; kind: string; status: string; recorded_by: string | null }[];
+  payments: { id: string; amount: string; paid_on: string; reference: string; kind: string; status: string; recorded_by: string | null; allowed?: string[]; verify_note?: string; in_finance?: boolean }[];
 };
 export type Interest = {
   id: string; interest_label: string; holder_name: string; share_percentage: string | null; verification_status: string;
@@ -53,14 +55,15 @@ export function canDo(p: Pick<PropertyRow, "my_access">, action: string) {
   return p.my_access.includes(action) || p.my_access.includes("owner");
 }
 
-export type WorkStep = "plan" | "start" | "complete";
+export type WorkStep = "plan" | "approve" | "reject" | "start" | "complete" | "verify" | "not_fixed";
+const STEP_ORDER: WorkStep[] = ["plan", "approve", "reject", "start", "complete", "verify", "not_fixed"];
 
 /**
- * What someone looking after a property may do next with a maintenance request
- * on the phone. Approving, rejecting and verifying work are decisions that stay
- * in the console, so a person never decides on work they priced here.
+ * What someone may do next with a repair on the phone. The server sends the list (`allowed`) and checks again; a
+ * server that doesn't send it only offers pricing, starting and completing, as before.
  */
-export function workSteps(r: Pick<Maintenance, "status">, manager: boolean): WorkStep[] {
+export function workSteps(r: Pick<Maintenance, "status" | "allowed">, manager: boolean): WorkStep[] {
+  if (r.allowed) return STEP_ORDER.filter((s) => r.allowed!.includes(s));
   if (!manager) return [];
   const out: WorkStep[] = [];
   if (["reported", "rejected"].includes(r.status)) out.push("plan");
@@ -68,6 +71,23 @@ export function workSteps(r: Pick<Maintenance, "status">, manager: boolean): Wor
   if (["approved", "in_progress"].includes(r.status)) out.push("complete");
   return out;
 }
+
+/** Accept or reject a rent payment: only when the server offers it. */
+export function paymentSteps(pay: { allowed?: string[] }): ("accept" | "reject")[] {
+  return (["accept", "reject"] as const).filter((a) => pay.allowed?.includes(a));
+}
+
+/** The decisions a reviewer may make on a registration now; while it waits for its sender, only to reject it. */
+export function reviewDecisions(p: Pick<PropertyRow, "can_review" | "review_decisions">): ("approve" | "needs_information" | "reject")[] {
+  if (!p.can_review) return [];
+  const all = ["approve", "needs_information", "reject"] as const;
+  return p.review_decisions ? all.filter((d) => p.review_decisions!.includes(d)) : [...all];
+}
+
+export type Job = {
+  id: string; reference: string; category_label: string; description: string; priority: string; status: string; status_label: string;
+  property: { name: string; address: string }; completion_note: string; allowed: string[];
+};
 
 /** A payment can be recorded only on a running tenancy. */
 export function canRecordPayment(t: Pick<Tenancy, "status">, p: Pick<PropertyRow, "my_access">) {

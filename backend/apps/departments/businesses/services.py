@@ -33,6 +33,7 @@ from apps.platform.authz.record_visibility import can_view_record
 from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
+from . import reviewing
 from .models import (
     Appointment,
     Business,
@@ -53,6 +54,7 @@ from .models import (
 
 PERM_ADMIN = "d06.business.administer"
 PERM_VERIFY = "d06.business.verify"
+REVIEW_CODES = (PERM_ADMIN, PERM_VERIFY)
 MODULES = Business.MODULES
 B = Business.Status
 R = Business.Review
@@ -126,7 +128,7 @@ def actions_for(account, business: Business, who: dict | None = None) -> set[str
     pending = business.review_status in (R.PENDING, R.NEEDS_INFORMATION)
     if business.review_status == R.APPROVED:
         acts.add("basic")  # the family registry (§3.1)
-    if pending and (who["admin"] or who["verify"]) and business.proposed_by_id != account.id:
+    if pending and reviewing.may_review(account, business.family_group, REVIEW_CODES, accounts=_parties(business))[0]:
         acts |= {"basic", "review"}
     if who["verify"] and business.ownership_interests.filter(verification_status__in=["reported", "under_review"]).exists():
         acts |= {"basic", "verify"}
@@ -224,11 +226,28 @@ def _managers(b) -> list:
     return [m.account for m in active_members(b).filter(role__in=[ROLE.OWNER, ROLE.ADMIN]).select_related("account")]
 
 
-def _registry_reviewers(fg) -> list:
-    from apps.platform.authz.models import RoleAssignment
+def _registry_reviewers(fg, *, accounts=(), persons=()) -> list:
+    """Everyone who can review now (the console included, ended roles left out), but never the same human as the
+    submitter or the holders; one account per person."""
+    return reviewing.holders_to_tell(fg, REVIEW_CODES, accounts=accounts, persons=persons)
 
-    return [ra.account for ra in RoleAssignment.objects.filter(family_group=fg, role__permissions__code__in=[PERM_ADMIN, PERM_VERIFY])
-            .select_related("account")]
+
+def _parties(business) -> list:
+    """Who may not review it: whoever sent it, and whoever runs it (the console may have sent it for them)."""
+    return [business.proposed_by, *[m.account for m in active_members(business).filter(role=ROLE.OWNER).select_related("account")]]
+
+
+def _run_by_account(person, family_group):
+    """The family member who runs a business the console registers: an active adult with an account."""
+    from apps.platform.authz.authority import is_minor
+
+    if person is None:
+        raise ValidationPlatformError("Choose the family member who will run this business. The console can't run it.")
+    acc = getattr(person, "account", None)
+    if (acc is None or not acc.is_active or getattr(acc, "is_console_holder", False)
+            or not has_active_membership(person=person, family_group=family_group) or is_minor(person)):
+        raise ValidationPlatformError("The person who runs the business must be an adult member of this family with an account.")
+    return acc
 
 
 def _pct(value, what="share"):
@@ -290,6 +309,9 @@ def propose_business(*, account, family_group, name: str, description: str = "",
         err = ValidationPlatformError("A business with this name or registration number is already registered. Confirm to register it anyway.")
         err.code = "possible_duplicate"
         raise err
+    runner = account
+    if getattr(account, "is_console_holder", False):
+        runner = _run_by_account(fields.get("run_by_person"), family_group)  # the console never owns or runs a workspace
     with transaction.atomic():
         b = Business.objects.create(family_group=family_group, name=name, description=description or "", industry=industry or "",
                                     country=country or "", proposed_by=account, status=B.PROPOSED, structure=structure,
@@ -298,19 +320,29 @@ def propose_business(*, account, family_group, name: str, description: str = "",
                                     **{f: (fields.get(f) or "").strip() for f in REGISTRY_FIELDS[3:] if f in fields})
         # Whoever sets it up runs the workspace until they hand it over; that is
         # not ownership of the business (§2.4).
-        BusinessMember.objects.create(business=b, account=account, role=ROLE.OWNER, appointed_by=account)
+        BusinessMember.objects.create(business=b, account=runner, role=ROLE.OWNER, appointed_by=account)
         _event(b, account, "proposed", "Submitted for review. This does not establish ownership.", "", B.PROPOSED)
-    _notify([a for a in _registry_reviewers(family_group) if a.id != account.id], b, f"Business registration to review: {b.name}")
+    if runner.id != account.id:
+        _notify([runner], b, f"You run {b.name}. It is waiting for review.")
+    _notify(reviewing.one_per_person(reviewing.reviewers(family_group, REVIEW_CODES, accounts=[account, runner])[0]), b,
+            f"Business registration to review: {b.name}")
     return b
 
 
 def review_registration(*, account, business, decision: str, note="") -> Business:
-    if "review" not in actions_for(account, business):
+    if business.review_status in (R.APPROVED, R.REJECTED):
+        raise ValidationPlatformError("Already decided.")
+    ok, mode = reviewing.may_review(account, business.family_group, REVIEW_CODES, accounts=_parties(business))
+    if not ok or "review" not in actions_for(account, business):
         raise PermissionDeniedError("Only business registry administrators or verifiers review registrations, and not their own.")
     if decision not in ("approve", "reject", "needs_information"):
         raise ValidationPlatformError("Approve, reject, or ask for more information.")
+    if business.review_status == R.NEEDS_INFORMATION and decision != "reject":
+        raise ValidationPlatformError("This is waiting for the sender to add what you asked for. You can reject it, or wait until it is sent back.")
     if decision != "approve" and not (note or "").strip():
         raise ValidationPlatformError("Say why.")
+    if mode == reviewing.CONSOLE_ALONE:
+        note = f"{(note or '').strip()} {reviewing.NO_ONE_ELSE}".strip()
     before = business.status
     if decision == "approve":
         business.review_status = R.APPROVED
@@ -323,16 +355,21 @@ def review_registration(*, account, business, decision: str, note="") -> Busines
     business.reviewed_by, business.review_note = account, (note or "").strip()
     business.save()
     _event(business, account, f"registration_{decision}", note, before, business.status)
-    _notify([business.proposed_by], business, f"{business.name} registration: {decision.replace('_', ' ')}")
+    _notify([business.proposed_by, *_managers(business)], business, f"{business.name} registration: {decision.replace('_', ' ')}")
     return business
 
 
 def resubmit(*, account, business, note) -> Business:
-    if business.proposed_by_id != account.id or business.review_status != R.NEEDS_INFORMATION:
-        raise ValidationPlatformError("Only a registration waiting for more information can be resubmitted, by its submitter.")
+    runs_it = membership(account, business) is not None and membership(account, business).role == ROLE.OWNER
+    if (business.proposed_by_id != account.id and not runs_it) or business.review_status != R.NEEDS_INFORMATION:
+        raise ValidationPlatformError("Only a registration waiting for more information can be sent back, by whoever sent it or runs it.")
+    if not (note or "").strip():
+        raise ValidationPlatformError("Say what you added or changed.")
     business.review_status = R.PENDING
     business.save(update_fields=["review_status", "updated_at"])
     _event(business, account, "resubmitted", note)
+    _notify(reviewing.one_per_person(reviewing.reviewers(business.family_group, REVIEW_CODES, accounts=[*_parties(business), account])[0]),
+            business, f"Business registration sent back to review: {business.name}")
     return business
 
 
@@ -442,6 +479,8 @@ def place_member(*, actor, business, member, role, modules=None, expires_on=None
     """Add someone to a workspace once the caller's right to do so is settled: a workspace manager
     (add_member), or the console sharing a business with a Family Circle person (circle.share_business)."""
     account = actor
+    if getattr(member, "is_console_holder", False):
+        raise ValidationPlatformError("The family console can't work in a business. Add a family member instead.")
     if role not in ROLE.values:
         raise ValidationPlatformError("Choose a role.")
     if not has_active_membership(person=member.person, family_group=business.family_group):
@@ -538,7 +577,7 @@ def add_reported_interest(*, account, business: Business, holder_person=None, ho
     _hist(i, account, "reported")
     i.save(update_fields=["history"])
     _event(business, account, "interest_reported", i.get_kind_display())
-    _notify([a for a in _registry_reviewers(business.family_group) if a.id != account.id], business,
+    _notify(_registry_reviewers(business.family_group, accounts=[account], persons=[holder_person]), business,
             f"Ownership claim to verify: {business.name}")
     return i
 
@@ -556,14 +595,14 @@ def verify_interest(*, account, interest: BusinessOwnershipInterest, decision: s
     b = interest.business
     if not _who(account, b.family_group)["verify"]:
         raise PermissionDeniedError("Only designated business verifiers verify ownership.")
-    if interest.recorded_by_id == account.id or (interest.holder_person_id and interest.holder_person_id == account.person_id):
+    if interest.verification_status in ("verified", "rejected") and decision != "disputed":
+        raise ValidationPlatformError("Already decided; it can only be disputed now.")
+    if reviewing.is_party(account, accounts=[interest.recorded_by], persons=[interest.holder_person]):
         raise PermissionDeniedError("Someone other than the person who reported it, or its holder, must verify it.")
     if decision not in ("verified", "disputed", "rejected", "under_review"):
         raise ValidationPlatformError("Verify, dispute, reject, or mark under review.")
     if not (basis or "").strip():
         raise ValidationPlatformError("Record the evidence and basis.")
-    if interest.verification_status in ("verified", "rejected") and decision != "disputed":
-        raise ValidationPlatformError("Already decided; it can only be disputed now.")
     if decision == "verified" and interest.kind in OWNERSHIP_KINDS[:6]:
         econ, vote = _verified_totals(b, exclude=interest)
         if econ + (interest.share_percentage or 0) > 100 or vote + (interest.voting_percentage or 0) > 100:
@@ -597,8 +636,8 @@ def propose_change(*, account, business, from_interest, percentage, effective_on
         evidence_document_id=_doc(account, business.family_group, evidence_document_id), proposed_by=account,
     )
     _event(business, account, "ownership_change_proposed", f"{pct}% from {from_interest.holder_name or from_interest.holder_person}")
-    _notify([a for a in _registry_reviewers(business.family_group) if a.id != account.id], business,
-            f"Ownership change to approve: {business.name}")
+    _notify(_registry_reviewers(business.family_group, accounts=[account], persons=[to_holder_person, from_interest.holder_person]),
+            business, f"Ownership change to approve: {business.name}")
     return c
 
 
@@ -606,11 +645,10 @@ def decide_change(*, account, change: OwnershipChange, approve: bool, note: str)
     b = change.business
     if not _who(account, b.family_group)["verify"]:
         raise PermissionDeniedError("Only designated business verifiers approve ownership changes.")
-    if account.id == change.proposed_by_id or account.person_id in (change.to_holder_person_id,
-                                                                      getattr(change.from_interest, "holder_person_id", None)):
-        raise PermissionDeniedError("Someone other than the proposer or the parties must decide it.")
     if change.status != OwnershipChange.Status.PROPOSED:
         raise ValidationPlatformError("Already decided.")
+    if reviewing.is_party(account, accounts=[change.proposed_by], persons=[change.to_holder_person, getattr(change.from_interest, "holder_person", None)]):
+        raise PermissionDeniedError("Someone other than the proposer or the parties must decide it.")
     if not (note or "").strip():
         raise ValidationPlatformError("Record the basis for the decision.")
     with transaction.atomic():

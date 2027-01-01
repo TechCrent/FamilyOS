@@ -3,10 +3,11 @@ import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
 import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
-import { Building2, CircleCheck, HandCoins, History, House, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Scale, Sprout, Wallet } from "lucide-react-native";
+import { ArrowUpRight, Building2, CircleCheck, HandCoins, History, House, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Scale, Sprout, Wallet } from "lucide-react-native";
 import { ActionSheet, Chips, Empty, ErrorNote, BRAND, INK, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Skeleton, TextField, Sheet, useToast } from "@/design/ui";
 import { FormSheet, ReasonSheet } from "@/design/forms";
 import { FONT } from "@/design/fonts";
+import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDue, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { accessWords, hideAmount, isAmount, money, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
@@ -230,7 +231,7 @@ function FinanceScreen() {
     void mine.reload();
     void books.reload();
   };
-  const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
+  const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
   const { ask: askedFromQuick } = useLocalSearchParams<{ ask?: string }>();
@@ -239,7 +240,7 @@ function FinanceScreen() {
     // Requests lists what you've asked for, and says so when there's no fund you can ask.
     setPage("requests");
     if (canAsk) setAsking(true);
-    router.setParams({ ask: undefined });
+    clearParams({ ask: undefined });
   }, [askedFromQuick, canAsk, m, setPage]);
   const [newMenu, setNewMenu] = useState(false);
   const TITLES: Record<Page, string> = { overview: "Finance", requests: "Requests and claims", investments: "Investments", history: "Money history" };
@@ -441,6 +442,19 @@ function FinanceScreen() {
           <>
             <Handovers rows={m.handovers || []} showFund onChanged={changed} />
             <MoneyToConfirm rows={m.to_confirm || []} showFund onChanged={changed} />
+            {m.payments_to_send?.length ? (
+              <>
+                <SectionHead title="Payments to send" aside={m.payments_to_send.length} />
+                <Rows>
+                  {m.payments_to_send.map((p) => (
+                    <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`}
+                      meta={`${p.fund} · from ${p.from_account} · ${p.description}`}
+                      status={{ label: p.status === "initiated" ? "Sent, confirm it arrived" : "Ready to send", tone: "warning" }}
+                      onPress={() => openBook({ id: p.entity_id })} />
+                  ))}
+                </Rows>
+              </>
+            ) : null}
             {dues.length ? (
               <>
                 <SectionHead title="Regular payments" aside={dues.length} />

@@ -1,21 +1,31 @@
+import logging
+
 from celery import shared_task
+from django.db import transaction
 from django.utils import timezone
 
 from .models import Notification
 from .services import deliver_notification
 
+log = logging.getLogger(__name__)
+
 
 @shared_task
 def deliver_due_notifications() -> int:
     """Deliver scheduled notifications whose time has arrived."""
-    due = Notification.objects.filter(
-        status=Notification.Status.PENDING,
-        scheduled_for__lte=timezone.now(),
-    )
+    due = Notification.objects.filter(status=Notification.Status.PENDING, scheduled_for__lte=timezone.now())
     count = 0
-    for notification in due:
-        deliver_notification(notification)
-        count += 1
+    for pk in list(due.order_by("scheduled_for").values_list("pk", flat=True)):
+        # Each on its own: one that fails never stops the others, and two runs at once never send the same one twice.
+        try:
+            with transaction.atomic():
+                notification = due.select_for_update(of=("self",), skip_locked=True).filter(pk=pk).first()
+                if notification is None:
+                    continue
+                deliver_notification(notification)
+                count += 1
+        except Exception:
+            log.exception("A notice could not be delivered; it is tried again next time")
     return count
 
 

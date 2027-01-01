@@ -54,6 +54,7 @@ from .services import (
     active_grants,
     approvers,
     is_child,
+    may_alter_records,
     require,
 )
 
@@ -1105,6 +1106,8 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
                                       "The first investment can't be reversed here; write it off, or ask the keeper to correct the books.")
     if target.kind == A.ROLLED_OVER:
         raise ValidationPlatformError("A roll-over can't be reversed; record a correction on the new investment instead.")
+    if inv.entity.is_personal and not may_alter_records(actor, inv.entity):
+        raise PermissionDeniedError("Only the owner of a personal book, or whoever looks after a child's money, can reverse its records.")
     # Write-offs in a shared book are an approver's; so is undoing one. Everything else needs manage.
     if target.kind == A.WRITTEN_OFF and is_shared_book(inv.entity):
         if not r["approve"]:

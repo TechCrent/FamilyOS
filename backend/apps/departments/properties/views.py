@@ -39,13 +39,14 @@ from .presenters import (  # noqa: F401  (moved out unchanged; the assistant use
 )
 
 
-def _get(request, property_id):
+def _get(request, property_id, look=False):
     family = resolve_family_group(request)
     if svc._uuid(property_id) and Property.objects.filter(id=property_id).exclude(family_group=family).exists():
         from rest_framework.exceptions import NotFound
 
         raise NotFound("Not found.")
-    return svc.get_property(account=request.user, family_group=family, property_id=property_id)
+    load = svc.read_property if look else svc.get_property
+    return load(account=request.user, family_group=family, property_id=property_id)
 
 
 def _detail_response(request, prop, code=status.HTTP_200_OK):
@@ -105,7 +106,7 @@ class PropertyListCreateView(APIView):
         fields = {k: d.get(k) for k in (*svc.DETAIL_FIELDS, "property_type", "ownership", "latitude", "longitude", "land_area", "acquired_on",
                                         "business_id")}
         prop = svc.propose_property(account=request.user, family_group=family, name=(d.get("name") or "").strip(),
-                                    confirm_duplicate=bool(d.get("confirm_duplicate")), owner_person=_person(d.get("owner_person_id")),
+                                    confirm_duplicate=bool(d.get("confirm_duplicate")), owner_person=_person(d.get("owner_person_id"), family),
                                     **fields)
         body = detail(prop, svc.actions_for(request.user, prop), request.user)
         body["note"] = "Proposal recorded; ownership is not established by submission."
@@ -114,7 +115,7 @@ class PropertyListCreateView(APIView):
 
 class PropertyDetailView(APIView):
     def get(self, request, property_id):
-        prop, acts = _get(request, property_id)
+        prop, acts = _get(request, property_id, look=True)
         return Response(detail(prop, acts, request.user))
 
     def patch(self, request, property_id):
@@ -232,7 +233,7 @@ class ItemActionView(APIView):
             svc.emergency_start(account=me, request=obj, reason=d.get("reason") or "", cost_limit=d.get("cost_limit"))
         elif kind == "maintenance" and action == "review":
             svc.review_emergency(account=me, request=obj, note=d.get("note") or "")
-        elif kind == "maintenance" and action in ("start", "complete", "verify", "cancel"):
+        elif kind == "maintenance" and action in ("start", "complete", "verify", "cancel", "not_fixed"):
             svc.progress_maintenance(account=me, request=obj, action=action, actual_cost=d.get("actual_cost"), note=d.get("note") or "")
         else:
             raise ValidationPlatformError("Unknown action.")
@@ -358,3 +359,30 @@ class LivestockCreateView(APIView):
         svc.add_livestock(account=request.user, prop=prop, species=d.get("species") or "", count=d.get("count"), as_of=d.get("as_of"),
                           farm_unit_id=d.get("farm_unit_id") or None)
         return _detail_response(request, prop, status.HTTP_201_CREATED)
+
+
+class JobListView(APIView):
+    """The repairs assigned to me as a contractor: only those jobs, nothing about the rest of the property."""
+
+    def get(self, request):
+        from . import jobs
+
+        family = resolve_family_group(request)
+        return Response([jobs.job_dict(j) for j in jobs.my_jobs(account=request.user, family_group=family)])
+
+
+class JobDetailView(APIView):
+    def get(self, request, request_id):
+        from . import jobs
+
+        family = resolve_family_group(request)
+        return Response(jobs.job_dict(jobs.get_job(account=request.user, family_group=family, request_id=request_id)))
+
+    def post(self, request, request_id, action=""):
+        from . import jobs
+
+        family = resolve_family_group(request)
+        d = request.data
+        job = jobs.progress_job(account=request.user, family_group=family, request_id=request_id, action=action,
+                                note=d.get("note") or "", actual_cost=d.get("actual_cost"))
+        return Response(jobs.job_dict(job))

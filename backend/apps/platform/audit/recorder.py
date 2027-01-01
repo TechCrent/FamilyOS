@@ -36,6 +36,8 @@ DEFAULT_DEPARTMENT = "D01"
 
 # Calls that change nothing anyone did.
 SKIP_ROUTES = {
+    # A file ticket is only how a picture is shown: looking isn't logged, and its address would say whose private photo it was.
+    "auth-file-ticket",
     "auth-session", "auth-device-sync", "notification-detail", "command-discover", "command-assist",
     "command-preview", "search", "search-history", "app-build-piece",
     # Debts between people: only the two people may know one exists, and the log's actor line would tell the console.
