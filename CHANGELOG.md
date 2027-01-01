@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.80.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console again.
+
+- When you publish a new version of a phone app in **Operations → Phone apps**, "What's new" can be filled in from a text file. Press the
+  plus beside it and choose a `.txt` file of up to 3,000 characters. You can still change the words before publishing.
+
 ## [0.79.0] - 2027-01-01
 
 ### Added
