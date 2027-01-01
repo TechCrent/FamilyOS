@@ -1,15 +1,9 @@
 import { useState } from "react";
 import { errorText } from "@/lib/api";
+import { canNotify, onIPhone, turnBrowserNoticesOff, turnBrowserNoticesOn } from "@/lib/browserNotices.web";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { Meta, ToggleRow, useToast } from "./ui";
-
-const onIPhone = () => /iPhone|iPad/.test(navigator.userAgent);
-const canNotify = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-
-function keyBytes(key: string) {
-  return Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-}
 
 /** Notices from this browser. They only ever say "You have a new notice". */
 export function PushToggle() {
@@ -33,19 +27,8 @@ export function PushToggle() {
 
   async function change(next: boolean) {
     try {
-      if (next) {
-        // Asked first, while the press still counts: Safari refuses the question otherwise.
-        if ((await Notification.requestPermission()) !== "granted") return toast("Notices aren't allowed. Allow them in the browser's settings.");
-        const worker = await navigator.serviceWorker.register("/sw.js");
-        await navigator.serviceWorker.ready;
-        const old = await worker.pushManager.getSubscription();
-        await old?.unsubscribe();
-        const made = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(state.data!.key) });
-        await call("/family-web/push/", { method: "POST", body: JSON.stringify({ endpoint: made.endpoint }) });
-      } else {
-        await call("/family-web/push/", { method: "DELETE" });
-        await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe();
-      }
+      if (!next) await turnBrowserNoticesOff(call);
+      else if (!(await turnBrowserNoticesOn(call, state.data!.key))) return toast("Notices aren't allowed. Allow them in the browser's settings.");
       setChanged(next);
     } catch (err) {
       toast(err instanceof DOMException ? "This browser couldn't switch notices on." : errorText(err));

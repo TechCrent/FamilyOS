@@ -103,6 +103,41 @@ def test_each_kind_goes_to_a_channel_the_app_has_made(app, known, about, kind):
     assert channels.android_channel(notice, SimpleNamespace(app=app, channel_set=known)) == kind
 
 
+@pytest.mark.parametrize("before,push", [
+    ({"in_app": True, "email": False, "push": False, "sms": False}, True),  # an older account that never chose
+    ({}, True),
+    ({"in_app": True, "push": False}, False),  # switched off on the phone
+    ({"in_app": True, "email": True, "push": False}, False),  # chosen on the console
+    ({"in_app": True, "push": True}, True),
+])
+def test_older_accounts_get_notices_on_unless_they_switched_them_off(account, before, push):
+    from importlib import import_module
+
+    from django.apps import apps
+
+    prefs = get_or_create_preferences(account=account)
+    type(prefs).objects.filter(pk=prefs.pk).update(channels_enabled=before)
+    import_module("apps.platform.notifications.migrations.0015_push_on_by_default").turn_on(apps, None)
+    prefs.refresh_from_db()
+    assert prefs.channels_enabled["push"] is push
+    assert prefs.channels_enabled.get("email", False) is before.get("email", False)
+
+
+def test_switching_phone_notices_keeps_the_email_choice(account):
+    from rest_framework.test import APIRequestFactory, force_authenticate
+
+    from apps.platform.notifications.views import NotificationPreferencesView
+
+    prefs = get_or_create_preferences(account=account)
+    prefs.channels_enabled = {"in_app": True, "email": True, "push": False}
+    prefs.save()
+    request = APIRequestFactory().patch("/", {"channels_enabled": {"push": True}}, format="json")
+    force_authenticate(request, user=account)
+    assert NotificationPreferencesView.as_view()(request).status_code == 200
+    prefs.refresh_from_db()
+    assert prefs.channels_enabled == {"in_app": True, "email": True, "push": True}
+
+
 def test_a_named_record_opens_only_for_someone_who_can_open_it(account, family_group):
     """The notice itself is never hidden by it."""
     n = create_notification(recipient=account, department="D04", title="A contact is due for review", family_group=family_group,
@@ -117,11 +152,12 @@ def test_a_family_member_is_never_sent_to_the_console_from_an_email(account):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("provider, on", [("", False), ("expo", True)])
-def test_a_new_account_has_phone_notices_on_only_where_the_server_sends_them(settings, account, provider, on):
+@pytest.mark.parametrize("provider", ["", "expo"])
+def test_a_new_account_has_phone_notices_on_from_the_start(settings, account, provider):
+    """Also before the server is set up to send any, so they work the day it is."""
     from apps.platform.notifications.models import NotificationPreference
     from apps.platform.notifications.services import get_or_create_preferences
 
     settings.PUSH_PROVIDER = provider
     NotificationPreference.objects.filter(account=account).delete()
-    assert get_or_create_preferences(account=account).channels_enabled["push"] is on
+    assert get_or_create_preferences(account=account).channels_enabled["push"] is True
