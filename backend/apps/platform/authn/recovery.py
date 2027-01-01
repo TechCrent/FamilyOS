@@ -234,13 +234,9 @@ def _officer(account, family_group):
 
 
 def officers(family_group, exclude=()):
-    from apps.platform.authz.models import RoleAssignment
+    from apps.platform.authz.audience import accounts_with_permission
 
-    ids = {getattr(x, "id", x) for x in exclude}
-    accounts = {ra.account for ra in RoleAssignment.objects.filter(
-        family_group=family_group, role__permissions__code=PERM_ASSIST).select_related("account")}
-    return [a for a in accounts if a.id not in ids and a.is_active
-            and has_permission(account=a, family_group=family_group, permission_code=PERM_ASSIST)]
+    return accounts_with_permission(family_group, PERM_ASSIST, exclude=exclude)
 
 
 def start_assisted(*, actor, family_group, username: str, verification_method: str, verification_notes: str,

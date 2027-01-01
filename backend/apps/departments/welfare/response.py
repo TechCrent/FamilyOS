@@ -74,11 +74,9 @@ def _perm(account, family_group, code) -> bool:
 
 
 def _holders(family_group, *codes) -> list:
-    from apps.platform.authz.models import RoleAssignment
+    from apps.platform.authz.audience import accounts_with_permission
 
-    found = {ra.account for ra in RoleAssignment.objects.filter(family_group=family_group, role__permissions__code__in=codes)
-             .select_related("account")}
-    return [a for a in found if any(has_permission(account=a, family_group=family_group, permission_code=c) for c in codes)]
+    return accounts_with_permission(family_group, *codes)
 
 
 def _notify(accounts, family_group, title, *, urgent=False, preview="Welfare update", obj=None, ack=False):
