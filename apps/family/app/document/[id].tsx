@@ -1,7 +1,7 @@
 import { ON_WEB } from "@/lib/onWeb";
 import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { FileText, History } from "lucide-react-native";
 import { ErrorNote, Facts, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Skeleton, StatusDot, Title, useToast } from "@/design/ui";
@@ -13,6 +13,7 @@ import { formatDate, formatDateTime, labelFor } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { WhoCanSee } from "@/design/WhoCanSee";
+import { FilePreview, type PreviewFile } from "@/design/FilePreview";
 import { ServerImage } from "@/design/ServerImage";
 import { useTheme } from "@/design/theme";
 import { useRecordNav } from "@/lib/navigation";
@@ -29,7 +30,8 @@ export default function DocumentScreen() {
   const [d, setD] = useState<DocDetail | null>(null);
   const [versions, setVersions] = useState<Version[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [opening, setOpening] = useState<"open" | "save" | null>(null);
+  const [opening, setOpening] = useState<"see" | "open" | "save" | null>(null);
+  const [seeing, setSeeing] = useState<PreviewFile | null>(null);
   const [previewFailed, setPreviewFailed] = useState(false);
   const toast = useToast();
   const [explain, setExplain] = useState(false);
@@ -47,6 +49,20 @@ export default function DocumentScreen() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function see() {
+    if (!d || opening) return;
+    setOpening("see");
+    setError(null);
+    try {
+      const uri = await fetchDocument(d.id, d.file.filename, session);
+      setSeeing({ uri, name: d.file.filename, mimeType: d.file.content_type });
+    } catch (err) {
+      setError(errorText(err, "Could not open the file"));
+    } finally {
+      setOpening(null);
+    }
+  }
 
   /** Download through the same audited endpoint as the console, then open it in another app or keep a copy. */
   async function get(how: "open" | "save", explained = false) {
@@ -86,6 +102,7 @@ export default function DocumentScreen() {
 
       {!disposed && !previewFailed && d.previewable && canOpen(d.scan_status) && /\.(pdf|jpe?g|png|gif|webp)$/i.test(d.file.filename) ? (
         <View style={{ marginTop: 16 }}>
+          <Pressable onPress={() => void see()} accessibilityRole="button" accessibilityLabel={`See all of ${d.title}`}>
           <ServerImage
             path={`/documents/${d.id}/preview/`}
             accessibilityLabel={/\.pdf$/i.test(d.file.filename) ? `First page of ${d.title}` : `Preview of ${d.title}`}
@@ -94,7 +111,8 @@ export default function DocumentScreen() {
             resizeMode="contain"
             onError={() => setPreviewFailed(true)}
           />
-          {/\.pdf$/i.test(d.file.filename) ? <Meta style={{ marginTop: 6 }}>First page. Open the file to read it all.</Meta> : null}
+          </Pressable>
+          {/\.pdf$/i.test(d.file.filename) ? <Meta style={{ marginTop: 6 }}>First page. Tap to read it all.</Meta> : null}
         </View>
       ) : null}
 
@@ -105,6 +123,11 @@ export default function DocumentScreen() {
               label={opening === "save" ? "Saving…" : ON_WEB ? "Save" : "Save to phone"}
               onPress={() => void get("save")}
               busy={opening === "save"}
+              disabled={!canOpen(d.scan_status) || opening !== null}
+            />
+            <SecondaryButton
+              label={opening === "see" ? "Getting the file…" : "Preview"}
+              onPress={() => void see()}
               disabled={!canOpen(d.scan_status) || opening !== null}
             />
             <SecondaryButton
@@ -156,6 +179,7 @@ export default function DocumentScreen() {
           </>
         ) : null}
       </MoreOptions>
+      <FilePreview file={seeing} onClose={() => setSeeing(null)} />
       <SaveFolderSheet open={explain} onClose={() => setExplain(false)} onContinue={() => { setExplain(false); void get("save", true); }} />
     </Screen>
   );

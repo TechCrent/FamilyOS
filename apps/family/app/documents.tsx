@@ -7,6 +7,7 @@ import { clearParams } from "@/lib/usedParams";
 import { ON_WEB } from "@/lib/onWeb";
 import { appendFile } from "@/lib/formFile";
 import { Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
+import { ChosenFile } from "@/design/FilePreview";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { apiUpload, errorText } from "@/lib/api";
@@ -183,6 +184,7 @@ function DocumentsScreen() {
           <Text style={{ color: colors.text, fontFamily: FONT.bold, fontSize: 15 }} numberOfLines={1}>{file ? file.name : "Choose a file"}</Text>
           <Meta>{file ? `${sizeText(file.size)} · tap to choose another` : ON_WEB ? "From this device" : "From your phone's files, downloads or cloud"}</Meta>
         </Pressable></TourTarget>
+        {file ? <View style={{ marginBottom: 16 }}><ChosenFile file={file} /></View> : null}
         <TextField label="Title" value={title} onChangeText={setTitle} placeholder="Defaults to the file name" error={formError} />
         <Meta style={{ marginBottom: 6 }}>Owned by</Meta>
         <Segmented label="Owned by" value={owner} onChange={setOwner} options={[{ id: "personal", label: "Me" }, { id: "family", label: "The family" }]} />

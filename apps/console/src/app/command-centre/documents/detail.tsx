@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { DocumentPreview, FileLook, canPreview } from "@/components/FilePreview";
 import { API_BASE, NO_ACCESS, apiFetch, authFetch } from "@/lib/api";
 import { askConfirm, askText } from "@/components/ui/ask";
 import { getFamilyGroupId, getToken } from "@/lib/session";
@@ -57,6 +58,7 @@ export function DocumentDetail({ id, others, onChanged, onDownload }: { id: stri
   const [preview, setPreview] = useState<{ kind: "image" | "text"; value: string } | null>(null);
   const [integrity, setIntegrity] = useState<{ version: number; status: string }[] | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [seeing, setSeeing] = useState(false);
   const [summary, setSummary] = useState("");
   const [replacement, setReplacement] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +136,7 @@ export function DocumentDetail({ id, others, onChanged, onDownload }: { id: stri
           </p>
         </div>
         <div className="detail-actions">
+          {!disposed && canPreview(d.file.filename) ? <button type="button" className="ui-btn secondary" onClick={() => setSeeing(true)}>Preview</button> : null}
           <button type="button" className="ui-btn secondary" onClick={onDownload}>Download</button>
         </div>
       </div>
@@ -142,12 +145,13 @@ export function DocumentDetail({ id, others, onChanged, onDownload }: { id: stri
       {disposed ? <p className="notice">Disposed of. Only its disposal record remains.</p> : null}
       {error ? <p role="alert" className="notice notice-error">{error}</p> : null}
       {note ? <p role="status" className="notice notice-done">{note}</p> : null}
+      <DocumentPreview doc={seeing ? { id: d.id, title: d.title, filename: d.file.filename } : null} onClose={() => setSeeing(false)} />
       <Split label="Document">
         <Part label="Details">
           {preview ? (
             <div style={{ margin: "8px 0" }}>
               <div className="muted" style={{ fontSize: 12 }}>
-                {/\.pdf$/i.test(d.file.filename) ? "First page (not the original file; download it to read it all)" : "Preview (not the original file)"}
+                {/\.pdf$/i.test(d.file.filename) ? "First page (press Preview to read it all)" : "Preview (not the original file)"}
               </div>
               {preview.kind === "image" ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -177,6 +181,7 @@ export function DocumentDetail({ id, others, onChanged, onDownload }: { id: stri
               <button className="btn" disabled={!file} onClick={() => void addVersion()}>Upload new version</button>
             </div>
           ) : null}
+          {file ? <div style={{ marginTop: 8 }}><FileLook file={file} name={file.name} /></div> : null}
           {!disposed ? (
             <p>
               <button className="btn ghost" onClick={() => void run(async () => setIntegrity(await call(`/${d.id}/integrity/`, "POST")))}>Check integrity</button>{" "}

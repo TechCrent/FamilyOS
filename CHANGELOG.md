@@ -5,6 +5,19 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.76.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console and the family web app, and publish the family and Circle apps again. The Circle app has a new native part,
+so build it again rather than updating only its code.
+
+- See a file before you send it: in a chat, in Documents, on a record and in the Circle app. Each chosen file shows a small picture or its
+  kind, its name and size, and opens in full with a tap.
+- See a file after it is sent without leaving the app: photos with zoom, every page of a PDF, and text. Other kinds still open in another
+  app. The console has the same **Preview** in Documents, on records and in Messages. In the family web app, a PDF opens in a new tab.
+- In the Circle app, several files can be chosen at once. If one fails to send, trying again sends only the ones that are left.
+
 ## [0.75.0] - 2027-01-01
 
 ### Added
