@@ -6,11 +6,17 @@ import { useSession } from "./session";
 
 type Call = <T>(path: string, init?: RequestInit) => Promise<T>;
 
+/** When a reminder rings: once, or for a repeating one its coming times (up to 14), so it keeps ringing when the app isn't opened. */
+export function reminderTimes(r: Reminder): number[] {
+  return (r.repeat && r.next_times?.length ? r.next_times : [r.remind_at]).map((t) => Date.parse(t));
+}
+
 /** The reminders made in FamilyAI. */
 async function wanted(call: Call): Promise<Ring[]> {
   return (await call<Reminder[]>("/assistant/reminders/"))
-    .filter((r) => r.ring === "familyai" && r.status === "scheduled" && Date.parse(r.remind_at) > Date.now())
-    .map((r) => ({ key: `reminder:${r.id}`, at: Date.parse(r.remind_at), text: r.text, place: r.place, link: `familyai:///proactive` }));
+    .filter((r) => r.ring === "familyai" && (r.status === "scheduled" || r.repeat))
+    .flatMap((r) => reminderTimes(r).map((at) => ({ key: r.repeat ? `reminder:${r.id}:${at}` : `reminder:${r.id}`, at, text: r.text, place: r.place, link: `familyai:///proactive` })))
+    .filter((r) => r.at > Date.now());
 }
 
 /** Set this phone to ring for exactly what should ring now. Without the internet, what was set before stays. */

@@ -443,6 +443,13 @@ class AssistantReminder(UUIDPrimaryKeyModel):
     place = models.CharField(max_length=300, blank=True, default="")
     ring = models.CharField(max_length=12, blank=True, default="")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.SCHEDULED)
+    # How it repeats (common/repeats.py). "" = once. A repeating one is one waiting row; after its last
+    # notice the sweep makes the next one as a new row and clears this on the old one, so the old one stays in the list.
+    repeat = models.CharField(max_length=8, blank=True, default="", db_default="")
+    repeat_every = models.PositiveSmallIntegerField(default=1, db_default=1)
+    repeat_days = models.JSONField(null=True, blank=True)
+    repeat_until = models.DateField(null=True, blank=True)
+    repeat_from = models.DateField(null=True, blank=True)  # the first day, so "the 31st" survives a short month
     # The last of its notices; all of them name it as their source.
     notification = models.ForeignKey("notifications.Notification", null=True, blank=True, on_delete=models.SET_NULL,
                                      related_name="+")

@@ -66,7 +66,7 @@ export default function AssistantProactiveScreen() {
   async function cancel(r: Reminder) {
     try {
       await call(`/assistant/reminders/${r.id}/`, { method: "DELETE" });
-      toast("Reminder cancelled.");
+      toast(r.repeat ? "Stopped. No more of this reminder will come." : "Reminder cancelled.");
       void setRings(call);
       await reminders.reload();
     } catch (err) {
@@ -113,8 +113,8 @@ export default function AssistantProactiveScreen() {
             <View style={{ marginTop: 12 }}>
               <Rows>
                 {reminders.data.map((r) => (
-                  <Row key={r.id} title={r.text} meta={[formatDateTime(r.remind_at), r.place, STATUS[r.status], r.status === "scheduled" ? r.when : null, r.ring && r.status === "scheduled" ? "Rings" : null].filter(Boolean).join(" · ")}
-                    onPress={r.status === "scheduled" || r.place ? () => setCancelling(r) : undefined} />
+                  <Row key={r.id} title={r.text} meta={[formatDateTime(r.remind_at), r.place, STATUS[r.status], r.status === "scheduled" ? r.when : null, r.repeats, r.ring && r.status === "scheduled" ? "Rings" : null].filter(Boolean).join(" · ")}
+                    onPress={r.status === "scheduled" || r.repeat || r.place ? () => setCancelling(r) : undefined} />
                 ))}
               </Rows>
             </View>
@@ -129,7 +129,7 @@ export default function AssistantProactiveScreen() {
         actions={cancelling ? [
           ...(cancelling.place ? [{ label: "Directions", hint: cancelling.place, onPress: () => { void Linking.openURL(directionsTo(cancelling.place)); setCancelling(null); } }] : []),
           ...(cancelling.status === "scheduled" && ReminderAlarm ? [{ label: cancelling.ring ? "Don't ring" : "Ring at the time", onPress: () => { void ring(cancelling, !cancelling.ring); setCancelling(null); } }] : []),
-          ...(cancelling.status === "scheduled" ? [{ label: "Cancel this reminder", destructive: true, onPress: () => { void cancel(cancelling); setCancelling(null); } }] : []),
+          ...(cancelling.status === "scheduled" || cancelling.repeat ? [{ label: cancelling.repeat ? "Stop this reminder" : "Cancel this reminder", hint: cancelling.repeat ? "This and all the ones after it" : undefined, destructive: true, onPress: () => { void cancel(cancelling); setCancelling(null); } }] : []),
         ] : []} />
     </Screen>
   );

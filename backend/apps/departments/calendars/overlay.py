@@ -47,7 +47,10 @@ def reminders_due(*, account, family_group, start, end) -> list[dict]:
     rows = AssistantReminder.objects.filter(account=account, family_group=family_group,
                                             status=AssistantReminder.Status.SCHEDULED,
                                             remind_at__gte=start, remind_at__lt=end).order_by("remind_at")
-    return [{"id": str(r.id), "title": r.text, "remind_at": r.remind_at, "place": r.place} for r in rows]
+    from apps.platform.assistant.proactive import said_repeat
+
+    # A repeating one is one waiting row, at its next time (the assistant's sweep moves it on): shown there, with how it repeats.
+    return [{"id": str(r.id), "title": r.text, "remind_at": r.remind_at, "place": r.place, "repeats": said_repeat(r)} for r in rows]
 
 
 def meetings_due(*, account, family_group, start, end) -> list[dict]:
