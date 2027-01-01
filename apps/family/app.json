@@ -2,7 +2,7 @@
   "expo": {
     "name": "FamilyOS",
     "slug": "familyos",
-    "version": "0.72.12",
+    "version": "0.72.13",
     "orientation": "default",
     "scheme": "familyos",
     "userInterfaceStyle": "automatic",
@@ -19,7 +19,7 @@
       },
       "package": "com.familyos.app",
       "allowBackup": false,
-      "versionCode": 99
+      "versionCode": 100
     },
     "ios": {
       "bundleIdentifier": "com.familyos.app"

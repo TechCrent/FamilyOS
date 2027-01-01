@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.13] - 2027-01-01
+
+### Security
+
+**To update:** update the server, build the console and the family web app, and publish the family app again.
+
+- An event with "Busy only" shows its details only to the people in it: who made it, its organisers and helpers, who is invited,
+  and the owner of the personal calendar it is in. Anyone who could change the calendar, the console included, used to see everything.
+- Whoever has to approve such an event can read it until they answer, and can only say yes or no. Then it is "Busy" to them too.
+- Its papers stay with the same people. A paper added there and taken off later becomes its uploader's own.
+- New lines in the activity log say "Private event", not what it is or where. Filters no longer give it away.
+- A private event that is cancelled no longer takes up time for others. If everyone it belongs to has left the family, whoever runs
+  the calendar can free the time, still without seeing what it was.
+
 ## [0.72.12] - 2027-01-01
 
 ### Security

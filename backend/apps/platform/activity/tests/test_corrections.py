@@ -74,7 +74,7 @@ def test_tasks_and_events_link_their_corrections(account, family_group, membersh
     cancelled_task = ActivityEvent.objects.get(event_type="task.cancelled")
     assert cancelled_task.correction == "withdrawn" and cancelled_task.corrects.event_type == "task.created"
 
-    event = SimpleNamespace(family_group=family_group, id=uuid.uuid4(), title="Picnic")
+    event = SimpleNamespace(family_group=family_group, id=uuid.uuid4(), title="Picnic", details_private=False)
     calendars._activity(event, account, "added")
     calendars._activity(event, account, "rescheduled")
     moved = ActivityEvent.objects.get(event_type="event.rescheduled")
@@ -84,7 +84,7 @@ def test_tasks_and_events_link_their_corrections(account, family_group, membersh
     # A cancellation withdraws the newest announcement: the reschedule.
     assert cancelled.correction == "withdrawn" and cancelled.corrects_id == moved.id
     # Nothing to correct: no link, no label.
-    lone = SimpleNamespace(family_group=family_group, id=uuid.uuid4(), title="Lone")
+    lone = SimpleNamespace(family_group=family_group, id=uuid.uuid4(), title="Lone", details_private=False)
     calendars._activity(lone, account, "cancelled")
     assert ActivityEvent.objects.get(source_object_id=str(lone.id)).correction == ""
 

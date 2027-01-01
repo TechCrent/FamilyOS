@@ -40,6 +40,7 @@ urlpatterns = [
     path("invitations/mine/", views.MyInvitationsView.as_view(), name="calendar-my-invitations"),
     path("events/<uuid:event_id>/", views.EventDetailView.as_view(), name="event-detail"),
     path("events/<uuid:event_id>/status/", views.EventStatusView.as_view(), name="event-status"),
+    path("events/<uuid:event_id>/free/", views.EventFreeView.as_view(), name="event-free"),
     path("events/<uuid:event_id>/archive/", views.EventArchiveView.as_view(), name="event-archive"),
     path("events/<uuid:event_id>/restore/", views.EventRestoreView.as_view(), name="event-restore"),
     path("events/<uuid:event_id>/history/", views.EventHistoryView.as_view(), name="event-history"),

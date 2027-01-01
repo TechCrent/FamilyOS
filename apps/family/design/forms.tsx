@@ -9,7 +9,7 @@ import { Body, Meta, PrimaryButton, SecondaryButton, Sheet, TextField } from "./
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
 
-/** Ask for a reason (or an optional note) before an action, then run it. Errors stay in the sheet. */
+/** Ask for a reason (or an optional note) before an action, then run it. Errors stay in the sheet. With no `prompt` it only asks "are you sure?". */
 export function ReasonSheet({
   open,
   title,
@@ -24,7 +24,7 @@ export function ReasonSheet({
   open: boolean;
   title: string;
   intro?: string;
-  prompt: string;
+  prompt?: string;
   submitLabel: string;
   required?: boolean;
   destructive?: boolean;
@@ -42,7 +42,7 @@ export function ReasonSheet({
   }, [open]);
 
   async function submit() {
-    if (required && !reason.trim()) {
+    if (prompt && required && !reason.trim()) {
       setError("Please give a reason.");
       return;
     }
@@ -61,7 +61,7 @@ export function ReasonSheet({
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       {intro ? <Body tone="secondary" style={{ marginBottom: 12 }}>{intro}</Body> : null}
-      <TextField label={prompt} value={reason} onChangeText={setReason} multiline style={{ minHeight: 96, textAlignVertical: "top" }} error={error} autoFocus />
+      {prompt ? <TextField label={prompt} value={reason} onChangeText={setReason} multiline style={{ minHeight: 96, textAlignVertical: "top" }} error={error} autoFocus /> : error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}
       {destructive ? (
         <SecondaryButton danger label={busy ? "Working…" : submitLabel} onPress={submit} disabled={busy} />
       ) : (

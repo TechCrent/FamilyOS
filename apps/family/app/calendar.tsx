@@ -12,6 +12,7 @@ import { shareCalendar } from "@/lib/calendarFile";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
 import { Body, Card, CheckRow, Chips, Empty, ErrorNote, IconButton, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SectionHead, Segmented, Sheet, Skeleton, TextField, ToggleRow, useToast } from "@/design/ui";
+import { ReasonSheet } from "@/design/forms";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { Appear } from "@/design/Motion";
@@ -159,6 +160,7 @@ export default function CalendarScreen() {
   }
 
   const open = (e: CalEvent) => router.push({ pathname: "/event/[id]", params: { id: e.id, at: startOf(e) } });
+  const [freeing, setFreeing] = useState<CalEvent | null>(null);
   const eventRow = (e: CalEvent) => (
     <Row
       key={`${e.id}-${startOf(e)}`}
@@ -166,7 +168,7 @@ export default function CalendarScreen() {
       title={e.busy_only ? "Busy" : e.title || "Untitled event"}
       meta={[timeRange({ ...e, starts_at: startOf(e) }), e.location].filter(Boolean).join(" · ")}
       status={e.status && e.status !== "confirmed" && e.status !== "scheduled" ? { label: e.status.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()), tone: e.status === "cancelled" ? "danger" : "warning" } : null}
-      onPress={e.busy_only ? undefined : () => open(e)}
+      onPress={e.busy_only ? (e.can_free ? () => setFreeing(e) : undefined) : () => open(e)}
     />
   );
 
@@ -560,9 +562,15 @@ export default function CalendarScreen() {
         <TextField label="How many can come (optional)" value={limit} onChangeText={setLimit} keyboardType="number-pad" placeholder="No limit" />
 
         <Segmented label="Who sees the details" value={privacy} onChange={setPrivacy} options={[{ id: "open", label: "Show details" }, { id: "private", label: "Busy only" }]} />
-        <Meta style={{ marginTop: 6, marginBottom: 16 }}>Busy only hides what it is.</Meta>
+        <Meta style={{ marginTop: 6, marginBottom: 16 }}>
+          {privacy === "private" && writable.find((c) => c.id === calendarId)?.my_access === "view"
+            ? "Whoever approves it can read it until they answer. Everyone else sees only that you're busy."
+            : "Busy only hides what it is from everyone you don't invite."}
+        </Meta>
         <PrimaryButton label={invitees.length ? `Add event and invite ${invitees.length}` : "Add event"} onPress={create} busy={busy} />
       </Sheet>
+      <ReasonSheet open={Boolean(freeing)} title="Free this time?" intro={`Whoever made this private event has left the family.${freeing?.repeats ? " It repeats, and every one of them goes." : ""}`} submitLabel="Free this time" destructive
+        onClose={() => setFreeing(null)} onSubmit={async () => { await call(`/calendar/events/${freeing!.id}/free/`, { method: "POST" }); toast("The time is free."); await events.reload(); }} />
     </Screen>
   );
 }
