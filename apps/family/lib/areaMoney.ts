@@ -11,7 +11,8 @@ export type AreaBook = {
   can_record?: boolean;
   can_see_records?: boolean;
   /** The accounts this person may record money in or out of. */
-  accounts?: { id: string; name: string; currency: string }[];
+  /** `waiting_for` names the keeper when someone else keeps it: the record then counts once they say yes. */
+  accounts?: { id: string; name: string; currency: string; waiting_for?: string | null }[];
 };
 
 export type AreaFigure = { currency: string; started_with: string; in: string; out: string; other: string; ended_with: string; opening_recorded: string };
@@ -19,9 +20,9 @@ export type AreaRecent = {
   id: string; reference: string; date: string; direction: "in" | "out" | "move"; amount: string; currency: string; account: string;
   description: string; category: string | null; kind_label: string; status: string; source: "" | "rent" | "deposit" | "deposit_return" | "repair";
 };
-export type FinanceState = "recorded" | "not_yet";
-export type RentItem = { id: string; kind: "rent" | "deposit"; amount: string; currency: string; paid_on: string; tenant_name: string; state: FinanceState; reference: string | null };
-export type RepairItem = { id: string; reference: string; description: string; amount: string; currency: string; state: FinanceState; finance_reference: string | null };
+export type FinanceState = "recorded" | "not_yet" | "waiting";
+export type RentItem = { id: string; kind: "rent" | "deposit"; amount: string; currency: string; paid_on: string; tenant_name: string; state: FinanceState; reference: string | null; waiting_for?: string | null };
+export type RepairItem = { id: string; reference: string; description: string; amount: string; currency: string; state: FinanceState; finance_reference: string | null; waiting_for?: string | null };
 export type HeldDeposit = { tenancy_id: string; tenant_name: string; currency: string; held: string };
 
 export type AreaMoneyData = {
@@ -48,6 +49,12 @@ export function notInFinance(data: AreaMoneyData): { payments: RentItem[]; repai
     payments: (rent?.payments || []).filter((p) => p.state === "not_yet"),
     repairs: (rent?.repairs || []).filter((r) => r.state === "not_yet"),
   };
+}
+
+/** What a rent or repair row says about Finance. */
+export function financeWords(x: { state: FinanceState; waiting_for?: string | null }, reference: string | null): string {
+  if (x.state === "waiting") return x.waiting_for ? `Waiting for ${x.waiting_for}` : "Waiting for the keeper";
+  return x.state === "recorded" ? `In Finance ${reference || ""}`.trim() : "Not in Finance yet";
 }
 
 export function paymentWords(p: RentItem): string {

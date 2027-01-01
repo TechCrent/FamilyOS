@@ -27,6 +27,7 @@ from .models import FinancialEntity, Transaction
 T = Transaction
 RENT_CATEGORY, REPAIR_CATEGORY, OTHER_INCOME = "4200", "5400", "4900"
 NOT_YET = "not_yet"
+WAITING = "waiting"  # recorded, and waiting for the keeper of the account to say yes
 RECORDED = "recorded"
 MONEY_ZERO = Decimal("0.00")
 
@@ -34,9 +35,11 @@ MONEY_ZERO = Decimal("0.00")
 # --- what is in Finance and what is not ---------------------------------------------------------------------------------------
 
 
-def _live(ids, book=None) -> set:
-    """The Finance records that still count: undone or cancelled ones free what they were made from. With a book, only its own."""
-    rows = T.objects.filter(id__in=[i for i in ids if i], status__in=list(T.POSTED))
+def _live(ids, book=None, waiting=False) -> set:
+    """The Finance records that still count: undone or cancelled ones free what they were made from. With a book, only its own.
+    With `waiting`, a record still waiting for its keeper's yes is included (it is spoken for, though it counts for nothing yet)."""
+    states = list(T.POSTED) + ([T.Status.AWAITING] if waiting else [])
+    rows = T.objects.filter(id__in=[i for i in ids if i], status__in=states)
     return set((rows.filter(entity=book) if book is not None else rows).values_list("id", flat=True))
 
 
@@ -52,16 +55,17 @@ def _return_counts(r, live_txs, live_journals) -> bool:
     return (r.finance_transaction_id in live_txs) if r.finance_transaction_id else (r.journal_id in live_journals)
 
 
-def _held_of(book, tenancy) -> Decimal:
+def _held_of(book, tenancy, spoken_for=False) -> Decimal:
     """What this tenancy's deposit still has in this book: what came in, less what was paid back or kept from it. Another book's
-    records never count, so a property that changed books isn't confused by its old one."""
+    records never count, so a property that changed books isn't confused by its old one. With `spoken_for`, a payback still waiting
+    for its keeper is taken off too, so the same money can't be paid back twice."""
     from apps.departments.properties.models import DepositReturn, RentPayment
 
     paid = RentPayment.objects.filter(tenancy=tenancy, kind="deposit", finance_transaction_id__isnull=False)
     live = _live([p.finance_transaction_id for p in paid], book)
     got = sum((p.amount for p in paid if p.finance_transaction_id in live), MONEY_ZERO)
     gone = list(DepositReturn.objects.filter(tenancy=tenancy))
-    back_live = _live([r.finance_transaction_id for r in gone], book)
+    back_live = _live([r.finance_transaction_id for r in gone], book, waiting=spoken_for)
     kept_live = _live_journals([r.journal_id for r in gone], book)
     back = sum((r.returned + r.kept for r in gone if _return_counts(r, back_live, kept_live)), MONEY_ZERO)
     return got - back
@@ -97,7 +101,7 @@ def _refuse_repeat(actor, tenancy, returned, kept) -> None:
     recent = tenancy.deposit_returns.filter(created_by=actor, returned=returned, kept=kept,
                                             created_at__gte=timezone.now() - datetime.timedelta(seconds=DUPLICATE_SECONDS))
     rows = list(recent)
-    txs, journals = _live([r.finance_transaction_id for r in rows]), _live_journals([r.journal_id for r in rows])
+    txs, journals = _live([r.finance_transaction_id for r in rows], waiting=True), _live_journals([r.journal_id for r in rows])
     if any(_return_counts(r, txs, journals) for r in rows):
         raise ValidationPlatformError("That was just recorded.")
 
@@ -109,11 +113,17 @@ def items_for(prop, book) -> dict:
     pays = list(RentPayment.objects.filter(tenancy__property=prop, status="verified", kind__in=["rent", "deposit"])
                 .select_related("tenancy").order_by("-paid_on"))
     fixes = list(MaintenanceRequest.objects.filter(property=prop, status__in=["completed", "verified"], actual_cost__gt=0).order_by("-created_at"))
-    live = _live([x.finance_transaction_id for x in (*pays, *fixes)])
+    ids = [x.finance_transaction_id for x in (*pays, *fixes)]
+    live = _live(ids)
+    waiting = {t.id: t for t in T.objects.filter(id__in=[i for i in ids if i], status=T.Status.AWAITING).select_related("account__keeper", "account__parent", "to_account")}
     refs = dict(T.objects.filter(id__in=live).values_list("id", "reference"))
 
     def state(x):
-        return {"state": RECORDED if x.finance_transaction_id in live else NOT_YET, "reference": refs.get(x.finance_transaction_id)}
+        if x.finance_transaction_id in waiting:
+            return {"state": WAITING, "reference": waiting[x.finance_transaction_id].reference,
+                    "waiting_for": keepers.waits_on(waiting[x.finance_transaction_id])}
+        return {"state": RECORDED if x.finance_transaction_id in live else NOT_YET, "reference": refs.get(x.finance_transaction_id),
+                "waiting_for": None}
 
     held = []
     if book is not None:
@@ -133,7 +143,8 @@ def items_for(prop, book) -> dict:
         "payments": [{"id": str(p.id), "kind": p.kind, "amount": str(p.amount), "currency": p.tenancy.currency, "paid_on": str(p.paid_on),
                       "tenant_name": p.tenancy.tenant_name, **state(p)} for p in pays],
         "repairs": [{"id": str(r.id), "reference": r.reference, "description": r.description[:120], "amount": str(r.actual_cost),
-                     "currency": r.currency, "state": state(r)["state"], "finance_reference": state(r)["reference"]} for r in fixes],
+                     "currency": r.currency, "state": state(r)["state"], "finance_reference": state(r)["reference"],
+                     "waiting_for": state(r)["waiting_for"]} for r in fixes],
         "deposits_held": held,
     }
 
@@ -179,13 +190,20 @@ def _book(actor, prop):
 
 
 def _book_and_account(actor, prop, account_id, currency):
-    """The book (locked), and the account the money went in or out of, once the person may use both."""
+    """The book (locked), and the account the money went in or out of, once the person may use both. An account someone else
+    keeps may be chosen by a manager of the book: the record then waits for its keeper."""
     book = _book(actor, prop)
     fa = fin._account(book, account_id)
-    keepers.require_move(actor, fa, "record money there")
+    if not keepers.may_move(actor, fa) and not fin.access_of(actor, book).manage:
+        keepers.require_move(actor, fa, "record money there")  # not theirs to keep, and no manage access to ask for it
     if fa.currency != currency:
         raise ValidationPlatformError(f"Choose a {currency} account.")
     return book, fa
+
+
+def _waits(actor, fa) -> bool:
+    """Someone else keeps this account: the money counts once that keeper says yes, as for any record in it."""
+    return not keepers.may_move(actor, fa)
 
 
 def _category(book, code):
@@ -203,11 +221,14 @@ def _day(value, default) -> datetime.date:
 
 
 def _make(actor, book, fa, *, kind, amount, date, description, category, source_type, source_id, lines=None) -> Transaction:
+    waiting = _waits(actor, fa)
     tx = T.objects.create(
-        entity=book, kind=kind, status=T.Status.SETTLED, date=date, amount=amount, currency=fa.currency,
+        entity=book, kind=kind, status=T.Status.AWAITING if waiting else T.Status.SETTLED, date=date, amount=amount, currency=fa.currency,
         exchange_rate=ledger.rate_for(book, fa.currency, date), description=description[:255], account=fa, category=category,
         created_by=actor, source_type=source_type, source_id=str(source_id))
-    if lines is None:
+    if waiting:
+        pass  # nothing is posted until the keeper confirms; confirming builds the lines (see deposit_return_lines)
+    elif lines is None:
         fin._post_tx(tx, actor)
     else:
         tx.journal = ledger.post(entity=book, date=date, description=description, lines=lines, actor=actor, source_type="transaction",
@@ -216,11 +237,14 @@ def _make(actor, book, fa, *, kind, amount, date, description, category, source_
         keepers.tell_of_money_out(tx, actor)
         fin._check_large_payment(tx)
     fin._event(book, actor, "transaction_recorded", f"{tx.get_kind_display()} {money_text(tx.currency, tx.amount)}: {tx.description}", tx)
+    if waiting:
+        fin._notify(keepers.confirmers_of(tx), book, f"{keepers.name(actor)} recorded {money_text(tx.currency, tx.amount)} in {keepers.place_label(fa)}",
+                    f"{tx.description}. Confirm it if that's right.", tx)
     return tx
 
 
 def _free_or_refuse(row) -> None:
-    if row.finance_transaction_id and _live([row.finance_transaction_id]):
+    if row.finance_transaction_id and _live([row.finance_transaction_id], waiting=True):
         ref = T.objects.filter(id=row.finance_transaction_id).values_list("reference", flat=True).first()
         raise ValidationPlatformError(f"This is already in Finance ({ref}). Undo that record first if it was a mistake.")
 
@@ -298,7 +322,7 @@ def return_deposit(*, actor, prop, tenancy_id, account_id, returned, kept=0, rea
         if tenancy is None:
             raise PermissionDeniedError("Not found.")
         book, fa = _book_and_account(actor, prop, account_id, tenancy.currency)
-        held = _held_of(book, tenancy)
+        held = _held_of(book, tenancy, spoken_for=True)
         if returned + kept > held:
             raise ValidationPlatformError(f"Only {money_text(tenancy.currency, held)} of the deposit is held.")
         _refuse_repeat(actor, tenancy, returned, kept)
@@ -320,6 +344,27 @@ def return_deposit(*, actor, prop, tenancy_id, account_id, returned, kept=0, rea
     return tx
 
 
+def deposit_return_lines(tx):
+    """The journal lines of a deposit payback that waited for its keeper: Deposits held down by all of it, the account down by what
+    was paid back, and any part kept as Other income, so the deposit stays a liability until it leaves."""
+    from apps.departments.properties.models import DepositReturn
+
+    row = DepositReturn.objects.filter(finance_transaction_id=tx.id).first()
+    if row is None:
+        raise ValidationPlatformError("This payback can't be confirmed: its deposit record is gone.")
+    book, fa, rate = tx.entity, tx.account, tx.exchange_rate
+    held_row = ledger.system_account(book, "deposits_held")
+    # Each part is rounded on its own, so the total is their sum: rounding it apart could leave the entry a pesewa out.
+    total = ledger.to_base(row.returned, rate) + ledger.to_base(row.kept, rate)
+    lines = [ledger.Line(held_row, debit=total, currency=fa.currency,
+                         original_amount=row.returned + row.kept, rate=rate),
+             ledger.Line(ledger.ledger_for(fa), credit=ledger.to_base(row.returned, rate), currency=fa.currency, original_amount=row.returned, rate=rate)]
+    if row.kept > 0:
+        lines.append(ledger.Line(_category(book, OTHER_INCOME), credit=ledger.to_base(row.kept, rate), currency=fa.currency,
+                                 original_amount=row.kept, rate=rate, memo=(row.kept_reason or "")[:200]))
+    return lines
+
+
 def keep_deposit(*, actor, prop, tenancy_id, kept, reason, date=None):
     """Keep part or all of a deposit with nothing paid back. No cash moves, so only a journal entry is posted: Deposits held down,
     Other income up. It counts in what is held, and can be undone with a reason."""
@@ -332,7 +377,7 @@ def keep_deposit(*, actor, prop, tenancy_id, kept, reason, date=None):
         if tenancy is None:
             raise PermissionDeniedError("Not found.")
         book = _book(actor, prop)
-        held = _held_of(book, tenancy)
+        held = _held_of(book, tenancy, spoken_for=True)
         if kept > held:
             raise ValidationPlatformError(f"Only {money_text(tenancy.currency, held)} of the deposit is held.")
         _refuse_repeat(actor, tenancy, MONEY_ZERO, kept)
@@ -401,7 +446,7 @@ def check_undo(tx) -> None:
         tenancy = Tenancy.objects.select_for_update().get(pk=pay.tenancy_id)
         if tx.id not in _live([tx.id]):
             return
-        if _held_of(tx.entity, tenancy) - pay.amount < 0:
+        if _held_of(tx.entity, tenancy, spoken_for=True) - pay.amount < 0:  # a payback still waiting for its keeper counts too
             raise ValidationPlatformError("Part of this deposit was already paid back. Undo that first.")
 
 

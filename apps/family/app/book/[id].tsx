@@ -15,7 +15,7 @@ import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { movable, places, waitsFor } from "@/lib/accounts";
-import { accessWords, isAmount, money, paymentActions, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
+import { accessWords, isAmount, money, paymentActions, paymentNeedsYou, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { AskForMoney, RequestList, type MoneyRequest } from "@/design/MoneyRequests";
@@ -147,7 +147,7 @@ export default function BookScreen() {
 
   // Decisions.
   const [paymentMenu, setPaymentMenu] = useState<Payment | null>(null);
-  const [rejecting, setRejecting] = useState<Payment | null>(null);
+  const [rejecting, setRejecting] = useState<{ pay: Payment; action: "reject" | "fail" | "cancel" } | null>(null);
   const [claimMenu, setClaimMenu] = useState<ClaimRow | null>(null);
   const [rejectingClaim, setRejectingClaim] = useState<ClaimRow | null>(null);
 
@@ -174,8 +174,8 @@ export default function BookScreen() {
   const toConfirm = (mine?.to_confirm || []).filter((t) => t.entity_id === b.id);
   const handovers = (mine?.handovers || []).filter((h) => h.entity_id === b.id);
   const cats = b.categories.filter((c) => c.kind === (kind === "income" ? "income" : "expense"));
-  const waitingPayments = payments.filter((p) => paymentActions(p, b.access).approve);
-  const otherPayments = payments.filter((p) => !paymentActions(p, b.access).approve && ["pending_approval", "approved", "initiated"].includes(p.status));
+  const waitingPayments = payments.filter((p) => paymentNeedsYou(p, b.access));
+  const otherPayments = payments.filter((p) => !paymentNeedsYou(p, b.access) && ["pending_approval", "approved", "initiated"].includes(p.status));
   // Nobody decides their own claim (the server refuses too), so yours are left out here.
   const claimsToDecide = b.access.approve ? claims.filter((c) => c.status === "submitted" && c.claimant !== session?.username) : [];
   // A claim is paid from an account someone else keeps: whoever approves it never pays it too.
@@ -481,7 +481,7 @@ export default function BookScreen() {
                         icon={ArrowUpRight}
                         title={`${money(p.amount, p.currency)} to ${p.payee}`}
                         meta={`${p.description} · prepared by ${nameOf(p.prepared_by)} · ${p.approvals.filter((x) => x.decision === "approved").length} of ${p.required_approvals} approvals`}
-                        status={{ label: "Needs your decision", tone: "warning" }}
+                        status={{ label: paymentActions(p, b.access).approve ? "Needs your decision" : p.status === "initiated" ? "Sent, confirm it arrived" : "Ready to send", tone: "warning" }}
                         onPress={() => setPaymentMenu(p)}
                       />
                     ))}
@@ -527,7 +527,8 @@ export default function BookScreen() {
                 {(rows) => (
                   <Rows>
                     {rows.map((p) => (
-                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={`${p.description} · ${p.reference}`} status={{ label: labelFor(p.status), tone: statusTone(p.status) }} />
+                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={`${p.description} · ${p.reference}`} status={{ label: labelFor(p.status), tone: statusTone(p.status) }}
+                        onPress={paymentActions(p, b.access).cancel ? () => setPaymentMenu(p) : undefined} />
                     ))}
                   </Rows>
                 )}
@@ -677,27 +678,38 @@ export default function BookScreen() {
         open={Boolean(paymentMenu)}
         title={paymentMenu ? `${money(paymentMenu.amount, paymentMenu.currency)} to ${paymentMenu.payee}` : ""}
         onClose={() => setPaymentMenu(null)}
-        actions={paymentMenu ? [
-          { label: "Approve this payment", hint: "The account's keeper sends it after approval.", onPress: () => {
-            const pm = paymentMenu;
-            setConfirmStep({ title: `Approve ${money(pm.amount, pm.currency)} to ${pm.payee}?`, label: "Approve", hint: "The account's keeper sends it after approval.",
-              run: () => void act(`${base}/payments/${pm.id}/`, { action: "approve" }, "Payment approved") });
-          } },
-          { label: "Reject", destructive: true, onPress: () => setRejecting(paymentMenu) },
-        ] : []}
+        actions={paymentMenu ? (() => {
+          const pm = paymentMenu;
+          const can = paymentActions(pm, b.access);
+          const go = (action: string, done: string) => void act(`${base}/payments/${pm.id}/`, { action }, done);
+          return [
+            ...(can.approve ? [{ label: "Approve this payment", hint: "The account's keeper sends it after approval.", onPress: () => {
+              setConfirmStep({ title: `Approve ${money(pm.amount, pm.currency)} to ${pm.payee}?`, label: "Approve", hint: "The account's keeper sends it after approval.",
+                run: () => go("approve", "Payment approved") });
+            } }] : []),
+            ...(can.send ? [{ label: "Mark as sent", hint: "Sent isn't paid yet.", onPress: () => go("initiate", "Marked as sent") }] : []),
+            ...(can.paid ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => {
+              setConfirmStep({ title: `${money(pm.amount, pm.currency)} to ${pm.payee} has been paid?`, label: "Paid", hint: "It is taken out of the account's money now.",
+                run: () => go("settle", "Payment recorded") });
+            } }] : []),
+            ...(can.failed ? [{ label: "It failed", destructive: true, onPress: () => setRejecting({ pay: pm, action: "fail" }) }] : []),
+            ...(can.reject ? [{ label: "Reject", destructive: true, onPress: () => setRejecting({ pay: pm, action: "reject" }) }] : []),
+            ...(can.cancel ? [{ label: "Cancel this payment", destructive: true, onPress: () => setRejecting({ pay: pm, action: "cancel" }) }] : []),
+          ];
+        })() : []}
       />
       <ReasonSheet
         open={Boolean(rejecting)}
-        title="Reject the payment"
-        intro={rejecting ? `${money(rejecting.amount, rejecting.currency)} to ${rejecting.payee}` : undefined}
-        prompt="Why is it rejected?"
-        submitLabel="Reject"
+        title={rejecting?.action === "fail" ? "The payment failed" : rejecting?.action === "cancel" ? "Cancel the payment" : "Reject the payment"}
+        intro={rejecting ? `${money(rejecting.pay.amount, rejecting.pay.currency)} to ${rejecting.pay.payee}` : undefined}
+        prompt={rejecting?.action === "fail" ? "What went wrong?" : rejecting?.action === "cancel" ? "Why cancel it?" : "Why is it rejected?"}
+        submitLabel={rejecting?.action === "fail" ? "It failed" : rejecting?.action === "cancel" ? "Cancel payment" : "Reject"}
         destructive
         onClose={() => setRejecting(null)}
         onSubmit={async (reason) => {
           if (!rejecting) return;
-          await call(`${base}/payments/${rejecting.id}/`, { method: "POST", body: JSON.stringify({ action: "reject", reason }) });
-          toast("Payment rejected");
+          await call(`${base}/payments/${rejecting.pay.id}/`, { method: "POST", body: JSON.stringify({ action: rejecting.action, reason }) });
+          toast(rejecting.action === "fail" ? "Marked as failed" : rejecting.action === "cancel" ? "Payment cancelled" : "Payment rejected");
           await load();
         }}
       />

@@ -445,6 +445,7 @@ def test_every_change_goes_from_card_to_record(world, family_group):
     assert {s[0] for s in _steps()} == set(CHANGES)
     from apps.departments.finance.models import FinancialAccessGrant, FinancialEntity
     from apps.departments.households.models import ShoppingItem
+    from apps.platform.identity.models import UserAccount
 
     problems = []
     for code, record, details, *part in _steps():
@@ -454,6 +455,10 @@ def test_every_change_goes_from_card_to_record(world, family_group):
         if code == "ask_for_money":  # Ama was made a member of the fund, on its page
             fund = FinancialEntity.objects.get(name="School fund")
             FinancialAccessGrant.objects.create(entity=fund, account=world["ama"][0], access_level="member", granted_by=world["console"][0])
+        if code in ("claim_expense", "prepare_payment"):  # money needs someone else who can approve it, or it is refused at the start
+            FinancialAccessGrant.objects.get_or_create(
+                entity=FinancialEntity.objects.get(name="School fund"), account=UserAccount.objects.get(username="kofi"),
+                access_level="approve", defaults={"granted_by": world["console"][0]})
         who, client = world["ama" if code in PERSONAL else "console"]
         said, pa = _prepare(who, family_group, code, record, details, *part)
         if pa is None:

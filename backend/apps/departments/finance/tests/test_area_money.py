@@ -240,10 +240,11 @@ def test_recording_needs_the_property_finance_access_the_book_and_the_account(fa
         rec.record_payment(actor=p["yaw"], prop=house, payment_id=pay.id, account_id=bank.id)
     with pytest.raises(PermissionDeniedError):
         rec.record_payment(actor=p["esi"], prop=house, payment_id=pay.id, account_id=bank.id)
-    # someone else keeps the account: only they record money there
+    # someone else keeps the account: the record waits for their yes (it counts for nothing until then)
     keeper_account = fin.add_account(actor=p["admin"], entity=book, name="Cash box", account_type="cash", currency="GHS", keeper=p["yaw"])
-    with pytest.raises(PermissionDeniedError):
-        rec.record_payment(actor=p["admin"], prop=house, payment_id=pay.id, account_id=keeper_account.id)
+    waits = rec.record_payment(actor=p["admin"], prop=house, payment_id=pay.id, account_id=keeper_account.id)
+    assert waits.status == "awaiting"
+    fin.refuse_waiting(actor=p["admin"], tx=waits, reason="")
     # the wrong currency, a rent still waiting to be verified, an account of another book
     usd = fin.add_account(actor=p["admin"], entity=book, name="Dollars", currency="USD")
     with pytest.raises(ValidationPlatformError, match="GHS"):
@@ -255,7 +256,7 @@ def test_recording_needs_the_property_finance_access_the_book_and_the_account(fa
     foreign = fin.add_account(actor=p["admin"], entity=elsewhere, name="Bank", currency="GHS")
     with pytest.raises(ValidationPlatformError):
         rec.record_payment(actor=p["admin"], prop=house, payment_id=pay.id, account_id=foreign.id)
-    assert Transaction.objects.filter(source_type="rent").count() == 0
+    assert Transaction.objects.filter(source_type="rent").exclude(status="cancelled").count() == 0
 
 
 @pytest.mark.django_db

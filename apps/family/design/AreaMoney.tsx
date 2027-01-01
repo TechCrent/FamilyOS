@@ -13,7 +13,7 @@ import { PeriodFilter, periodQuery, type PeriodValue } from "./MoneyFilters";
 import { ActionSheet, Body, Card, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, SecondaryButton, SectionHead, Skeleton, useToast, type SheetAction } from "./ui";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
-import { notInFinance, paymentWords, depositProblem, type AreaKind, type AreaMoneyData, type HeldDeposit, type RentItem, type RepairItem } from "@/lib/areaMoney";
+import { financeWords, notInFinance, paymentWords, depositProblem, type AreaKind, type AreaMoneyData, type HeldDeposit, type RentItem, type RepairItem } from "@/lib/areaMoney";
 import { formatDate, labelFor } from "@/lib/format";
 import { money } from "@/lib/finance";
 import { useApi } from "@/lib/useApi";
@@ -52,7 +52,7 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
 
   const accountField = (currency?: string): ChoiceField => ({
     name: "account_id", label: "Which account", kind: "choice", required: true,
-    options: (book?.accounts || []).filter((a) => !currency || a.currency === currency).map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` })),
+    options: (book?.accounts || []).filter((a) => !currency || a.currency === currency).map((a) => ({ id: a.id, label: `${a.name} (${a.currency})${a.waiting_for ? `, ${a.waiting_for} confirms` : ""}` })),
     initial: (book?.accounts || []).find((a) => !currency || a.currency === currency)?.id || "",
   });
 
@@ -201,14 +201,14 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
           <Rows>
             {d.rent.payments.map((p) => (
               <Row key={p.id} icon={KeyRound} strong={false} title={`${paymentWords(p)} from ${p.tenant_name}`}
-                meta={[formatDate(p.paid_on), p.state === "recorded" ? `In Finance ${p.reference || ""}`.trim() : "Not in Finance yet"].join(" \u00b7 ")}
+                meta={[formatDate(p.paid_on), financeWords(p, p.reference)].join(" \u00b7 ")}
                 aside={hidden.mask(money(p.amount, p.currency))} onPress={p.state === "not_yet" && book?.can_record ? () => putInFinance(p, false) : undefined}
-                status={p.state === "not_yet" ? { label: "Not in Finance yet", tone: "warning" } : null} />
+                status={p.state === "not_yet" ? { label: "Not in Finance yet", tone: "warning" } : p.state === "waiting" ? { label: financeWords(p, p.reference), tone: "info" } : null} />
             ))}
             {d.rent.repairs.map((r) => (
-              <Row key={r.id} icon={Hammer} strong={false} title={`Repair ${r.reference}`} meta={[r.description, r.state === "recorded" ? `In Finance ${r.finance_reference || ""}`.trim() : "Not in Finance yet"].join(" \u00b7 ")}
+              <Row key={r.id} icon={Hammer} strong={false} title={`Repair ${r.reference}`} meta={[r.description, financeWords(r, r.finance_reference)].join(" \u00b7 ")}
                 aside={hidden.mask(money(r.amount, r.currency))} onPress={r.state === "not_yet" && book?.can_record ? () => putInFinance(r, true) : undefined}
-                status={r.state === "not_yet" ? { label: "Not in Finance yet", tone: "warning" } : null} />
+                status={r.state === "not_yet" ? { label: "Not in Finance yet", tone: "warning" } : r.state === "waiting" ? { label: financeWords(r, r.finance_reference), tone: "info" } : null} />
             ))}
             {d.rent.deposits_held.map((h) => (
               <Row key={h.tenancy_id} icon={KeyRound} strong={false} title={`Deposit held for ${h.tenant_name}`} meta="Owed back to the tenant" aside={hidden.mask(money(h.held, h.currency))}

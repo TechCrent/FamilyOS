@@ -18,7 +18,7 @@ from apps.platform.common.paging import paged, wants_page
 from apps.platform.authz.authority import is_minor
 from apps.platform.identity.models import Person, UserAccount
 
-from . import history_investments, keepers, ledger, services
+from . import history_investments, keepers, ledger, payment_rules, services
 from .models import (
     AccountHandover,
     AccountingPeriod,
@@ -218,7 +218,8 @@ def payment_dict(p, user) -> dict:
                           for a in p.approvals.all()],
             "prepared_by": p.prepared_by.username, "executed_by": p.executed_by.username if p.executed_by_id else None,
             "provider_reference": p.provider_reference, "status_reason": p.status_reason,
-            "prepared_by_me": p.prepared_by_id == user.id, "created_at": p.created_at}
+            "prepared_by_me": p.prepared_by_id == user.id, "created_at": p.created_at,
+            "actions": payment_rules.allowed_actions(user, p)}
 
 
 def loan_dict(ln, detail=False, account=None) -> dict:
