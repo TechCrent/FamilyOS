@@ -34,6 +34,9 @@ and show in the console under Operations → Records → Backups. Use one of the
 
 Uploaded files are copied again only when one has changed. The newest copy is never deleted, however old it is.
 
+**Phone app files are left out.** They take most of the room, and you can build them again. After a restore, publish them again under
+**Operations → Phone apps**. Until then, phones can't download an update from your server.
+
 **The worker needs to see the uploaded files.** Where it can't, for example on a host that gives a disk to one service only,
 set `BACKUP_BY_WORKER=false` and have the host run `python manage.py offsite_backup --if-due` every hour on the web service.
 FamilyOS refuses to save an empty folder as if it were your files.

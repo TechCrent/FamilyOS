@@ -275,6 +275,9 @@ def test_the_worker_makes_it_once_a_night_and_only_when_it_should(store, setting
 
 def test_an_empty_folder_is_never_copied_as_if_it_were_the_uploads(settings, monkeypatch, tmp_path):
     settings.MEDIA_ROOT = tmp_path / "not-here"
+    builds = settings.MEDIA_ROOT / offsite.NOT_COPIED
+    builds.mkdir(parents=True)
+    (builds / "family-1.apk").write_bytes(b"app")  # app files alone aren't the family's uploads
     monkeypatch.setattr(offsite.FileAsset, "objects", type("Some", (), {"exists": staticmethod(lambda: True)}))
     with pytest.raises(offsite.OffsiteError, match="can't see the uploaded files"):
         offsite._make(FILES, tmp_path, tmp_path / "made")
@@ -303,3 +306,19 @@ def test_the_uploads_file_is_really_encrypted_and_opens_again(settings, tmp_path
     settings.BACKUP_PASSPHRASE = "the wrong one"
     with pytest.raises(offsite.OffsiteError):
         offsite._prove(FILES, work, made)
+
+
+@pytest.mark.django_db
+def test_app_files_are_left_out_of_the_copy(store, settings):
+    """They are most of the disk, and can be built and uploaded again."""
+    offsite._copy_one(store, FILES, NOW)
+    (settings.MEDIA_ROOT / "app-builds").mkdir()
+    (settings.MEDIA_ROOT / "app-builds" / "family-1.apk").write_bytes(b"app")
+    assert offsite._copy_one(store, FILES, NOW + datetime.timedelta(days=1)) is None
+
+
+def test_the_command_that_copies_uploads_skips_the_app_files_only(settings, tmp_path):
+    settings.MEDIA_ROOT = tmp_path / "media"
+    command = offsite.uploads_command()
+    assert "--exclude=media/app-builds" in command
+    assert command[-1] == "media"
