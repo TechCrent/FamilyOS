@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { hideAmount, isAmount, maskFigures, money, paymentActions, paymentNeedsYou, signedMoney, totals, txTone } from "./finance.ts";
+import { fundShares, hideAmount, isAmount, maskFigures, money, paymentActions, paymentNeedsYou, perCurrency, signedMoney, totals, txTone } from "./finance.ts";
 
 assert.equal(hideAmount("−GHS 1,250.00"), "GHS *****", "no sign, no size");
 assert.equal(hideAmount("+GHS 4.00"), "GHS *****");
@@ -38,4 +38,11 @@ assert.equal(signedMoney({ direction: "in", amount: null, currency: "GHS" }), ""
 assert.equal(txTone({ direction: "in", status: "expected" }), "expected");
 assert.equal(txTone({ direction: "out", status: "settled" }), "out");
 
+const book = (group, held, currency = "GHS") => ({ group, currencies: [{ currency, held }] });
+assert.deepEqual(fundShares([book("businesses", "75.00"), book("properties", "25.00")]), [{ group: "businesses", share: 0.75 }, { group: "properties", share: 0.25 }]);
+assert.deepEqual(fundShares([book("businesses", "75.00"), book("properties", "25.00", "USD")]), [], "currencies are never compared");
+assert.deepEqual(fundShares([book("businesses", "75.00"), book("properties", "-5.00")]), [], "below zero can't be a share");
+assert.deepEqual(fundShares([]), []);
+assert.equal(perCurrency([{ currency: "GHS", amount: "10" }, { currency: "USD", amount: "0" }]), "GHS 10.00");
+assert.equal(perCurrency([]), "None");
 console.log("finance ok");

@@ -228,3 +228,17 @@ export function accessWords(a: Access) {
   if (a.view) return "You can see it";
   return "Summary only";
 }
+
+/** "GHS 4,300.00 · USD 20.00": the main currency first, the others listed, never added together. */
+export function perCurrency(rows: { currency: string; amount: string }[]): string {
+  const shown = rows.filter((r) => Number(r.amount) !== 0);
+  return shown.length ? shown.map((r) => money(r.amount, r.currency)).join(" · ") : "None";
+}
+
+/** How the funds split between kinds of book, for the bar. Empty when it can't be drawn truly: more than one currency, or a balance below zero. */
+export function fundShares<G extends string>(groups: { group: G; currencies: { currency: string; held: string }[] }[]): { group: G; share: number }[] {
+  const rows = groups.flatMap((g) => g.currencies.filter((c) => Number(c.held) !== 0).map((c) => ({ group: g.group, currency: c.currency, held: Number(c.held) })));
+  if (new Set(rows.map((r) => r.currency)).size !== 1 || rows.some((r) => !(r.held > 0))) return [];
+  const all = rows.reduce((sum, r) => sum + r.held, 0);
+  return rows.map((r) => ({ group: r.group, share: r.held / all }));
+}

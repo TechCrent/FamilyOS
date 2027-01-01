@@ -16,6 +16,7 @@ from collections import Counter
 from decimal import Decimal
 
 from django.db.models import Case, DecimalField, F, Sum, When
+from django.utils import timezone
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -122,3 +123,49 @@ class TotalsView(APIView):
         family = resolve_family_group(request)
         services._member_or_circle(request.user, family)
         return Response(totals_for(request.user, family))
+
+
+def investment_summary(account, family, investments, today=None) -> dict:
+    """The figures at the top of the Investments page, over the same investments as the list under them. Each currency stands alone.
+    "invested" and "worth" are of the active ones; money put in, back and gained are over all of them, closed ones too. An
+    investment whose amounts this person may not see is only counted."""
+    today = today or timezone.localdate()
+    by_currency: dict[str, dict[str, Decimal]] = {}
+    kinds: dict[str, dict] = {}
+    count = closed = hidden = late = 0
+    coming = []
+    for inv in investments:
+        r = inv_s.rights(account, inv)
+        if not r["see"]:
+            continue
+        if not r["amounts"]:
+            hidden += 1
+            continue
+        st = inv_s.standing(inv, today)
+        row = by_currency.setdefault(inv.currency, dict.fromkeys(("invested", "worth", "money_in", "money_back", "gained", "unrealised"), ZERO))
+        row["money_in"] += inv.amount_invested
+        row["money_back"] += st["money_back"] + st["received"]
+        row["gained"] += st["realised"]
+        if inv.status != Investment.Status.ACTIVE:
+            closed += 1
+            continue
+        count += 1
+        late += bool(st["late"])
+        row["invested"] += inv.capital
+        row["worth"] += st["worth"]
+        row["unrealised"] += st["unrealised"] or ZERO
+        kind = kinds.setdefault(inv.kind, {"kind": inv.kind, "label": inv.get_kind_display(), "count": 0, "held": {}})
+        kind["count"] += 1
+        kind["held"][inv.currency] = kind["held"].get(inv.currency, ZERO) + inv.capital
+        if st["next"] is not None:
+            coming.append((st["next"], inv))
+    books = _counted_books(account, services.visible_entities(account=account, family_group=family))
+    due, inv = min(coming, key=lambda x: (x[0].date, str(x[1].id)), default=(None, None))
+    biggest = sorted(kinds.values(), key=lambda k: (-max(k["held"].values()), k["label"]))
+    return {
+        "count": count, "closed_count": closed, "hidden_count": hidden, "late": late,
+        "next": None if due is None else {"investment_id": str(inv.id), "name": inv.name, "date": due.date, "what": due.what,
+                                          "amount": None if due.amount is None else str(due.amount), "currency": inv.currency},
+        "currencies": _main_first([{"currency": c, **{k: str(money(v)) for k, v in row.items()}} for c, row in by_currency.items()], books),
+        "kinds": [{"kind": k["kind"], "label": k["label"], "count": k["count"], "currencies": _main_first([{"currency": c, "held": str(v)} for c, v in k["held"].items()], books)} for k in biggest],
+    }

@@ -23,7 +23,8 @@ import { formatDate, formatDateTime } from "@/lib/format";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { Eye, EyeOff } from "lucide-react";
 import { amountsAreShown, useAmountsShown } from "@/lib/amountsShown";
-import { hideAmount } from "@/lib/moneyPages";
+import { hideAmount, maskFigures } from "@/lib/moneyPages";
+import { InvestmentSummary } from "./InvestmentSummary";
 import { ctx, fmt as rawFmt, send, today, type Act } from "./lib";
 import { useOpenRecord } from "@/components/ui/ListDetail";
 import { useCrumb } from "@/components/ui/Crumbs";
@@ -682,7 +683,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
                 {a.label}{a.asset ? ` ${a.quantity ?? ""} ${a.asset}` : ""}{a.reversed ? " (reversed)" : ""}
                 <span className="muted small block">{[a.account, a.note, a.tx_hash ? `tx ${a.tx_hash.slice(0, 10)}…` : null, a.by].filter(Boolean).join(" · ")}</span>
               </td>
-              <td style={num}>{fmt(a.amount, cur)}{a.gain && Number(a.gain) !== 0 ? <span className={`block small money-${Number(a.gain) > 0 ? "in" : "out"}`}>{Number(a.gain) > 0 ? "gain " : "loss "}{fmt(Math.abs(Number(a.gain)), cur)}</span> : null}</td>
+              <td style={num}>{fmt(a.amount, cur)}{a.gain && Number(a.gain) !== 0 ? <span className={`block small money-${Number(a.gain) > 0 ? "in" : "out"}`}>{!eyeOn ? "result " : Number(a.gain) > 0 ? "gain " : "loss "}{fmt(Math.abs(Number(a.gain)), cur)}</span> : null}</td>
               <td style={{ whiteSpace: "nowrap" }}>
                 {d.can.manage && !a.reversed && !["invested", "reversal", "rolled_over"].includes(a.kind) ? (
                   <Button type="button" size="small" variant="quiet" onClick={() => reverse(a)}>Reverse</Button>
@@ -697,7 +698,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
       <details style={{ marginTop: 8 }}>
         <summary>History ({history.length})</summary>
         <ul className="ledger">
-          {history.map((h, i) => <li key={i}><span className="ledger-main"><span className="ledger-title">{h.label}</span><span className="ledger-meta">{formatDateTime(h.at)} · {h.by}{h.summary ? ` · ${h.summary}` : ""}</span></span></li>)}
+          {history.map((h, i) => <li key={i}><span className="ledger-main"><span className="ledger-title">{h.label}</span><span className="ledger-meta">{formatDateTime(h.at)} · {h.by}{h.summary ? ` · ${eyeOn ? h.summary : maskFigures(h.summary)}` : ""}</span></span></li>)}
         </ul>
       </details>
     </section>
@@ -846,7 +847,7 @@ function ExpectedChart({ rows, cur }: { rows: Analysis["by_month"]; cur: string 
 
 /** Every investment the console may see, across books (§8). */
 export function InvestmentsOverview({ books }: { books: Book[] }) {
-  const [eyeOn, setEyeOn] = useAmountsShown();
+  const [eyeOn] = useAmountsShown();
   const [filters, setFilters] = useState({ q: "", kind: "", status: "active", book: "", confirmation: "", from: "", to: "" });
   // The open investment lives in the address (?investment=), so a link or notice can open it.
   const urlParams = useSearchParams();
@@ -900,7 +901,6 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
   }, [openBookId, needBook]);
 
   const cur = analysis?.currencies[0] || books[0]?.primary_currency || HOME_CURRENCY;
-  const p = (analysis?.by_currency?.[cur])?.performance ?? analysis?.performance;
   const set = (k: keyof typeof filters) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setFilters((f) => ({ ...f, [k]: e.target.value }));
   const exportUrl = useMemo(() => `/investments/export.csv?${query}`, [query]);
 
@@ -920,10 +920,10 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
 
   return (
     <div className={eyeOn ? "investments-overview" : "investments-overview amounts-hidden"}>
+      <InvestmentSummary query={query} refresh={reg.data} analysis={analysis} words={DUE_WORDS} />
       <div className="section-head">
         <h2>Investments</h2>
         <div className="cluster">
-          <AmountsEye shown={eyeOn} onToggle={() => setEyeOn((v) => !v)} />
           <Button type="button" size="small" variant="quiet" onClick={() => void exportCsv()}>Export the register (CSV)</Button>
           {books.length ? (
             <SearchSelect className="ui-input" aria-label="Add an investment to" value="" onChange={(e) => {
@@ -936,16 +936,6 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
           ) : null}
         </div>
       </div>
-
-      {p ? (
-        <section className="figures four" aria-label="Performance">
-          <div className="figure"><p className="figure-label">Money put in</p><p className="figure-value num">{fmt(p.money_in, cur)}</p></div>
-          <div className="figure"><p className="figure-label">Money back</p><p className={`figure-value num ${toneOf(p.money_back)}`}>{fmt(p.money_back, cur)}</p><p className="figure-note">payouts and money taken out</p></div>
-          <div className="figure"><p className="figure-label">Gains</p><p className={`figure-value num ${toneOf(p.realised)}`}>{fmt(p.realised, cur)}</p><p className="figure-note">realised · {fmt(p.unrealised, cur)} not yet taken</p></div>
-          <div className="figure"><p className="figure-label">Return a year so far</p><p className="figure-value num">{p.return_per_year ? `${p.return_per_year}%` : "-"}</p><p className="figure-note">worth now {fmt(p.worth, cur)}</p></div>
-        </section>
-      ) : null}
-      {analysis?.mixed_currencies ? <p className="muted small">The figures above are in {cur} only. {analysis.currencies.filter((c) => c !== cur).join(", ")} {analysis.currencies.length > 2 ? "are" : "is"} never added to them: switch the currency in the charts below.</p> : null}
 
       <div className="cluster" style={{ margin: "12px 0" }} role="search" aria-label="Filter investments">
         <input className="ui-input" type="search" placeholder="Search" aria-label="Search" value={filters.q} onChange={set("q")} />

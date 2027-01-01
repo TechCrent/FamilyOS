@@ -21,6 +21,19 @@ export type Progress = {
   next_interest: { date: string; amount: string | null } | null;
 };
 
+/** The figures at the top of the page, over the same investments as the list. Older servers don't have it. */
+export type InvestmentSummary = {
+  count: number; closed_count: number; hidden_count: number; late: number; all: number; yours: number;
+  next: (Due & { investment_id: string; name: string; currency: string }) | null;
+  currencies: { currency: string; invested: string; worth: string; money_in: string; money_back: string; gained: string; unrealised: string }[];
+  kinds: { kind: string; label: string; count: number; currencies: { currency: string; held: string }[] }[];
+};
+
+/** "4 active, 1 late · 2 closed". */
+export function summaryNote(s: Pick<InvestmentSummary, "count" | "closed_count" | "late">): string {
+  return [s.count ? `${s.count} active${s.late ? `, ${s.late} late` : ""}` : "Nothing invested right now", s.closed_count ? `${s.closed_count} closed` : null].filter(Boolean).join(" · ");
+}
+
 export type RolloverInfo = {
   kind: string; for: string; times: number | null; until: string | null; text: string;
   estimate: { ends_on: string; final_amount: string; interest_taken: string; note: string } | null;

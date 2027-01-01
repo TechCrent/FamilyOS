@@ -6,7 +6,7 @@
  * reload, a lock or a sign-out always starts hidden. `useAmountsGuard` (mounted once, in the shell) hides it again.
  */
 import { useEffect, useSyncExternalStore } from "react";
-import { blurHides, isMoneyPath } from "./moneyPages";
+import { blurHides, hidesLater, isMoneyPath } from "./moneyPages";
 
 let shown = false;
 const listeners = new Set<() => void>();
@@ -33,13 +33,28 @@ export function useAmountsGuard(pathname: string | null) {
   useEffect(() => { if (!isMoneyPath(pathname)) hideAmountsNow(); }, [pathname]);
   useEffect(() => {
     const onHidden = () => { if (document.visibilityState === "hidden") hideAmountsNow(); };
-    const onBlur = () => { if (blurHides(document.activeElement as HTMLInputElement | null)) hideAmountsNow(); };
+    let watch: ReturnType<typeof setInterval> | undefined;
+    const onFocus = () => clearInterval(watch);
+    const onBlur = () => {
+      if (blurHides(document.activeElement as HTMLInputElement | null)) return hideAmountsNow();
+      // In a frame or a picker of ours: the browser says nothing more when the person then goes to another program, so look.
+      const since = Date.now();
+      const inFrame = document.activeElement?.tagName === "IFRAME";
+      clearInterval(watch);
+      watch = setInterval(() => {
+        if (!shown) return clearInterval(watch);
+        if (hidesLater({ inFrame, windowFocused: document.hasFocus(), awayMs: Date.now() - since })) { clearInterval(watch); hideAmountsNow(); }
+      }, 2000);
+    };
     document.addEventListener("visibilitychange", onHidden);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("focus", onFocus);
     window.addEventListener("pagehide", hideAmountsNow);
     return () => {
       document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("focus", onFocus);
+      clearInterval(watch);
       window.removeEventListener("pagehide", hideAmountsNow);
     };
   }, []);

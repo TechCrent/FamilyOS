@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.75.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server, build the console and the family web app, and publish the family app again.
+
+- The Investments page starts with a summary: what is still invested and how it splits by kind, what it's worth now, what came back, what
+  was gained, and the next date. Each currency stands on its own. In the app, choose between all the investments you may see and yours.
+
+### Changed
+
+- A clearer card for what the family holds: the total in funds with a bar that shows how it splits, then one line each for what is
+  invested and what is owed. "Your position" has the same look, and says "All settled" when nothing is owed.
+
 ## [0.74.0] - 2027-01-01
 
 ### Changed
