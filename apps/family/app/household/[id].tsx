@@ -211,11 +211,25 @@ export default function HouseholdScreen() {
   }
 
   function repairMenu(r: Operations["requests"][number]) {
-    if (!(can("report_maintenance") && OPEN_REPAIRS.includes(r.status))) return undefined;
+    const notFixed = r.can_say_not_fixed
+      ? [{
+          label: "It's not fixed",
+          onPress: () =>
+            setForm({
+              title: "It's not fixed",
+              submitLabel: "Tell them",
+              fields: [{ name: "note", label: "What is still wrong?", multiline: true }],
+              run: (v) => post("request-not-fixed", { id: r.id, note: v.note }, "They have been told."),
+            }),
+        }]
+      : [];
+    if (!(can("report_maintenance") && OPEN_REPAIRS.includes(r.status)) && !notFixed.length) return undefined;
+    if (!(can("report_maintenance") && OPEN_REPAIRS.includes(r.status))) return () => setMenu({ title: r.description, actions: notFixed });
     return () =>
       setMenu({
         title: r.description,
         actions: [
+          ...notFixed,
           {
             label: "Mark resolved",
             onPress: () =>
@@ -440,7 +454,7 @@ export default function HouseholdScreen() {
                 key={r.id}
                 icon={Hammer}
                 title={r.description}
-                meta={[r.location || null, r.property_status ? `property management: ${labelFor(r.property_status)}` : null, r.resolution || null].filter(Boolean).join(" · ")}
+                meta={[r.location || null, r.progress === "not_fixed" ? "reported as not fixed" : r.property_status ? `property management: ${labelFor(r.property_status)}` : null, r.resolution || null].filter(Boolean).join(" · ")}
                 status={{ label: labelFor(r.status), tone: statusTone(r.status) }}
                 onPress={repairMenu(r)}
               />

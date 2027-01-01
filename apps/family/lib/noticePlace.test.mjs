@@ -14,6 +14,7 @@ assert.equal(placeOfNotice({ department: "D01", source_object_type: "", source_o
 assert.equal(go("UserAccount", { department: "D13", look: "two_step" }), "/two-step");
 assert.equal(go("UserAccount", { department: "D13" }), "/me");
 assert.equal(go("MaintenanceRequest", { department: "D05", opens: { type: "Property", id: "9" } }), "/property/9");
+assert.equal(go("MaintenanceRequest", { department: "D05" }), "/property/job/7", "a contractor opens their job, not the property");
 assert.equal(go("Loan", { department: "D07", opens: { type: "FinancialEntity", id: "9" } }), "/book/9");
 assert.equal(go("ContributionDue", { department: "D07" }), "/finance", "a fund they can't open: their own money");
 assert.equal(go("Incident", { department: "D15" }), "/incident/7");

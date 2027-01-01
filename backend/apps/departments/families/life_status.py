@@ -192,7 +192,13 @@ def _apply(row: LifeStatusReport, actor, method: str) -> None:
         if row.occurred_on:
             person.date_of_death = row.occurred_on
         person.save()
-        FamilyMembership.objects.filter(person=person).exclude(status__in=[MS.ARCHIVED, MS.DECEASED]).update(status=MS.DECEASED)
+        memberships = FamilyMembership.objects.filter(person=person).exclude(status__in=[MS.ARCHIVED, MS.DECEASED])
+        families = [m.family_group for m in memberships.select_related("family_group")]
+        memberships.update(status=MS.DECEASED)
+        from apps.departments.households.handoff import DIED, person_left_family
+
+        for fg in families:  # their household roles and work go to someone else
+            person_left_family(fg, person, DIED, actor)
         if not FamilyLifeEvent.objects.filter(family_group=row.family_group, person=person, event_type="death", is_archived=False).exists():
             FamilyLifeEvent.objects.create(family_group=row.family_group, person=person, event_type="death",
                                            title=f"Death of {person.display_name}", occurred_on=person.date_of_death,
@@ -201,7 +207,13 @@ def _apply(row: LifeStatusReport, actor, method: str) -> None:
         person.is_deceased = False
         person.date_of_death = None
         person.save()
-        FamilyMembership.objects.filter(person=person, status=MS.DECEASED).update(status=MS.ACTIVE)
+        memberships = FamilyMembership.objects.filter(person=person, status=MS.DECEASED)
+        families = [m.family_group for m in memberships.select_related("family_group")]
+        memberships.update(status=MS.ACTIVE)
+        from apps.departments.households.handoff import death_corrected
+
+        for fg in families:
+            death_corrected(fg, person, actor)
         FamilyLifeEvent.objects.filter(family_group=row.family_group, person=person, event_type="death", is_archived=False).update(is_archived=True)
         # Sessions opened while the record stood had no family; give it back.
         from apps.platform.authn.models import AuthSession

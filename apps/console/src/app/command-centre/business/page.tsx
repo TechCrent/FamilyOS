@@ -38,6 +38,7 @@ type Row = {
   id: string; public_id: string; name: string; structure: string; structure_label: string; industry: string; status: string;
   registered_by?: string | null;
   status_label: string; review_status: string; my_access: string[];
+  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[];
 };
 type Interest = { id: string; kind_label: string; holder: string; share_percentage: string | null; voting_percentage: string | null;
   verification_status: string; verified_by: string | null; verification_basis: string; recorded_by: string | null; ended_on: string | null };
@@ -153,19 +154,21 @@ export default function BusinessPage() {
     const body = (v: FormValues, confirm: boolean) => ({
       name: text(v, "name"), structure: text(v, "structure"), industry: text(v, "industry"),
       registration_number: text(v, "registration_number"), country: text(v, "country"), confirm_duplicate: confirm,
+      run_by_person_id: text(v, "run_by_person_id"),
     });
     const done = async (d: Detail) => {
       selectBusiness(d.id);
       setOpen(d);
-      setInfo("Submitted for review. You run its workspace meanwhile.");
+      setInfo("Submitted for review. The person you chose runs its workspace.");
       await load();
     };
     void askForm({
       title: "Register a business",
-      intro: "The registration is reviewed. You run its workspace meanwhile.",
+      intro: "The registration is reviewed. The family member you choose runs its workspace.",
       submitLabel: "Submit for review",
       fields: [
         { name: "name", label: "Business name", type: "text", required: true },
+        { name: "run_by_person_id", label: "Who runs it", type: "person", valueKey: "person_id", required: true, help: "A family member runs the business. The console never does." },
         { name: "structure", label: "Legal structure", type: "select", required: true, defaultValue: "llc", options: STRUCTURES.map((v) => ({ value: v, label: labelFor(v) })) },
         { name: "industry", label: "Industry", type: "text" },
         { name: "registration_number", label: "Registration number", type: "text" },
@@ -271,6 +274,8 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
   const me = getUsername();
   const has = (t: string) => b.my_access.includes(t);
   const post = (action: string, body: object = {}) => call<Detail>(`/${b.id}/actions/${action}/`, "POST", body);
+  // What a reviewer may decide now; while it waits for its sender, only reject. Older servers send no list.
+  const decides = (d: string) => (b.can_review ?? has("review")) && (b.review_decisions ? b.review_decisions.includes(d) : true);
   function noted(title: string, labelText: string, submit: string, fn: (note: string) => Promise<unknown>, destructive = false) {
     void askForm({
       title, submitLabel: submit, destructive,
@@ -308,12 +313,12 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
         subtitle={[b.structure_label, b.industry, b.registration_number ? `Reg. ${b.registration_number}` : null, b.public_id].filter(Boolean).join(" · ")}
         status={b.status}
         statusLabel={b.status_label}
-        primary={has("review") ? <Button type="button" onClick={() => act(() => post("review", { decision: "approve" }), "Registration approved.")}>Approve registration</Button> : null}
+        primary={decides("approve") ? <Button type="button" onClick={() => act(() => post("review", { decision: "approve" }), "Registration approved.")}>Approve registration</Button> : b.can_resubmit ? <Button type="button" onClick={() => noted("Send it back for review", "What did you add or change?", "Send", (note) => post("resubmit", { note }))}>Send it back for review</Button> : null}
         menu={
           <ActionMenu
             actions={[
-              { label: "Ask for more information", hidden: !has("review"), onSelect: () => noted("Ask for more information", "What more is needed?", "Send request", (note) => post("review", { decision: "needs_information", note })) },
-              { label: "Reject registration", hidden: !has("review"), destructive: true, onSelect: () => noted("Reject registration", "Why reject it?", "Reject", (note) => post("review", { decision: "reject", note }), true) },
+              { label: "Ask for more information", hidden: !decides("needs_information"), onSelect: () => noted("Ask for more information", "What more is needed?", "Send request", (note) => post("review", { decision: "needs_information", note })) },
+              { label: "Reject registration", hidden: !decides("reject"), destructive: true, onSelect: () => noted("Reject registration", "Why reject it?", "Reject", (note) => post("review", { decision: "reject", note }), true) },
             ]}
           />
         }

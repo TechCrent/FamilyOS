@@ -5,6 +5,22 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.18] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server and the console, build the family web app, and publish the family app.
+
+- Businesses and properties: a registration always reaches someone who can review it, never the person who sent it. One sent back can
+  be corrected and sent again. The console names a family member to own or run what it registers.
+- The owner of a private property accepts its rent and repairs themselves.
+- A contractor opens, starts and finishes their own job in the family app, seeing only that job and where it is.
+- Whoever reports a repair hears what happened, and can answer **Not fixed**.
+- When someone leaves a household or has died, their roles there end, the work they had goes back, and whoever organises the household
+  hears of it. A death recorded by mistake puts them back.
+- Finishing household work closes its task. If a task can't be made, someone is told.
+- A task suggested for the family reaches the people who can publish it.
+
 ## [0.72.17] - 2027-01-01
 
 ### Fixed

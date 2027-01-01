@@ -494,6 +494,10 @@ def move_membership(*, account, fg, membership: FamilyMembership, status: str, r
     _event(membership, account, "status_changed", from_status=old, to_status=status, reason=reason)
     _audit(account, fg, "membership.status", f"{person.display_name}: {old} → {status}", "FamilyMembership", membership.id)
     _index_member(membership)
+    if status in (MS.INACTIVE, MS.ARCHIVED, MS.DECEASED) and old != status:
+        from apps.departments.households.handoff import person_left_family
+
+        person_left_family(fg, person, f"{person.display_name} left the family", account)
     if old == MS.PENDING and membership.requested_by_id and membership.requested_by_id != account.id:
         from apps.platform.notifications.services import create_notification
 

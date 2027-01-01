@@ -13,7 +13,7 @@ import { FormSheet, type FormField } from "@/design/forms";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, formatMoney, formatPercent, labelFor, priorityLabel, statusTone, toDateParam } from "@/lib/format";
-import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, PRIORITIES, PROBLEMS, shareProblem, workSteps, type Property } from "@/lib/property";
+import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, paymentSteps, PRIORITIES, PROBLEMS, reviewDecisions, shareProblem, workSteps, type Property } from "@/lib/property";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
@@ -96,7 +96,15 @@ export default function PropertyScreen() {
     const steps = workSteps(r, manager);
     if (!steps.length) return undefined;
     const actions: SheetAction[] = steps.map((s) =>
-      s === "plan"
+      s === "approve"
+        ? { label: "Approve the work", onPress: () => setForm({ title: "Approve the work?", intro: p!.i_own_it_alone ? "It is your own property, so no one else needs to agree." : undefined, submitLabel: "Approve", fields: [], run: () => send(`maintenance/${r.id}/approve/`, {}, "Approved.") }) }
+        : s === "reject"
+          ? { label: "Reject the work", onPress: () => setForm({ title: "Reject the work", submitLabel: "Reject", fields: [{ name: "note", label: "Why?", required: true, multiline: true }], run: (v) => send(`maintenance/${r.id}/reject/`, { note: v.note }, "Rejected.") }) }
+          : s === "verify"
+            ? { label: "Check the work and close it", onPress: () => setForm({ title: "Close the work?", intro: p!.i_own_it_alone ? "It is your own property, so no one else needs to check it." : "You are saying the work was done properly.", submitLabel: "Close it", fields: [{ name: "note", label: "Note", hint: "Optional.", multiline: true }], run: (v) => send(`maintenance/${r.id}/verify/`, { note: v.note }, "Checked and closed.") }) }
+            : s === "not_fixed"
+              ? { label: "It isn't fixed", onPress: () => setForm({ title: "It isn't fixed", submitLabel: "Send", fields: [{ name: "note", label: "What is still wrong?", required: true, multiline: true }], run: (v) => send(`maintenance/${r.id}/not_fixed/`, { note: v.note }, "Sent back for more work.") }) }
+              : s === "plan"
         ? {
             label: "Price and send for approval",
             onPress: () =>
@@ -118,13 +126,13 @@ export default function PropertyScreen() {
               onPress: () =>
                 setForm({
                   title: "Mark the work complete",
-                  intro: "Someone else verifies it afterwards.",
+                  intro: p!.i_own_it_alone ? undefined : "Someone else verifies it afterwards.",
                   submitLabel: "Mark complete",
                   fields: [
                     { name: "note", label: "What was done?", required: true, multiline: true },
                     { name: "cost", label: `Actual cost${cur ? ` (${cur})` : ""}`, required: true, money: true, check: (v) => moneyProblem(v) },
                   ],
-                  run: (v) => send(`maintenance/${r.id}/complete/`, { note: v.note, actual_cost: v.cost }, "Marked complete; someone else verifies it."),
+                  run: (v) => send(`maintenance/${r.id}/complete/`, { note: v.note, actual_cost: v.cost }, p!.i_own_it_alone ? "Marked complete." : "Marked complete; someone else verifies it."),
                 }),
             },
     );
@@ -155,12 +163,12 @@ export default function PropertyScreen() {
           <ErrorNote message={error} />
         </View>
       ) : null}
-      {p.can_review ? (
+      {reviewDecisions(p).length ? (
         <Card style={{ padding: 16, marginTop: 16, gap: 10 }}>
-          <Body>This registration is waiting for review.</Body>
-          <PrimaryButton label="Approve registration" onPress={() => review("approve")} />
-          <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} />
-          <SecondaryButton danger label="Reject" onPress={() => review("reject")} />
+          <Body>{p.review_status === "needs_information" ? "Waiting for the sender to add what you asked for." : "This registration is waiting for review."}</Body>
+          {reviewDecisions(p).includes("approve") ? <PrimaryButton label="Approve registration" onPress={() => review("approve")} /> : null}
+          {reviewDecisions(p).includes("needs_information") ? <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} /> : null}
+          {reviewDecisions(p).includes("reject") ? <SecondaryButton danger label="Reject" onPress={() => review("reject")} /> : null}
         </Card>
       ) : null}
       {resubmit ? (
@@ -245,7 +253,11 @@ export default function PropertyScreen() {
                   {t.payments.length ? (
                     <View style={{ marginTop: 6, gap: 2 }}>
                       {t.payments.slice(-3).map((pay) => (
-                        <Meta key={pay.id}>{`${formatDate(pay.paid_on)} · ${formatMoney(pay.amount, t.currency)} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
+                        <View key={pay.id} style={{ gap: 6 }}>
+                          <Meta>{`${formatDate(pay.paid_on)} · ${formatMoney(pay.amount, t.currency)} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
+                          {paymentSteps(pay).includes("accept") ? <SecondaryButton label="Accept this payment" onPress={() => void send(`payments/${pay.id}/verify/`, { accept: true }, "Payment accepted.")} /> : null}
+                          {paymentSteps(pay).includes("reject") ? <SecondaryButton danger label="Reject this payment" onPress={() => setForm({ title: "Reject this payment", submitLabel: "Reject", fields: [{ name: "note", label: "Why?", required: true, multiline: true }], run: (v) => send(`payments/${pay.id}/verify/`, { accept: false, note: v.note }, "Payment rejected.") })} /> : null}
+                        </View>
                       ))}
                     </View>
                   ) : null}
@@ -256,7 +268,7 @@ export default function PropertyScreen() {
                         onPress={() =>
                           setForm({
                             title: `Payment from ${t.tenant_name}`,
-                            intro: "Someone else verifies it before it counts as paid.",
+                            intro: p.i_own_it_alone ? "You can accept it yourself." : "Someone else verifies it before it counts as paid.",
                             submitLabel: "Record payment",
                             fields: [
                               { name: "amount", label: `Amount received (${t.currency})`, required: true, money: true, check: (v) => moneyProblem(v) },
@@ -264,7 +276,7 @@ export default function PropertyScreen() {
                               // A payment received earlier can be dated.
                               { name: "paid_on", label: "Received on", initial: toDateParam(new Date()), required: true, date: true, check: dateProblem },
                             ],
-                            run: (v) => send(`tenancies/${t.id}/payment/`, { amount: v.amount, reference: v.reference, paid_on: v.paid_on || toDateParam(new Date()) }, "Payment recorded; someone else verifies it."),
+                            run: (v) => send(`tenancies/${t.id}/payment/`, { amount: v.amount, reference: v.reference, paid_on: v.paid_on || toDateParam(new Date()) }, p.i_own_it_alone ? "Payment recorded." : "Payment recorded; someone else verifies it."),
                           })
                         }
                       />

@@ -102,6 +102,10 @@ class OperationsView(APIView):
         elif action == "request-escalate":
             ops.escalate_to_property(account=me, household=h, view=view, request=_one(HouseholdRequest, d.get("id"), household=h),
                                      category=d.get("category") or "general")
+        elif action == "request-not-fixed":
+            from .repairs import say_not_fixed
+
+            say_not_fixed(account=me, household=h, request=_one(HouseholdRequest, d.get("id"), household=h), note=d.get("note") or "")
         elif action == "visit":
             ops.plan_visit(account=me, household=h, view=view, guest_name=d.get("guest_name"), arrives_on=d.get("arrives_on"),
                            leaves_on=d.get("leaves_on"), accommodation=d.get("accommodation") or "", requirements=d.get("requirements") or "",

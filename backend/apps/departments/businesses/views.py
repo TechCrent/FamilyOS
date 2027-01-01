@@ -92,6 +92,12 @@ def detail(b, acts, account) -> dict:
     # Your own place in the workspace, if you have one (Family Circle shows this).
     d["my_membership"] = ({"role": mine.role, "role_label": mine.get_role_display(), "modules": mine.modules,
                            "expires_on": mine.expires_on, "can_edit": mine.can_edit} if mine else None)
+    pending = b.review_status in ("pending", "needs_information")
+    d["can_review"] = pending and "review" in acts
+    # While it waits for the sender, the only decision left is to reject it.
+    d["review_decisions"] = (["reject"] if b.review_status == "needs_information" else ["approve", "reject", "needs_information"]) if d["can_review"] else []
+    d["can_resubmit"] = b.review_status == "needs_information" and (
+        b.proposed_by_id == account.id or bool(mine and mine.role == "owner"))
     d["note"] = "Registering a business or a claim doesn't establish ownership. Workspace roles, ownership and legal appointments are separate."
     can = lambda m: f"read:{m}" in acts
     if b.proposed_by_id == account.id or "review" in acts or can("registry"):
@@ -184,6 +190,7 @@ class BusinessListCreateView(APIView):
         b = svc.propose_business(account=request.user, family_group=family, name=d.get("name") or "", description=d.get("description") or "",
                                  industry=d.get("industry") or "", country=d.get("country") or "",
                                  confirm_duplicate=bool(d.get("confirm_duplicate")),
+                                 run_by_person=_person(d.get("run_by_person_id")),
                                  **{k: d.get(k) for k in ("structure", "registered_name", "sector", "registration_number", "tax_identifier",
                                                           "registered_address", "established_on", "trading_names") if k in d})
         return _respond(request, b, status.HTTP_201_CREATED)

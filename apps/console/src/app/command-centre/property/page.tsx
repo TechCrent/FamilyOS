@@ -36,20 +36,22 @@ import { useRecordOpened } from "@/lib/navigation";
 type Row = {
   id: string; public_id: string; name: string; property_type: string; status: string; status_label: string; ownership: string;
   review_status: string; city: string; country: string; owner: string | null; my_access: string[];
-  can_review?: boolean; can_resubmit?: boolean;
+  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[];
 };
 type Maint = {
   id: string; reference: string; category: string; category_label: string; description: string; priority: string; status: string;
   status_label: string; reported_by: string | null; estimated_cost?: string | null; approved_cost?: string | null; actual_cost?: string | null;
   approved_by?: string | null; approval_level?: string; contractor?: string; manager?: string | null; currency?: string;
   needs_emergency_review?: boolean; completion_note?: string; history?: { action: string; by: string }[];
+  /** What the server would accept from this person now. */
+  allowed?: string[];
 };
 type Tenancy = {
   id: string; tenant_name: string; rent_amount: string; currency: string; frequency: string; deposit_amount: string; starts_on: string;
   ends_on: string | null; status: string;
   statement: { due_to_date: string; paid_verified: string; awaiting_verification: string; arrears: string; credit: string };
   charges?: { id: string; due_on: string; amount: string; waived: boolean; status: string }[];
-  payments: { id: string; amount: string; paid_on: string; reference: string; kind: string; status: string; recorded_by: string | null }[];
+  payments: { id: string; amount: string; paid_on: string; reference: string; kind: string; status: string; recorded_by: string | null; allowed?: string[] }[];
 };
 type Detail = Row & {
   note: string; description?: string; address_line?: string; title_reference?: string; review_note?: string; proposed_by?: string;
@@ -171,8 +173,9 @@ export default function PropertyPage() {
       { name: "property_type", label: "Type", type: "select", required: true, defaultValue: "residential", options: PROPERTY_TYPES.map((t) => ({ value: t, label: labelFor(t) })) },
       {
         name: "ownership", label: "Who owns it", type: "select", required: true, defaultValue: "collective",
-        options: [{ value: "collective", label: "The family (collective)" }, { value: "business", label: "A business" }],
+        options: [{ value: "collective", label: "The family (collective)" }, { value: "business", label: "A business" }, { value: "individual", label: "A family member (private)" }],
       },
+      { name: "owner_person_id", label: "Owner", type: "person", valueKey: "person_id", help: "Only for a private property: the family member who owns it. The console never owns property." },
       { name: "city", label: "Town or city", type: "text" },
       { name: "country", label: "Country", type: "select", defaultValue: HOME_COUNTRY, options: COUNTRIES },
       { name: "address_line", label: "Address", type: "text" },
@@ -180,7 +183,7 @@ export default function PropertyPage() {
       { name: "description", label: "Description", type: "textarea" },
     ];
     const body = (v: FormValues, confirm: boolean) => ({
-      name: text(v, "name"), property_type: text(v, "property_type"), ownership: text(v, "ownership"), city: text(v, "city"), country: text(v, "country"),
+      name: text(v, "name"), property_type: text(v, "property_type"), ownership: text(v, "ownership"), owner_person_id: text(v, "owner_person_id"), city: text(v, "city"), country: text(v, "country"),
       address_line: text(v, "address_line"), title_reference: text(v, "title_reference"), description: text(v, "description"), confirm_duplicate: confirm,
     });
     let values: FormValues | null = null;
@@ -518,6 +521,8 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
 
   // Never the submitter or claimed owner; the submitter resubmits instead.
   const reviewing = p.can_review ?? p.my_access.includes("review");
+  // While it waits for its sender, a reviewer can only reject it. Older servers send no list.
+  const decides = (d: string) => reviewing && (p.review_decisions ? p.review_decisions.includes(d) : true);
   const resubmit = p.can_resubmit ?? (p.review_status === "needs_information" && p.my_access.includes("view") && !reviewing);
 
   return (
@@ -528,15 +533,15 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
         status={p.status}
         statusLabel={p.status_label}
         primary={
-          reviewing ? <Button type="button" onClick={() => act(() => post("actions/review/", { decision: "approve" }), "Registration approved.")}>Approve registration</Button>
+          decides("approve") ? <Button type="button" onClick={() => act(() => post("actions/review/", { decision: "approve" }), "Registration approved.")}>Approve registration</Button>
           : resubmit ? <Button type="button" onClick={() => noted("Resubmit for review", "What did you add?", "Resubmit", (note) => post("actions/resubmit/", { note }), "Resubmitted.")}>Resubmit for review</Button>
           : null
         }
         menu={
           <ActionMenu
             actions={[
-              { label: "Ask for more information", hidden: !reviewing, onSelect: () => noted("Ask for more information", "What more is needed?", "Send request", (note) => post("actions/review/", { decision: "needs_information", note }), "Asked for more information.") },
-              { label: "Reject registration", hidden: !reviewing, destructive: true, onSelect: () => noted("Reject registration", "Why is it rejected?", "Reject", (note) => post("actions/review/", { decision: "reject", note }), "Registration rejected.", true) },
+              { label: "Ask for more information", hidden: !decides("needs_information"), onSelect: () => noted("Ask for more information", "What more is needed?", "Send request", (note) => post("actions/review/", { decision: "needs_information", note }), "Asked for more information.") },
+              { label: "Reject registration", hidden: !decides("reject"), destructive: true, onSelect: () => noted("Reject registration", "Why is it rejected?", "Reject", (note) => post("actions/review/", { decision: "reject", note }), "Registration rejected.", true) },
               { label: "Edit details", hidden: !(can("edit") || p.can_resubmit), onSelect: editDetails },
               { label: "Change status", hidden: !(can("edit") && p.review_status === "approved"), onSelect: changeStatus },
               { label: "Record an encumbrance", hidden: !(can("view") && p.review_status === "approved"), onSelect: recordEncumbrance },
@@ -824,7 +829,7 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
                       <span>Payment {formatDate(pay.paid_on)} <span className="muted small">{formatMoney(pay.amount, t.currency)} · {labelFor(pay.kind)}{pay.reference ? ` · ${pay.reference}` : ""}{pay.recorded_by ? ` · by ${pay.recorded_by}` : ""}</span></span>
                       <span className="cluster">
                         <Status tone={statusTone(pay.status)}>{labelFor(pay.status)}</Status>
-                        {pay.status === "recorded" && pay.recorded_by !== getUsername() ? <Button type="button" size="small" variant="quiet" onClick={() => act(() => post(`payments/${pay.id}/verify/`, { accept: true }), "Payment verified.")}>Verify</Button> : null}
+                        {(pay.allowed ? pay.allowed.includes("accept") : pay.status === "recorded" && pay.recorded_by !== getUsername()) ? <Button type="button" size="small" variant="quiet" onClick={() => act(() => post(`payments/${pay.id}/verify/`, { accept: true }), "Payment verified.")}>Verify</Button> : null}
                       </span>
                     </li>
                   ))}
@@ -880,7 +885,7 @@ function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; c
                   { name: "contractor_name", label: "Contractor", type: "text" },
                 ], (v) => post(`maintenance/${r.id}/plan/`, { estimated_cost: text(v, "estimated_cost"), contractor_name: text(v, "contractor_name") }), "Sent for approval."),
               },
-              { label: "Approve work", hidden: r.status !== "awaiting_approval" || [r.reported_by, r.manager].includes(me), onSelect: () => act(() => post(`maintenance/${r.id}/approve/`), "Approved.") },
+              { label: "Approve work", hidden: r.allowed ? !r.allowed.includes("approve") : r.status !== "awaiting_approval" || [r.reported_by, r.manager].includes(me), onSelect: () => act(() => post(`maintenance/${r.id}/approve/`), "Approved.") },
               {
                 label: "Start as emergency", hidden: !(r.priority === "emergency" && ["reported", "awaiting_approval"].includes(r.status)),
                 onSelect: () => dialog("Start as emergency work", "Start now", [
@@ -901,9 +906,9 @@ function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; c
                   { name: "actual_cost", label: "Actual cost", type: "money", currency: cur, required: true, min: 0, step: 0.01 },
                 ], (v) => post(`maintenance/${r.id}/complete/`, { note: text(v, "note"), actual_cost: text(v, "actual_cost") }), "Marked complete; someone else verifies it."),
               },
-              { label: "Verify work", hidden: r.status !== "completed" || [...(r.history || [])].reverse().find((h) => h.action === "complete")?.by === me, onSelect: () => act(() => post(`maintenance/${r.id}/verify/`), "Verified and closed.") },
+              { label: "Verify work", hidden: r.allowed ? !r.allowed.includes("verify") : r.status !== "completed" || [...(r.history || [])].reverse().find((h) => h.action === "complete")?.by === me, onSelect: () => act(() => post(`maintenance/${r.id}/verify/`), "Verified and closed.") },
               {
-                label: "Reject", destructive: true, hidden: r.status !== "awaiting_approval",
+                label: "Reject", destructive: true, hidden: r.allowed ? !r.allowed.includes("reject") : r.status !== "awaiting_approval",
                 onSelect: () => dialog("Reject the work", "Reject", [{ name: "note", label: "Why reject it?", type: "textarea", required: true }],
                   (v) => post(`maintenance/${r.id}/reject/`, { note: text(v, "note") }), "Work rejected.", true),
               },

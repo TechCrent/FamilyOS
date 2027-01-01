@@ -36,5 +36,7 @@ export function placeOfNotice(n: Notice): string | null {
   if (n.source_object_type === "AppUpdate") return n.source_object_id === "familyai" ? "familyai://settings/update?check=1" : "/update?check=1";
   const page = (r?: { type?: string | null; id?: string | null } | null) => (r?.type && r.id ? routeFor({ type: r.type, id: r.id }) : null);
   return page({ type: n.source_object_type, id: n.source_object_id }) || page(n.opens)
+    // A repair whose property they can't open is their own job (a contractor's).
+    || (n.source_object_type === "MaintenanceRequest" && n.source_object_id ? `/property/job/${n.source_object_id}` : null)
     || (n.source_object_type ? BY_SOURCE[n.source_object_type] : undefined) || (n.department ? PLACE[n.department] : undefined) || null;
 }
