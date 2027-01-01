@@ -6,7 +6,8 @@ models are loaded only when used, so this module doesn't tie the apps' start-up 
 - A household's documents belong to the family; its members (not limited guests) see and add them.
 - A welfare case's documents are private to the case: those who may read the case in full see them,
   and the family's documents officer doesn't reach them through the collective permission.
-- An event's documents: whoever sees the event in full sees them; contributors add; managers remove.
+- An event's documents: whoever sees the event in full sees them; contributors add; managers remove. A private
+  event's never reach the documents officer or the console.
 - A task's documents: whoever may see the task sees and adds; its managers remove.
 - A contact's documents follow the contact: a personal contact's are its owner's own.
 """
@@ -217,6 +218,12 @@ def _event_sees(*, account, family_group, record_ids):
             if _event_access(account, e)[0] == "full"]
 
 
+def _private_events(family_group):
+    from apps.departments.calendars.models import Event
+
+    return Event.objects.filter(family_group=family_group, details_private=True).values_list("id", flat=True)
+
+
 register_attachable(Attachable(
     record_type="Event",
     area="Calendar",
@@ -234,6 +241,7 @@ register_attachable(Attachable(
     can_add=lambda account, e: _event_access(account, e)[1] in ("contribute", "manage"),
     can_remove=lambda account, e: _event_access(account, e)[1] == "manage",
     can_see=_event_sees,
+    private_ids=_private_events,
 ))
 
 

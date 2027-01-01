@@ -651,8 +651,8 @@ def export_ics(*, account, family_group, start, end) -> str:
     """An .ics of what you can see in the range. Busy-only events export as 'Busy'."""
     stamp = timezone.now().strftime("%Y%m%dT%H%M%SZ")
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//FamilyOS//D08//EN", "CALSCALE:GREGORIAN"]
-    for event, visibility, _ in list_events(account=account, family_group=family_group, start=start, end=end):
-        full = visibility == "full"
+    for event, visibility, edit in list_events(account=account, family_group=family_group, start=start, end=end):
+        full = visibility == "full" and edit != "answer"  # a file outlasts the answer, so one only waiting for it stays busy
         uid = f"{event.id}-{getattr(event, 'occurrence_start', None) and event.occurrence_start.strftime('%Y%m%dT%H%M%SZ') or 'single'}"
         lines += ["BEGIN:VEVENT", f"UID:{uid}@familyos", f"DTSTAMP:{stamp}",
                   f"DTSTART:{event.starts_at.astimezone(datetime.timezone.utc):%Y%m%dT%H%M%SZ}",

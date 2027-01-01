@@ -67,9 +67,9 @@ def _event(event, visibility: str, edit) -> dict:
         "repeats": event.repeats,
         "occurrence_start": occurrence,
     }
-    if visibility == "busy":
+    if visibility != "full":
         # Free/busy only: nothing about what the event is (§13.1, §22 rule 12).
-        return {**base, "busy_only": True}
+        return {**base, "busy_only": True, "can_free": bool(getattr(event, "can_free", False))}
     return {
         **base,
         "busy_only": False,
@@ -91,7 +91,7 @@ def _event(event, visibility: str, edit) -> dict:
             {"id": str(o.id), "username": o.account.username, "role": o.role}
             for o in event.organisers.select_related("account")
         ],
-        "my_edit": edit,
+        "my_edit": edit if edit != "answer" else None,
         "created_at": event.created_at,
         "updated_at": event.updated_at,
         "repeat": ({"frequency": event.repeat_frequency, "interval": event.repeat_interval, "weekdays": event.repeat_weekdays,
@@ -106,14 +106,14 @@ def _event(event, visibility: str, edit) -> dict:
 def _event_powers(account, event, visibility, edit) -> dict:
     """What this person may do to the event now: the apps show these; the server decides."""
     S = services.S
-    manage = edit == "manage"
+    manage, answer = edit == "manage", edit == "answer"
     status_ = event.status
     return {
         "edit": manage and status_ not in services.CLOSED,
         "contribute": edit == "contribute" and status_ not in services.CLOSED,
         "invite": manage and status_ not in (S.CANCELLED, S.ARCHIVED, S.DRAFT),
-        "confirm": manage and S.CONFIRMED in services.TRANSITIONS.get(status_, set()),
-        "cancel": manage and S.CANCELLED in services.TRANSITIONS.get(status_, set()),
+        "confirm": (manage or answer) and S.CONFIRMED in services.TRANSITIONS.get(status_, set()),
+        "cancel": (manage or answer) and S.CANCELLED in services.TRANSITIONS.get(status_, set()),
         "archive": manage and status_ in (S.CANCELLED, S.COMPLETED),
         "restore": manage and status_ == S.ARCHIVED,
         "repeat": manage and status_ not in services.CLOSED,
@@ -299,6 +299,9 @@ def _admin_filters(rows, params):
         return getattr(event, "series_event_id", None) or getattr(event, "id", None)
 
     people = person_ids(params)
+    if people is not None or params.get("type") or params.get("status"):
+        # A busy time that matched a filter would say what it is, or whose.
+        rows = [r for r in rows if r[1] != "busy"]
     reply = (params.get("reply") or "").strip()
     if people is not None:
         ids = {str(base_id(e)) for e, _, _ in rows}
@@ -409,6 +412,8 @@ class EventDetailView(APIView):
             if match:
                 event = planning.as_occurrence(event, match[0])
                 first = wanted == series.starts_at
+        if visibility == "busy":
+            event.can_free = services.can_free(services._Context(request.user, family), series)
         data = _event(event, visibility, edit)
         if visibility != "busy":
             data["first_occurrence"] = first
@@ -447,6 +452,15 @@ class EventStatusView(APIView):
         )
         visibility, edit = services.event_access(account=request.user, event=event)
         return Response(_event(event, visibility, edit))
+
+
+class EventFreeView(APIView):
+    """Free the time of a private event whose people have all left the family, without saying what it was."""
+
+    def post(self, request, event_id):
+        event, _, _ = services.get_event(account=request.user, event_id=event_id, family_group=resolve_family_group(request), need_full=False)
+        services.free_time(account=request.user, event=event)
+        return Response({"freed": True})
 
 
 class EventArchiveView(APIView):

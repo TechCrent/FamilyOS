@@ -18,6 +18,7 @@ may add documents to the record, or the console holder.
 
 from __future__ import annotations
 
+import datetime
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -67,6 +68,9 @@ class Attachable:
     # Documents attached here are private to the record (e.g. a welfare case): the collective
     # documents permission never reaches them; only the record's own viewers and direct access do.
     private_to_record: bool = False
+    # (family_group) -> the ids of the records of this type that keep their documents private, when only some do
+    # (a private event).
+    private_ids: Callable[[Any], Iterable] | None = None
     # Members of the record from outside the family (Family Circle people in a chat) may add files
     # here: the area's can_add stands in for family membership. Only chats opt in.
     outside_members: bool = False
@@ -117,10 +121,15 @@ def registered_types() -> list[Attachable]:
 
 def private_document_ids(family_group) -> set:
     """Documents attached to records that keep their documents private (welfare cases)."""
-    private_types = [s.record_type for s in _REGISTRY.values() if s.private_to_record]
-    if not private_types:
-        return set()
-    return set(DocumentLink.objects.filter(family_group=family_group, record_type__in=private_types).values_list("document_id", flat=True))
+    rows = DocumentLink.objects.filter(family_group=family_group)
+    found = set(rows.filter(record_type__in=[s.record_type for s in _REGISTRY.values() if s.private_to_record]).values_list("document_id", flat=True))
+    for spec in _REGISTRY.values():
+        if spec.private_ids is not None:
+            ids = [str(i) for i in spec.private_ids(family_group)]
+            # Only what was added there. A paper that was in Documents before stays open to whoever could already see it.
+            found |= {link.document_id for link in rows.filter(record_type=spec.record_type, record_id__in=ids).select_related("document")
+                      if _made_here(link, link.document)}
+    return found
 
 
 def entity_documents_allowed(docs, *, account, family_group, type_of, fallback) -> set:
@@ -369,6 +378,25 @@ def attach_existing(*, account, family_group, record_type, record_id, document_i
     return link, doc
 
 
+def _made_here(link, document) -> bool:
+    """Uploaded straight onto that record (stored and linked in one go), not a paper that was in Documents before."""
+    return document.uploaded_by_id is not None and link.added_by_id == document.uploaded_by_id and abs(link.created_at - document.created_at) < datetime.timedelta(minutes=1)
+
+
+def _keep_private(doc) -> None:
+    """Taken off a private record, a paper added there must not become one the documents officer can open."""
+    from .services import ENTITY_OWNER_TYPES
+
+    if doc.owner_type == Document.OwnerType.FAMILY:
+        # Family papers have no level the officer can't open, so it becomes its uploader's own.
+        doc.owner_type, doc.owner_person_id = Document.OwnerType.PERSONAL, doc.uploaded_by.person_id
+    elif doc.owner_type in ENTITY_OWNER_TYPES and doc.classification in OPEN_TO_RECORD:
+        doc.classification = Document.Classification.CONFIDENTIAL
+    else:
+        return
+    doc.save(update_fields=["owner_type", "owner_person", "classification", "updated_at"])
+
+
 def unlink(*, account, family_group, link_id):
     try:
         link = DocumentLink.objects.select_related("document").get(id=link_id, family_group=family_group)
@@ -378,7 +406,11 @@ def unlink(*, account, family_group, link_id):
     if not can_unlink(account=account, link=link, spec=spec, record=record):
         raise PermissionDeniedError("Only whoever attached it, or someone who manages this record, can remove it.")
     doc = link.document
-    link.delete()
+    was_private = spec.private_to_record or (spec.private_ids is not None and str(link.record_id) in {str(i) for i in spec.private_ids(family_group)})
+    with transaction.atomic():
+        link.delete()
+        if was_private and _made_here(link, doc) and not doc.links.exists():
+            _keep_private(doc)
     _audit(account, family_group, "unlinked", doc, spec, link.record_id, link.kind)
 
 

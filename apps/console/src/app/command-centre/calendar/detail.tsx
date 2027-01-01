@@ -34,6 +34,8 @@ type Full = {
   owner: string;
   owner_name?: string;
   my_edit: "manage" | "contribute" | null;
+  /** Private, and not for this person. */
+  busy_only?: boolean;
   first_occurrence?: boolean;
   can?: Record<string, boolean>;
   my_invitation?: { id: string; response: string; muted: boolean } | null;
@@ -88,7 +90,7 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
     try {
       // One occurrence of a repeating event comes with its own date and times.
       const at = occurrence ? `?occurrence=${encodeURIComponent(occurrence)}` : "";
-      const [ev, inv] = await Promise.all([call<Full>(`/events/${id}/${at}`), call<Invitation[]>(`/events/${id}/invitations/`)]);
+      const [ev, inv] = await Promise.all([call<Full>(`/events/${id}/${at}`), call<Invitation[]>(`/events/${id}/invitations/`).catch(() => [] as Invitation[])]);
       setE(ev);
       setInvites(inv);
       setLoadedAt(Date.now());
@@ -106,7 +108,13 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
     setError(null);
     setInfo(null);
     try {
-      await fn();
+      const now = await fn();
+      if ((now as { busy_only?: boolean } | null)?.busy_only) {
+        // A private event someone else made: once it is answered it is closed to whoever answered.
+        onChanged();
+        onClose();
+        return;
+      }
       if (done) setInfo(done);
     } catch (err) {
       if (fromDialog) throw err;
@@ -118,6 +126,7 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
   }
 
   if (!e) return error ? <p className="ui-error" role="alert">{error}</p> : <LoadState label="Loading the event" />;
+  if (e.busy_only) return <p className="muted">Busy. This event is private.</p>;
   const ev = e;
   const manage = ev.my_edit === "manage";
   const mine = invites.find((i) => i.is_me);
