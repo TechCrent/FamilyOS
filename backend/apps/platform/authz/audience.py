@@ -46,6 +46,22 @@ def family_accounts(family_group) -> list:
     return list({a.id: a for a in [*members, *console]}.values())
 
 
+def accounts_with_permission(family_group, *codes, exclude=()) -> list:
+    """Everyone who may act with any of these permissions now: members through live roles and grants, and the console.
+    Leaves out children, anyone in `exclude`, and the same person under their other account (the console and its holder).
+    Use it to decide whom to ask or tell; never look roles up directly, which misses the console and keeps ended roles."""
+    from apps.surfaces.console import same_human
+
+    from .authority import is_minor
+    from .services import has_permission
+
+    skip = [x for x in exclude if x is not None]
+    return [a for a in family_accounts(family_group)
+            if not any(same_human(a, x) for x in skip)
+            and (getattr(a, "is_console_holder", False) or not is_minor(a.person))
+            and any(has_permission(account=a, family_group=family_group, permission_code=c) for c in codes)]
+
+
 def display_name(account) -> str:
     from apps.surfaces.console import actor_label
 

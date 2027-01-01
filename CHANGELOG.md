@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.11] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- When a member approves a private-access request about their money, the console sees only the books that member shared. Before,
+  one approval opened every private book in the family.
+- An approved task or property can now be looked at on its own page, never changed, and each look is written in the request's log.
+  Before, the approval opened nothing.
+
 ## [0.72.10] - 2027-01-01
 
 ### Security

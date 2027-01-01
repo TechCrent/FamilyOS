@@ -271,7 +271,7 @@ class TaskListCreateView(APIView):
 class TaskDetailView(APIView):
     def get(self, request, task_id):
         family = resolve_family_group(request)
-        task = services.get_task(account=request.user, task_id=task_id, family_group=family)
+        task = services.read_task(account=request.user, task_id=task_id, family_group=family)
         return Response(_detail(task, request.user))
 
     def patch(self, request, task_id):
@@ -320,7 +320,7 @@ class TaskActionView(APIView):
 class TaskHistoryView(APIView):
     def get(self, request, task_id):
         family = resolve_family_group(request)
-        task = services.get_task(account=request.user, task_id=task_id, family_group=family)
+        task = services.read_task(account=request.user, task_id=task_id, family_group=family)
         return Response(
             [
                 {
