@@ -26,6 +26,16 @@ A **share** is money or value someone put in. A **role** says who looks after it
 On a family one, a verifier confirms a share. On a private one, the owner and the person named confirm it, and never the person who wrote it
 down. When nobody else is involved, the owner's own word is enough. Verified shares can't pass 100%.
 
+## Sharing a book
+
+Several businesses and properties can use the same book. Each shows only the money marked as its own. See
+[Which place is it for?](finance.md#which-place-is-it-for) in the money guide.
+
+- A private one's own book is shared only with what changes hands together with it: a business and its own properties. Otherwise whoever
+  takes over one would see the money of the other. Your private ones can share your personal book.
+- A private one that keeps its money in your own personal book needs a book of its own before it can become a family one.
+- One that shares its book with others needs its own book before it changes between private and family.
+
 ## Changing your mind
 
 These are under **More** on its page, and in the actions menu in the console.

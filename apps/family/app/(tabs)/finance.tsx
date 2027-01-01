@@ -17,6 +17,8 @@ import { AskForMoney, RequestList } from "@/design/MoneyRequests";
 import { DueList, type PaymentDue } from "@/design/RegularPayments";
 import { MyLoans } from "@/design/FamilyLoans";
 import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
+import { MarksField, useMarks } from "@/design/MarksPicker";
+import { marksProblem, withMarks } from "@/lib/marks";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
@@ -127,6 +129,7 @@ function FinanceScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const targets = (m?.claimable || []).flatMap((c) => c.categories.map((cat) => ({ id: `${c.id}|${cat.id}`, label: `${c.name}: ${cat.name}` })));
 
+  const claimMarks = useMarks(claiming && target ? `/finance/entities/${target.split("|")[0]}` : null, claiming);
   function startClaim() {
     setTarget(targets[0]?.id || "");
     setAmount("");
@@ -142,11 +145,13 @@ function FinanceScreen() {
     if (!ISO_DATE.test(spentOn)) return setFormError("Write the date spent as day/month/year.");
     if (!what.trim()) return setFormError("Say what it was for.");
     const [entity, category_id] = target.split("|");
+    const markProblem = marksProblem(claimMarks.pick, amount);
+    if (markProblem) return setFormError(markProblem);
     setBusy(true);
     setFormError(null);
     try {
       // Same payload as the console's "Claim an expense".
-      await call(`/finance/entities/${entity}/claims/`, { method: "POST", body: JSON.stringify({ entity, category_id, amount: amount.trim(), spent_on: spentOn.trim(), description: what.trim() }) });
+      await call(`/finance/entities/${entity}/claims/`, { method: "POST", body: JSON.stringify(withMarks({ entity, category_id, amount: amount.trim(), spent_on: spentOn.trim(), description: what.trim() }, claimMarks.pick)) });
       setClaiming(false);
       toast("Claim submitted");
       void mine.reload();
@@ -470,6 +475,7 @@ function FinanceScreen() {
         <MoneyField label="Amount" value={amount} onChangeText={setAmount} error={formError} />
         <DateField label="Date spent" value={spentOn} onChange={setSpentOn} max={toDateParam(new Date())} />
         <TextField label="What was it for?" value={what} onChangeText={setWhat} />
+        <MarksField places={claimMarks.places} pick={claimMarks.pick} onChange={claimMarks.setPick} total={amount} />
         <PrimaryButton label="Submit claim" onPress={submitClaim} busy={busy} />
       </Sheet>
       <DocumentsSheet record={claimDocs ? { type: "ExpenseClaim", id: claimDocs.id, title: claimDocs.description } : null} onClose={() => setClaimDocs(null)} />

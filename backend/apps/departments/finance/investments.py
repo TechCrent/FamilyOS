@@ -31,7 +31,7 @@ from apps.platform.common.text import money_text
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from . import investment_math as im
-from . import ledger
+from . import ledger, marks
 from .ledger import Line, positive
 from .models import (
     ZERO,
@@ -620,6 +620,7 @@ def _cash_tx(actor, inv, *, kind, fa, amount, date, description, lines, approved
     tx.journal = ledger.post(entity=entity, date=date, description=tx.description, lines=lines, actor=actor,
                              source_type="investment", source_id=inv.id, approved_by=approved_by)
     tx.save(update_fields=["journal"])
+    marks.carry(inv, tx, amount=amount)  # what the investment was marked for follows its payments (they never count as income or cost)
     tell_of_money_out(tx, actor)
     return tx
 

@@ -332,6 +332,8 @@ def _to_family(request, outcome, decided_by, note):
     b = _business(request)
     if b is None or b.ownership == "family":
         raise ValidationPlatformError("It is a family one already.")
+    if place_ownership.stops_family(b):
+        raise ValidationPlatformError("Its owner has something to settle about its money first.")  # not what: it may be about another private place
     b.ownership = "family"
     b.save(update_fields=["ownership", "updated_at"])
     place_ownership.make_family(b, decided_by)

@@ -15,7 +15,7 @@ from django.utils import timezone
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.text import money_text
 
-from . import ledger, services
+from . import ledger, marks, services
 from .models import ZERO, LedgerAccount, PaymentDue, RegularPayment, Transaction
 
 F = RegularPayment.Frequency
@@ -44,7 +44,7 @@ def _category(entity, category_id) -> LedgerAccount:
 
 
 def create(*, actor, entity, name, payee, amount, frequency, starts_on, account_id=None, category_id=None, ends_on=None,
-           note="") -> RegularPayment:
+           note="", marks_rows=None) -> RegularPayment:
     services.require(actor, entity, "manage")
     if frequency not in F.values:
         raise ValidationPlatformError("Choose how often it's paid.")
@@ -58,6 +58,8 @@ def create(*, actor, entity, name, payee, amount, frequency, starts_on, account_
             entity=entity, name=_text(name, "Name the payment.", 128), payee=_text(payee, "Say who is paid."),
             amount=services.positive(amount), currency=account.currency, frequency=frequency, starts_on=start, ends_on=end,
             account=account, category=_category(entity, category_id), note=(note or "").strip(), created_by=actor)
+        if marks_rows:  # the places it belongs to: each date paid carries them (its part, if only part is paid)
+            marks.set_marks(actor=actor, carrier=plan, rows=marks_rows)
         generate(plan)
         services._event(entity, actor, "regular_created",
                         f"{plan.name} for {plan.payee}: {money_text(plan.currency, plan.amount)} {plan.get_frequency_display().lower()}", plan)
@@ -122,7 +124,9 @@ def change(*, actor, plan: RegularPayment, changes: dict, reason: str) -> Regula
                     raise ValidationPlatformError("The last date is before the first.")
                 unmarked.filter(due_on__gt=plan.ends_on).delete()
         if "amount" in changes:
-            plan.amount = services.positive(changes["amount"])
+            new_amount = services.positive(changes["amount"])
+            marks.shrink(plan, new_amount)  # its marks never add up to more than it
+            plan.amount = new_amount
             unmarked.update(amount_due=plan.amount)
         plan.save()
         generate(plan)
@@ -207,6 +211,7 @@ def mark_paid(*, actor, due: PaymentDue, amount=None, date=None, account_id=None
             counterparty=plan.payee, external_reference=(reference or "").strip()[:128], created_by=actor,
             source_type="payment_due", source_id=str(due.id))
         services._post_tx(tx, actor)
+        marks.carry(marks.first_marked(due, plan) or plan, tx, amount=paid)
         due.amount_paid += paid
         tell = _marked(due, actor, S.PAID if due.amount_paid >= due.amount_due else S.PART_PAID, reason)
         words = "paid" if due.status == S.PAID else "part paid"

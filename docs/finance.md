@@ -63,8 +63,33 @@ other, never added together.
 
 ## Businesses and properties
 
-A business or a property can have **one book of its own**. Someone who manages it creates the book, or picks one they already manage.
-Its page then has a **Money** section: money in, money out and what is left, for any period.
+A business or a property can have a book of its own, or **share one**. Someone who manages it creates the book, or picks one they already
+manage. Its page then has a **Money** section: money in, money out and what is left, for any period.
+
+### Which place is it for?
+
+When a book is used by a business or a property, the form for money in, money out, a payment, a claim or a regular payment asks **Which
+place is it for?**
+
+- Choose one place and all of it counts there. **Split it** gives each place its own amount. Choosing none is fine too.
+- A flat or a shop inside a property can be chosen as well. It counts once in the property.
+- The money itself is in the book once. A place only shows what was marked as its own, so two places can share a book without mixing their
+  figures.
+- What was marked follows the money: a claim that is paid back, a regular payment, or a payment that arrives in parts.
+- Change it later from the record's own page, unless its month is closed or it was checked against a statement.
+- Rent, repairs and deposits are marked for their property by themselves.
+- A private place uses its own book or its owner's personal book, and a family place never uses someone's personal book.
+
+### Who can open a book
+
+Whoever manages a book sees **Who can open this book** on its page. They can let someone look, let someone manage it, or take it away again.
+
+### What the console sees
+
+The console sees and records in the books of **family** businesses and properties. It never approves payments or keeps an account there. It
+sees nothing of a book that a private place uses, or one whose business hasn't chosen private or family yet.
+
+### What goes in
 
 | Money | In the book |
 |---|---|

@@ -5,6 +5,29 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.83.0] - 2027-01-01
+
+### Added
+
+**To update:** back up first, update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- Several businesses and properties can **share one book**. Each shows only its own money.
+- **Which place is it for?** on money in, money out, payments, claims and regular payments. Choose one place, or split the amount between
+  several. It can be changed later from the record, and it follows a claim or a regular payment when it is paid.
+- **Who can open this book** on a book's page: let someone look or manage, or take it away again.
+- The console sees and records in the books of family businesses and properties. It never approves payments or keeps an account there, and
+  sees nothing of a private one.
+
+### Changed
+
+- A business or property that kept its money in a family fund shows only what is marked as its own, no longer the whole fund. Rent, repairs
+  and deposits recorded before are marked for their property by the update. Mark other earlier records from their own page.
+- Searches, the money export and lists never give away the name of a private business or property to someone who can't see it.
+
+### Good to know
+
+- The database step that lets places share a book can't simply be undone once two places share one. Back up first.
+
 ## [0.82.0] - 2027-01-01
 
 ### Added

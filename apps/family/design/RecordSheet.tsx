@@ -13,6 +13,7 @@ import { errorText } from "@/lib/api";
 import { formatDate, formatDateTime, labelFor } from "@/lib/format";
 import { maskFigures, signedMoney, txTone, type Tx } from "@/lib/finance";
 import { useSession } from "@/lib/session";
+import { RecordPlaces } from "./MarksPicker";
 
 /** What can be corrected from here; loans and investments are corrected from their own pages. */
 const CORRECTABLE = ["income", "expense", "transfer", "contribution", "opening_balance"];
@@ -90,6 +91,7 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
           ["Why", tx.status_reason || null],
         ]}
       />
+      {tx.kind === "income" || tx.kind === "expense" ? <RecordPlaces base={base} txId={tx.id} total={tx.amount} currency={tx.currency} direction={tx.direction} showAmounts={tx.amount !== null} /> : null}
       {canAct ? (
         <View style={{ marginTop: 14 }}>
           <PrimaryButton label={waiting ? "Confirm or cancel it" : "Update this expected money"} onPress={() => onAct?.(tx)} />

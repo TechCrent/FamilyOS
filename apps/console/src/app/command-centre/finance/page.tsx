@@ -30,6 +30,7 @@ import { DeletedPlaces } from "@/components/place/PlaceLists";
 import { MoneyHistory } from "./MoneyHistory";
 import { FamilyDebtPage } from "./familyDebt";
 import { groupOfBook } from "./areaMoney";
+import { usedByLine } from "@/lib/placeBooks";
 import { useRecordOpened } from "@/lib/navigation";
 import { SectionNav } from "@/components/ui/SectionNav";
 
@@ -204,7 +205,7 @@ export default function FinancePage() {
             items={books.map((e) => ({
               id: e.id,
               title: e.name,
-              facts: [e.owner ? `${e.owner}'s` : e.entity_type_label, e.primary_currency, accessLabel(e.access), e.restricted ? "Restricted fund" : null],
+              facts: [e.owner ? `${e.owner}'s` : e.entity_type_label, e.primary_currency, accessLabel(e.access), e.restricted ? "Restricted fund" : null, usedByLine(e.used_by_places) || null],
               status: e.status !== "active" ? e.status : null,
             }))}
           />

@@ -161,6 +161,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Category", "Choose what kind it is."),
         field("Amount*", "Write how much."),
         field("What for?", "Say what it was for."),
+        { ...field("Which place is it for?", "If it is for a business or property, choose it."), maybe: true },
         end("Record"),
       ] },
       { id: "new-account", title: "Add an account to a book", words: "bank mobile money momo cash", steps: [

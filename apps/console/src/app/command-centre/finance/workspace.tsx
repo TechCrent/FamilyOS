@@ -31,6 +31,9 @@ import { askChange, askEdit, ChangesPanel } from "./changes";
 import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
+import { isPlaceBook, placeBookView } from "@/lib/placeBooks";
+import { marksLine } from "@/lib/moneyMarks";
+import { MarkPicker, markField, marksToSend, TxPlaces, usePlacesToMark } from "./marks";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { hideAmount, maskFigures } from "@/lib/moneyPages";
 import { useClearInner } from "@/components/ui/ListDetail";
@@ -55,6 +58,7 @@ type Tx = {
   actions?: { arrive: boolean; edit: boolean; cancel: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean };
   /** Whose yes it waits for before it counts. */
   waiting_for?: string | null;
+  marks?: { target_type: string; target_id: string | null; name: string; amount: string | null }[];
   revisions?: { at: string; by: string | null; action: string; reason: string; changes: Record<string, [unknown, unknown]> }[];
 };
 type Member = { person_id: string; display_name: string };
@@ -126,7 +130,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
   useCrumb(CRUMB_LEVEL.tab, TABS.find(([key]) => key === tab)?.[1] as string | undefined, () => setTab("overview"), tab !== "overview" || INNER_PARAMS.some((x) => params.get(x)));
   const load = useCallback(async () => {
     try {
-      setDetail(await send<Detail>(`${base}/`, "GET"));
+      setDetail(placeBookView(await send<Detail>(`${base}/`, "GET")));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load");
     }
@@ -173,7 +177,7 @@ export function EntityWorkspace({ entity, onChanged }: { entity: Entity; onChang
         <p className="muted">{detail.entity_type_label} · {cur}{detail.purpose ? ` · ${detail.purpose}` : ""}</p>
       </header>
       {a.via_emergency ? <p className="private-note">Emergency access: read-only, and recorded.</p> : null}
-      {detail.console_only ? <ConsoleOnlyNote base={base} name={detail.name} first={detail.console_only.first} act={act} /> : null}
+      {detail.console_only && !isPlaceBook(detail) ? <ConsoleOnlyNote base={base} name={detail.name} first={detail.console_only.first} act={act} /> : null}
       <TabStrip label="Workspace sections" kind="line" value={group.label} onChange={(id) => setTab(groups.find((g) => g.label === id)!.inside[0].id)}
         tabs={groups.map((g) => ({ id: g.label, label: g.label, count: g.inside.reduce((n, x) => n + x.count, 0) }))} />
       {group.inside.length > 1 ? (
@@ -385,6 +389,9 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
   const txs = txView.results;
   const blank = { kind: (startKind || "expense") as string, account_id: d.accounts[0]?.id ?? "", to_account_id: "", category_id: "", amount: "", to_amount: "", date: today(), description: "", counterparty: "", status: "settled", exchange_rate: "" };
   const [f, setF] = useState(blank);
+  const places = usePlacesToMark(base);
+  const [markValue, setMarkValue] = useState("");
+  const [markError, setMarkError] = useState<string | null>(null);
   // Money leaves an account, and is checked against a statement, only by whoever may move it: its keeper, or the managers while it has none.
   const own = d.accounts.filter((x) => x.may_move);
   const [rec, setRec] = useState({ account_id: own[0]?.id ?? "", statement_date: today(), statement_balance: "" });
@@ -394,12 +401,21 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
   const cats = d.categories.filter((c) => c.kind === (f.kind === "income" ? "income" : "expense"));
 
   async function submit(allow_duplicate = false) {
+    let marks: ReturnType<typeof marksToSend> = {};
+    try {
+      marks = f.kind === "transfer" ? {} : marksToSend(markValue, places, f.amount);
+      setMarkError(null);
+    } catch (err) {
+      setMarkError(err instanceof Error ? err.message : "Check the places.");
+      return;
+    }
     try {
       await act(async () => {
-        const tx = await send<Tx>(`${base}/transactions/`, "POST", { ...f, allow_duplicate });
+        const tx = await send<Tx>(`${base}/transactions/`, "POST", { ...f, ...marks, allow_duplicate });
         return tx.waiting_for ? `Waiting for ${tx.waiting_for} to confirm. It isn't counted until then.` : "Recorded";
       });
       setF({ ...blank, kind: f.kind, account_id: f.account_id });
+      setMarkValue("");
       await reload();
     } catch (err) {
       if ((err as Error & { code?: string }).code === "possible_duplicate" && await askConfirm(`${(err as Error).message}\n\nRecord it anyway?`, "Possible duplicate")) {
@@ -489,7 +505,9 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
               <option value="expected">Expected (not counted until it arrives)</option>
             </SearchSelect>
           ) : null}
+          {f.kind !== "transfer" ? <MarkPicker places={places} value={markValue} onChange={setMarkValue} /> : null}
           <Button type="submit" size="small">Record</Button>
+          {markError ? <span className="ui-error small" role="alert">{markError}</span> : null}
           {waits ? <span className="muted small">Counts once {waits} confirms it.</span> : null}
         </form>
       ) : null}
@@ -514,6 +532,7 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
               <td>
                 {t.description} <span className="muted">· {t.kind_label} · {t.account}{t.to_account ? ` → ${t.to_account}` : ""}{t.category ? ` · ${t.category}` : ""}{t.counterparty ? ` · ${t.counterparty}` : ""} · {t.reference}</span>
                 {t.status_reason ? <div className="muted">{t.status_reason}</div> : null}
+                {places.length && d.access.manage ? <TxPlaces base={base} tx={t} places={places} onChanged={() => void safeAct(async () => "Places changed.")} /> : marksLine(t.marks) ? <div className="muted small">{marksLine(t.marks)}</div> : null}
                 {t.revisions?.length ? (
                   <div className="muted small">{t.revisions.map((r) => `${label(r.action)} by ${r.by ?? "the system"} ${formatDate(r.at)}${r.reason ? `: ${r.reason}` : ""}`).join("; ")}</div>
                 ) : null}
@@ -855,6 +874,7 @@ type Payment = { id: string; reference: string; kind: string; status: string; am
 function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [payments, reload] = useData<Payment[]>(`${base}/payments/`, []);
   const payPages = useLocalPages(payments);
+  const places = usePlacesToMark(base);
 
   function payAction(p: Payment, action: string) {
     const done = `${p.reference}: ${action}`;
@@ -884,9 +904,10 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
       { name: "payee", label: "Pay to", type: "text", required: true },
       { name: "category_id", label: "Category", type: "select", required: true, placeholder: "Choose", options: d.categories.filter((c) => c.kind === "expense").map((c) => ({ value: c.id, label: c.name })) },
       { name: "description", label: "What for?", type: "text", required: true },
+      ...markField(places),
     ], (v) => send(`${base}/payments/`, "POST", {
       kind: text(v, "kind"), amount: text(v, "amount"), from_account_id: text(v, "from_account_id"), payee: text(v, "payee"),
-      description: text(v, "description"), category_id: text(v, "category_id"),
+      description: text(v, "description"), category_id: text(v, "category_id"), ...marksToSend(v.marks, places, text(v, "amount")),
     }), "Payment prepared, waiting for approval", { intro: "Someone other than you approves and sends it.", after: reload });
   }
 

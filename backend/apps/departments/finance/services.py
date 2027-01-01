@@ -33,7 +33,7 @@ from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.text import money_text
 
-from . import ledger, payment_rules
+from . import ledger, marks, payment_rules, periods
 from .private_names import scrub
 from .keepers import (
     answers_for,
@@ -162,7 +162,42 @@ CONSOLE_FUND_TYPES = (FinancialEntity.EntityType.FAMILY_FUND, FinancialEntity.En
 def _console_fund(account, entity: FinancialEntity) -> bool:
     from apps.surfaces.console import manages_family
 
-    return entity.entity_type in CONSOLE_FUND_TYPES and manages_family(account, entity.family_group)
+    if not manages_family(account, entity.family_group):
+        return False
+    return entity.entity_type in CONSOLE_FUND_TYPES or _family_place_book(entity)
+
+
+def _family_place_book(entity: FinancialEntity) -> bool:
+    """The console also sees the money of every family business and property, and records in it. Only a
+    book that places clearly chosen as the family's use: one private place, or one nobody has chosen for yet, keeps the book closed."""
+    if entity.is_personal or entity.entity_type not in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY):
+        return False
+    from apps.departments.places import registry
+    from apps.departments.properties.privacy import business_of
+
+    from .area_money import places_using
+
+    registry.load()
+    kinds, using = registry.kinds(), places_using([entity.id], deleted=True).get(entity.id, [])
+    live = places_using([entity.id]).get(entity.id, [])
+    for kind_name, place_id in using:
+        kind = kinds.get(kind_name)
+        place = _raw_place(kind_name, place_id)  # deleted ones too: their records are still in the book
+        if place is None or not getattr(place, "ownership", "") or kind.is_private(place):
+            return False
+        owner_business = business_of(place) if kind_name == "property" else None
+        if owner_business is not None and not owner_business.ownership:
+            return False
+    return bool(live)
+
+
+def _raw_place(kind_name, place_id):
+    from django.apps import apps
+
+    from .marks import PLACE_RAW, deal_model
+
+    model = deal_model() if kind_name == "deal" else apps.get_model(*PLACE_RAW[kind_name])
+    return model.objects.filter(id=place_id).first() if model is not None else None
 
 
 # Family-wide approvers cover these funds when the fund names no approvers of its own.
@@ -707,8 +742,9 @@ def remove_family_approver(*, actor, family_group, row: FamilyFinanceApprover, r
 
 
 def create_financial_entity(*, account, family_group, name, entity_type, description="", primary_currency="",
-                            owner_person=None, purpose="", restricted=False, place_owner=None) -> FinancialEntity:
-    """`place_owner`: whose the private business or property is that this book is made for (area_money checks it is theirs to do)."""
+                            owner_person=None, purpose="", restricted=False, place_owner=None, for_place=False) -> FinancialEntity:
+    """`place_owner`: whose the private business or property is that this book is made for (area_money checks it is theirs to do).
+    `for_place`: a family place's own book, made by someone who runs the place (place_books checks that): no create-funds permission needed."""
     _member(account, family_group)
     name = (name or "").strip()
     if not name:
@@ -727,7 +763,8 @@ def create_financial_entity(*, account, family_group, name, entity_type, descrip
         owner_person = place_owner
     else:
         owner_person = None
-        if not has_permission(account=account, family_group=family_group, permission_code=PERM_CREATE_COLLECTIVE):
+        if not (for_place and kind in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY)) and not has_permission(
+                account=account, family_group=family_group, permission_code=PERM_CREATE_COLLECTIVE):
             raise PermissionDeniedError("Only family finance administrators can set up collective funds and ledgers.")
     with transaction.atomic():
         entity = FinancialEntity.objects.create(
@@ -1039,7 +1076,8 @@ def find_duplicate(*, entity, account, kind, amount, date, exclude_id=None):
 
 def record_transaction(*, actor, entity, kind, amount, date, description, account_id, category_id=None,
                        to_account_id=None, to_amount=None, counterparty="", external_reference="", status=T.Status.SETTLED,
-                       exchange_rate=None, to_exchange_rate=None, document_id=None, allow_duplicate=False) -> Transaction:
+                       exchange_rate=None, to_exchange_rate=None, document_id=None, allow_duplicate=False, marks_rows=None) -> Transaction:
+    """`marks_rows`: which places it belongs to (marks.set_marks), checked in the same step, so nothing is recorded if they are refused."""
     access = access_of(actor, entity)
     if not access.keeper:
         require(actor, entity, "manage")
@@ -1087,6 +1125,8 @@ def record_transaction(*, actor, entity, kind, amount, date, description, accoun
             category=category, counterparty=(counterparty or "")[:255], external_reference=(external_reference or "")[:128],
             document_id=document_id or None, created_by=actor,
         )
+        if marks_rows:
+            marks.set_marks(actor=actor, carrier=tx, rows=marks_rows)
         if status == T.Status.SETTLED:
             _post_tx(tx, actor)
         _event(entity, actor, "transaction_recorded", f"{tx.get_kind_display()} {money_text(tx.currency, tx.amount)} ({tx.get_status_display().lower()}): {tx.description}", tx)
@@ -1401,9 +1441,11 @@ def arrive_expected(*, actor, tx, date=None, amount=None, rest="keep", reason=""
             status_reason=f"Part of {tx.reference}",
         )
         _post_tx(came, actor)
+        marks.carry(tx, came, amount=got)
         left = tx.amount - got
         _revise(came, actor, "arrived", reason, {"from_expected": [tx.reference, came.reference], "amount": [str(tx.amount), str(got)]})
         if rest == "keep":
+            marks.shrink(tx, left)
             _revise(tx, actor, "arrived", reason or "Part arrived; the rest is still expected",
                     {"amount": [str(tx.amount), str(left)], "arrived": [None, f"{got} as {came.reference}"]})
             tx.amount = left
@@ -1770,6 +1812,7 @@ def _record_due_payment(*, actor, due: ContributionDue, amount, account_id, date
             external_reference=external_reference, created_by=actor, source_type="contribution_due", source_id=str(due.id),
         )
         _post_tx(tx, actor)
+        marks.carry(due, tx, amount=amount)
         due.amount_paid += amount
         due.status = ContributionDue.Status.PAID if due.amount_paid >= due.amount_due else ContributionDue.Status.PARTIALLY_PAID
         due.save(update_fields=["amount_paid", "status", "updated_at"])
@@ -1990,7 +2033,7 @@ def required_approvals(entity, amount) -> int:
 
 
 def prepare_payment(*, actor, entity, kind, amount, from_account_id, payee, description, category_id=None,
-                    payee_person=None, source_type="", source_id="") -> PaymentRequest:
+                    payee_person=None, source_type="", source_id="", marks_rows=None) -> PaymentRequest:
     require(actor, entity, "manage")
     if kind not in PAYMENT_CATEGORY_KINDS:
         raise ValidationPlatformError("Reimbursements and loan disbursements are paid from their own records.")
@@ -2000,8 +2043,12 @@ def prepare_payment(*, actor, entity, kind, amount, from_account_id, payee, desc
     category = _category(entity, category_id, [LedgerAccount.Kind.EXPENSE])
     if not (payee or "").strip() or not (description or "").strip():
         raise ValidationPlatformError("Say who is paid and what for.")
-    return _create_payment(actor=actor, entity=entity, kind=kind, amount=amount, fa=fa, category=category, payee=payee.strip(),
-                           payee_person=payee_person, description=description.strip(), source_type=source_type, source_id=source_id)
+    with transaction.atomic():
+        pay = _create_payment(actor=actor, entity=entity, kind=kind, amount=amount, fa=fa, category=category, payee=payee.strip(),
+                              payee_person=payee_person, description=description.strip(), source_type=source_type, source_id=source_id)
+        if marks_rows:
+            marks.set_marks(actor=actor, carrier=pay, rows=marks_rows)
+    return pay
 
 
 def _create_payment(*, actor, entity, kind, amount, fa, category, payee, description, payee_person=None,
@@ -2125,6 +2172,7 @@ def _settle_payment_tx(actor, payment: PaymentRequest, date) -> Transaction:
                              actor=actor, source_type="payment", source_id=payment.id,
                              approved_by=last_approval.approver if last_approval else None)
     tx.save(update_fields=["journal"])
+    marks.carry(payment, tx)
     _complete_source(payment, date)
     if kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
@@ -2567,7 +2615,7 @@ def claimable_entities(*, account, family_group):
                                           owner_person__isnull=True).exclude(entity_type=FinancialEntity.EntityType.PERSON)
 
 
-def submit_claim(*, actor, entity, category_id, amount, spent_on, description, receipt_document_id=None) -> ExpenseClaim:
+def submit_claim(*, actor, entity, category_id, amount, spent_on, description, receipt_document_id=None, marks_rows=None) -> ExpenseClaim:
     _member(actor, entity.family_group)
     if entity.is_personal:
         raise ValidationPlatformError("Claims are made against a collective fund or household, not a personal workspace.")
@@ -2581,9 +2629,12 @@ def submit_claim(*, actor, entity, category_id, amount, spent_on, description, r
         raise ValidationPlatformError("Describe what was bought.")
     dup = ExpenseClaim.objects.filter(entity=entity, claimant=actor, amount=amount, spent_on=spent_on).exclude(
         status__in=[C.CANCELLED, C.REJECTED]).first()
-    claim = ExpenseClaim.objects.create(entity=entity, claimant=actor, category=category, amount=amount, currency=entity.primary_currency,
-                                        spent_on=spent_on, description=description.strip()[:255],
-                                        receipt_document_id=receipt_document_id or None, possible_duplicate_of=dup)
+    with transaction.atomic():  # a claim whose marks are refused is not made at all
+        claim = ExpenseClaim.objects.create(entity=entity, claimant=actor, category=category, amount=amount, currency=entity.primary_currency,
+                                            spent_on=spent_on, description=description.strip()[:255],
+                                            receipt_document_id=receipt_document_id or None, possible_duplicate_of=dup)
+        if marks_rows:
+            marks.set_marks(actor=actor, carrier=claim, rows=marks_rows)
     _event(entity, actor, "claim_submitted", f"{actor.username} claimed {money_text(claim.currency, amount)}: {claim.description}"
            + (f" (possible duplicate of {dup.reference})" if dup else ""), claim)
     _notify(approvers(entity, exclude=[actor]), entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
@@ -2638,6 +2689,7 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                 description=f"Reimburse {claim.reference}: {claim.description}", source_type="claim", source_id=claim.id,
                 approved_by=actor,
             )
+            marks.carry(claim, claim.payment, amount=amount)
         else:
             raise ValidationPlatformError("Approve, partly approve or reject.")
         claim.save()
@@ -3059,20 +3111,23 @@ def waiting_dict(tx, account) -> dict:
             "kind_label": tx.get_kind_display(), "amount": str(tx.to_amount if tx.to_amount is not None else tx.amount),
             "currency": tx.to_account.currency if tx.to_account_id else tx.currency, "date": str(tx.date),
             "description": scrub(tx.description, account, tx.entity.family_group),
-            "counterparty": tx.counterparty, "account": place_label(tx.account),
+            "counterparty": scrub(tx.counterparty, account, tx.entity.family_group), "account": place_label(tx.account),
             "to_account": place_label(tx.to_account) if tx.to_account_id else None,
             "by": name_of_keeper(tx.created_by) if tx.created_by_id else None, "actions": tx_actions(account, tx)}
 
 
-def claim_dict(c: ExpenseClaim) -> dict:
+def claim_dict(c: ExpenseClaim, viewer=None) -> dict:
+    from .private_names import scrub
+
+    fg = c.entity.family_group
     return {"id": str(c.id), "reference": c.reference, "entity": c.entity.name, "entity_id": str(c.entity_id),
             "claimant": c.claimant.username,
             # The name to show; the username stays for comparisons.
             "claimant_name": c.claimant.person.display_name if c.claimant.person_id else c.claimant.username,
             "category": c.category.name, "amount": str(c.amount), "currency": c.currency,
-            "spent_on": str(c.spent_on), "description": c.description, "status": c.status,
+            "spent_on": str(c.spent_on), "description": scrub(c.description, viewer, fg), "status": c.status,
             "approved_amount": str(c.approved_amount) if c.approved_amount is not None else None,
-            "decision_reason": c.decision_reason, "possible_duplicate_of": c.possible_duplicate_of.reference if c.possible_duplicate_of_id else None,
+            "decision_reason": scrub(c.decision_reason, viewer, fg), "possible_duplicate_of": c.possible_duplicate_of.reference if c.possible_duplicate_of_id else None,
             "receipt_document_id": str(c.receipt_document_id) if c.receipt_document_id else None,
             "payment_status": c.payment.status if c.payment_id else None, "created_at": c.created_at}
 
@@ -3233,6 +3288,8 @@ def my_history_query(*, account, family_group):
     qs = Transaction.objects.filter(entity__family_group=family_group, entity__is_archived=False).filter(
         Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
         | Q(source_type="loan", source_id__in=loans)).exclude(status=T.Status.EXPECTED).select_related("entity").order_by("-date", "-created_at")
+    from .private_names import scrub
+
     child = is_child(account)
     borrowed = {str(i) for i in Loan.objects.filter(id__in=loans, direction=Loan.Direction.BORROWED).values_list("id", flat=True)}
 
@@ -3245,9 +3302,12 @@ def my_history_query(*, account, family_group):
             yours = "in"
         else:
             yours = "out"
+        # Someone's private book is never named to the person it paid.
+        closed = t.entity.is_personal and not access_of(account, t.entity).summary
+        fund = "A private book" if closed else t.entity.name
         return {"id": str(t.id), "reference": t.reference, "date": str(t.date), "direction": yours,
-                "amount": None if child else str(t.amount), "currency": t.currency, "fund": t.entity.name,
-                "fund_id": str(t.entity_id), "kind_label": t.get_kind_display(), "status": t.status,
-                "description": t.description}
+                "amount": None if child else str(t.amount), "currency": t.currency, "fund": fund,
+                "fund_id": "" if closed else str(t.entity_id), "kind_label": t.get_kind_display(), "status": t.status,
+                "description": scrub(t.description, account, family_group)}
 
     return qs.order_by("-date", "-created_at", "-reference"), row

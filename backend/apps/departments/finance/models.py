@@ -1168,3 +1168,4 @@ from .models_changes import FinanceChange  # noqa: E402,F401  (kept in its own f
 
 from .models_debts import CostSplit, DebtChange, DebtEvent, DebtRepayment, PersonDebt  # noqa: E402,F401  (debts between people, in their own file)
 from .models_family_debt import LoanPayment  # noqa: E402,F401  (family debt, in its own file)
+from .models_marks import MoneyMark  # noqa: E402,F401  (kept in its own file)
