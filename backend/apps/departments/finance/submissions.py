@@ -19,7 +19,7 @@ from django.utils import timezone
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import keepers, ledger, marks
+from . import charge_scope, keepers, ledger, marks
 from . import services as fin
 from .models import FinancialEntity, LedgerAccount, Transaction
 from .marks_api import DEAL_MONEY
@@ -221,6 +221,7 @@ def send(*, actor, family, d) -> MoneySubmission:
         sub = MoneySubmission.objects.create(
             entity=book, target_type=kind_name, target_id=place.record.id, direction=direction, amount=amount, currency=currency, date=day,
             description=description[:255], category=category, document_id=document, sender=actor)
+        charge_scope.sent()
         marks.mark_record(sub, kind_name, place.record.id, actor=actor)  # all of it is this place's, so the figures follow it when confirmed
         fin._event(book, actor, "money_sent", "Money was sent to be recorded.", sub)
     _tell_answerers(sub, who, actor)
@@ -266,6 +267,7 @@ def confirm(*, actor, family, sub_id, d) -> MoneySubmission:
         sub = _locked(sub_id, family)
         _check_can_answer(actor, sub)
         if sub.status == S.RECORDED and sub.decided_by_id == actor.id:
+            charge_scope.again()
             return sub  # the answer was lost on the way: it is recorded once, here it is again
         if sub.status != S.WAITING:
             raise _answered(sub)

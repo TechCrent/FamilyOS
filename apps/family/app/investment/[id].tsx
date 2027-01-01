@@ -16,7 +16,9 @@ import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
-import { maskFigures, money } from "@/lib/finance";
+import { maskFigures, money, type Account } from "@/lib/finance";
+import { places } from "@/lib/accounts";
+import { ChargeLine, useCharge } from "@/design/ChargeLine";
 import { formatDate, formatDateTime, toDateParam } from "@/lib/format";
 import { addDays, daysBetween, dueWords, frequencyWords, partsPayload, partsProblem, type InvestmentDetail, type PartsMode } from "@/lib/investments";
 import { useSession } from "@/lib/session";
@@ -24,7 +26,7 @@ import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
 import { useRecordNav } from "@/lib/navigation";
 
-type Book = { accounts: { id: string; name: string; currency: string; status: string }[] };
+type Book = { accounts: Account[] };
 type Kind = "payout" | "withdrawal" | "top_up" | "valuation" | "matured" | "rolled_over" | "buy" | "sell";
 const KIND_TITLES: Record<Kind, string> = {
   payout: "Payout received", withdrawal: "Money taken out", top_up: "Top-up", valuation: "What it's worth now", matured: "Matured",
@@ -66,6 +68,8 @@ export default function InvestmentScreen() {
   const [part, setPart] = useState("");
   const [date, setDate] = useState(toDateParam(new Date()));
   const [accountId, setAccountId] = useState("");
+  // Money put in leaves the account it is paid from, so it can carry a bank or mobile money charge.
+  const charge = useCharge({ accountId, amount, currency: inv.data?.currency, open: kind === "top_up" || kind === "buy" });
   const [asset, setAsset] = useState("");
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
@@ -103,7 +107,8 @@ export default function InvestmentScreen() {
   }
   const cur = d.currency;
   const m = (v: string | null | undefined) => (v === null || v === undefined ? "Not shown" : hidden.mask(money(v, cur)));
-  const accounts = (book.data?.accounts || []).filter((a) => a.currency === cur && a.status === "active");
+  // Places that hold money: a multi-account is offered by its places, never itself.
+  const accounts = places(book.data?.accounts || []).filter((a) => a.currency === cur);
   const coin = d.kind === "digital_asset" || d.kind === "shares";
   const dated = d.kind === "tbill" || d.kind === "bond" || d.kind === "fixed_deposit" || Boolean(d.maturity_on);
   const rateHeading = d.return_heading || "Expected return";
@@ -186,11 +191,12 @@ export default function InvestmentScreen() {
     setBusy(true);
     setFormError(null);
     try {
+      const fee = kind === "top_up" || kind === "buy" ? await charge.ready() : {};
       // Same records as the console's Record menu.
       await call(`/finance/investments/${d!.id}/records/`, {
         method: "POST",
         body: JSON.stringify({
-          kind, amount: amount.trim(), date, account_id: accountId, note: note.trim(), capital: kind === "withdrawal" ? part.trim() : "",
+          kind, amount: amount.trim(), date, account_id: accountId, ...fee, note: note.trim(), capital: kind === "withdrawal" ? part.trim() : "",
           taken_out: kind === "rolled_over" ? part.trim() : "",
           // Coins only on coin records, so a top-up or payout never looks like a coin movement.
           ...(kind === "buy" || kind === "sell" ? { asset: asset.trim(), quantity: quantity.trim() } : {}),
@@ -410,6 +416,7 @@ export default function InvestmentScreen() {
             <Chips label="Account" value={accountId} onChange={setAccountId}
               options={[...(ACCOUNT_NEEDED.includes(kind) ? [] : [{ id: "", label: kind === "rolled_over" ? "None" : "Outside the books" }]), ...accounts.map((a) => ({ id: a.id, label: a.name }))]} />
             <View style={{ height: 12 }} />
+            {kind === "top_up" || kind === "buy" ? <ChargeLine c={charge} /> : null}
           </>
         ) : null}
         <TextField label={kind === "valuation" ? "Source (optional)" : "Note (optional)"} value={note} onChangeText={setNote} />

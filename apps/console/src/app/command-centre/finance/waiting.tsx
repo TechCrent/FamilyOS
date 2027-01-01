@@ -12,6 +12,8 @@ import { Notice } from "@/components/ui/Notice";
 import { text } from "@/components/ui/FormDialog";
 import { formatDate } from "@/lib/format";
 import { toneClass, toned } from "@/lib/moneyPages";
+import { useAmountsShown } from "@/lib/amountsShown";
+import { chargeField, chargeToSend } from "./charges";
 import { confirmProblem, declineProblem, isDuplicate, onlyOne, sentAmount, sentTone, type Submission } from "@/lib/submissions";
 import { errorMessage } from "@/lib/useApi";
 import { send } from "./lib";
@@ -21,7 +23,7 @@ const ROW = { padding: "10px 0", borderTop: "1px solid var(--line)", display: "f
 
 export function WaitingForYou() {
   const [rows, setRows] = useState<Submission[]>([]);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useAmountsShown();
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
 
@@ -46,12 +48,15 @@ export function WaitingForYou() {
           options: accounts.map((a) => ({ value: a.id, label: `${a.name} (${a.currency})${a.waiting_for ? `, ${a.waiting_for} confirms` : ""}` })) },
         ...(categories.length ? [{ name: "category_id", label: "Category", type: "select" as const, required: true, defaultValue: s.category_id || onlyOne(categories), placeholder: "Choose", options: categories.map((c) => ({ value: c.id, label: c.name })) }] : []),
         { name: "allow_duplicate", label: "Record it anyway", type: "checkbox", help: "It looks like something already recorded.", when: () => duplicate },
+        // Only money going out pays a charge, and only now that an account is chosen.
+        ...(s.direction === "out" ? [chargeField({ account: (v) => text(v, "account_id"), amount: () => s.amount ?? "", currency: s.currency })] : []),
       ],
       onSubmit: async (v) => {
         const problem = confirmProblem(text(v, "account_id"), text(v, "category_id"), categories.length > 0);
         if (problem) throw new Error(problem);
         try {
-          await send(`/submissions/${s.id}/confirm/`, "POST", { account_id: text(v, "account_id"), ...(text(v, "category_id") ? { category_id: text(v, "category_id") } : {}), ...(v.allow_duplicate === true ? { allow_duplicate: true } : {}) });
+          await send(`/submissions/${s.id}/confirm/`, "POST", { account_id: text(v, "account_id"), ...(text(v, "category_id") ? { category_id: text(v, "category_id") } : {}), ...(v.allow_duplicate === true ? { allow_duplicate: true } : {}),
+            ...(s.direction === "out" ? chargeToSend(v, text(v, "account_id")) : {}) });
         } catch (err) {
           if (isDuplicate(err)) duplicate = true;
           throw err;

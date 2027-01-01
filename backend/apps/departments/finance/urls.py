@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import totals, urls_area_money, urls_places, urls_debts, urls_family_debt, views, views_changes as vc, views_investments as vi, views_recurring as vr
+from . import totals, urls_area_money, urls_places, urls_debts, urls_family_debt, views, views_changes as vc, views_charges as vch, views_investments as vi, views_recurring as vr
 
 E = "entities/<uuid:entity_id>/"
 
@@ -21,6 +21,10 @@ urlpatterns = [
     path(E + "categories/", views.CategoryView.as_view()),
     path(E + "transactions/", views.TransactionListView.as_view()),
     path(E + "transactions/<uuid:tx_id>/", views.TransactionActionView.as_view()),
+    path(E + "transactions/<uuid:tx_id>/charge/", vch.TransactionChargeView.as_view(), name="finance-charge"),
+    path("charges/providers/", vch.ProvidersView.as_view(), name="charge-providers"),
+    path("charges/providers/<uuid:provider_id>/", vch.ProviderView.as_view(), name="charge-provider"),
+    path("charges/suggest/", vch.SuggestView.as_view(), name="charge-suggest"),
     path(E + "transactions/<uuid:tx_id>/history/", views.TransactionHistoryView.as_view()),
     path(E + "export/transactions.csv", views.TransactionExportView.as_view()),
     path(E + "reconciliations/", views.ReconciliationView.as_view()),

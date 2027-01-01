@@ -73,7 +73,7 @@ DEFAULT_CHART = [
     ("5750", "Family events", K.EXPENSE, ""),
     ("5800", "Welfare and assistance given", K.EXPENSE, ""),
     ("5850", "Distributions to beneficiaries", K.EXPENSE, "distributions"),
-    ("5900", "Bank and service fees", K.EXPENSE, ""),
+    ("5900", "Bank and mobile money charges", K.EXPENSE, "bank_charges"),
     ("5910", "Interest paid", K.EXPENSE, "interest_expense"),
     ("5920", "Loans written off", K.EXPENSE, "bad_debts"),
     ("5925", "Investment losses and fees", K.EXPENSE, "investment_losses"),
@@ -122,7 +122,12 @@ def ensure_chart(entity: FinancialEntity) -> None:
 
 def system_account(entity: FinancialEntity, role: str) -> LedgerAccount:
     ensure_chart(entity)
-    return entity.ledger_accounts.get(system_role=role)
+    found = entity.ledger_accounts.filter(system_role=role).first()
+    if found is None:  # a book made while an update was going out has the row without its role
+        code, kind = next((c, k) for c, _, k, r in DEFAULT_CHART if r == role)
+        entity.ledger_accounts.filter(code=code, kind=kind, system_role="").update(system_role=role)
+        found = entity.ledger_accounts.get(system_role=role)
+    return found
 
 
 def ledger_for(fin_account: FinancialAccount) -> LedgerAccount:
@@ -274,6 +279,9 @@ def reverse(entry: JournalEntry, *, actor, reason: str, date: datetime.date | No
                         lines=lines, actor=actor, source_type="reversal", source_id=str(entry.id))
         reversal.reversal_of = entry
         reversal.save(update_fields=["reversal_of"])
+        from . import charges
+
+        charges.follow_undo(entry, actor=actor, reason=reason, date=date)  # whatever undoes a payment undoes its charge
     return reversal
 
 

@@ -34,6 +34,8 @@ import { addEach, usePersonNames } from "@/lib/addMany";
 import { isPlaceBook, placeBookView } from "@/lib/placeBooks";
 import { marksLine } from "@/lib/moneyMarks";
 import { MarkPicker, markField, marksToSend, TxPlaces, usePlacesToMark } from "./marks";
+import { askChangeCharge, waitForCharges, chargeField, chargeToSend, ChargeLine, type TxCharge } from "./charges";
+import { chargeBody, chargeProblem, encodeCharge, NO_CHARGE } from "@/lib/charges";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { hideAmount, maskFigures } from "@/lib/moneyPages";
 import { useClearInner } from "@/components/ui/ListDetail";
@@ -55,10 +57,13 @@ type Tx = {
   currency: string; description: string; account: string; account_id: string; to_account: string | null; to_amount: string | null; category: string | null;
   counterparty: string; journal: string | null; status_reason: string; workflow: boolean;
   /** Expected money (phase 3): what this person may do with it, and every change made. */
-  actions?: { arrive: boolean; edit: boolean; cancel: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean };
+  actions?: { arrive: boolean; edit: boolean; cancel: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean; charge?: boolean };
   /** Whose yes it waits for before it counts. */
   waiting_for?: string | null;
   marks?: { target_type: string; target_id: string | null; name: string; amount: string | null }[];
+  /** The charge paid with it, or (on the charge's own row) what it belongs to. */
+  charge?: TxCharge;
+  charge_of?: { id: string; reference: string } | null;
   revisions?: { at: string; by: string | null; action: string; reason: string; changes: Record<string, [unknown, unknown]> }[];
 };
 type Member = { person_id: string; display_name: string };
@@ -392,6 +397,9 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
   const places = usePlacesToMark(base);
   const [markValue, setMarkValue] = useState("");
   const [markError, setMarkError] = useState<string | null>(null);
+  const [chargeValue, setChargeValue] = useState(encodeCharge(NO_CHARGE));
+  const chargeNow = React.useRef(chargeValue);
+  chargeNow.current = chargeValue;
   // Money leaves an account, and is checked against a statement, only by whoever may move it: its keeper, or the managers while it has none.
   const own = d.accounts.filter((x) => x.may_move);
   const [rec, setRec] = useState({ account_id: own[0]?.id ?? "", statement_date: today(), statement_balance: "" });
@@ -401,21 +409,27 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
   const cats = d.categories.filter((c) => c.kind === (f.kind === "income" ? "income" : "expense"));
 
   async function submit(allow_duplicate = false) {
+    await waitForCharges(); // a charge still being worked out is waited for (a few seconds at most)
     let marks: ReturnType<typeof marksToSend> = {};
     try {
       marks = f.kind === "transfer" ? {} : marksToSend(markValue, places, f.amount);
+      const problem = chargeProblem(chargeNow.current);
+      if (problem) throw new Error(problem);
       setMarkError(null);
     } catch (err) {
       setMarkError(err instanceof Error ? err.message : "Check the places.");
       return;
     }
+    // Only money going out pays a charge, and only from an account chosen here (never expected money).
+    const charge = f.kind === "income" ? {} : chargeBody(chargeNow.current, f.account_id);
     try {
       await act(async () => {
-        const tx = await send<Tx>(`${base}/transactions/`, "POST", { ...f, ...marks, allow_duplicate });
+        const tx = await send<Tx>(`${base}/transactions/`, "POST", { ...f, ...marks, ...charge, allow_duplicate });
         return tx.waiting_for ? `Waiting for ${tx.waiting_for} to confirm. It isn't counted until then.` : "Recorded";
       });
       setF({ ...blank, kind: f.kind, account_id: f.account_id });
       setMarkValue("");
+      setChargeValue(encodeCharge(NO_CHARGE));
       await reload();
     } catch (err) {
       if ((err as Error & { code?: string }).code === "possible_duplicate" && await askConfirm(`${(err as Error).message}\n\nRecord it anyway?`, "Possible duplicate")) {
@@ -506,6 +520,8 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
             </SearchSelect>
           ) : null}
           {f.kind !== "transfer" ? <MarkPicker places={places} value={markValue} onChange={setMarkValue} /> : null}
+          {f.kind !== "income" ? <ChargeLine value={chargeValue} onChange={setChargeValue} currency={from?.currency}
+            where={{ account: f.account_id, to: f.kind === "transfer" ? f.to_account_id : "", amount: f.amount }} /> : null}
           <Button type="submit" size="small">Record</Button>
           {markError ? <span className="ui-error small" role="alert">{markError}</span> : null}
           {waits ? <span className="muted small">Counts once {waits} confirms it.</span> : null}
@@ -532,7 +548,9 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
               <td>
                 {t.description} <span className="muted">· {t.kind_label} · {t.account}{t.to_account ? ` → ${t.to_account}` : ""}{t.category ? ` · ${t.category}` : ""}{t.counterparty ? ` · ${t.counterparty}` : ""} · {t.reference}</span>
                 {t.status_reason ? <div className="muted">{t.status_reason}</div> : null}
-                {places.length && d.access.manage ? <TxPlaces base={base} tx={t} places={places} onChanged={() => void safeAct(async () => "Places changed.")} /> : marksLine(t.marks) ? <div className="muted small">{marksLine(t.marks)}</div> : null}
+                {t.charge ? <div className="muted small"><span className="money-out">{`+ ${hide(fmt(t.charge.amount, t.currency))} charge`}</span></div> : null}
+                {t.charge_of ? <div className="muted small">Charge on {t.charge_of.reference}</div> : null}
+                {!t.charge_of && places.length && d.access.manage ? <TxPlaces base={base} tx={t} places={places} onChanged={() => void safeAct(async () => "Places changed.")} /> : !t.charge_of && marksLine(t.marks) ? <div className="muted small">{marksLine(t.marks)}</div> : null}
                 {t.revisions?.length ? (
                   <div className="muted small">{t.revisions.map((r) => `${label(r.action)} by ${r.by ?? "the system"} ${formatDate(r.at)}${r.reason ? `: ${r.reason}` : ""}`).join("; ")}</div>
                 ) : null}
@@ -543,8 +561,10 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
                 {t.status === "expected" ? <div className="small">Expected</div> : null}
               </td>
               <td style={{ whiteSpace: "nowrap" }}>
-                {(d.access.manage || (t.actions && Object.values(t.actions).some(Boolean))) && !t.workflow ? (
+                {(d.access.manage || (t.actions && Object.values(t.actions).some(Boolean))) && !t.workflow && (!t.charge_of || t.actions?.charge) ? (
                   <ActionMenu label={`Actions for ${t.reference}`} align="end" actions={[
+                    { label: "Change charge", hidden: !t.actions?.charge, onSelect: () => void askChangeCharge(base, t, () => safeAct(async () => "Charge changed.").then(reload), d.accounts.find((x) => x.id === t.account_id)?.provider_id) },
+                    ...(t.charge_of ? [] : [
                     { label: t.direction === "out" ? "It happened" : "It arrived", hidden: !t.actions?.arrive, onSelect: () => arrive(t) },
                     { label: "Change it", hidden: !t.actions?.edit, onSelect: () => change(t) },
                     { label: "Resolve", hidden: !d.access.manage || t.status !== "disputed", onSelect: () => txAction(t, "resolve") },
@@ -555,6 +575,7 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
                     { label: "Reverse", destructive: true, hidden: !t.actions?.reverse, onSelect: () => txAction(t, "reverse") },
                     { label: "Correct figures", hidden: !d.access.manage || !["settled", "disputed"].includes(t.status) || !["income", "expense", "transfer", "contribution", "opening_balance"].includes(t.kind),
                       onSelect: () => void askChange("correct", t.kind === "opening_balance" ? "opening_balance" : "transaction", t.id, t.description || t.reference, safeAct) },
+                    ]),
                   ]} />
                 ) : null}
               </td>
@@ -869,7 +890,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
 
 // --- payments ----------------------------------------------------------------------------------
 
-type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[] };
+type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; from_account_id?: string | null; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[] };
 
 function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [payments, reload] = useData<Payment[]>(`${base}/payments/`, []);
@@ -888,6 +909,13 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
         { name: "provider_reference", label: "Bank or mobile-money reference", type: "text", help: "Optional." },
       ], (v) => send(`${base}/payments/${p.id}/`, "POST", { action, provider_reference: text(v, "provider_reference") }), done,
       { intro: "Sent isn't paid. The books change only once it's confirmed as settled.", after: reload });
+    } else if (action === "settle" && p.from_account_id) {
+      // The payment's own account: the charge may be added as it is confirmed. Without its id it stays one tap, with no charge.
+      const from = { id: p.from_account_id };
+      writeDialog(act, "Confirm paid", "Confirm paid", [
+        chargeField({ account: () => from.id, amount: () => p.amount, currency: p.currency }),
+      ], (v) => send(`${base}/payments/${p.id}/`, "POST", { action, ...chargeToSend(v, from.id) }), done,
+      { intro: `${fmt(p.amount, p.currency)} to ${p.payee} was paid from ${p.from_account}.`, after: reload });
     } else {
       void act(() => send(`${base}/payments/${p.id}/`, "POST", { action }), done).then(reload);
     }
@@ -1061,11 +1089,15 @@ function Loans({ d, act, base }: { d: Detail; act: Act; base: string }) {
       writeDialog(act, `Record a repayment on ${l.reference}`, "Record repayment", [
         { name: "amount", label: "Repayment amount", type: "money", currency: l.currency, required: true, min: 0, step: 0.01, help: "Interest due is taken first." },
         accountField(own.length ? own : inCurrency, l.direction === "lent" ? "Into which account" : "Paid from"),
-      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, amount: text(v, "amount"), account_id: text(v, "account") }), done, { after });
+        // Paying a loan back is money out; money coming in pays no charge.
+        ...(l.direction === "lent" ? [] : [chargeField({ account: (v) => text(v, "account"), amount: (v) => text(v, "amount"), currency: l.currency })]),
+      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, amount: text(v, "amount"), account_id: text(v, "account"),
+        ...(l.direction === "lent" ? {} : chargeToSend(v, text(v, "account"))) }), done, { after });
     } else if (action === "disburse" || action === "receive") {
       writeDialog(act, action === "disburse" ? "Prepare the payout" : "The money was received", action === "disburse" ? "Prepare payout" : "Record it", [
         action === "disburse" ? accountField(inCurrency, "Pay from") : accountField(own.length ? own : inCurrency, "Into which account"),
-      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, account_id: text(v, "account") }), done, { after });
+        ...(action === "disburse" ? [chargeField({ account: (v) => text(v, "account"), amount: () => l.principal, currency: l.currency })] : []),
+      ], (v) => send(`${base}/loans/${l.id}/`, "POST", { ...base_body, account_id: text(v, "account"), ...(action === "disburse" ? chargeToSend(v, text(v, "account")) : {}) }), done, { after });
     } else if (action === "reject" || action === "write_off") {
       writeDialog(act, action === "reject" ? "Reject the loan" : "Write off the loan", action === "reject" ? "Reject" : "Write off", [
         { name: "reason", label: "Reason", type: "textarea", required: true },
@@ -1264,11 +1296,19 @@ const REQUEST_TONE: Record<string, "success" | "warning" | "danger" | "neutral" 
   not_released: "neutral", rejected: "danger", cancelled: "neutral", disputed: "danger",
 };
 
+/** Open accounts in the request's currency that may pay it: a multi-account (its place is chosen at release) and each of its open places. */
+function payFromOptions(accounts: Account[], currency: string, current?: string): { value: string; label: string }[] {
+  return accounts.filter((x) => x.status === "active" && x.currency === currency).flatMap((x) => (x.account_type === "multi"
+    ? [{ id: x.id, label: `${x.name} (you choose the place when you release it)` }, ...(x.places || []).filter((p) => p.status === "active").map((p) => ({ id: p.id, label: `${x.name}, ${p.name}` }))]
+    : [{ id: x.id, label: x.name }])).filter((o) => o.id !== current).map((o) => ({ value: o.id, label: o.label }));
+}
+
 /** Members ask; any one approver decides; the account's keeper releases, or releases early and an approver acknowledges. */
 function Requests({ act, base }: { act: Act; base: string }) {
   const [rows, reload] = useData<MoneyRequest[]>(`${base}/requests/`, []);
   const requestPages = useLocalPages(rows);
   const [detail] = useData<{ accounts: Account[] } | null>(`${base}/`, null);
+  const accounts = detail?.accounts || [];
   const go = (r: MoneyRequest, body: Record<string, unknown>, done: string) => act(() => send(`/requests/${r.id}/`, "POST", body), done).then(reload);
   const withReason = (r: MoneyRequest, action: string, title: string, label: string, done: string, destructive = false) =>
     writeDialog(act, title, label, [{ name: "reason", label: "Reason", type: "text", required: true }],
@@ -1277,12 +1317,21 @@ function Requests({ act, base }: { act: Act; base: string }) {
   function menu(r: MoneyRequest): MenuAction[] {
     const a = r.actions;
     return [
-      { label: r.status === "requested" ? "Release now (before approval)" : "Release", hidden: !a.release, onSelect: () => writeDialog(act, "Release the money", "Release", [
-        { name: "date", label: "Date released", type: "date", required: true, defaultValue: today() },
-        { name: "reference", label: "Reference", type: "text", help: "Optional, e.g. the transfer ID." },
-      ], (v) => send(`/requests/${r.id}/`, "POST", { action: "release", date: text(v, "date"), reference: text(v, "reference") }), "Released", { after: reload }) },
+      { label: r.status === "requested" ? "Release now (before approval)" : "Release", hidden: !a.release, onSelect: () => {
+        // A multi-account pays from one of its places: ask which, as the server will.
+        const paying = accounts.find((x) => x.id === r.from_account?.id);
+        const places = paying?.account_type === "multi" ? (paying.places || []).filter((x) => x.status === "active") : [];
+        const source = (v: FormValues) => (places.length ? text(v, "place") : r.from_account?.id || "");
+        writeDialog(act, "Release the money", "Release", [
+          ...(places.length ? [{ name: "place", label: `Paid from which place in ${paying?.name}`, type: "select" as const, required: true, defaultValue: places[0].id, options: places.map((x) => ({ value: x.id, label: x.name })) }] : []),
+          { name: "date", label: "Date released", type: "date", required: true, defaultValue: today() },
+          { name: "reference", label: "Reference", type: "text", help: "Optional, e.g. the transfer ID." },
+          chargeField({ account: source, amount: () => r.amount || "", currency: r.currency }),
+        ], (v) => send(`/requests/${r.id}/`, "POST", { action: "release", date: text(v, "date"), reference: text(v, "reference"),
+          ...(places.length ? { account_id: text(v, "place") } : {}), ...chargeToSend(v, source(v)) }), "Released", { after: reload });
+      } },
       { label: "Pay from another account", hidden: !a.change_account, onSelect: () => writeDialog(act, "Pay from another account", "Save", [
-        { name: "account", label: "Account", type: "select", required: true, options: (detail?.accounts || []).filter((x) => x.currency === r.currency && x.id !== r.from_account?.id).map((x) => ({ value: x.id, label: x.name })) },
+        { name: "account", label: "Account", type: "select", required: true, options: payFromOptions(accounts, r.currency, r.from_account?.id) },
         { name: "reason", label: "Why", type: "text", required: true },
       ], (v) => send(`/requests/${r.id}/`, "POST", { action: "change_account", account_id: text(v, "account"), reason: text(v, "reason") }), "Account changed", { after: reload }) },
       { label: "It wasn't released", hidden: !a.decline, onSelect: () => withReason(r, "decline", "Not released", "Save", "Marked not released") },

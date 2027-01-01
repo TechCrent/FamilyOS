@@ -106,7 +106,7 @@ def _inputs(d, kind_name, record) -> dict:
             raise ValidationPlatformError(f"This deal is in {record.currency}, so its book must be kept in {record.currency}.")
         wanted = record.currency
     return {"name": name[:255], "account_name": account_name[:255], "account_type": account_type, "currency": ledger.currency(wanted or home_currency()),
-            "institution_name": text("institution_name")[:255]}
+            "institution_name": text("institution_name")[:255], "provider_id": d.get("provider_id") or None}
 
 
 def _lock(record):
@@ -178,7 +178,7 @@ def set_up(*, actor, family, kind_name, place_id, d) -> dict:
                 FinancialAccessGrant.objects.get_or_create(entity=book, account=approver, access_level=G.APPROVE,
                                                            defaults={"granted_by": actor, "reason": "Approves its payments"})
         fa = fin.add_account(actor=actor, entity=book, name=inp["account_name"], account_type=inp["account_type"], currency=inp["currency"],
-                             institution_name=inp["institution_name"], keeper=keeper)
+                             institution_name=inp["institution_name"], keeper=keeper, provider_id=inp["provider_id"])
         _link(actor, kind_name, record, book, fa)
         fin._event(book, actor, "area_linked", f"Now keeps the money of a {kind_name}.", book)
     return {"book": {"id": str(book.id), "name": book.name, "currency": book.primary_currency, "private": book.is_personal},

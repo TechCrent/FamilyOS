@@ -18,7 +18,8 @@ from apps.platform.common.paging import paged, wants_page
 from apps.platform.authz.authority import is_minor
 from apps.platform.identity.models import Person, UserAccount
 
-from . import history_investments, keepers, ledger, marks_api, payment_rules, services
+from .charges import charged
+from . import charges, history_investments, keepers, ledger, marks_api, payment_rules, services
 from .models import (
     AccountHandover,
     AccountingPeriod,
@@ -64,7 +65,7 @@ def _redact(rows: list, *keys) -> list:
     return rows
 
 
-TX_MONEY = ("amount", "to_amount", "exchange_rate", "counterparty", "external_reference", "status_reason")
+TX_MONEY = ("charge", "amount", "to_amount", "exchange_rate", "counterparty", "external_reference", "status_reason")
 
 
 def _date(value, default=None):
@@ -156,7 +157,8 @@ def account_dict(a, account=None) -> dict:
            "balance": str(keepers.balance(a)), "opened_on": str(a.opened_on) if a.opened_on else None,
            "credit_limit": str(a.credit_limit) if a.credit_limit is not None else None,
            "keeper": _kept_by(a), **_held(a), "parent_id": str(a.parent_id) if a.parent_id else None,
-           "places": [account_dict(p, account) for p in keepers.places_of(a)]}
+           "places": [account_dict(p, account) for p in keepers.places_of(a)],
+           "provider_id": str(a.provider_id) if a.provider_id else None, "charge_rates": a.charge_rates or None}
     if account is not None:
         out["may_move"] = keepers.may_move(account, a)
         out["is_mine"] = keepers.holds(account, a)
@@ -200,6 +202,7 @@ def tx_dict(t, viewer=None) -> dict:
             "external_reference": t.external_reference, "journal": t.journal.reference if t.journal_id else None,
             "status_reason": t.status_reason, "created_by": t.created_by.username if t.created_by_id else None,
             "workflow": t.source_type in ("payment", "loan"),
+            **charges.charge_dicts(t),
             "waiting_for": keepers.waits_on(t) if t.status == Transaction.Status.AWAITING else None,
             # Every change to expected money (phase 3).
             "revisions": [{"at": r.created_at, "by": _name(r.actor), "action": r.action, "reason": r.reason, "changes": r.changes}
@@ -220,7 +223,7 @@ def _name(account):
 
 def payment_dict(p, user) -> dict:
     return {"id": str(p.id), "reference": p.reference, "kind": p.kind, "status": p.status, "amount": str(p.amount),
-            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "payee": _scrub(p.payee, user, p.entity.family_group),
+            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "from_account_id": str(p.from_account_id) if p.from_account_id else None, "payee": _scrub(p.payee, user, p.entity.family_group),
             "description": _scrub(p.description, user, p.entity.family_group),
             "category": p.category.name if p.category_id else None, "required_approvals": p.required_approvals,
             "approvals": [{"approver": a.approver.username, "decision": a.decision, "reason": a.reason, "at": a.created_at}
@@ -306,7 +309,7 @@ class FinancialEntityDetailView(APIView):
                     kind__in=[LedgerAccount.Kind.INCOME, LedgerAccount.Kind.EXPENSE], is_archived=False)]}
         if access.minor:
             for a in data["accounts"]:
-                _redact([a, *a["places"]], "balance", "credit_limit", "masked_reference")
+                _redact([a, *a["places"]], "balance", "credit_limit", "masked_reference", "provider_id", "charge_rates")
             data["month"] = None
         elif services.is_circle(request.user) and not access.view:
             # Family Circle with summary or linked-member access sees the total, not the accounts
@@ -322,7 +325,7 @@ class FinancialEntityDetailView(APIView):
                 "payments_to_send": entity.payment_requests.filter(status=PaymentRequest.Status.APPROVED).count(),
                 "claims_to_review": entity.expense_claims.filter(status__in=[ExpenseClaim.Status.SUBMITTED, ExpenseClaim.Status.DISPUTED]).count(),
                 "loans_to_approve": entity.loans.filter(status=Loan.Status.APPLICATION).count(),
-                "waiting_for_keepers": entity.transactions.filter(status=Transaction.Status.AWAITING).count(),
+                "waiting_for_keepers": entity.transactions.filter(status=Transaction.Status.AWAITING, charge_of__isnull=True).count(),
                 "expected_in": entity.transactions.filter(status=Transaction.Status.EXPECTED, kind=Transaction.Kind.INCOME).count(),
             }
             if not access.minor and not entity.is_personal:
@@ -353,7 +356,7 @@ class FinancialAccountCreateView(APIView):
             currency=d.get("currency") or "", institution_name=d.get("institution_name") or "",
             masked_reference=d.get("masked_reference") or "", opening_balance=d.get("opening_balance"),
             opened_on=_date(d.get("opened_on")), credit_limit=d.get("credit_limit"), interest_rate=d.get("interest_rate"),
-            keeper=keeper, places=places, held_by=person, recorders=recorders,
+            keeper=keeper, places=places, held_by=person, recorders=recorders, provider_id=d.get("provider_id"),
         )
         return Response(account_dict(account, request.user), status=status.HTTP_201_CREATED)
 
@@ -387,8 +390,8 @@ class TransactionListView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id, "view")
         qs = entity.transactions.select_related("entity", "account__parent", "account__keeper__person", "to_account__parent",
-                                                 "to_account__keeper__person", "category", "journal", "created_by").prefetch_related(
-            "journal__lines", "revisions__actor__person")
+                                                 "to_account__keeper__person", "category", "journal", "created_by", "charge_of").prefetch_related(
+            "journal__lines", "revisions__actor__person", "charges")
         p = request.query_params
         if p.get("account"):
             from . import periods
@@ -449,6 +452,7 @@ class TransactionListView(APIView):
         shown_marks.update(marks_api.rows_by_id("transaction", [t.id for t in page_rows], request.user))  # all at once
         return Response([row(t) for t in page_rows])
 
+    @charged
     def post(self, request, entity_id):
         _, entity, _ = _ctx(request, entity_id, "view")  # keepers record in their own accounts (services)
         d = _data(request)
@@ -1138,7 +1142,7 @@ class PaymentListView(APIView):
         pays = list(qs[:300])
         shown = marks_api.rows_by_id("payment_request", [p.id for p in pays], request.user)
         rows = [{**payment_dict(p, request.user), "marks": [] if access.minor else shown[str(p.id)]} for p in pays]
-        return Response(_redact(rows, "amount", "from_account") if access.minor else rows)
+        return Response(_redact(rows, "amount", "from_account", "from_account_id") if access.minor else rows)
 
     def post(self, request, entity_id):
         family, entity, _ = _ctx(request, entity_id, "manage")
@@ -1153,6 +1157,7 @@ class PaymentListView(APIView):
 
 
 class PaymentActionView(APIView):
+    @charged
     def post(self, request, entity_id, payment_id):
         _, entity, _ = _ctx(request, entity_id, "view")
         pay = _get(PaymentRequest, id=payment_id, entity=entity)
@@ -1191,6 +1196,7 @@ class RequestActionView(APIView):
                    entity__family_group=family)
         return Response(services.request_history(account=request.user, req=req))
 
+    @charged
     def post(self, request, request_id):
         family = resolve_family_group(request)
         req = _get(PaymentRequest.objects.select_related("entity"), id=request_id, kind=PaymentRequest.Kind.MEMBER_REQUEST,
@@ -1275,6 +1281,7 @@ class LoanDetailView(APIView):
         _no_child(access)
         return Response(loan_dict(_get(Loan, id=loan_id, entity=entity), detail=True, account=request.user))
 
+    @charged
     def post(self, request, entity_id, loan_id):
         _, entity, _ = _ctx(request, entity_id, "view")  # change_loan checks manage or approve per action
         d = _data(request)
@@ -1487,7 +1494,7 @@ class AllHistoryView(APIView):
         if want == "only":
             qs = qs.filter(source_type="investment")
         minors = {e.id for e, a in books if a.minor}
-        qs = qs.select_related("entity", "account__parent", "to_account__parent", "category", "journal").prefetch_related("journal__lines").order_by(
+        qs = qs.select_related("entity", "account__parent", "to_account__parent", "category", "journal", "charge_of").prefetch_related("journal__lines", "charges").order_by(
             "-date", "-created_at", "-reference", "-id")
 
         def row(t):
@@ -1495,9 +1502,9 @@ class AllHistoryView(APIView):
                  "currency": t.currency, "fund": t.entity.name, "fund_id": str(t.entity_id), "account": keepers.place_label(t.account),
                  "account_id": str(t.account_id), "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
                  "kind_label": t.get_kind_display(), "status": t.status, "description": _scrub(t.description, request.user, family),
-                 "category": t.category.name if t.category_id else None, **history_investments.investment_fields(t)}
+                 "category": t.category.name if t.category_id else None, **charges.charge_dicts(t), **history_investments.investment_fields(t)}
             if t.entity_id in minors:
-                r["amount"] = None
+                r["amount"] = r["charge"] = None
             return r
 
         if want in ("1", "only"):

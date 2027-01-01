@@ -5,6 +5,9 @@
 export type FundAccount = {
   id: string; name: string; account_type: string; currency: string; status: string; balance: string; masked_reference: string; institution_name: string;
   account_type_label?: string;
+  /** The bank or network it is kept with, and its own charges when they differ from that provider's (null: the usual ones). */
+  provider_id?: string | null;
+  charge_rates?: Record<string, { up_to: string | null; flat: string; percent: string; min: string | null; max: string | null }[]> | null;
   /** Who holds this money; none in a personal book, or while nobody has been chosen. */
   keeper?: { id: string; name: string | null } | null;
   /** A relative who has the money but doesn't use the app, and who records it for them. */
@@ -20,7 +23,7 @@ export type FundAccount = {
   /** Its new keeper hasn't confirmed it yet. */
   handover?: { id: string; to: string | null; to_id: string; immediate: boolean } | null;
 };
-export type PlaceDraft = { type: string; name: string; opening: string };
+export type PlaceDraft = { type: string; name: string; opening: string; provider_id?: string };
 
 export const PLACE_KINDS = [
   { value: "cash", label: "Cash" }, { value: "bank", label: "Bank" }, { value: "mobile_money", label: "Mobile money" },
@@ -71,5 +74,5 @@ export function placesProblem(rows: PlaceDraft[]): string | null {
 }
 
 export function placeBody(p: PlaceDraft): Record<string, unknown> {
-  return { account_type: p.type, name: placeName(p), institution_name: p.type === "other" ? p.name.trim() : "", opening_balance: p.opening.trim() };
+  return { account_type: p.type, name: placeName(p), institution_name: p.type === "other" ? p.name.trim() : "", opening_balance: p.opening.trim(), ...(p.provider_id ? { provider_id: p.provider_id } : {}) };
 }

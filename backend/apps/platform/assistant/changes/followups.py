@@ -6,6 +6,7 @@ from .types import ABOUT, REASON, Change, F, need
 
 _AMOUNT = F("amount", "Amount", "money", required=True)
 _ON = F("date", "On", "date")
+_CHARGE = F("charge", "Bank or mobile money charge", "money")
 _DATE = F("original_start", "The one on", "moment", required=True)
 
 FOLLOWUPS: dict[str, Change] = {
@@ -25,10 +26,10 @@ FOLLOWUPS: dict[str, Change] = {
         need(REASON),), on="my_claim", mine=True, sensitive=True, fixed=(("action", "dispute"),)),
     # --- Money: a fund's ---
     "record_loan_repayment": Change("money", "Record this repayment?", "Repayment recorded", "finance/entities/{id}/loans/{item}/", (
-        _AMOUNT, F("account_id", "Account", "fund_account", required=True), _ON), on="fund", part="loan", sensitive=True,
+        _AMOUNT, F("account_id", "Account", "fund_account", required=True), _ON, _CHARGE), on="fund", part="loan", sensitive=True,
         fixed=(("action", "repay"),)),
     "mark_payment_made": Change("money", "Mark this payment as made?", "Payment recorded", "finance/payments-due/{id}/", (
-        F("amount", "Amount", "money"), _ON, F("reference", "Reference", limit=255), REASON), on="payment_due", sensitive=True,
+        F("amount", "Amount", "money"), _ON, F("reference", "Reference", limit=255), REASON, _CHARGE), on="payment_due", sensitive=True,
         fixed=(("action", "paid"),)),
     "mark_payment_not_made": Change("money", "Mark this payment as not made?", "Marked as not made", "finance/payments-due/{id}/", (
         need(REASON),), on="payment_due", sensitive=True, fixed=(("action", "not_paid"),)),

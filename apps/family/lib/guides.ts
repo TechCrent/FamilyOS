@@ -162,6 +162,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Amount*", "Write how much."),
         field("What for?", "Say what it was for."),
         { ...field("Which place is it for?", "If it is for a business or property, choose it."), maybe: true },
+        { ...field("Charge", "A bank or mobile money charge shows here. Change or remove it."), maybe: true },
         end("Record"),
       ] },
       { id: "send-to-record", title: "Send money to be recorded", words: "submit place business property keeper in out", steps: [
@@ -187,6 +188,7 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Name", "Name it, such as your bank."),
         field("Who has this money", "Choose their keeper, or a relative and who records it. Your own books don't ask."),
         field("Kind", "Bank, mobile money, cash or another place. Choose Multi-account if it's kept in more than one."),
+        { ...field("Which bank", "Choose its bank, or Another one. Its charges are worked out for you."), maybe: true },
       ] },
       { id: "invest", title: "Add an investment", words: "t-bill crypto shares mine own", steps: [
         tab("finance", "Finance"),

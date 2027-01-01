@@ -1125,10 +1125,9 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
             raise ValidationPlatformError("Reverse the later records first: money records are undone newest first.")
     if target.transaction_id and target.account_id:
         require_move(actor, target.account, "undo this")
-    if target.journal_id:
-        ledger.reverse(target.journal, actor=actor, reason=reason)
+    undone = ledger.reverse(target.journal, actor=actor, reason=reason) if target.journal_id else None
     if target.transaction_id:
-        Transaction.objects.filter(id=target.transaction_id).update(status=T.Status.REVERSED, status_reason=reason)
+        Transaction.objects.filter(id=target.transaction_id).update(status=T.Status.REVERSED, status_reason=reason, reversal_journal=undone)
     if target.kind in (A.TOP_UP, A.BUY):
         if inv.capital < (target.amount or ZERO):
             raise ValidationPlatformError("Some of that money has already been taken out; reverse those records first.")

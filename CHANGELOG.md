@@ -5,6 +5,26 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.85.0] - 2027-01-01
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again. Apps that aren't updated keep recording money without charges, as before.
+
+- **Bank and mobile money charges**: a form that sends money out shows what the bank or network takes, and what leaves the account in all.
+  Change it, remove it, or add one. Saving never waits long for it.
+- The charge is its own small cost, joined to its payment: confirmed, undone, disputed and corrected with it. A debt of 100 paid with a
+  charge of 1 is still 100 paid. It can be added to a record later too.
+- **Finance → Banks and mobile money** in the console holds the family's own list and what each one charges, in steps. It starts empty,
+  because banks differ from country to country. An account can have charges of its own.
+- An account can say which bank or network it is with. A new one is added as you save the account.
+
+### Changed
+
+- The category "Bank and service fees" is now "Bank and mobile money charges", unless someone had renamed it.
+- Correcting a record keeps the exchange rate typed on it, unless its date or currency changed.
+
 ## [0.84.0] - 2027-01-01
 
 ### Added

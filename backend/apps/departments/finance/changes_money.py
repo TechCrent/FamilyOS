@@ -14,7 +14,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 
 from . import changes_checks as chk
 from . import investments as inv_s
-from . import ledger
+from . import charges, ledger
 from .models import AccountingPeriod, FinancialAccount, InvestmentActivity, Transaction
 
 A = InvestmentActivity.Kind
@@ -36,17 +36,18 @@ def take_back(inv, actor, reason: str) -> dict:
     first = first_entry(inv)
     if month_closed(inv.entity, first.date):
         raise ValidationPlatformError(f"{first.date:%B %Y} is closed. Ask an approver to reopen it first.")
-    if first.journal_id:
-        ledger.reverse(first.journal, actor=actor, reason=reason, date=first.date)
+    charge = charges.kept(first.transaction)
+    undone = ledger.reverse(first.journal, actor=actor, reason=reason, date=first.date) if first.journal_id else None
     if first.transaction_id:
-        Transaction.objects.filter(id=first.transaction_id).update(status=Transaction.Status.REVERSED, status_reason=reason[:250])
+        Transaction.objects.filter(id=first.transaction_id).update(status=Transaction.Status.REVERSED, status_reason=reason[:250],
+                                                                  reversal_journal=undone)
     rev = InvestmentActivity.objects.create(investment=inv, kind=A.REVERSAL, date=timezone.localdate(), amount=first.amount, note=reason[:255],
                                             reverses=first, recorded_by=actor)
     inv.capital, inv.capital_base = Decimal("0.00"), Decimal("0.00")
     inv.save(update_fields=["capital", "capital_base", "updated_at"])
     return {"activity": str(first.id), "reversal": str(rev.id), "amount": str(first.amount), "date": str(first.date),
             "account": str(first.account_id) if first.account_id else None, "asset": first.asset,
-            "quantity": str(first.quantity) if first.quantity is not None else None}
+            "quantity": str(first.quantity) if first.quantity is not None else None, "charge": charge}
 
 
 def post_first(inv, actor, *, amount: Decimal, date, fa, note: str, asset="", quantity=None) -> InvestmentActivity:
@@ -70,8 +71,9 @@ def put_back(inv, actor, info: dict) -> None:
         if fa is None:
             raise ValidationPlatformError("The account the money came from has been deleted. Restore it first.")
     qty = Decimal(info["quantity"]) if info.get("quantity") else None
-    post_first(inv, actor, amount=Decimal(info["amount"]), date=chk_date(info["date"]), fa=fa, note="Put back when it was restored",
+    row = post_first(inv, actor, amount=Decimal(info["amount"]), date=chk_date(info["date"]), fa=fa, note="Put back when it was restored",
                asset=info.get("asset") or "", quantity=qty)
+    charges.again(info.get("charge"), row.transaction, actor)
 
 
 def chk_date(value):

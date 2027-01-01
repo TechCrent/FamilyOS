@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { useAmountsShown } from "@/lib/amountsShown";
+import { chargeField, chargeToSend } from "./charges";
 import { Button } from "@/components/ui/Button";
 import { askForm } from "@/components/ui/ask";
 import { formatDate } from "@/lib/format";
@@ -139,10 +140,12 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
       onSubmit: async (v) => { await post("/book/", { action: "remove", reason: v.reason }); await after("Its book was removed."); },
     });
   }
-  function record(path: string, currency: string, intro: string, day: string) {
+  /** `out`: money leaving (a repair), which may pay a charge; rent and deposits coming in never do. */
+  function record(path: string, currency: string, intro: string, day: string, out = false) {
     void askForm({
-      title: "Put it in Finance", intro, submitLabel: "Put it in Finance", fields: [accountField(currency), { name: "date", label: "Date", type: "date", required: true, defaultValue: day, max: today() }],
-      onSubmit: async (v) => { await post(path, { account_id: v.account_id, date: v.date }); await after("It is in Finance."); },
+      title: "Put it in Finance", intro, submitLabel: "Put it in Finance", fields: [accountField(currency), { name: "date", label: "Date", type: "date", required: true, defaultValue: day, max: today() },
+        ...(out ? [chargeField({ account: (v) => String(v.account_id || ""), amount: () => amountOf(path), currency })] : [])],
+      onSubmit: async (v) => { await post(path, { account_id: v.account_id, date: v.date, ...(out ? chargeToSend(v, String(v.account_id || "")) : {}) }); await after("It is in Finance."); },
     });
   }
   function payBack(h: { tenancy_id: string; tenant_name: string; currency: string; held: string }) {
@@ -153,11 +156,13 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
         { ...accountField(h.currency), when: (v) => Number(v.returned || 0) > 0 },
         { name: "kept", label: "Kept", type: "money", currency: h.currency, help: "Optional." },
         { name: "reason", label: "Why part is kept", type: "textarea", when: (v) => Number(v.kept || 0) > 0 },
+        chargeField({ account: (v) => String(v.account_id || ""), amount: (v) => String(v.returned || ""), currency: h.currency, when: (v) => Number(v.returned || 0) > 0 }),
       ],
       onSubmit: async (v) => {
         const problem = depositProblem(v.returned as string, v.kept as string, h.held, (v.reason as string) || "");
         if (problem) throw new Error(problem);
-        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason });
+        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason,
+          ...(Number(v.returned || 0) > 0 ? chargeToSend(v, String(v.account_id || "")) : {}) });
         await after("Recorded.");
       },
     });
@@ -171,7 +176,8 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
     });
   }
 
-  const open = (item: Item, path: string, intro: string, day: string) => (item.state === "not_yet" && book?.can_record ? <Button type="button" size="small" variant="secondary" onClick={() => record(path, item.currency, intro, day)}>Put in Finance</Button> : null);
+  const amountOf = (path: string) => d.rent?.repairs.find((r) => path === `/repairs/${r.id}/record/`)?.amount || "";
+  const open = (item: Item, path: string, intro: string, day: string, out = false) => (item.state === "not_yet" && book?.can_record ? <Button type="button" size="small" variant="secondary" onClick={() => record(path, item.currency, intro, day, out)}>Put in Finance</Button> : null);
 
   return (
     <section aria-label="Money">
@@ -231,7 +237,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
             ))}
             {d.rent.repairs.map((r) => (
               <li key={r.id} style={ROW}>Repair {r.reference} · {r.description} · {money(r.amount, r.currency)} · {r.state === "recorded" ? `In Finance ${r.finance_reference || ""}` : r.state === "waiting" ? `Waiting for ${r.waiting_for || "the keeper"}` : "Not in Finance yet"}{" "}
-                {open(r, `/repairs/${r.id}/record/`, "It is recorded once, as Property and maintenance.", today())}</li>
+                {open(r, `/repairs/${r.id}/record/`, "It is recorded once, as Property and maintenance.", today(), true)}</li>
             ))}
             {d.rent.deposits_held.map((h) => (
               <li key={h.tenancy_id} style={ROW}>Deposit held for {h.tenant_name} · {money(h.held, h.currency)} {book?.can_record ? <Button type="button" size="small" variant="secondary" onClick={() => payBack(h)}>Pay back</Button> : null}</li>

@@ -39,6 +39,9 @@ export type Account = { id: string; name: string; account_type: string; currency
   recorders?: Who[];
   /** Whose yes waiting money needs: the keeper, or any one recorder. */
   answers?: string | null;
+  /** Its bank or mobile money network, and the charges set for this account alone (null: the provider's usual ones). */
+  provider_id?: string | null;
+  charge_rates?: import("./charges").Rates | null;
   /** Inside a multi-account: which one. */
   parent_id?: string | null;
   /** A multi-account's: where the money really is. */
@@ -59,10 +62,15 @@ export type Book = Entity & {
   holders?: { id: string | null; name: string | null; accounts: { id: string; name: string }[]; totals: { currency: string; amount: string }[] }[];
 };
 
-type TxActions = { arrive: boolean; edit: boolean; cancel: boolean; confirm?: boolean; decline?: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean };
+type TxActions = { arrive: boolean; edit: boolean; cancel: boolean; confirm?: boolean; decline?: boolean; withdraw?: boolean; reverse?: boolean; dispute?: boolean;
+  /** The bank or mobile money charge on it can be added, changed or removed. */
+  charge?: boolean };
+/** The charge that goes with a money-out record, and which record a charge belongs to. */
+export type TxCharge = { id: string; amount: string; movement?: string | null };
+export type ChargeOf = { id: string; reference: string };
 /** Money recorded in, or moved to, an account you keep: it counts once you confirm it. */
 export type WaitingTx = { id: string; reference: string; entity_id: string; fund: string; kind: string; amount: string; currency: string; date: string;
-  description: string; counterparty: string | null; account: string; to_account: string | null; by: string | null; actions: TxActions };
+  description: string; counterparty: string | null; account: string; to_account: string | null; by: string | null; actions: TxActions; charge?: TxCharge | null };
 export type Handover = { id: string; account_id: string; account: string; entity_id: string; fund: string; from: string | null; to: string | null;
   reason: string; immediate: boolean; status: string; balances: { account_id: string; name: string; currency: string; recorded: string; counted: string | null }[];
   can_confirm: boolean; can_decline: boolean; can_cancel: boolean };
@@ -86,6 +94,10 @@ export type Tx = {
   status_reason?: string;
   /** What this person may do with it. */
   actions?: TxActions;
+  /** Its bank or mobile money charge, when it has one. A charge is its own money out, joined to this record. */
+  charge?: TxCharge | null;
+  /** Set on a charge itself: the record it belongs to. */
+  charge_of?: ChargeOf | null;
   revisions?: { at: string; by: string | null; action: string; reason: string; changes: Record<string, [unknown, unknown]> }[];
 };
 
@@ -97,6 +109,7 @@ export type Payment = {
   amount: string;
   currency: string;
   from_account: string;
+  from_account_id?: string | null;
   payee: string;
   description: string;
   required_approvals: number;

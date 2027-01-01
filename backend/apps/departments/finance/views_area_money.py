@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from apps.platform.common.api.family_context import resolve_family_group
 
+from .charges import charged
 from . import area_money, area_money_records as records
 from .views import _data
 
@@ -80,6 +81,7 @@ class PropertyPaymentRecordView(APIView):
 class PropertyRepairRecordView(APIView):
     """POST {account_id, date?}: a finished repair as Property and maintenance."""
 
+    @charged
     def post(self, request, property_id, request_id):
         d = _data(request)
         tx = records.record_repair(actor=request.user, prop=_property(request, property_id), request_id=request_id,
@@ -90,6 +92,7 @@ class PropertyRepairRecordView(APIView):
 class PropertyDepositReturnView(APIView):
     """POST {account_id, returned, kept?, reason?, date?}: pay a deposit back, all or part."""
 
+    @charged
     def post(self, request, property_id, tenancy_id):
         d = _data(request)
         tx = records.return_deposit(actor=request.user, prop=_property(request, property_id), tenancy_id=tenancy_id,

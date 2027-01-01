@@ -185,7 +185,7 @@ def _place_name(d: dict) -> str:
 
 def make_place(*, actor, parent: FinancialAccount, d: dict) -> FinancialAccount:
     """Callers check who may first."""
-    from .services import mask_reference, set_opening_balance
+    from .services import mask_reference, set_opening_balance, set_provider
 
     label = _place_name(d)[:255]
     now = places_of(parent)
@@ -196,6 +196,7 @@ def make_place(*, actor, parent: FinancialAccount, d: dict) -> FinancialAccount:
     place = FA.objects.create(entity=parent.entity, parent=parent, keeper=parent.keeper, held_by=parent.held_by, name=label, currency=parent.currency,
                               account_type=d["account_type"], institution_name=(d.get("institution_name") or "").strip()[:255],
                               masked_reference=mask_reference(d.get("masked_reference") or ""))
+    set_provider(place, d.get("provider_id"), actor)
     ledger.ledger_for(place)
     opening = d.get("opening_balance")
     if opening not in (None, "") and ledger.money(opening) != 0:
@@ -545,9 +546,9 @@ def waits_on(tx: Transaction) -> str | None:
 def waiting_for(account, family_group) -> list:
     tops = recorded(account)
     mine = FA.objects.filter(Q(keeper=account) | Q(id__in=tops) | Q(parent__in=tops), entity__family_group=family_group).values("id")
-    rows = Transaction.objects.filter(status=Transaction.Status.AWAITING, entity__family_group=family_group).filter(
+    rows = Transaction.objects.filter(status=Transaction.Status.AWAITING, entity__family_group=family_group, charge_of__isnull=True).filter(
         Q(to_account__in=mine) | Q(to_account__isnull=True, account__in=mine))
-    return list(rows.select_related("entity", "account__parent", "to_account__parent", "category", "created_by__person", "journal"))
+    return list(rows.select_related("entity", "account__parent", "to_account__parent", "category", "created_by__person", "journal").prefetch_related("charges"))
 
 
 def handovers_for(account, family_group) -> list:
@@ -588,7 +589,7 @@ def remind() -> int:
 
     now, sent = timezone.now(), 0
     due = Q(reminded_at__isnull=True, created_at__lt=now - REMIND_AGAIN) | Q(reminded_at__lt=now - REMIND_AGAIN)
-    for tx in Transaction.objects.filter(due, status=Transaction.Status.AWAITING).select_related("entity", "account__keeper", "to_account__keeper"):
+    for tx in Transaction.objects.filter(due, status=Transaction.Status.AWAITING, charge_of__isnull=True).select_related("entity", "account__keeper", "to_account__keeper"):
         who = confirmers_of(tx)
         if who:
             _notify(who, tx.entity, f"Still to confirm: {money_text(tx.currency, tx.amount)}", tx.description, tx)

@@ -7,7 +7,7 @@
 import React from "react";
 import { askConfirm, askForm } from "@/components/ui/ask";
 import { Button } from "@/components/ui/Button";
-import { text, type FieldSpec } from "@/components/ui/FormDialog";
+import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { ownerAlone } from "@/lib/place";
 import { type Act, send } from "./lib";
 
@@ -71,12 +71,16 @@ export async function askChange(kind: "delete" | "correct", targetType: TargetTy
 }
 
 /** Plain edits that move no money: no approval, recorded in the book's history. */
-export async function askEdit(targetType: "account" | "budget" | "plan", targetId: string, current: { name: string; notes?: string }, done: Act): Promise<void> {
+export async function askEdit(targetType: "account" | "budget" | "plan", targetId: string, current: { name: string; notes?: string }, done: Act,
+  /** More to ask and save with it (an account's bank and charges). */
+  extra?: { fields: FieldSpec[]; save: (v: FormValues) => Promise<unknown> }): Promise<void> {
   const fields: FieldSpec[] = [{ name: "name", label: "Name", type: "text", required: true, defaultValue: current.name }];
   if (targetType !== "plan") fields.push({ name: "notes", label: "Notes (optional)", type: "textarea", defaultValue: current.notes || "" });
+  if (extra) fields.push(...extra.fields);
   await askForm({
     title: `Edit ${current.name}`, submitLabel: "Save", fields, intro: "Names and notes only. Nothing about the money changes.",
     onSubmit: async (v) => {
+      if (extra) await extra.save(v); // it checks what was typed first, so a mistake saves nothing
       await send("/changes/edit/", "POST", { target_type: targetType, target_id: targetId, name: text(v, "name"), ...(targetType !== "plan" ? { notes: text(v, "notes") } : {}) });
       await done(async () => undefined, "Saved");
     },

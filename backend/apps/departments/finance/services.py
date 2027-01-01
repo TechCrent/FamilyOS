@@ -33,7 +33,7 @@ from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.text import money_text
 
-from . import ledger, marks, payment_rules, periods
+from . import charges, ledger, marks, payment_rules, periods
 from .private_names import scrub
 from .keepers import (
     answers_for,
@@ -878,7 +878,7 @@ def mask_reference(value: str) -> str:
 
 def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountType.BANK, currency="",
                 institution_name="", masked_reference="", opening_balance=None, opened_on=None,
-                credit_limit=None, interest_rate=None, keeper=None, places=None, held_by=None, recorders=()) -> FinancialAccount:
+                credit_limit=None, interest_rate=None, keeper=None, places=None, held_by=None, recorders=(), provider_id=None) -> FinancialAccount:
     """`keeper` holds this money, or `held_by` does and the `recorders` write it down for them. A multi-account takes `places` instead of a balance of its own."""
     require(actor, entity, "manage")
     name = (name or "").strip()
@@ -908,6 +908,7 @@ def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountTyp
             credit_limit=positive(credit_limit, "credit limit") if credit_limit not in (None, "") else None,
             interest_rate=Decimal(str(interest_rate)) if interest_rate not in (None, "") else None,
         )
+        set_provider(fa, provider_id, actor)
         if held_by is not None:
             fa.recorders.set(recorders)
         for place in places or []:
@@ -952,12 +953,25 @@ def set_opening_balance(*, actor, fin_account, amount, date, rate=None) -> Trans
     return tx
 
 
+def set_provider(fa, provider_id, actor) -> None:
+    """The bank or network an account is with. Its name is kept as text too, which is what older phones show."""
+    row = charges.for_account(fa, provider_id, actor)
+    if row is None:
+        return
+    fa.provider = row
+    if not (fa.institution_name or "").strip():
+        fa.institution_name = row.name
+    fa.save(update_fields=["provider", "institution_name", "updated_at"])
+
+
+@transaction.atomic
 def update_account(*, actor, fin_account, changes: dict) -> FinancialAccount:
     if fin_account.parent_id or not access_of(actor, fin_account.entity).manage:
         require_move(actor, fin_account, "change it")  # places are their keeper's to arrange
-    allowed = {"name", "status", "institution_name", "masked_reference", "notes", "closed_on", "credit_limit", "interest_rate"}
+    allowed = {"name", "status", "institution_name", "masked_reference", "notes", "closed_on", "credit_limit", "interest_rate",
+               "provider_id", "charge_rates"}
     if set(changes) - allowed:
-        raise ValidationPlatformError("Only name, status, institution, reference, notes and terms can change.")
+        raise ValidationPlatformError("Only name, status, institution, charges, reference, notes and terms can change.")
     if "status" in changes and changes["status"] not in FinancialAccount.Status.values:
         raise ValidationPlatformError("Unknown account status.")
     if "masked_reference" in changes:
@@ -965,6 +979,17 @@ def update_account(*, actor, fin_account, changes: dict) -> FinancialAccount:
     closing = changes.get("status") == FinancialAccount.Status.CLOSED
     if closing:
         check_closing(fin_account)
+    changes = dict(changes)
+    if "provider_id" in changes:
+        provider = charges.for_account(fin_account, changes.pop("provider_id"), actor)
+        if provider != fin_account.provider:
+            fin_account.provider, fin_account.charge_rates = provider, None  # its own charges were for the other one
+            changes.setdefault("institution_name", provider.name if provider else "")
+    if "charge_rates" in changes:
+        kind = charges.kind_of(fin_account) or (fin_account.provider.kind if fin_account.provider else None)
+        if changes["charge_rates"] and kind is None:
+            raise ValidationPlatformError("Only a bank or mobile money account has charges.")
+        changes["charge_rates"] = charges.clean_rates(kind, changes["charge_rates"]) or None if changes["charge_rates"] else None
     for field, value in changes.items():
         setattr(fin_account, field, value)
     fin_account.is_active = fin_account.status not in (FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)
@@ -1068,7 +1093,7 @@ def accounts_of(person) -> list:
 
 def find_duplicate(*, entity, account, kind, amount, date, exclude_id=None):
     qs = Transaction.objects.filter(entity=entity, account=account, kind=kind, amount=amount, date=date).exclude(
-        status__in=[T.Status.REVERSED, T.Status.CANCELLED])
+        status__in=[T.Status.REVERSED, T.Status.CANCELLED]).exclude(source_type=charges.SOURCE)  # two equal charges in a day are ordinary
     if exclude_id:
         qs = qs.exclude(id=exclude_id)
     return qs.first()
@@ -1143,7 +1168,13 @@ def _locked_awaiting(tx) -> Transaction:
         "entity", "account__keeper", "account__parent", "to_account__keeper", "to_account__parent", "created_by").get(pk=tx.pk)
     if tx.status != T.Status.AWAITING:
         raise ValidationPlatformError("This isn't waiting to be confirmed any more.")
+    _not_a_charge(tx)
     return tx
+
+
+def _not_a_charge(tx) -> None:
+    if tx.charge_of_id:
+        raise ValidationPlatformError(f"This is the charge on {tx.charge_of.reference}. Open that record: the two go together.")
 
 
 def confirm_waiting(*, actor, tx) -> Transaction:
@@ -1158,6 +1189,7 @@ def confirm_waiting(*, actor, tx) -> Transaction:
         tx.status = T.Status.SETTLED
         tx.save(update_fields=["status", "updated_at"])
         _post_tx(tx, actor)
+        charges.follow_status(tx, actor)
         _event(tx.entity, actor, "transaction_confirmed", f"{tx.reference} confirmed: {money_text(tx.currency, tx.amount)}", tx)
     if tx.kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
@@ -1178,6 +1210,7 @@ def refuse_waiting(*, actor, tx, reason: str) -> Transaction:
                 raise ValidationPlatformError("Say why, so they know what to do.")
         tx.status, tx.status_reason = T.Status.CANCELLED, reason
         tx.save(update_fields=["status", "status_reason", "updated_at"])
+        charges.follow_status(tx, actor, reason)
         _event(tx.entity, actor, "transaction_cancel" if taking_back else "transaction_refused",
                f"{tx.reference} {'cancelled' if taking_back else 'not confirmed'}" + (f": {reason}" if reason else ""), tx)
     from .submissions import not_confirmed
@@ -1223,6 +1256,7 @@ def _check_reversal(actor, tx) -> None:
 
 def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=None) -> Transaction:
     """settle | cancel | reverse | dispute | resolve (§6.1). Expected money follows phase 3's rules."""
+    _not_a_charge(tx)
     if tx.status == T.Status.EXPECTED and action == "settle":
         return arrive_expected(actor=actor, tx=tx, date=date)
     if tx.status == T.Status.EXPECTED and action == "cancel":
@@ -1279,11 +1313,13 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
                 raise ValidationPlatformError("Say what's wrong with it.")
             tx.status, tx.status_reason = T.Status.DISPUTED, reason
             tx.save(update_fields=["status", "status_reason", "updated_at"])
+            charges.follow_status(tx, actor, reason)
         elif action == "resolve":
             if tx.status != T.Status.DISPUTED:
                 raise ValidationPlatformError("Only a disputed transaction can be resolved.")
             tx.status, tx.status_reason = T.Status.SETTLED, reason
             tx.save(update_fields=["status", "status_reason", "updated_at"])
+            charges.follow_status(tx, actor, reason)
         else:
             raise ValidationPlatformError("Unknown action.")
         _event(tx.entity, actor, f"transaction_{action}", f"{tx.reference} {action}" + (f": {reason}" if reason else ""), tx)
@@ -1305,10 +1341,12 @@ def may_change_expected(account, tx) -> bool:
 
 
 # Money made by one of these is undone where it was made, so the payment, loan or investment stays in step with the books.
-WORKFLOW_SOURCES = ("payment", "loan", "investment")
+WORKFLOW_SOURCES = ("payment", "loan", "investment", "charge")
 
 
 def tx_actions(account, tx) -> dict:
+    if tx.charge_of_id:  # changed, confirmed and undone with the payment it belongs to
+        return dict.fromkeys(("arrive", "edit", "cancel", "confirm", "decline", "withdraw", "reverse", "dispute", "charge"), False)
     expected, waiting = tx.status == T.Status.EXPECTED, tx.status == T.Status.AWAITING
     incoming = tx.kind == T.Kind.INCOME
     posted = tx.status in (T.Status.SETTLED, T.Status.RECONCILED, T.Status.DISPUTED)
@@ -1327,6 +1365,7 @@ def tx_actions(account, tx) -> dict:
                     and may_move(account, tx.account) and (tx.to_account_id is None or may_move(account, tx.to_account))),
         "dispute": posted and tx.status != T.Status.DISPUTED and (a.manage or a.keeper) and may_alter_records(account, tx.entity)
                    and not a.minor and not a.via_emergency,
+        "charge": charges.may_change(account, tx),
     }
 
 

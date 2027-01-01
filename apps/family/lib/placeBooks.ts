@@ -10,7 +10,9 @@ export const ACCOUNT_TYPES: { id: AccountType; label: string }[] = [
   { id: "bank", label: "Bank" }, { id: "cash", label: "Cash" }, { id: "savings", label: "Savings" }, { id: "mobile_money", label: "Mobile money" }, { id: "other", label: "Other" },
 ];
 
-export type SetUpForm = { name: string; currency: string; account_name: string; account_type: AccountType | ""; institution_name: string; keeper_id: string; approver_id: string };
+export type SetUpForm = { name: string; currency: string; account_name: string; account_type: AccountType | ""; institution_name: string; keeper_id: string; approver_id: string;
+  /** The bank or network chosen from the list, with its name (charges plan). */
+  provider_id?: string; provider_name?: string };
 export const emptySetUp = (name = "", currency = ""): SetUpForm => ({ name, currency, account_name: "", account_type: "", institution_name: "", keeper_id: "", approver_id: "" });
 
 /** What the sheet asks: a private place has no keeper or approver; a deal's currency is fixed. */
@@ -23,7 +25,7 @@ export function setUpProblem(f: SetUpForm): string | null {
   if (!f.account_name.trim()) return "Name the first account.";
   if (!f.account_type) return "Choose the kind of account.";
   if (f.account_type === "other" && !f.institution_name.trim()) return "Say where the account is kept.";
-  if (f.currency && !/^[A-Za-z]{3}$/.test(f.currency.trim())) return "Write the currency as three letters, such as GHS.";
+  if (f.currency && !/^[A-Za-z]{3}$/.test(f.currency.trim())) return "Write the currency as three letters, such as USD.";
   return null;
 }
 
@@ -36,6 +38,10 @@ export function setUpPayload(f: SetUpForm, kind: SetUpKind, isPrivate: boolean):
     ["keeper_id", f.keeper_id, shows.keeper], ["approver_id", f.approver_id, shows.approver],
   ];
   for (const [key, value, send] of optional) if (send && value.trim()) body[key] = value.trim();
+  if (f.provider_id && (f.account_type === "bank" || f.account_type === "mobile_money")) {
+    body.provider_id = f.provider_id;
+    if (f.provider_name?.trim()) body.institution_name = f.provider_name.trim();
+  }
   return body;
 }
 

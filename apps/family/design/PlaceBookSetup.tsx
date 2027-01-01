@@ -15,6 +15,8 @@ import { ACCOUNT_TYPES, emptySetUp, peopleToPick, setUpFields, setUpPayload, set
 import { mayOfferSend, mayOfferSetUp, placeValue, sendablePlaces, sendPayload, sendProblem, type SendForm, type SendPlace } from "@/lib/submissions";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
+import { providerKind } from "@/lib/charges";
+import { ProviderPick, useProviders } from "./ProviderPick";
 
 /** The places this person may send for. Nothing (so nothing is offered) when the server doesn't know the question. */
 export function usePlacesToSend(wanted = true) {
@@ -39,6 +41,8 @@ export function SetUpBookSheet({ open, kind, id, name, currency, isPrivate, onCl
   const [f, setF] = useState<SetUpForm>(emptySetUp(name, currency));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const pk = providerKind(f.account_type);
+  const { providers } = useProviders(null, open && pk !== null);
   useEffect(() => {
     if (open) { setF(emptySetUp(name, currency)); setError(null); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -66,8 +70,9 @@ export function SetUpBookSheet({ open, kind, id, name, currency, isPrivate, onCl
       <View style={{ paddingBottom: 8 }}>
         <TextField label="Name of the account" value={f.account_name} onChangeText={(account_name) => set({ account_name })} placeholder="e.g. Farm bank account" autoFocus />
         <Meta style={{ marginBottom: 6 }}>Kind of account</Meta>
-        <Chips label="Kind of account" value={f.account_type} onChange={(account_type) => set({ account_type: account_type as AccountType })} options={ACCOUNT_TYPES} />
+        <Chips label="Kind of account" value={f.account_type} onChange={(account_type) => set({ account_type: account_type as AccountType, provider_id: "", provider_name: "" })} options={ACCOUNT_TYPES} />
         <View style={{ height: 12 }} />
+        {pk ? <ProviderPick kind={pk} providers={providers} allowNew={false} value={{ id: f.provider_id || "", name: f.provider_name || "" }} onChange={(c) => set({ provider_id: c.id, provider_name: c.name })} /> : null}
         {f.account_type === "other" ? <TextField label="Where it is kept" value={f.institution_name} onChangeText={(institution_name) => set({ institution_name })} /> : null}
         <MoreOptions>
           <View style={{ marginTop: 8 }}>

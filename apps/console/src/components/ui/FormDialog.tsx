@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "./Button";
 import { Dialog } from "./Dialog";
 import { PersonPicker, type FamilyMember } from "./PersonPicker";
@@ -31,7 +31,7 @@ export type FieldSpec =
   | (Base & { type: "checkbox"; defaultValue?: boolean })
   | (Base & { type: "person"; defaultValue?: string; valueKey?: "username" | "person_id"; includeDeceased?: boolean; taken?: string[] })
   /** A control of the page's own, given its value, a way to change it, and the other answers. */
-  | (Base & { type: "custom"; defaultValue?: string; render: (value: string, onChange: (value: string) => void, values: FormValues) => ReactNode })
+  | (Base & { type: "custom"; defaultValue?: string; /** Runs before the form is sent, which then reads the answers as they are after it. */ hold?: () => Promise<void>; render: (value: string, onChange: (value: string) => void, values: FormValues) => ReactNode })
   | (Base & { type: "people"; defaultValue?: string[]; valueKey?: "username" | "person_id"; includeDeceased?: boolean; extra?: FamilyMember[]; taken?: string[] });
 
 export type FormValues = Record<string, string | boolean | string[]>;
@@ -122,6 +122,8 @@ function FormDialogBody({ spec, onClose, onDone }: FormDialogProps) {
   const [pending, setPending] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const latestValues = useRef(values);
+  latestValues.current = values;
 
   const visible = spec.fields.filter((f) => !f.hidden && (!f.when || f.when(values)));
   const missing = visible.filter((f) => f.required && f.type !== "checkbox" && isEmpty(values[f.name]));
@@ -158,7 +160,10 @@ function FormDialogBody({ spec, onClose, onDone }: FormDialogProps) {
     setPending(true);
     setFormError(null);
     try {
-      const result = await startSubmit(() => (spec.onSubmit ? spec.onSubmit(values) : undefined));
+      // A field may need a moment (a charge being worked out): the form is then read as it is after.
+      const holds = visible.flatMap((f) => (f.type === "custom" && f.hold ? [f.hold()] : []));
+      const final = holds.length ? (await Promise.all(holds), latestValues.current) : values;
+      const result = await startSubmit(() => (spec.onSubmit ? spec.onSubmit(final) : undefined));
       setPending(false);
       onDone?.(values, result);
     } catch (failure) {

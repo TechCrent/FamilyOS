@@ -5,6 +5,7 @@ import { isAmount, money } from "@/lib/finance";
 import { isRate, monthsWords, type DebtDetail, type DebtFund } from "@/lib/familyDebt";
 import { toDateParam } from "@/lib/format";
 import { useSession } from "@/lib/session";
+import { chargeFrom } from "@/lib/charges";
 
 export type Lender = { id: string; label: string };
 
@@ -80,10 +81,11 @@ export function RepaySheet({ debt, onClose, onDone }: { debt: DebtDetail | null;
         { name: "account_id", label: "Paid from", kind: "choice", required: true, initial: accounts[0]?.id || "", options: accounts.map((a) => ({ id: a.id, label: a.name })) },
         { name: "amount", label: `How much (${debt.currency})`, money: true, required: true, check: AMOUNT },
         { name: "date", label: "When", kind: "date", initial: today(), required: true },
+        { name: "charge", label: "Charge", kind: "charge", charge: { account: (v) => v.account_id, amount: (v) => v.amount, currency: debt.currency } },
       ]}
       onClose={onClose}
       onSubmit={async (v) => {
-        await call(`/finance/family-debt/${debt.id}/repay/`, { method: "POST", body: JSON.stringify({ account_id: v.account_id, amount: v.amount, date: v.date }) });
+        await call(`/finance/family-debt/${debt.id}/repay/`, { method: "POST", body: JSON.stringify({ account_id: v.account_id, amount: v.amount, date: v.date, ...chargeFrom(v) }) });
         toast("Repayment recorded");
         onDone();
       }} />
