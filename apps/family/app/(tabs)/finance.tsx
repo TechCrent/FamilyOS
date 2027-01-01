@@ -7,6 +7,7 @@ import { ArrowUpRight, Building2, CircleCheck, HandCoins, History, House, Landma
 import { ActionSheet, Chips, Empty, ErrorNote, BRAND, INK, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Skeleton, TextField, Sheet, useToast } from "@/design/ui";
 import { FormSheet, ReasonSheet } from "@/design/forms";
 import { FONT } from "@/design/fonts";
+import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDue, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { accessWords, hideAmount, isAmount, money, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
@@ -239,7 +240,7 @@ function FinanceScreen() {
     // Requests lists what you've asked for, and says so when there's no fund you can ask.
     setPage("requests");
     if (canAsk) setAsking(true);
-    router.setParams({ ask: undefined });
+    clearParams({ ask: undefined });
   }, [askedFromQuick, canAsk, m, setPage]);
   const [newMenu, setNewMenu] = useState(false);
   const TITLES: Record<Page, string> = { overview: "Finance", requests: "Requests and claims", investments: "Investments", history: "Money history" };

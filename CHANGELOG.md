@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.22] - 2027-01-01
+
+### Fixed
+
+**To update:** build the family web app, and publish the family app.
+
+- A page opened straight from its address, such as one that opens a form at once, no longer comes up empty in the family web app.
+- Date and time boxes no longer run off the side of a narrow browser window.
+
 ## [0.72.21] - 2027-01-01
 
 ### Fixed

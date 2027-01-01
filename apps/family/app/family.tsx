@@ -7,6 +7,7 @@ import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { Avatar } from "@/design/Avatar";
 import { FamilyTreeFocus } from "@/design/FamilyTreeFocus";
 import { TourTarget } from "@/design/Tour";
+import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { eventWhen, type TreeData } from "@/lib/familyTree";
 import { labelFor, statusTone } from "@/lib/format";
@@ -54,7 +55,7 @@ export default function FamilyScreen() {
   useEffect(() => {
     if (asked !== "review" || !hasReview) return;
     setPage("review");
-    router.setParams({ page: undefined });
+    clearParams({ page: undefined });
   }, [asked, hasReview, setPage]);
 
   const [q, setQ] = useState("");
