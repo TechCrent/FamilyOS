@@ -17,6 +17,7 @@ import { useTheme } from "@/design/theme";
 import { VaultPdf } from "@/modules/vault-pdf";
 import { addFile, measured, closeFile, describeFiles, formatBytes, forgetPicked, openFile, pageFolder, type PickedFile, type ServerFile, type Who } from "@/lib/vault/files";
 import type { FileMeta } from "@/lib/vault/core";
+import { useCamera } from "@/lib/keptPhoto";
 
 type Call = <T>(path: string, method?: string, body?: unknown) => Promise<T>;
 export type Described = { file: ServerFile; meta: FileMeta | null; thumb: string | null };
@@ -124,10 +125,13 @@ export function ItemFiles({
     }
   }
 
+  // Taken just before Android closed the app: it goes in as it would have, and the plain copy is removed.
+  const openCamera = useCamera(`vault:${vaultId}:${secretId}`, "your vault", (photo) => void upload(fromImages([photo as ImagePicker.ImagePickerAsset], true)), true);
+
   async function takePhoto() {
     const perm = await away(() => ImagePicker.requestCameraPermissionsAsync());
     if (!perm.granted) return setError("Allow the camera to take a photo for your vault.");
-    const r = await away(() => ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.85, exif: false }));
+    const r = await away(() => openCamera({ mediaTypes: ["images"], quality: 0.85, exif: false }));
     if (!r.canceled && r.assets?.length) await upload(fromImages(r.assets, true));
   }
 

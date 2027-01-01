@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.76.1] - 2027-01-01
+
+### Fixed
+
+**To update:** publish the family and Circle apps again.
+
+- A photo is no longer lost when Android closes the app while the camera is open. When the app starts again it says "Your photo was kept",
+  and one tap takes it back to the chat, record or vault it was for. Only the person who took it is asked, for one hour, and signing out
+  deletes it.
+
 ## [0.76.0] - 2027-01-01
 
 ### Added

@@ -12,6 +12,7 @@ import { MicButton, RecordingStrip, ReviewStrip, useRecorder, VoiceNotePlayer } 
 import { noteTouch } from "@/lib/touchActivity";
 import { errorText, fileUrl } from "@/lib/api";
 import { chatFilePath, fetchChatFile, shortHash, sizeText, uploadToChat, type ChatAttachment } from "@/lib/chatFiles";
+import { useCamera, type CameraPhoto } from "@/lib/keptPhoto";
 import { ChosenFile, FilePreview, type PreviewFile } from "@/design/FilePreview";
 import { ServerImage } from "@/design/ServerImage";
 import { Appear, Tap } from "@/design/Motion";
@@ -239,6 +240,9 @@ export default function ChatScreen() {
     }
   }
 
+  const fromCamera = (a: CameraPhoto) => ({ uri: a.uri, fileName: "Photo.jpg", mimeType: a.mimeType });
+  // A photo taken just before Android closed the app goes to its preview, as it would have.
+  const openCamera = useCamera(`chat:${id}`, chat?.title ? `the chat ${chat.title}` : "a chat", (photo) => openPreview([fromCamera(photo)]));
 
   /** The chosen files go one by one; each one sent leaves the list, so Send again sends only the rest. */
   async function sendFiles() {
@@ -277,8 +281,8 @@ export default function ChatScreen() {
       if (source === "camera") {
         const ok = await ImagePicker.requestCameraPermissionsAsync();
         if (!ok.granted) return toast("The camera isn't allowed. Allow it in the phone's settings.");
-        const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8, exif: false });
-        if (!r.canceled) openPreview(r.assets.map((a) => ({ uri: a.uri, fileName: "Photo.jpg", mimeType: a.mimeType })));
+        const r = await openCamera({ mediaTypes: ["images"], quality: 0.8, exif: false });
+        if (!r.canceled) openPreview(r.assets.map(fromCamera));
       } else if (source === "photo") {
         const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, exif: false, allowsMultipleSelection: true, selectionLimit: 10 });
         if (!r.canceled) openPreview(r.assets);
