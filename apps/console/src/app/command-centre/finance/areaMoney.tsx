@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
+import { useAmountsShown } from "@/lib/amountsShown";
 import { Button } from "@/components/ui/Button";
 import { askForm } from "@/components/ui/ask";
 import { formatDate } from "@/lib/format";
@@ -64,7 +65,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>(THIS_MONTH);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useAmountsShown();
   const router = useRouter();
   const base = `/area-money/${kind}/${id}`;
 

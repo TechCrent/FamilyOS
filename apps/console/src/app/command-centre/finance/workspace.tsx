@@ -31,6 +31,8 @@ import { askChange, askEdit, ChangesPanel } from "./changes";
 import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
+import { useAmountsShown } from "@/lib/amountsShown";
+import { hideAmount } from "@/lib/moneyPages";
 import { useClearInner } from "@/components/ui/ListDetail";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
@@ -257,15 +259,9 @@ function EyeToggle({ shown, onToggle }: { shown: boolean; onToggle: () => void }
   );
 }
 
-/** A hidden balance keeps its currency; the figure and sign become a fixed run of asterisks. */
-function hideAmount(v: string) {
-  const code = /[A-Z]{3}/.exec(v)?.[0];
-  return code ? `${code} *****` : "*****";
-}
-
 function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const m = d.month;
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useAmountsShown();
   const hide = (v: string) => (shown ? v : hideAmount(v));
   const net = Number(m.net);
   return (
@@ -366,6 +362,8 @@ function Stat({ label: l, value, tone }: { label: string; value: string; tone?: 
 // --- transactions ----------------------------------------------------------------------
 
 function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Act; safeAct: Act; base: string; startKind?: "income" | "expense" | null }) {
+  const [shown, setShown] = useAmountsShown();
+  const hide = (v: string) => (shown ? v : hideAmount(v));
   const [status, setStatus] = useState("");
   const [q, setQ] = useState("");
   const [appliedQ, setAppliedQ] = useState("");
@@ -503,6 +501,7 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
           {["settled", "expected", "awaiting", "reconciled", "disputed", "reversed", "cancelled"].map((s) => <option key={s} value={s}>{s === "settled" ? "happened" : s === "awaiting" ? "waiting for the keeper" : s}</option>)}
         </SearchSelect>
         <input aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, payee or TX-reference" style={{ flex: 1 }} />
+        <EyeToggle shown={shown} onToggle={() => setShown((v) => !v)} />
         <Button type="button" variant="quiet" size="small" onClick={() => { void exportCsv(base, d.name).then(setExportNote); }}>Export CSV</Button>
       </div>
       {exportNote ? <p role="alert">{exportNote}</p> : null}
@@ -520,8 +519,8 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
                 ) : null}
               </td>
               <td><Status tone={t.status === "awaiting" ? "warning" : statusTone(t.status)}>{t.status === "settled" ? "Happened" : t.status === "awaiting" ? `Waiting for ${t.waiting_for || "the keeper"}` : label(t.status)}</Status></td>
-              <td style={num} className={t.status === "expected" || t.status === "awaiting" ? "money-expected" : t.status === "reversed" || t.status === "cancelled" ? undefined : t.direction === "in" ? "money-in" : t.direction === "out" ? "money-out" : undefined}>
-                {t.direction === "in" ? "+" : t.direction === "out" ? "−" : ""}{fmt(t.amount, t.currency)}{t.to_amount && t.to_amount !== t.amount ? ` → ${fmt(t.to_amount)}` : ""}
+              <td style={num} className={!shown ? undefined : t.status === "expected" || t.status === "awaiting" ? "money-expected" : t.status === "reversed" || t.status === "cancelled" ? undefined : t.direction === "in" ? "money-in" : t.direction === "out" ? "money-out" : undefined}>
+                {hide(`${t.direction === "in" ? "+" : t.direction === "out" ? "−" : ""}${fmt(t.amount, t.currency)}`)}{shown && t.to_amount && t.to_amount !== t.amount ? ` → ${fmt(t.to_amount)}` : ""}
                 {t.status === "expected" ? <div className="small">Expected</div> : null}
               </td>
               <td style={{ whiteSpace: "nowrap" }}>

@@ -21,7 +21,10 @@ import { Status } from "@/components/ui/Status";
 import { Pager } from "@/components/ui/Pager";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { asPage, withPage, type Page } from "@/lib/paging";
-import { ctx, fmt, send, today, type Act } from "./lib";
+import { Eye, EyeOff } from "lucide-react";
+import { amountsAreShown, useAmountsShown } from "@/lib/amountsShown";
+import { hideAmount } from "@/lib/moneyPages";
+import { ctx, fmt as rawFmt, send, today, type Act } from "./lib";
 import { useOpenRecord } from "@/components/ui/ListDetail";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL } from "@/lib/crumbs";
@@ -29,6 +32,14 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Chart } from "@/components/charts/Chart";
 import { InvestorParts, readParts } from "./InvestorParts";
 import { BILL_TERMS, partsPayload, partsProblem, addDays, addMonths, daysBetween, billFigures, bondFigures, workingLine } from "./investmentFigures";
+
+// Every amount on this page follows the one eye: stars while hidden, and no + or colour that would give one away.
+// Each component below that draws amounts calls `useAmountsShown()` so it draws again when the eye is pressed.
+const fmt = (amount: string | number | null | undefined, currency = "") => {
+  const words = rawFmt(amount, currency);
+  return amountsAreShown() || words === "-" ? words : hideAmount(words);
+};
+const sign = (s: string) => (amountsAreShown() ? s : "");
 
 type Due = { date: string; what: "maturity" | "payout" | "lock_in"; amount: string | null };
 export type InvRow = {
@@ -146,7 +157,7 @@ export function timedWorking(v: FormValues, cur: string, bought: string | undefi
   const termDays = v.term === "other" ? numOf(v.term_other) : numOf(v.term);
   const years = numOf(v.term_years);
   const maturity = String(v.maturity_on || "") || (bondNow(v) ? (years ? addMonths(begins, years * 12) : "") : termDays > 0 ? addDays(begins, termDays) : "");
-  const show = (n: number | string) => fmt(n, cur);
+  const show = (n: number | string) => rawFmt(n, cur);
   const rate = numOf(v.return_value);
   if (!maturity || !String(v.return_value || "")) return { maturity, lines: [] as string[] };
   if (paysNow(v)) {
@@ -354,18 +365,20 @@ function frequencyWords(f: string | null | undefined): string {
 
 /** Green for money made, red for money lost, plain for none. */
 function toneOf(v: string | number | null | undefined): string {
+  if (!amountsAreShown()) return "";
   const n = Number(v || 0);
   return n > 0 ? "money-in" : n < 0 ? "money-out" : "";
 }
 
 function ProgressSummary({ p, currency, paysAsItGoes }: { p: Progress; currency: string; paysAsItGoes: boolean }) {
+  useAmountsShown();
   return (
     <div style={{ margin: "8px 0 12px" }}>
       <p style={{ margin: "0 0 6px" }}><strong>{p.words}</strong> <span className="muted">· {p.percent}%</span></p>
       <ProgressBar p={p} />
       <p className="small muted" style={{ margin: "6px 0 0" }}>
         {p.left}
-        {p.earned_so_far !== null ? <> · earned so far <span className="money-in">+{fmt(p.earned_so_far, currency)}</span></> : null}
+        {p.earned_so_far !== null ? <> · earned so far <span className="money-in">{sign("+")}{fmt(p.earned_so_far, currency)}</span></> : null}
         {p.maturity_amount !== null ? <> · pays <span className="money-in">{fmt(p.maturity_amount, currency)}</span> at maturity{paysAsItGoes ? " (interest is paid as it goes)" : " (principal and interest)"}</> : null}
         {p.next_interest ? ` · next interest ${formatDate(p.next_interest.date)}${p.next_interest.amount ? `, ${fmt(p.next_interest.amount, currency)}` : ""}` : ""}
       </p>
@@ -375,6 +388,7 @@ function ProgressSummary({ p, currency, paysAsItGoes }: { p: Progress; currency:
 
 /** A list of investments with page numbers; opens one in the panel below. */
 function Register({ rows, onOpen, showBook }: { rows: InvRow[]; onOpen: (id: string) => void; showBook?: boolean }) {
+  useAmountsShown();
   if (!rows.length) return <p className="empty-line">No investments here yet.</p>;
   return (
     <div className="ui-table-wrap">
@@ -423,6 +437,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
   const [notice, setNotice] = useState<string | null>(null);
   const [openChain, setOpenChain] = useState<string | null>(null);
   const platforms = usePlatforms();
+  const [eyeOn] = useAmountsShown();
   useCrumb(level, d?.name, onClose);
 
   const load = useCallback(async () => {
@@ -565,7 +580,7 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
 
   const st = d.standing;
   return (
-    <section ref={panel} className="investment-panel" aria-label={`Investment ${d.name}`} style={{ borderTop: "1px solid var(--line)", marginTop: 16, paddingTop: 12 }}>
+    <section ref={panel} className={eyeOn ? "investment-panel" : "investment-panel amounts-hidden"} aria-label={`Investment ${d.name}`} style={{ borderTop: "1px solid var(--line)", marginTop: 16, paddingTop: 12 }}>
       <div className="section-head">
         <h3>{d.name} <span className="muted small">{d.reference}</span></h3>
         <div className="cluster">
@@ -585,9 +600,9 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
         <div className="figure"><p className="figure-label">Put in</p><p className="figure-value num">{fmt(d.amount_invested, cur)}</p><p className="figure-note">since {formatDate(d.invested_on)}</p></div>
         <div className="figure"><p className="figure-label">Still in</p><p className="figure-value num">{fmt(d.capital, cur)}</p><p className="figure-note">{d.status_label}</p></div>
         <div className="figure"><p className="figure-label">Back so far</p><p className="figure-value num">{fmt(st ? Number(st.received) + Number(st.money_back) : null, cur)}</p>
-          <p className="figure-note">{st?.expected_so_far ? <><span className="money-in">+{fmt(st.expected_so_far, cur)}</span> return expected by now</> : "No expected figure"}</p></div>
+          <p className="figure-note">{st?.expected_so_far ? <><span className="money-in">{sign("+")}{fmt(st.expected_so_far, cur)}</span> return expected by now</> : "No expected figure"}</p></div>
         <div className="figure"><p className="figure-label">Worth</p><p className="figure-value num">{fmt(d.worth, cur)}</p>
-          <p className="figure-note">{d.value_on ? `valued ${formatDate(d.value_on)}${d.value_source ? `, ${d.value_source}` : ""}` : "at cost"}{Number(st?.unrealised || 0) ? <> · <span className={toneOf(st!.unrealised)}>{Number(st!.unrealised) > 0 ? "+" : "−"}{fmt(Math.abs(Number(st!.unrealised)), cur)}</span></> : null}</p></div>
+          <p className="figure-note">{d.value_on ? `valued ${formatDate(d.value_on)}${d.value_source ? `, ${d.value_source}` : ""}` : "at cost"}{Number(st?.unrealised || 0) ? <> · <span className={toneOf(st!.unrealised)}>{sign(Number(st!.unrealised) > 0 ? "+" : "−")}{fmt(Math.abs(Number(st!.unrealised)), cur)}</span></> : null}</p></div>
       </div>
       {d.progress ? <ProgressSummary p={d.progress} currency={cur} paysAsItGoes={d.kind !== "tbill" && Boolean(d.payout_frequency) && d.payout_frequency !== "once"} /> : null}
       {d.rate_check ? (
@@ -608,15 +623,15 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
         <dt>Book</dt><dd>{d.book}</dd>
         <dt>Paid from</dt><dd>{d.paid_from_outside ? "Outside the books" : d.paid_from}</dd>
         <dt>Who invested</dt><dd>{d.investors.length ? <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{d.investors.map((i) => (
-          <li key={i.person_id}>{i.name}{i.part ? ` put in ${fmt(i.part, cur)}` : ""}{i.percent ? ` (${i.percent}%)` : ""}{i.profit_part && d.figures ? <> · profit <span className="money-in">+{fmt(i.profit_part, cur)}</span></> : null}{i.back_part && d.figures ? <> · back <span className="money-in">{fmt(i.back_part, cur)}</span></> : null}</li>
+          <li key={i.person_id}>{i.name}{i.part ? ` put in ${fmt(i.part, cur)}` : ""}{i.percent ? ` (${i.percent}%)` : ""}{i.profit_part && d.figures ? <> · profit <span className="money-in">{sign("+")}{fmt(i.profit_part, cur)}</span></> : null}{i.back_part && d.figures ? <> · back <span className="money-in">{fmt(i.back_part, cur)}</span></> : null}</li>
         ))}</ul> : "Nobody tagged"}</dd>
         <dt>{d.return_heading || "Expected return"}</dt><dd>{d.return_label}{d.expected_total ? <> · <span className="money-in">{fmt(d.expected_total, cur)}</span> {d.kind === "bond" || d.payout_frequency && d.payout_frequency !== "once" && d.kind === "fixed_deposit" ? "back at maturity" : "expected back at the end (principal and interest)"}</> : null}</dd>
         {d.figures ? (
           <>
             <dt>Purchase and start</dt><dd>Bought {formatDate(d.invested_on)} · interest from {formatDate(d.figures.interest_start)}{d.start_on ? "" : " (the purchase date)"}{d.figures.term_days ? ` · ${d.figures.term_days} days` : ""}</dd>
             {d.face_value ? <><dt>Face value</dt><dd>{fmt(d.face_value, cur)}</dd></> : null}
-            {d.figures.total_interest ? <><dt>Interest in total</dt><dd><span className="money-in">+{fmt(d.figures.total_interest, cur)}</span>{d.figures.coupon ? <> · <span className="money-in">+{fmt(d.figures.coupon, cur)}</span> each time, {d.figures.payments} payments{d.figures.last_payment && d.figures.last_payment !== d.figures.coupon ? <>, the last <span className="money-in">+{fmt(d.figures.last_payment, cur)}</span></> : null}</> : null}</dd></> : null}
-            {d.figures.total_back ? <><dt>Total back</dt><dd><span className="money-in">{fmt(d.figures.total_back, cur)}</span> · <span className={Number(d.figures.gain) >= 0 ? "money-in" : "money-out"}>{Number(d.figures.gain) >= 0 ? "gain +" : "loss −"}{fmt(Math.abs(Number(d.figures.gain)), cur)}</span></dd></> : null}
+            {d.figures.total_interest ? <><dt>Interest in total</dt><dd><span className="money-in">{sign("+")}{fmt(d.figures.total_interest, cur)}</span>{d.figures.coupon ? <> · <span className="money-in">{sign("+")}{fmt(d.figures.coupon, cur)}</span> each time, {d.figures.payments} payments{d.figures.last_payment && d.figures.last_payment !== d.figures.coupon ? <>, the last <span className="money-in">{sign("+")}{fmt(d.figures.last_payment, cur)}</span></> : null}</> : null}</dd></> : null}
+            {d.figures.total_back ? <><dt>Total back</dt><dd><span className="money-in">{fmt(d.figures.total_back, cur)}</span> · <span className={amountsAreShown() ? (Number(d.figures.gain) >= 0 ? "money-in" : "money-out") : ""}>{amountsAreShown() ? (Number(d.figures.gain) >= 0 ? "gain +" : "loss −") : "result "}{fmt(Math.abs(Number(d.figures.gain)), cur)}</span></dd></> : null}
           </>
         ) : null}
         {d.rollover && d.rollover.kind !== "none" ? (
@@ -724,20 +739,27 @@ function addInvestment(book: Book, platforms: string[], after: (id: string) => v
 }
 
 /** The Investments tab of a book's workspace. */
+function AmountsEye({ shown, onToggle }: { shown: boolean; onToggle: () => void }) {
+  const I = shown ? Eye : EyeOff;
+  return <Button type="button" variant="quiet" size="small" aria-pressed={shown} onClick={onToggle}><I size={16} aria-hidden /> {shown ? "Hide amounts" : "Show amounts"}</Button>;
+}
+
 export function BookInvestments({ book, canManage, act, base }: { book: Book; canManage: boolean; act: Act; base: string }) {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("active");
   // The open investment is in the address (?investment=), so Back and Refresh keep to it.
   const [open, setOpen] = useOpenRecord("investment");
   const platforms = usePlatforms();
+  const [eyeBook, setEyeBook] = useAmountsShown();
   const path = `${base}/investments/?${new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}) }).toString()}`;
   const reg = usePagedRegister(path);
   const year = new Date().getFullYear();
   return (
-    <div>
+    <div className={eyeBook ? undefined : "amounts-hidden"}>
       <div className="section-head">
         <h3>Investments</h3>
         <div className="cluster">
+          <AmountsEye shown={eyeBook} onToggle={() => setEyeBook((v) => !v)} />
           <a className="ui-btn quiet small" href="#" onClick={(e) => { e.preventDefault(); void downloadTax(book.id, year); }}>Tax summary {year} (CSV)</a>
           {canManage ? <Button type="button" variant="secondary" size="small" onClick={() => addInvestment(book, platforms, (id) => { void act(async () => undefined, "Investment added"); reg.reload(); setOpen(id); })}>Add an investment</Button> : null}
         </div>
@@ -778,6 +800,7 @@ const SPREADS = [["kind", "Kind", "What kind of investment holds our money"], ["
 
 /** Where is our money: one donut with a switch between kind, place, person and book. Each currency on its own, never added together. */
 function WhereIsOurMoney({ analysis }: { analysis: Analysis }) {
+  const [eyeShown] = useAmountsShown();
   const codes = analysis.currencies.length ? analysis.currencies : [HOME_CURRENCY];
   const [by, setBy] = useState<(typeof SPREADS)[number][0]>("kind");
   const [code, setCode] = useState(codes[0]);
@@ -801,13 +824,15 @@ function WhereIsOurMoney({ analysis }: { analysis: Analysis }) {
         </div>
       </div>
       <p className="muted small">{meaning[2]}, in {shown}. What each is worth now, with its share of the {fmt(total, shown)} in total.{codes.length > 1 ? " Each currency is shown on its own." : ""}</p>
-      {rows.length && total > 0 ? <Chart chart="donut" unit="amount" title={`${meaning[1]}: where our ${shown} is`} rows={rows.map((r) => ({ label: r.label, value: Number(r.value) }))} /> : <p className="muted small">Nothing invested here yet.</p>}
+      {!eyeShown ? <p className="muted small">Show amounts to see this.</p> : rows.length && total > 0 ? <Chart chart="donut" unit="amount" title={`${meaning[1]}: where our ${shown} is`} rows={rows.map((r) => ({ label: r.label, value: Number(r.value) }))} /> : <p className="muted small">Nothing invested here yet.</p>}
     </section>
   );
 }
 
 /** Expected against what came in, month by month, with its figures. */
 function ExpectedChart({ rows, cur }: { rows: Analysis["by_month"]; cur: string }) {
+  const [eyeShown] = useAmountsShown();
+  if (!eyeShown) return <p className="muted small">Show amounts to see this.</p>;
   const within = rows.filter((m) => m.month >= monthsFromNow(-6) && m.month <= monthsFromNow(6));
   const label = (m: string) => new Date(`${m}-01T00:00:00`).toLocaleDateString("en-GB", { month: "short", year: "2-digit" });
   return (
@@ -821,6 +846,7 @@ function ExpectedChart({ rows, cur }: { rows: Analysis["by_month"]; cur: string 
 
 /** Every investment the console may see, across books (§8). */
 export function InvestmentsOverview({ books }: { books: Book[] }) {
+  const [eyeOn, setEyeOn] = useAmountsShown();
   const [filters, setFilters] = useState({ q: "", kind: "", status: "active", book: "", confirmation: "", from: "", to: "" });
   // The open investment lives in the address (?investment=), so a link or notice can open it.
   const urlParams = useSearchParams();
@@ -893,10 +919,11 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
   }
 
   return (
-    <div className="investments-overview">
+    <div className={eyeOn ? "investments-overview" : "investments-overview amounts-hidden"}>
       <div className="section-head">
         <h2>Investments</h2>
         <div className="cluster">
+          <AmountsEye shown={eyeOn} onToggle={() => setEyeOn((v) => !v)} />
           <Button type="button" size="small" variant="quiet" onClick={() => void exportCsv()}>Export the register (CSV)</Button>
           {books.length ? (
             <SearchSelect className="ui-input" aria-label="Add an investment to" value="" onChange={(e) => {

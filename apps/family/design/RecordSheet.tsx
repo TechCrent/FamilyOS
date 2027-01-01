@@ -6,11 +6,12 @@ import { ChangeAsk } from "./FinanceChanges";
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { FONT } from "./fonts";
+import { EyeButton, useHiddenAmounts } from "./HiddenAmounts";
 import { useTheme } from "./theme";
 import { Body, ErrorNote, Facts, Meta, PrimaryButton, SecondaryButton, Sheet, Skeleton, moneyColor } from "./ui";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDateTime, labelFor } from "@/lib/format";
-import { signedMoney, txTone, type Tx } from "@/lib/finance";
+import { maskFigures, signedMoney, txTone, type Tx } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 
 /** What can be corrected from here; loans and investments are corrected from their own pages. */
@@ -49,6 +50,7 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
 }) {
   const { call } = useSession();
   const { colors } = useTheme();
+  const eye = useHiddenAmounts();
   const [steps, setSteps] = useState<HistoryStep[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [correcting, setCorrecting] = useState(false);
@@ -67,7 +69,10 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
     <Sheet open title={tx.description || tx.kind_label} onClose={onClose}>
       {tx.amount !== null ? (
         <View style={{ marginBottom: 12 }}>
-          <Text style={{ color: tone === "move" ? colors.text : moneyColor(colors, tone), fontFamily: FONT.serif, fontSize: 25 }}>{signedMoney(tx)}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ color: !eye.shown ? colors["text-secondary"] : tone === "move" ? colors.text : moneyColor(colors, tone), fontFamily: FONT.serif, fontSize: 25 }}>{eye.mask(signedMoney(tx))}</Text>
+            <EyeButton shown={eye.shown} onToggle={eye.toggle} />
+          </View>
           <Meta>{waiting ? "Not counted until its keeper confirms it" : tone === "expected" ? "Expected: not counted until it arrives" : tone === "in" ? "Money in" : tone === "out" ? "Money out" : "Moved between accounts"}</Meta>
         </View>
       ) : (
@@ -98,7 +103,7 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
         </View>
       ) : null}
       <Text accessibilityRole="header" style={{ color: colors.text, fontFamily: FONT.bold, fontSize: 16, marginTop: 20, marginBottom: 10 }}>History</Text>
-      {error ? <ErrorNote message={error} /> : steps ? <History steps={steps} /> : <Skeleton rows={2} />}
+      {error ? <ErrorNote message={error} /> : steps ? <History steps={eye.shown ? steps : steps.map((s) => ({ ...s, summary: s.summary && maskFigures(s.summary, eye.mask) }))} /> : <Skeleton rows={2} />}
     </Sheet>
   );
 }

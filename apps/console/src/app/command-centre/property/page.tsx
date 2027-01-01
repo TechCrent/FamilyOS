@@ -20,7 +20,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PersonPicker } from "@/components/ui/PersonPicker";
 import { RecordList } from "@/components/ui/RecordList";
 import { Status } from "@/components/ui/Status";
-import { formatDate, formatDateTime, formatMoney, labelFor, priorityLabel, statusTone } from "@/lib/format";
+import { formatDate, formatDateTime, labelFor, priorityLabel, statusTone } from "@/lib/format";
 import { COUNTRIES, CURRENCIES, METER_UNITS, HOME_COUNTRY, HOME_CURRENCY } from "@/lib/choices";
 import { today } from "@/lib/dates";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -34,6 +34,7 @@ import { addEach, usePersonNames } from "@/lib/addMany";
 import { useRecordOpened } from "@/lib/navigation";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
+import { useMoneyEye } from "./propertyMoney";
 
 type Row = {
   id: string; public_id: string; name: string; property_type: string; status: string; status_label: string; ownership: string;
@@ -372,6 +373,8 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
     ...(p.events?.length ? [{ id: "history", label: "History" }] : []),
   ];
   const current = sections.some((item) => item.id === section) ? section : "record";
+  // One eye for the money on the Details and Encumbrances sections (the others have their own).
+  const money = useMoneyEye(current === "record" ? Boolean(p.maintenance_limit) : (p.encumbrances || []).some((e) => e.amount));
   // The tab joins the trail when it is not Details, or when something is open inside it.
   useCrumb(CRUMB_LEVEL.tab, sections.find((item) => item.id === current)?.label, () => setSection("record"), current !== "record" || INNER_PARAMS.some((x) => params.get(x)));
   // The address keeps the inner section, so older links still open the right one.
@@ -565,6 +568,7 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
 
       {current === "record" ? (
         <>
+          {money.eye ? <p className="cluster">{money.eye}</p> : null}
           {p.description ? <p className="prose">{p.description}</p> : null}
           <Facts
             items={[
@@ -574,7 +578,7 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
               ["Title reference", p.title_reference],
               ["Registered by", p.proposed_by],
               ["Registration", `${labelFor(p.review_status)}${p.review_note ? ` (${p.review_note})` : ""}`],
-              ["Maintenance limit", p.maintenance_limit ? formatMoney(p.maintenance_limit, p.currency) : null],
+              ["Maintenance limit", p.maintenance_limit ? money.show(p.maintenance_limit, p.currency) : null],
             ]}
           />
         </>
@@ -614,13 +618,15 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
       ) : null}
 
       {current === "encumbrances" ? (
+        <>
+        {money.eye ? <p className="cluster">{money.eye}</p> : null}
         <DetailSection title="Encumbrances" isEmpty={!p.encumbrances?.length} empty="No encumbrances recorded." action={can("view") && p.review_status === "approved" ? <Button type="button" size="small" variant="quiet" onClick={recordEncumbrance}>Record</Button> : null}>
           <ul className="plain-list">
             {(p.encumbrances || []).map((e) => (
               <li key={e.id}>
                 <span>
                   {e.kind_label}: {e.description}
-                  <span className="muted small block">{[e.holder_name, e.amount ? formatMoney(e.amount, e.currency) : null, e.recorded_by ? `Recorded by ${e.recorded_by}` : null, e.review_note].filter(Boolean).join(" · ")}</span>
+                  <span className="muted small block">{[e.holder_name, e.amount ? money.show(e.amount, e.currency) : null, e.recorded_by ? `Recorded by ${e.recorded_by}` : null, e.review_note].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="cluster">
                   <Status tone={statusTone(e.status)}>{labelFor(e.status)}</Status>
@@ -638,6 +644,7 @@ function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<unknown>,
             ))}
           </ul>
         </DetailSection>
+        </>
       ) : null}
 
       {current === "occupancy" ? (
@@ -714,6 +721,7 @@ type Post = (path: string, body?: object) => Promise<Detail>;
 type Act = (fn: () => Promise<unknown>, done?: string) => void;
 
 function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
+  const { show, eye } = useMoneyEye((p.tenancies || []).length > 0);
   const [fund, setFund] = useState({ entity_id: "", from_account_id: "" });
   const [entities, setEntities] = useState<{ id: string; name: string }[] | null>(null);
   const [accounts, setAccounts] = useState<{ id: string; name: string }[] | null>(null);
@@ -781,12 +789,13 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
           <span className="muted small">Requesting payment does not mark the charge paid.</span>
         </div>
       ) : null}
+      {eye ? <p className="cluster">{eye}</p> : null}
       {(p.tenancies || []).length ? (
         <div className="tenancies">
           {(p.tenancies || []).map((t) => (
             <article key={t.id} className="tenancy" aria-label={`Tenancy ${t.tenant_name}`}>
               <div className="section-head">
-                <h4 className="tenancy-name">{t.tenant_name} <span className="muted small">{formatMoney(t.rent_amount, t.currency)} {labelFor(t.frequency).toLowerCase()}</span></h4>
+                <h4 className="tenancy-name">{t.tenant_name} <span className="muted small">{show(t.rent_amount, t.currency)} {labelFor(t.frequency).toLowerCase()}</span></h4>
                 <span className="cluster">
                   <Status tone={statusTone(t.status)}>{labelFor(t.status)}</Status>
                   {tenants ? (
@@ -802,16 +811,16 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
                 </span>
               </div>
               <dl className="tenancy-figures">
-                <div><dt>Due so far</dt><dd className="num">{formatMoney(t.statement.due_to_date, t.currency)}</dd></div>
-                <div><dt>Paid (verified)</dt><dd className="num">{formatMoney(t.statement.paid_verified, t.currency)}</dd></div>
-                <div><dt>Arrears</dt><dd className="num">{formatMoney(t.statement.arrears, t.currency)}</dd></div>
-                {t.statement.awaiting_verification !== "0.00" ? <div><dt>Awaiting verification</dt><dd className="num">{formatMoney(t.statement.awaiting_verification, t.currency)}</dd></div> : null}
+                <div><dt>Due so far</dt><dd className="num">{show(t.statement.due_to_date, t.currency)}</dd></div>
+                <div><dt>Paid (verified)</dt><dd className="num">{show(t.statement.paid_verified, t.currency)}</dd></div>
+                <div><dt>Arrears</dt><dd className="num">{show(t.statement.arrears, t.currency)}</dd></div>
+                {t.statement.awaiting_verification !== "0.00" ? <div><dt>Awaiting verification</dt><dd className="num">{show(t.statement.awaiting_verification, t.currency)}</dd></div> : null}
               </dl>
               {(t.charges || []).length ? (
                 <ul className="plain-list">
                   {(allCharges[t.id] ? (t.charges || []) : (t.charges || []).slice(-3)).map((c) => (
                     <li key={c.id}>
-                      <span>Charge due {formatDate(c.due_on)} <span className="muted small">{formatMoney(c.amount, t.currency)}</span></span>
+                      <span>Charge due {formatDate(c.due_on)} <span className="muted small">{show(c.amount, t.currency)}</span></span>
                       <span className="cluster">
                         <Status tone={c.waived ? "neutral" : statusTone(c.status)}>{c.waived ? "Waived" : labelFor(c.status)}</Status>
                         {finance && !c.waived && c.status === "unpaid" ? (
@@ -832,7 +841,7 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
                 <ul className="plain-list">
                   {t.payments.map((pay) => (
                     <li key={pay.id}>
-                      <span>Payment {formatDate(pay.paid_on)} <span className="muted small">{formatMoney(pay.amount, t.currency)} · {labelFor(pay.kind)}{pay.reference ? ` · ${pay.reference}` : ""}{pay.recorded_by ? ` · by ${pay.recorded_by}` : ""}</span></span>
+                      <span>Payment {formatDate(pay.paid_on)} <span className="muted small">{show(pay.amount, t.currency)} · {labelFor(pay.kind)}{pay.reference ? ` · ${pay.reference}` : ""}{pay.recorded_by ? ` · by ${pay.recorded_by}` : ""}</span></span>
                       <span className="cluster">
                         <Status tone={statusTone(pay.status)}>{labelFor(pay.status)}</Status>
                         {(pay.allowed ? pay.allowed.includes("accept") : pay.status === "recorded" && pay.recorded_by !== getUsername()) ? <Button type="button" size="small" variant="quiet" onClick={() => act(() => post(`payments/${pay.id}/verify/`, { accept: true }), "Payment verified.")}>Verify</Button> : null}
@@ -850,6 +859,7 @@ function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post }) {
 }
 
 function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; can: (a: string) => boolean }) {
+  const { show, eye } = useMoneyEye(Boolean(p.maintenance_limit) || (p.maintenance || []).some((r) => r.estimated_cost || r.approved_cost || r.actual_cost));
   const manager = can("maintenance");
   const cur = p.currency || "";
   const me = getUsername();
@@ -877,8 +887,11 @@ function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; c
     <section aria-label="Maintenance">
       <h3>Maintenance</h3>
       <div className="section-head">
-        {p.maintenance_limit ? <p className="muted small">Managers approve up to {formatMoney(p.maintenance_limit, cur)}; above that needs the owner&apos;s authority.</p> : <span />}
-        {p.review_status === "approved" ? <Button type="button" variant="secondary" size="small" onClick={report}>Report a problem</Button> : null}
+        {p.maintenance_limit ? <p className="muted small">Managers approve up to {show(p.maintenance_limit, cur)}; above that needs the owner&apos;s authority.</p> : <span />}
+        <span className="cluster">
+          {eye}
+          {p.review_status === "approved" ? <Button type="button" variant="secondary" size="small" onClick={report}>Report a problem</Button> : null}
+        </span>
       </div>
       {(p.maintenance || []).length ? (
         <ul className="plain-list maint-list">
@@ -920,9 +933,9 @@ function Maintenance({ p, act, post, can }: { p: Detail; act: Act; post: Post; c
               },
             ] : [];
             const costs = [
-              r.estimated_cost ? `Estimate ${formatMoney(r.estimated_cost, r.currency)}` : null,
-              r.approved_cost ? `Approved ${formatMoney(r.approved_cost, r.currency)} by ${r.approved_by} (${r.approval_level})` : null,
-              r.actual_cost ? `Actual ${formatMoney(r.actual_cost, r.currency)}` : null,
+              r.estimated_cost ? `Estimate ${show(r.estimated_cost, r.currency)}` : null,
+              r.approved_cost ? `Approved ${show(r.approved_cost, r.currency)} by ${r.approved_by} (${r.approval_level})` : null,
+              r.actual_cost ? `Actual ${show(r.actual_cost, r.currency)}` : null,
             ].filter(Boolean);
             return (
               <li key={r.id} aria-label={`Maintenance ${r.reference}`}>
@@ -1056,6 +1069,7 @@ function Contractors({ p, act, can }: { p: Detail; act: Act; can: (a: string) =>
 }
 
 function Valuations({ p, act, post, can }: { p: Detail; act: Act; post: Post; can: (a: string) => boolean }) {
+  const { show, eye } = useMoneyEye((p.valuations || []).length > 0);
   function record() {
     moduleDialog(act, "Record a valuation", "Record valuation", [
       { name: "amount", label: "Amount", type: "money", required: true, min: 0, step: 0.01 },
@@ -1069,6 +1083,7 @@ function Valuations({ p, act, post, can }: { p: Detail; act: Act; post: Post; ca
     <section aria-label="Valuations">
       <h3>Valuations</h3>
       <ModuleHead note="A valuation is an opinion. It does not sell the property or change who owns it." action={can("edit") || can("finance") ? <Button type="button" variant="secondary" size="small" onClick={record}>Record a valuation</Button> : null} />
+      {eye ? <p className="cluster">{eye}</p> : null}
       {(p.valuations || []).length ? (
         <ul className="ledger">
           {(p.valuations || []).map((v) => (
@@ -1077,7 +1092,7 @@ function Valuations({ p, act, post, can }: { p: Detail; act: Act; post: Post; ca
                 <span className="ledger-title">{v.valued_by}</span>
                 <span className="ledger-meta">As of {formatDate(v.as_of)} · {v.basis}</span>
               </span>
-              <span className="ledger-amount num">{formatMoney(v.amount, v.currency)}</span>
+              <span className="ledger-amount num">{show(v.amount, v.currency)}</span>
               <span />
             </li>
           ))}

@@ -9,6 +9,7 @@ import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight } from "lucide-react-native
 import { Chips, LinkButton, Meta, PrimaryButton, Row, Rows, Segmented, Sheet, TextField } from "./ui";
 import { RecordSheet } from "./RecordSheet";
 import { ExpectedActions } from "./ExpectedMoney";
+import { EyeButton, useHiddenAmounts } from "./HiddenAmounts";
 import { PagedList } from "./PagedList";
 import { DateField } from "./DateField";
 import { SearchSelect } from "./SearchSelect";
@@ -36,15 +37,16 @@ const NONE: Filters = { direction: "", status: "", account: "", person: "", from
 
 /** One record as a row: signed, coloured, and its status when it isn't plain "happened". */
 export function TxRow({ t, onPress }: { t: Tx; onPress: () => void }) {
+  const { shown, mask } = useHiddenAmounts();
   return (
     <Row
       icon={TX_ICON[t.direction] || ArrowLeftRight}
       strong={false}
       title={t.description || t.kind_label}
       meta={[formatDate(t.date), t.category, t.counterparty || null, t.account].filter(Boolean).join(" · ")}
-      aside={t.amount === null ? undefined : signedMoney(t)}
-      asideTone={txTone(t)}
-      status={t.status !== "settled" && (t.status !== "expected" || t.amount === null) ? { label: t.status === "awaiting" ? "Waiting for the keeper" : labelFor(t.status), tone: t.status === "awaiting" ? "warning" : statusTone(t.status) } : null}
+      aside={t.amount === null ? undefined : mask(signedMoney(t))}
+      asideTone={shown ? txTone(t) : "move"}
+      status={t.status !== "settled" && (t.status !== "expected" || t.amount === null || !shown) ? { label: t.status === "awaiting" ? "Waiting for the keeper" : labelFor(t.status), tone: t.status === "awaiting" ? "warning" : statusTone(t.status) } : null}
       onPress={onPress}
     />
   );
@@ -52,6 +54,7 @@ export function TxRow({ t, onPress }: { t: Tx; onPress: () => void }) {
 
 export function FundRecords({ book, base, onChanged, refreshKey }: { book: Book; base: string; onChanged: () => void; refreshKey?: number }) {
   const { members } = useMemberNames();
+  const eye = useHiddenAmounts();
   const [q, setQ] = useState("");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<Filters>(NONE);
@@ -97,6 +100,7 @@ export function FundRecords({ book, base, onChanged, refreshKey }: { book: Book;
         <Meta style={{ flex: 1 }}>{count ? summary : "All records, newest first"}</Meta>
         {count ? <LinkButton label="Clear" onPress={() => setFilters(NONE)} /> : null}
         <LinkButton label={count ? `Filters (${count})` : "Filters"} onPress={() => { setDraft(filters); setChoosing(true); }} />
+        <EyeButton shown={eye.shown} onToggle={eye.toggle} />
       </View>
       <PagedList load={records} empty={count || search ? "Nothing matches. Try fewer filters." : "No records yet."}>
         {(rows) => (

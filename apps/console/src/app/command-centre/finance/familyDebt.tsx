@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { askConfirm, askForm } from "@/components/ui/ask";
 import { ActionMenu, type MenuAction } from "@/components/ui/ActionMenu";
+import { useAmountsShown } from "@/lib/amountsShown";
 import { Button } from "@/components/ui/Button";
 import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { LoadState } from "@/components/ui/LoadState";
@@ -125,7 +126,7 @@ export function FamilyDebtPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [open, setOpen] = useState<Debt | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useAmountsShown();
 
   const load = useCallback(async () => {
     try {
