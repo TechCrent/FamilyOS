@@ -8,7 +8,7 @@ celery[redis]>=5.5,<6
 redis>=6.1,<7
 python-dotenv>=1.0,<2
 Pillow>=13,<14
-gunicorn>=23.0,<24
+gunicorn>=27.0.1,<28
 cryptography>=50,<52
 # Passkeys for the family app on the web (ADR 0007).
 webauthn>=3.1,<4
