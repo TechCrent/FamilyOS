@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.16] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server.
+
+- Notices that ask someone to check or decide something now reach everyone who can, the console included: changes to people and the
+  family tree, contacts, trusted roles, education support, welfare, reported messages and help getting back into an account.
+- They no longer go to someone whose role has ended, to children, or to the same person under their other account.
+- A message reported in a private chat stays there: the console is told only about chats it can already see.
+
 ## [0.72.15] - 2027-01-01
 
 ### Security

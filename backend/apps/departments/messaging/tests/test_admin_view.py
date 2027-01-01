@@ -168,3 +168,19 @@ def test_a_group_admin_removes_a_message_and_the_author_is_told(setup, family_gr
     assert _client(kwame, family_group).post(f"/api/v1/messages/conversations/{family_chat.id}/messages/{other.id}/",
                                              {"action": "remove", "reason": "x"}, format="json").status_code == 403
     assert features.can_review(kwame, family_chat) is False
+
+
+@pytest.mark.django_db
+def test_a_report_in_a_private_chat_never_reaches_the_console(setup, family_group):
+    from apps.departments.messaging import features
+    from apps.platform.notifications.models import Notification
+
+    console, ama, family_chat, friends, direct = setup
+    kwame = UserAccount.objects.get(username="kwame")
+    for conv in (direct, friends, family_chat):
+        msg = Message.objects.filter(conversation=conv, author=ama).first()
+        features.report(account=kwame, conversation=conv, member=services.membership(account=kwame, conversation=conv), message=msg, reason="Unkind")
+    assert not features.can_review(console, direct) and not features.can_review(console, friends)
+    assert features.can_review(console, family_chat)
+    assert [r.message.conversation_id for r in features.visible_reports(account=console, family_group=family_group)] == [family_chat.id]
+    assert Notification.objects.filter(recipient=console, title__icontains="reported").count() == 1

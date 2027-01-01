@@ -737,13 +737,10 @@ def propose_responsibility(*, account, fg, data, parent=None) -> TrustedResponsi
 
 
 def _notify_perm(fg, actor, perm, title, body, exclude=None):
-    from apps.platform.authz.models import DirectPermissionGrant, RoleAssignment
+    from apps.platform.authz.audience import accounts_with_permission
 
-    accounts = {ra.account for ra in RoleAssignment.objects.filter(family_group=fg, is_archived=False, role__permissions__code=perm).select_related("account")}
-    accounts |= {g.account for g in DirectPermissionGrant.objects.filter(family_group=fg, is_archived=False, permission__code=perm).select_related("account")}
-    for a in accounts:
-        if a.id != getattr(actor, "id", None) and (exclude is None or a.id != exclude.id) and _perm(a, fg, perm):
-            _notify(a, fg, title, body)
+    for a in accounts_with_permission(fg, perm, exclude=[actor, exclude]):
+        _notify(a, fg, title, body)
 
 
 @transaction.atomic

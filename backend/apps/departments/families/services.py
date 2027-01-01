@@ -389,16 +389,11 @@ def _index_member(membership):
 
 
 def _notify_managers(fg, actor, title, body, perm=PERM_MANAGE, told=()):
-    from apps.platform.authz.models import DirectPermissionGrant, RoleAssignment
+    from apps.platform.authz.audience import accounts_with_permission
     from apps.platform.notifications.services import create_notification
 
-    accounts = set()
-    for ra in RoleAssignment.objects.filter(family_group=fg, is_archived=False, role__permissions__code=perm).select_related("account"):
-        accounts.add(ra.account)
-    for g in DirectPermissionGrant.objects.filter(family_group=fg, is_archived=False, permission__code=perm).select_related("account"):
-        accounts.add(g.account)
-    for acc in accounts:
-        if acc.id != getattr(actor, "id", None) and acc.id not in told and _perm(acc, fg, perm):
+    for acc in accounts_with_permission(fg, perm, exclude=[actor]):
+        if acc.id not in told:
             create_notification(recipient=acc, department="D02", title=title, body=body, family_group=fg,
                                 locked_preview="Family records update")
 
