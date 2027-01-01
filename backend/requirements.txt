@@ -37,4 +37,4 @@ ruff>=0.8,<1
 # Email through a provider's web API, for hosts that block SMTP (config/mail.py).
 django-anymail>=15,<16
 # DATABASE_URL, as most hosting platforms give it.
-dj-database-url>=2.2,<4
+dj-database-url>=3.2.0,<4
