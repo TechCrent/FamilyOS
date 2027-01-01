@@ -117,6 +117,15 @@ def locked_push(notification, app: str = "main") -> dict:
     return {"locked_title": push_name(notification, app), "locked_text": locked_words(notification)[:180]}
 
 
+def phone_words(notification, contact) -> tuple[str, str, dict]:
+    """(title, text, extra data) for one phone. An app that can't swap the words safely gets the few words it may always
+    show, and nothing to swap."""
+    locked = locked_push(notification, contact.app)
+    if locked and contact.app == "main" and CHANNEL_SET <= contact.channel_set < SWAPS_WORDS_SAFELY:
+        return locked["locked_title"], locked["locked_text"], {}
+    return (*push_content(notification, contact.app), locked)
+
+
 def _why(exc: Exception) -> str:
     """Why the email service refused, for the server log. Its own message can repeat the address, so only the status,
     its short code and whether it was our server's address it refused are kept."""
@@ -203,6 +212,9 @@ ANDROID_CHANNEL = {"main": "default", "familyai": "familyai-push"}
 # From 0.18.0 each kind has its own sound and its own switch in the phone's settings. An app that
 # hasn't said it made these gets the old one: Android drops a notice sent to a kind the app never made.
 CHANNEL_SET = 1
+# The family app and Circle say 2 once they can swap a notice's words safely. Those that say 1 (0.18.0 to 0.72.6) closed each
+# time a notice with lock-screen words arrived while the phone was open.
+SWAPS_WORDS_SAFELY = 2
 ANDROID_KINDS = {"D10": "familyos-messages", "D09": "familyos-tasks", "D08": "familyos-calendar"}
 
 

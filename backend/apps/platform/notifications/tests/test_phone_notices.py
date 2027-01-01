@@ -42,6 +42,19 @@ def test_a_locked_phone_is_given_only_the_plain_words(account):
     assert channels.locked_push(_message(account)) == {}
 
 
+def test_phones_whose_app_closes_on_words_to_swap_never_get_any(account):
+    """0.18.0 to 0.72.6 say they made set 1. Older apps ignore the extra words, and later ones swap them safely."""
+    n, swap = _message(account, group="Cousins"), {"locked_title": "FamilyOS", "locked_text": "New message"}
+    phone = lambda made, app="main": SimpleNamespace(channel_set=made, app=app)  # noqa: E731
+    assert channels.phone_words(n, phone(1)) == ("FamilyOS", "New message", {})
+    for fine in (phone(0), phone(2)):
+        assert channels.phone_words(n, fine) == ("Ama", "New message in Cousins", swap)
+    assert channels.phone_words(n, phone(1, "familyai"))[2]["locked_text"] == "New message"
+    NotificationPreference.objects.update_or_create(account=account, defaults={"lock_screen_details": True})
+    title, text, extra = channels.phone_words(n, phone(1))
+    assert "Ama" in title + text and extra == {}
+
+
 @pytest.mark.parametrize(("department", "title", "preview", "said"), [
     ("D09", "Task assigned to you: Pick up Esi's HIV results", "A task was assigned to you", "You've been given a task"),
     ("D13", "New sign-in to your account", "Security update", "There was a new sign-in to your account"),
