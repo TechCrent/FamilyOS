@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.23] - 2027-01-01
+
+### Changed
+
+**To update:** update the server. If you use `deploy/backup.sh`, take the new one.
+
+- Backups leave out the phone app files you publish. They took most of the room, and every new version made a new copy of all your
+  files. After a restore, publish them again under **Operations → Phone apps**.
+
 ## [0.72.22] - 2027-01-01
 
 ### Fixed
