@@ -20,7 +20,7 @@ anthropic>=2.17,<3
 # with the Claude adapter's parity tests run each time.
 pydantic-ai-slim[anthropic]==2.83.0
 # The other providers' shared interface (stage 8). Imported only when the console gives one of them a job.
-openai>=3.67,<4
+openai>=3.76.1,<4
 # PDF exports (A9, X.3).
 reportlab>=4.2,<5
 # PDF previews: the first page drawn as an image, never stored.
