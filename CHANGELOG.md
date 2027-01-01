@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.9] - 2027-01-01
+
+### Fixed
+
+**To update:** build and publish the FamilyAI app again.
+
+- FamilyAI no longer closes when its floating panel was put away just as the app locked or was unlinked.
+  Not tried on a phone yet.
+
 ## [0.72.8] - 2027-01-01
 
 ### Fixed
