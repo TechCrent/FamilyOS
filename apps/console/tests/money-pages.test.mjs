@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blurHides, isMoneyPath } from "../src/lib/moneyPages.ts";
+import { blurHides, hidesLater, isMoneyPath, maskFigures, PICKER_MS } from "../src/lib/moneyPages.ts";
 
 test("money pages are the six sections and what is under them", () => {
   for (const p of ["finance", "deals", "business", "property", "stays", "workers"]) {
@@ -20,4 +20,15 @@ test("focus going into a frame or a picker input does not hide, anything else do
   assert.equal(blurHides({ tagName: "INPUT", type: "text" }), true);
   assert.equal(blurHides({ tagName: "BODY" }), true);
   assert.equal(blurHides(null), true);
+});
+
+test("a frame hides them once the window itself is left, a picker after a minute", () => {
+  assert.equal(hidesLater({ inFrame: true, windowFocused: true, awayMs: 600_000 }), false);
+  assert.equal(hidesLater({ inFrame: true, windowFocused: false, awayMs: 2000 }), true);
+  assert.equal(hidesLater({ inFrame: false, windowFocused: false, awayMs: 2000 }), false);
+  assert.equal(hidesLater({ inFrame: false, windowFocused: false, awayMs: PICKER_MS }), true);
+});
+
+test("amounts inside a sentence are hidden, a rate is not", () => {
+  assert.equal(maskFigures("LN-1: repaid GHS 1,500.00 (interest 449.75) at 24.00%"), "LN-1: repaid GHS ***** (interest *****) at 24.00%");
 });

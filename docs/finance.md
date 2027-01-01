@@ -129,6 +129,9 @@ Debts are for family members aged 18 and over. Nothing about these debts is writ
   itself, because the rate has usually changed.
 - When several people invest together, each has a **part**, as an amount or a percentage. The parts must add up to the whole.
 
+The top of the Investments page adds up the investments listed under it: what is still invested and how it splits by kind, what that is
+worth now, what came back, what was gained, and the next date. Each currency stands on its own.
+
 These figures are for your records. They aren't advice about what to invest in.
 
 ## Delete and correct

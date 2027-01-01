@@ -32,7 +32,7 @@ import { TabStrip } from "@/components/ui/TabStrip";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
 import { useAmountsShown } from "@/lib/amountsShown";
-import { hideAmount } from "@/lib/moneyPages";
+import { hideAmount, maskFigures } from "@/lib/moneyPages";
 import { useClearInner } from "@/components/ui/ListDetail";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
@@ -1379,6 +1379,7 @@ type Period = { id: string; label: string; status: string; starts_on: string; hi
 type Event = { at: string; actor: string | null; summary: string };
 
 function Settings({ d, act, base }: { d: Detail; act: Act; base: string }) {
+  const [shown] = useAmountsShown();
   const personName = usePersonNames("username");
   const [grants, reloadGrants] = useData<{ can_manage: boolean; grants: Grant[] }>(`${base}/grants/`, { can_manage: false, grants: [] });
   const [periods, reloadPeriods] = useData<Period[]>(`${base}/periods/`, []);
@@ -1463,7 +1464,7 @@ function Settings({ d, act, base }: { d: Detail; act: Act; base: string }) {
       <details className="history">
         <summary>History</summary>
         <ol className="timeline">
-          {events.map((e, i) => <li key={i} className="timeline-item"><span className="muted small">{formatDateTime(e.at)} · {e.actor}</span><span className="block">{e.summary}</span></li>)}
+          {events.map((e, i) => <li key={i} className="timeline-item"><span className="muted small">{formatDateTime(e.at)} · {e.actor}</span><span className="block">{shown ? e.summary : maskFigures(e.summary)}</span></li>)}
         </ol>
       </details>
     </div>

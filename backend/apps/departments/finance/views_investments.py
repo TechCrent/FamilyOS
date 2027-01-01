@@ -17,7 +17,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from apps.platform.common.paging import paged
 
 from . import investments as inv_s
-from . import services
+from . import services, totals
 from .models import Investment
 
 
@@ -83,6 +83,20 @@ class InvestmentRegisterView(APIView):
     def get(self, request):
         family = resolve_family_group(request)
         return _rows(request, _filtered(request, inv_s.visible_investments(request.user, family)))
+
+
+class InvestmentSummaryView(APIView):
+    """The figures at the top of the Investments page, for the same investments as its list: all you may see, or with ?mine=1
+    only the ones you're tagged on. "all" and "yours" say how many each list has."""
+
+    def get(self, request):
+        family = resolve_family_group(request)
+        services._member(request.user, family)
+        everything = _filtered(request, inv_s.visible_investments(request.user, family))
+        yours = _filtered(request, inv_s.tagged_investments(request.user, family))
+        rows = yours if request.query_params.get("mine") else everything
+        return Response({**totals.investment_summary(request.user, family, rows.prefetch_related("activity")),
+                         "all": everything.count(), "yours": yours.count()})
 
 
 class InvestmentAnalysisView(APIView):

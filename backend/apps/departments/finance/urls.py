@@ -81,6 +81,7 @@ urlpatterns = [
     path("investments/", vi.InvestmentRegisterView.as_view()),
     path("investments/mine/", vi.MyInvestmentsView.as_view()),
     path("investments/analysis/", vi.InvestmentAnalysisView.as_view()),
+    path("investments/summary/", vi.InvestmentSummaryView.as_view()),
     path("investments/dates/", vi.InvestmentDatesView.as_view()),
     path("investments/platforms/", vi.PlatformsView.as_view()),
     path("investments/export.csv", vi.RegisterExportView.as_view()),
