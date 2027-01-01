@@ -101,11 +101,13 @@ def payments_to_send(account, family_group) -> list[dict]:
     rows = PaymentRequest.objects.filter(status__in=(P.APPROVED, P.INITIATED), entity_id__in=funds, entity__family_group=family_group,
                                          entity__is_archived=False).exclude(kind=PaymentRequest.Kind.MEMBER_REQUEST).select_related(
         "entity", "from_account__keeper", "from_account__parent", "prepared_by").prefetch_related("approvals__approver")[:100]
+    from .private_names import scrub
+
     out = []
     for p in rows:
         acts = allowed_actions(account, p)
         if "initiate" in acts or "settle" in acts:
             out.append({"id": str(p.id), "entity_id": str(p.entity_id), "fund": p.entity.name, "reference": p.reference, "status": p.status,
-                        "amount": str(p.amount), "currency": p.currency, "payee": p.payee, "description": p.description,
+                        "amount": str(p.amount), "currency": p.currency, "payee": scrub(p.payee, account, family_group), "description": scrub(p.description, account, family_group),
                         "from_account": p.from_account.name, "actions": acts})
     return out

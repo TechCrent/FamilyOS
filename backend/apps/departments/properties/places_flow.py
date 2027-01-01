@@ -228,6 +228,8 @@ def _to_family(request, outcome, decided_by, note):
     p = _property(request)
     if p is None or p.ownership != Property.Ownership.INDIVIDUAL:
         raise ValidationPlatformError("It is not a private property of one person any more.")
+    if place_ownership.stops_family(p):
+        raise ValidationPlatformError("Its owner has something to settle about its money first.")  # not what: it may be about another private place
     p.ownership = Property.Ownership.COLLECTIVE
     p.save(update_fields=["ownership", "updated_at"])
     place_ownership.make_family(p, decided_by)

@@ -117,17 +117,17 @@ def test_a_book_belongs_to_one_place_and_changing_or_removing_needs_a_reason(fam
     bs.add_member(account=p["kofi"], business=shop, member=p["admin"], role="administrator")
     fund = fin.create_financial_entity(account=p["admin"], family_group=family_group, name="Family fund", entity_type="family_fund")
     am.set_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, entity_id=fund.id)
-    with pytest.raises(ValidationPlatformError, match="already used"):
-        am.set_book(actor=p["admin"], family=family_group, kind="business", area_id=shop.id, entity_id=fund.id)
-    assert fund.id not in [b["id"] for b in am.books_to_use(p["admin"], family_group)] and \
-        str(fund.id) not in [b["id"] for b in am.books_to_use(p["admin"], family_group)]
+    # stage 3: several places may share one book (the old "already used" refusal is gone); the list says how many use it
+    am.set_book(actor=p["admin"], family=family_group, kind="business", area_id=shop.id, entity_id=fund.id)
+    assert {b["id"]: b["used_by_places"] for b in am.books_to_use(p["admin"], family_group)}[str(fund.id)] == 2
+    am.remove_book(actor=p["admin"], family=family_group, kind="business", area_id=shop.id, reason="Not its book")
     second = fin.create_financial_entity(account=p["admin"], family_group=family_group, name="Second", entity_type="family_fund")
     with pytest.raises(ValidationPlatformError, match="why"):
         am.set_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, entity_id=second.id)
     am.set_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, entity_id=second.id, reason="Moved banks")
     house.refresh_from_db()
     assert house.finance_entity_id == second.id
-    assert str(fund.id) in [b["id"] for b in am.books_to_use(p["admin"], family_group)]  # freed, records and all
+    assert {b["id"]: b["used_by_places"] for b in am.books_to_use(p["admin"], family_group)}[str(fund.id)] == 0  # freed, records and all
     with pytest.raises(ValidationPlatformError, match="why"):
         am.remove_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, reason=" ")
     am.remove_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, reason="Sold")
@@ -168,7 +168,8 @@ def test_seeing_the_house_shows_nothing_of_its_book_and_seeing_the_book_opens_no
     assert kofi.get(f"/api/v1/finance/area-money/property/{house.id}/").status_code in (403, 404)
     # nana reads the book; as a family member he may see the house's registry basics (its name), nothing more
     of_book = nana.get(f"/api/v1/finance/area-money/book/{book.id}/").json()
-    assert of_book == {"linked": True, "kind": "property", "id": str(house.id), "name": "East Legon House"}
+    old_phone_keys = {"linked": True, "kind": "property", "id": str(house.id), "name": "East Legon House"}
+    assert old_phone_keys.items() <= of_book.items() and of_book["places"] == [{"kind": "property", "id": str(house.id), "name": "East Legon House"}]  # `places` is new
     assert nana.get(f"/api/v1/finance/area-money/property/{house.id}/").status_code in (403, 404)
     # esi may see the house, so from the book's side she is told which; she can't see the book at all
     assert esi.get(f"/api/v1/finance/area-money/book/{book.id}/").status_code in (403, 404)
@@ -474,11 +475,12 @@ def test_a_business_owned_house_shows_only_its_own_money_in_the_businesss_book(f
 
 
 @pytest.mark.django_db
-def test_a_book_used_by_a_business_and_its_property_is_grouped_with_the_business(family_group, w):
+def test_a_book_used_by_one_place_is_grouped_with_it_and_by_several_it_is_a_fund(family_group, w):
     p, house = w
     shop, book, _ = _shop_with_house(p, family_group, house)
-    type(house).objects.filter(pk=house.pk).update(finance_entity_id=book.id)  # as if the property named the same book
-    assert am.group_of(book) == "businesses"
+    assert am.group_of(book) == "businesses"  # the property only follows its business's book: one place uses it
+    type(house).objects.filter(pk=house.pk).update(finance_entity_id=book.id)  # now the property names the same book: stage 3, two places
+    assert am.group_of(book) == "funds"
 
 
 @pytest.mark.django_db
@@ -570,7 +572,8 @@ def test_the_endpoints_carry_the_same_rules(family_group, w, urls):
     assert esi.post(url, {"account_id": str(bank.id)}, format="json").status_code == 403
     assert admin.post(url, {"account_id": str(bank.id)}, format="json").status_code == 201
     assert admin.post(url, {"account_id": str(bank.id)}, format="json").status_code == 400
-    assert admin.get("/api/v1/finance/area-money/books-to-use/").json() == {"books": []}
+    listed = admin.get("/api/v1/finance/area-money/books-to-use/").json()["books"]  # a book in use may now be shared, so it is still offered
+    assert [(b["id"], b["used_by_places"]) for b in listed] == [(str(book.id), 1)]
     sec = admin.get(f"/api/v1/finance/area-money/property/{house.id}/").json()
     assert sec["figures"]["currencies"][0]["in"] == "1500.00" and sec["recent"][0]["source"] == "rent"
     history = admin.get("/api/v1/finance/history/?group=properties&period=all").json()

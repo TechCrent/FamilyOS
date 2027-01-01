@@ -18,7 +18,7 @@ from apps.platform.common.paging import paged, wants_page
 from apps.platform.authz.authority import is_minor
 from apps.platform.identity.models import Person, UserAccount
 
-from . import history_investments, keepers, ledger, payment_rules, services
+from . import history_investments, keepers, ledger, marks_api, payment_rules, services
 from .models import (
     AccountHandover,
     AccountingPeriod,
@@ -196,7 +196,7 @@ def tx_dict(t, viewer=None) -> dict:
             "description": scrub(t.description, viewer, t.entity.family_group), "account": keepers.place_label(t.account), "account_id": str(t.account_id),
             "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
             "to_amount": str(t.to_amount) if t.to_amount is not None else None,
-            "category": t.category.name if t.category_id else None, "counterparty": t.counterparty,
+            "category": t.category.name if t.category_id else None, "counterparty": scrub(t.counterparty, viewer, t.entity.family_group),
             "external_reference": t.external_reference, "journal": t.journal.reference if t.journal_id else None,
             "status_reason": t.status_reason, "created_by": t.created_by.username if t.created_by_id else None,
             "workflow": t.source_type in ("payment", "loan"),
@@ -220,7 +220,7 @@ def _name(account):
 
 def payment_dict(p, user) -> dict:
     return {"id": str(p.id), "reference": p.reference, "kind": p.kind, "status": p.status, "amount": str(p.amount),
-            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "payee": p.payee,
+            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "payee": _scrub(p.payee, user, p.entity.family_group),
             "description": _scrub(p.description, user, p.entity.family_group),
             "category": p.category.name if p.category_id else None, "required_approvals": p.required_approvals,
             "approvals": [{"approver": a.approver.username, "decision": a.decision, "reason": a.reason, "at": a.created_at}
@@ -232,7 +232,7 @@ def payment_dict(p, user) -> dict:
 
 
 def loan_dict(ln, detail=False, account=None) -> dict:
-    data = {"id": str(ln.id), "reference": ln.reference, "direction": ln.direction, "counterparty": ln.counterparty,
+    data = {"id": str(ln.id), "reference": ln.reference, "direction": ln.direction, "counterparty": _scrub(ln.counterparty, account, ln.entity.family_group),
             "principal": str(ln.principal), "currency": ln.currency, "annual_interest_rate": str(ln.annual_interest_rate),
             "term_months": ln.term_months, "first_due_on": str(ln.first_due_on) if ln.first_due_on else None,
             "repay_by": str(ln.repay_by) if ln.repay_by else None, "from_request": ln.request_id is not None,
@@ -403,7 +403,9 @@ class TransactionListView(APIView):
         if p.get("to"):
             qs = qs.filter(date__lte=_date(p["to"]))
         if p.get("q"):
-            qs = qs.filter(Q(description__icontains=p["q"]) | Q(counterparty__icontains=p["q"]) | Q(reference__iexact=p["q"]))
+            from .private_names import search_filter
+
+            qs = search_filter(qs, p["q"], request.user, entity.family_group) | qs.filter(reference__iexact=p["q"])
         # All records (phase 5): in or out, one month, one person, and paging as you scroll.
         if p.get("direction"):
             qs = qs.filter(services.direction_q(p["direction"], entity))
@@ -423,11 +425,16 @@ class TransactionListView(APIView):
                 qs = qs.filter(services.person_q(who, entity.family_group))
         qs = qs.order_by("-date", "-created_at", "-reference", "-id")
 
+        shown_marks: dict = {}
+
         def row(t):
-            r = {**tx_dict(t, request.user), "actions": services.tx_actions(request.user, t)}
+            if str(t.id) not in shown_marks:  # one page (at most 50), a record at a time
+                shown_marks.update(marks_api.rows_by_id("transaction", [t.id], request.user))
+            r = {**tx_dict(t, request.user), "actions": services.tx_actions(request.user, t), "marks": shown_marks[str(t.id)]}
             if access.minor:
                 _redact([r], *TX_MONEY)
                 r["revisions"] = []
+                r["marks"] = []
             return r
 
         # Page numbers: ?page=N gives one page and the totals.
@@ -438,7 +445,9 @@ class TransactionListView(APIView):
             offset = max(0, int(p.get("offset") or 0))
         except ValueError as exc:
             raise ValidationPlatformError("limit and offset must be whole numbers.") from exc
-        return Response([row(t) for t in qs[offset:offset + limit]])
+        page_rows = list(qs[offset:offset + limit])
+        shown_marks.update(marks_api.rows_by_id("transaction", [t.id for t in page_rows], request.user))  # all at once
+        return Response([row(t) for t in page_rows])
 
     def post(self, request, entity_id):
         _, entity, _ = _ctx(request, entity_id, "view")  # keepers record in their own accounts (services)
@@ -450,8 +459,9 @@ class TransactionListView(APIView):
             external_reference=d.get("external_reference") or "", status=d.get("status") or Transaction.Status.SETTLED,
             exchange_rate=d.get("exchange_rate"), to_exchange_rate=d.get("to_exchange_rate"),
             document_id=d.get("document_id") or None, allow_duplicate=bool(d.get("allow_duplicate")),
+            marks_rows=marks_api.parse(d.get("marks")),
         )
-        return Response(tx_dict(tx, request.user), status=status.HTTP_201_CREATED)
+        return Response(marks_api.add_marks(tx_dict(tx, request.user), tx, request.user), status=status.HTTP_201_CREATED)
 
 
 class TransactionActionView(APIView):
@@ -469,7 +479,7 @@ class TransactionActionView(APIView):
         else:
             tx = services.change_transaction(actor=request.user, tx=tx, action=action, reason=d.get("reason") or "",
                                              date=d.get("date"))
-        return Response({**tx_dict(tx, request.user), "actions": services.tx_actions(request.user, tx)})
+        return Response(marks_api.add_marks({**tx_dict(tx, request.user), "actions": services.tx_actions(request.user, tx)}, tx, request.user))
 
 
 class TransactionHistoryView(APIView):
@@ -1073,7 +1083,7 @@ class DueActionView(APIView):
                                   date=d.get("date"), external_reference=d.get("external_reference") or "")
             if not isinstance(done, Transaction):  # it waits for that account's keeper
                 return Response(notice_dict(done), status=status.HTTP_201_CREATED)
-            return Response(tx_dict(done, request.user), status=status.HTTP_201_CREATED)
+            return Response(marks_api.add_marks(tx_dict(done, request.user), done, request.user), status=status.HTTP_201_CREATED)
         if due.contributor_id != request.user.person_id and not services.access_of(request.user, due.plan.entity).view:
             raise PermissionDeniedError("Not found, or you don't have access to it.")
         due = services.change_due(actor=request.user, due=due, action=action, reason=d.get("reason") or "")
@@ -1125,7 +1135,9 @@ class PaymentListView(APIView):
             "from_account__parent", "category", "prepared_by", "executed_by").prefetch_related("approvals__approver")
         if request.query_params.get("status"):
             qs = qs.filter(status=request.query_params["status"])
-        rows = [payment_dict(p, request.user) for p in qs[:300]]
+        pays = list(qs[:300])
+        shown = marks_api.rows_by_id("payment_request", [p.id for p in pays], request.user)
+        rows = [{**payment_dict(p, request.user), "marks": [] if access.minor else shown[str(p.id)]} for p in pays]
         return Response(_redact(rows, "amount", "from_account") if access.minor else rows)
 
     def post(self, request, entity_id):
@@ -1135,8 +1147,9 @@ class PaymentListView(APIView):
             actor=request.user, entity=entity, kind=d.get("kind") or "vendor", amount=d.get("amount"),
             from_account_id=d.get("from_account_id"), payee=d.get("payee") or "", description=d.get("description") or "",
             category_id=d.get("category_id"), payee_person=_person(family, d["payee_person_id"]) if d.get("payee_person_id") else None,
+            marks_rows=marks_api.parse(d.get("marks")),
         )
-        return Response(payment_dict(pay, request.user), status=status.HTTP_201_CREATED)
+        return Response(marks_api.add_marks(payment_dict(pay, request.user), pay, request.user), status=status.HTTP_201_CREATED)
 
 
 class PaymentActionView(APIView):
@@ -1151,7 +1164,7 @@ class PaymentActionView(APIView):
         else:
             pay = services.change_payment(actor=request.user, payment=pay, action=action, reason=d.get("reason") or "",
                                           provider_reference=d.get("provider_reference") or "", date=d.get("date"))
-        return Response(payment_dict(pay, request.user))
+        return Response(marks_api.add_marks(payment_dict(pay, request.user), pay, request.user))
 
 
 # --- money requests (phase 2) ----------------------------------------------------------------------
@@ -1197,8 +1210,9 @@ class ClaimListView(APIView):
 
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id, "view")
-        rows = [services.claim_dict(c) for c in entity.expense_claims.select_related(
-            "claimant", "category", "entity", "payment", "possible_duplicate_of")[:300]]
+        claims = list(entity.expense_claims.select_related("claimant", "category", "entity", "payment", "possible_duplicate_of")[:300])
+        shown = marks_api.rows_by_id("expense_claim", [c.id for c in claims], request.user)
+        rows = [{**services.claim_dict(c, request.user), "marks": [] if access.minor else shown[str(c.id)]} for c in claims]
         return Response(_redact(rows, "amount", "approved_amount") if access.minor else rows)
 
     def post(self, request, entity_id):
@@ -1209,8 +1223,8 @@ class ClaimListView(APIView):
         d = _data(request)
         claim = services.submit_claim(actor=request.user, entity=entity, category_id=d.get("category_id"), amount=d.get("amount"),
                                       spent_on=d.get("spent_on"), description=d.get("description") or "",
-                                      receipt_document_id=d.get("receipt_document_id") or None)
-        return Response(services.claim_dict(claim), status=status.HTTP_201_CREATED)
+                                      receipt_document_id=d.get("receipt_document_id") or None, marks_rows=marks_api.parse(d.get("marks")))
+        return Response(marks_api.add_marks(services.claim_dict(claim, request.user), claim, request.user), status=status.HTTP_201_CREATED)
 
 
 class ClaimActionView(APIView):
@@ -1226,7 +1240,7 @@ class ClaimActionView(APIView):
                 raise PermissionDeniedError("Not found, or you don't have access to it.")
             claim = services.review_claim(actor=request.user, claim=claim, decision=action, reason=d.get("reason") or "",
                                           approved_amount=d.get("approved_amount"), pay_from_account_id=d.get("pay_from_account_id"))
-        return Response(services.claim_dict(claim))
+        return Response(marks_api.add_marks(services.claim_dict(claim, request.user), claim, request.user))
 
 
 # --- loans ----------------------------------------------------------------------------------------
@@ -1350,7 +1364,8 @@ class TransactionExportView(APIView):
             count += 1
             writer.writerow([t.reference, t.date, t.kind, t.status, t.amount, t.currency, t.exchange_rate, t.account.name,
                              t.to_account.name if t.to_account_id else "", t.to_amount or "", t.category.name if t.category_id else "",
-                             _csv_safe(t.description), _csv_safe(t.counterparty), _csv_safe(t.external_reference),
+                             _csv_safe(_scrub(t.description, request.user, entity.family_group)),
+                             _csv_safe(_scrub(t.counterparty, request.user, entity.family_group)), _csv_safe(t.external_reference),
                              t.journal.reference if t.journal_id else ""])
         record_audit(department="D07", action="finance.exported", summary=f"Exported {count} transactions of {entity.name}",
                      actor=request.user, family_group=entity.family_group, object_type="FinancialEntity", object_id=str(entity.id))
@@ -1461,7 +1476,9 @@ class AllHistoryView(APIView):
         if p.get("mine") in ("1", "true", "yes"):
             qs = qs.filter(periods.to_or_from_q(request.user, family))
         if p.get("q"):
-            qs = qs.filter(Q(description__icontains=p["q"]) | Q(counterparty__icontains=p["q"]) | Q(reference__iexact=p["q"]))
+            from .private_names import search_filter
+
+            qs = search_filter(qs, p["q"], request.user, family) | qs.filter(reference__iexact=p["q"])
         if p.get("kind"):
             qs = qs.filter(kind=p["kind"])
         # Investments: ?investments=1 also lists the events that have no transaction (paid from outside the books, roll-overs,
@@ -1477,7 +1494,7 @@ class AllHistoryView(APIView):
             r = {"id": str(t.id), "reference": t.reference, "date": str(t.date), "direction": tx_direction(t), "amount": str(t.amount),
                  "currency": t.currency, "fund": t.entity.name, "fund_id": str(t.entity_id), "account": keepers.place_label(t.account),
                  "account_id": str(t.account_id), "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
-                 "kind_label": t.get_kind_display(), "status": t.status, "description": t.description,
+                 "kind_label": t.get_kind_display(), "status": t.status, "description": _scrub(t.description, request.user, family),
                  "category": t.category.name if t.category_id else None, **history_investments.investment_fields(t)}
             if t.entity_id in minors:
                 r["amount"] = None

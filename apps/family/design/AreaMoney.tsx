@@ -13,6 +13,7 @@ import { PeriodFilter, periodQuery, type PeriodValue } from "./MoneyFilters";
 import { ActionSheet, Body, Card, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, SecondaryButton, SectionHead, Skeleton, useToast, type SheetAction } from "./ui";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
+import { bookChoiceLabel, booksToUseQuery, SHARED_BOOK_LINE } from "@/lib/placeBooks";
 import { financeWords, notInFinance, paymentWords, depositProblem, type AreaKind, type AreaMoneyData, type HeldDeposit, type RentItem, type RepairItem } from "@/lib/areaMoney";
 import { formatDate, labelFor } from "@/lib/format";
 import { money } from "@/lib/finance";
@@ -57,14 +58,14 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
   });
 
   function chooseBook() {
-    void call<{ books: { id: string; name: string; currency: string; type: string }[] }>("/finance/area-money/books-to-use/").then(({ books }) => {
+    void call<{ books: { id: string; name: string; currency: string; type: string; used_by_places?: number }[] }>(`/finance/area-money/books-to-use/${booksToUseQuery(kind, id)}`).then(({ books }) => {
       const changing = Boolean(book);
       setForm({
         title: changing ? "Use another book" : "Use one of my books",
-        intro: changing ? "Everything already recorded stays in the book it was recorded in." : "Only books you manage that no business or property uses are listed.",
+        intro: changing ? "Everything already recorded stays in the book it was recorded in." : "Pick one of the books you manage.",
         submitLabel: "Use this book",
         fields: [
-          { name: "entity_id", label: "Book", kind: "choice", required: true, options: books.map((b) => ({ id: b.id, label: `${b.name} (${b.currency})` })), initial: books[0]?.id || "" },
+          { name: "entity_id", label: "Book", kind: "choice", required: true, options: books.map((b) => ({ id: b.id, label: bookChoiceLabel(b) })), initial: books[0]?.id || "" },
           ...(changing ? [{ name: "reason", label: "Why are you changing it?", required: true, multiline: true } as ChoiceField] : []),
         ],
         run: (v) => post("/book/", { action: "use", entity_id: v.entity_id, reason: v.reason }, "Its book is set."),
@@ -166,13 +167,13 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
                     <View style={{ flexDirection: "row" }}>{figure(period.period === "this_month" ? "Left now" : "Left at the end", money(c.ended_with, c.currency))}</View>
                   </Card>
                 )) : <Meta>Nothing moved in this period.</Meta>}
-                {d.shared ? <Meta>Only this property's own rent, repairs and deposits, from its business's book.</Meta> : null}
+                {d.shared ? <Meta>{SHARED_BOOK_LINE}</Meta> : null}
                 {d.figures.deposits_held.map((h) => <Meta key={h.currency}>{`${hidden.mask(money(h.amount, h.currency))} is held for tenants now. That is not yours.`}</Meta>)}
               </>
             ) : <Meta>Its totals are not shown to you.</Meta>}
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-              {book.can_record ? <SecondaryButton label="Money in" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "income" } })} /> : null}
-              {book.can_record ? <SecondaryButton label="Money out" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "expense" } })} /> : null}
+              {book.can_record ? <SecondaryButton label="Money in" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "income", place: `${kind}:${id}` } })} /> : null}
+              {book.can_record ? <SecondaryButton label="Money out" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "expense", place: `${kind}:${id}` } })} /> : null}
               <SecondaryButton label="Open in Finance" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id! } })} />
               {d.can_link ? <SecondaryButton label="Change book" onPress={optionsMenu} /> : null}
             </View>

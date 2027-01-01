@@ -20,7 +20,7 @@ from django.utils import timezone
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.text import money_text
 
-from . import keepers, ledger
+from . import keepers, ledger, marks
 from . import services as fin
 from .models import FinancialEntity, Transaction
 
@@ -269,6 +269,8 @@ def record_payment(*, actor, prop, payment_id, account_id, date=None) -> Transac
         what = "Deposit held for a tenant" if deposit else "Rent"
         tx = _make(actor, book, fa, kind=T.Kind.INCOME, amount=payment.amount, date=_day(date, payment.paid_on),
                    description=f"{what}: {prop.name}", category=category, source_type="deposit" if deposit else "rent", source_id=payment.id)
+        if not deposit:
+            marks.mark_record(tx, "property", prop.id, actor=actor)  # rent is the property's income; a deposit is held, never income
         payment.finance_transaction_id = tx.id
         payment.save(update_fields=["finance_transaction_id", "updated_at"])
         ps._event(prop, actor, "payment_in_finance", f"{payment.kind} {money_text(payment.tenancy.currency, payment.amount)} recorded in Finance")
@@ -294,6 +296,7 @@ def record_repair(*, actor, prop, request_id, account_id, date=None) -> Transact
         tx = _make(actor, book, fa, kind=T.Kind.EXPENSE, amount=fix.actual_cost, date=_day(date, timezone.localdate()),
                    description=f"Repair {fix.reference}: {prop.name}", category=_category(book, REPAIR_CATEGORY),
                    source_type="repair", source_id=fix.id)
+        marks.mark_record(tx, "property", prop.id, actor=actor)
         fix.finance_transaction_id = tx.id
         fix.save(update_fields=["finance_transaction_id", "updated_at"])
         ps._event(prop, actor, "repair_in_finance", f"{fix.reference} {money_text(fix.currency, fix.actual_cost)} recorded in Finance")
@@ -337,11 +340,19 @@ def return_deposit(*, actor, prop, tenancy_id, account_id, returned, kept=0, rea
                                      rate=rate, memo=reason[:200]))
         tx = _make(actor, book, fa, kind=T.Kind.EXPENSE, amount=returned, date=day, description=f"Deposit paid back: {prop.name}",
                    category=held_row, source_type="deposit_return", source_id=tenancy.id, lines=lines)
-        DepositReturn.objects.create(tenancy=tenancy, finance_transaction_id=tx.id, returned=returned, kept=kept, kept_reason=reason,
-                                     created_by=actor)
+        row = DepositReturn.objects.create(tenancy=tenancy, finance_transaction_id=tx.id, returned=returned, kept=kept, kept_reason=reason,
+                                           created_by=actor)
+        _mark_kept(row, book, prop, kept, actor)
         ps._event(prop, actor, "deposit_in_finance", f"Deposit paid back {money_text(tenancy.currency, returned)}"
                   + (f", {money_text(tenancy.currency, kept)} kept" if kept > 0 else ""))
     return tx
+
+
+def _mark_kept(row, book, prop, kept, actor) -> None:
+    """Deposit money a property kept is its income: the part kept, marked to the property (the payback itself never counts)."""
+    if kept > 0:
+        marks.put(carrier_type="deposit_kept", carrier_id=row.id, entity_id=book.id, amount=kept, carrier_amount=kept,
+                  target_type="property", target_id=prop.id, actor=actor)
 
 
 def deposit_return_lines(tx):
@@ -389,7 +400,8 @@ def keep_deposit(*, actor, prop, tenancy_id, kept, reason, date=None):
                              memo=reason[:200])]
         entry = ledger.post(entity=book, date=day, description=f"Deposit kept: {prop.name}", lines=lines, actor=actor,
                             source_type="deposit_kept", source_id=tenancy.id)
-        DepositReturn.objects.create(tenancy=tenancy, journal_id=entry.id, returned=MONEY_ZERO, kept=kept, kept_reason=reason, created_by=actor)
+        row = DepositReturn.objects.create(tenancy=tenancy, journal_id=entry.id, returned=MONEY_ZERO, kept=kept, kept_reason=reason, created_by=actor)
+        _mark_kept(row, book, prop, kept, actor)
         fin._event(book, actor, "deposit_kept", f"Deposit kept {money_text(tenancy.currency, kept)}: {reason}", book)
         ps._event(prop, actor, "deposit_in_finance", f"Deposit kept {money_text(tenancy.currency, kept)}")
     return entry

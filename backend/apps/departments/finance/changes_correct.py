@@ -17,7 +17,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from . import changes_checks as chk
 from . import changes_money as money
 from . import investments as inv_s
-from . import keepers, ledger
+from . import keepers, ledger, marks
 from . import services as fin
 from .models import FinancialAccount, Investment, InvestmentActivity, LedgerAccount, Transaction, TransactionRevision
 
@@ -413,6 +413,7 @@ def _apply_transaction(change, requester, tx, after, approver) -> dict:
         due.refresh_from_db()
         new = fin._record_due_payment(actor=requester, due=due, amount=after.get("amount", tx.amount), date=after.get("date", tx.date),
                                       account_id=after.get("account_id", tx.account_id), external_reference=tx.external_reference)
+        marks.carry(tx, new, replace=True)  # what was marked on the record it replaces is what counts
         TransactionRevision.objects.create(transaction=tx, actor=requester, action="corrected", reason=change.reason,
                                            changes={k: [change.before.get(k), v] for k, v in after.items()})
         return {"new_transaction": str(new.id), "reversal_journal": str(tx.reversal_journal_id)}
@@ -433,6 +434,7 @@ def _apply_transaction(change, requester, tx, after, approver) -> dict:
             new.to_amount = tx.to_amount
         new.save(update_fields=["to_exchange_rate", "to_amount"])
     _post_tx(new, requester, approved_by=approver)
+    marks.carry(tx, new, replace=True)
     TransactionRevision.objects.create(transaction=tx, actor=requester, action="corrected", reason=change.reason,
                                        changes={k: [change.before.get(k), v] for k, v in after.items()})
     return {"new_transaction": str(new.id), "reversal_journal": str(tx.reversal_journal_id)}

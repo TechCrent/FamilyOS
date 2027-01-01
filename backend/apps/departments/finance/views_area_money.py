@@ -53,10 +53,11 @@ class AreaBookView(APIView):
 
 
 class BooksToUseView(APIView):
-    """The books this person manages that no business or property uses yet."""
+    """The books this person manages. ?kind=&area_id= for one place: a private one is offered only its owner's own."""
 
     def get(self, request):
-        return Response({"books": area_money.books_to_use(request.user, resolve_family_group(request))})
+        q = request.query_params
+        return Response({"books": area_money.books_to_use(request.user, resolve_family_group(request), q.get("kind") or None, q.get("area_id") or None)})
 
 
 class BookAreaView(APIView):

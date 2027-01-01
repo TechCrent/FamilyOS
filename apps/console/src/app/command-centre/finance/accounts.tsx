@@ -12,6 +12,7 @@ import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialo
 import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { formatDate } from "@/lib/format";
 import { PLACE_KINDS, keptWords, placeBody, placesProblem, type FundAccount, type PlaceDraft } from "@/lib/fundAccounts";
+import { isPlaceBook } from "@/lib/placeBooks";
 import { askChange, askEdit } from "./changes";
 import { type Act, type Entity, type Who, fmt, label, send } from "./lib";
 
@@ -176,7 +177,8 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
       fields: [{ name: "rows", label: "Newest first", type: "custom", render: () => <KeptList rows={rows} shown={shown} /> }] });
   });
 
-  const mayAssign = d.access.manage && !d.personal;
+  const placeBook = isPlaceBook(d); // a business's or property's book: the console never keeps an account in it
+  const mayAssign = d.access.manage && !d.personal && !placeBook;
   const row = (a: FundAccount, parent?: FundAccount) => (
     <tr key={a.id}>
       <td style={parent ? { paddingLeft: 24 } : undefined}>{a.name}{" "}
@@ -202,7 +204,7 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
   return (
     <>
       <div className="section-head"><h3>Accounts</h3>
-        {d.access.manage ? <Button type="button" variant="secondary" size="small" onClick={add}>Add an account</Button> : null}
+        {d.access.manage && !placeBook ? <Button type="button" variant="secondary" size="small" onClick={add}>Add an account</Button> : null}
       </div>
       {d.accounts.length === 0 ? <p className="empty-line">No accounts yet.</p> : (
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>

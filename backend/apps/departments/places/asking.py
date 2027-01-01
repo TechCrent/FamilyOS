@@ -52,6 +52,13 @@ def _context(actor, family_group, kind, target_type, target_id):
     return kobj, record, private
 
 
+def _own_book_first(record) -> list:
+    """A private place that keeps its money in its owner's personal book needs its own book before it can be a family one."""
+    from apps.departments.finance.place_ownership import stops_family
+
+    return stops_family(record)
+
+
 def _unchosen(record) -> bool:
     """A business from before "private or family" existed. The family sees it already, so calling it a family one asks nobody."""
     return getattr(record, "ownership", None) == ""
@@ -89,6 +96,8 @@ def options(*, actor, family_group, kind, target_type, target_id) -> dict:
         return out
     if kind == "to_family" and _unchosen(record):
         return {**out, "alone": "now", "words": f"The family already sees this {label}. It is marked as a family one straight away."}
+    if kind == "to_family" and _own_book_first(record):
+        return {**out, "allowed": False, "blockers": _own_book_first(record), "why_not": " ".join(_own_book_first(record))}
     if kind == "to_family":
         who = _answerers_to_family(actor, family_group, kobj, record)
         console = any(getattr(a, "is_console_holder", False) for a in who)
@@ -130,6 +139,8 @@ def ask(*, actor, family_group, kind, target_type, target_id, reason="", approve
         return _delete_private(actor, kobj, record, common)
     if at_once:
         return pr_.do_now(kind=kind, **common)
+    if kind == "to_family" and _own_book_first(record):
+        raise ValidationPlatformError(" ".join(_own_book_first(record)))
     if kind == "to_family":
         who = _answerers_to_family(actor, family_group, kobj, record)
         return pr_.open_request(

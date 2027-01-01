@@ -16,11 +16,12 @@ import { formatDate } from "@/lib/format";
 import { LoadState } from "@/components/ui/LoadState";
 import { Notice } from "@/components/ui/Notice";
 import { errorMessage } from "@/lib/useApi";
+import { bookOptionLabel, usedByLine } from "@/lib/placeBooks";
 import { fmt, send, today } from "./lib";
 import { PeriodPicker, periodQuery, THIS_MONTH, type Period } from "./PeriodPicker";
 
 type Kind = "business" | "property";
-type Book = { exists: true; id?: string; name?: string; currency?: string; can_record?: boolean; accounts?: { id: string; name: string; currency: string; waiting_for?: string | null }[] };
+type Book = { exists: true; id?: string; name?: string; currency?: string; can_record?: boolean; used_by_places?: number; accounts?: { id: string; name: string; currency: string; waiting_for?: string | null }[] };
 type Item = { id: string; state: "recorded" | "not_yet" | "waiting"; waiting_for?: string | null; amount: string; currency: string; reference?: string | null; finance_reference?: string | null };
 type Data = {
   can_link: boolean;
@@ -113,7 +114,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
     });
   }
   async function choose() {
-    const { books } = await send<{ books: { id: string; name: string; currency: string }[] }>("/area-money/books-to-use/", "GET");
+    const { books } = await send<{ books: { id: string; name: string; currency: string; used_by_places?: number }[] }>("/area-money/books-to-use/", "GET");
     if (!books.length) {
       if (canCreate) { create(); return; }
       setInfo("You manage no book that is free to use. A family finance administrator can create one.");
@@ -124,7 +125,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
       intro: book ? "Everything already recorded stays in the book it was recorded in." : undefined,
       submitLabel: "Use this book",
       fields: [
-        { name: "entity_id", label: "Book", type: "select", required: true, options: books.map((b) => ({ value: b.id, label: `${b.name} (${b.currency})` })) },
+        { name: "entity_id", label: "Book", type: "select", required: true, options: books.map((b) => ({ value: b.id, label: bookOptionLabel(b) })) },
         ...(book ? [{ name: "reason", label: "Why are you changing it?", type: "textarea" as const, required: true }] : []),
       ],
       onSubmit: async (v) => { await post("/book/", { action: "use", entity_id: v.entity_id, reason: v.reason }); await after("Its book is set."); },
@@ -187,7 +188,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
         </p>
       ) : !book.id ? <p className="muted">Its money is kept in Finance.</p> : (
         <>
-          <p><strong>{book.name}</strong> <span className="muted">{d.shared ? "Kept in its business's book" : "Kept in Finance"}</span></p>
+          <p><strong>{book.name}</strong> <span className="muted">{d.shared ? "Kept in its business's book" : "Kept in Finance"}{usedByLine(book.used_by_places) ? ` \u00b7 ${usedByLine(book.used_by_places)}` : ""}</span></p>
           {d.figures ? (
             <>
               <PeriodPicker value={period} onChange={setPeriod} />
@@ -199,7 +200,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
                   <div className="figure"><p className="figure-label">Left</p><p className="figure-value num">{money(c.ended_with, c.currency)}</p></div>
                 </div>
               )) : <p className="muted">Nothing moved in this period.</p>}
-              {d.shared ? <p className="muted small">Only this property&apos;s own rent, repairs and deposits.</p> : null}
+              {d.shared || (book.used_by_places ?? 0) > 0 ? <p className="muted small">This book is shared. Only this place&apos;s money is shown.</p> : null}
               {d.figures.deposits_held.map((h) => <p key={h.currency} className="muted small">{money(h.amount, h.currency)} is held for tenants now. That is not yours.</p>)}
             </>
           ) : <p className="muted">Its totals are not shown to you.</p>}

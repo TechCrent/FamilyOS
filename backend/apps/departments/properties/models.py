@@ -110,8 +110,6 @@ class Property(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     class Meta:
         verbose_name_plural = "properties"
         ordering = ["name"]
-        constraints = [models.UniqueConstraint(fields=["finance_entity_id"], condition=models.Q(finance_entity_id__isnull=False),
-                                               name="uniq_property_finance_book")]
 
     def save(self, *args, **kwargs):
         if not self.public_id:

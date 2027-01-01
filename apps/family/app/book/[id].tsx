@@ -37,6 +37,9 @@ import { BookReports } from "@/design/BookReports";
 import { WhoCanSee } from "@/design/WhoCanSee";
 import { useRecordNav } from "@/lib/navigation";
 import { useDetailParams } from "@/design/Split";
+import { MarksField, useMarks } from "@/design/MarksPicker";
+import { BookAccess } from "@/design/BookAccess";
+import { NO_MARKS, marksProblem, withMarks } from "@/lib/marks";
 import { useRefocus } from "@/lib/useRefocus";
 
 const ALL_PAGES = ["overview", "waiting", "requests", "lending", "history", "reports"] as const;
@@ -52,7 +55,7 @@ type Page = (typeof ALL_PAGES)[number];
 export default function BookScreen() {
   const { id } = useDetailParams<{ id: string }>();
   // Opened from a business or property's Money section: start recording money in or out at once.
-  const { record: wanted } = useLocalSearchParams<{ record?: string }>();
+  const { record: wanted, place: wantedPlace } = useLocalSearchParams<{ record?: string; place?: string }>();
   const startRef = useRef<((as: "expense" | "income") => void) | null>(null);
   const started = useRef(false);
   const nav = useRecordNav("FinancialEntity", id);
@@ -122,12 +125,14 @@ export default function BookScreen() {
   const [what, setWhat] = useState("");
   const [who, setWho] = useState("");
   const [state, setState] = useState<"settled" | "expected">("settled");
+  // Which place it is for: asked only when the server lists places, and the place it came from is chosen already.
+  const marks = useMarks(id ? `/finance/entities/${id}` : null, recording && kind !== "transfer", typeof wantedPlace === "string" ? wantedPlace : null);
   const [expectedTx, setExpectedTx] = useState<Tx | null>(null);
   const [openTx, setOpenTx] = useState<Tx | null>(null);
   const hidden = useHiddenAmounts();
   // The fund's investments, for people who may see the fund.
   // Whether a business or property keeps its money here (only its name if this person may see it).
-  const belongs = useApi<{ linked: boolean; kind?: "business" | "property"; id?: string; name?: string }>(`/finance/area-money/book/${id}/`);
+  const belongs = useApi<{ linked: boolean; kind?: "business" | "property"; id?: string; name?: string; places?: { kind: "business" | "property"; id: string; name: string }[] }>(`/finance/area-money/book/${id}/`);
   const investments = useApi<InvestmentRow[]>(`/finance/entities/${id}/investments/?status=active`);
   const [oPeriod, setOPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const [oAccounts, setOAccounts] = useState<string[]>([]);
@@ -215,17 +220,19 @@ export default function BookScreen() {
     if (!isAmount(amount)) return setFormError("Write the amount, e.g. 120 or 120.50.");
     if (!ISO_DATE.test(date)) return setFormError("Write the date as day/month/year.");
     if (!what.trim()) return setFormError("Say what it was for.");
+    const markProblem = moving ? null : marksProblem(marks.pick, amount);
+    if (markProblem) return setFormError(markProblem);
     setBusy(true);
     setFormError(null);
     try {
       // Same payload as the console's "Record money in or out".
       await call(`${base}/transactions/`, {
         method: "POST",
-        body: JSON.stringify({
+        body: JSON.stringify(withMarks({
           kind, account_id: accountId, to_account_id: moving ? toAccountId : "", category_id: moving ? "" : categoryId, amount: amount.trim(),
           to_amount: moving && from && to && from.currency !== to.currency ? toAmount.trim() : "", date: date.trim(),
           description: what.trim(), counterparty: moving ? "" : who.trim(), status: moving ? "settled" : state, exchange_rate: "", allow_duplicate: allowDuplicate,
-        }),
+        }, moving ? NO_MARKS : marks.pick)),
       });
       setRecording(false);
       setDuplicate(null);
@@ -337,7 +344,15 @@ export default function BookScreen() {
             </Card>
           ) : null}
           <View style={{ marginTop: 12 }}><WhoCanSee type="FinancialEntity" id={b.id} /></View>
-          {belongs.data?.linked ? (
+          {belongs.data?.linked && (belongs.data.places?.length || 0) > 1 ? (
+            <View style={{ marginTop: 12 }}>
+              <Rows>
+                {belongs.data.places!.map((p) => (
+                  <Row key={`${p.kind}:${p.id}`} icon={Wallet} title={`Money of a ${p.kind}`} meta={p.name} onPress={() => router.push({ pathname: p.kind === "business" ? "/business/[id]" : "/property/[id]", params: { id: p.id } })} />
+                ))}
+              </Rows>
+            </View>
+          ) : belongs.data?.linked ? (
             <View style={{ marginTop: 12 }}>
               <Rows>
                 <Row icon={Wallet} title={`Money of a ${belongs.data.kind}`} meta={belongs.data.name || "Its details are not shown to you."}
@@ -559,6 +574,7 @@ export default function BookScreen() {
         <>
           <ChangeList book={b.id} onChanged={() => void load()} />
           <ChangeList book={b.id} deleted onChanged={() => void load()} />
+          {b.access.manage && !b.access.minor ? <BookAccess bookId={b.id} /> : null}
           {b.access.manage && !b.access.minor ? (
             <View style={{ marginTop: 18, gap: 10 }}>
               <SectionHead title="Remove" />
@@ -627,6 +643,7 @@ export default function BookScreen() {
         <DateField label="Date" value={date} onChange={setDate} max={state === "settled" ? toDateParam(new Date()) : undefined} />
         <TextField label={kind === "transfer" ? "Why it moved" : "What for?"} value={what} onChangeText={setWhat} />
         {kind !== "transfer" ? <TextField label={kind === "income" ? "From whom (optional)" : "Paid to (optional)"} value={who} onChangeText={setWho} /> : null}
+        {kind !== "transfer" ? <MarksField places={marks.places} pick={marks.pick} onChange={marks.setPick} total={amount} currency={spots.find((a) => a.id === accountId)?.currency || b.primary_currency} /> : null}
         {kind === "income" ? (
           <>
             <Segmented label="Has it arrived" value={state} onChange={setState} options={[{ id: "settled", label: "It arrived" }, { id: "expected", label: "Expected" }]} />

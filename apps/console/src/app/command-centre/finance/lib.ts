@@ -23,6 +23,8 @@ export type Entity = {
   personal: boolean;
   /** funds, businesses, properties or personal. */
   group?: string;
+  /** How many other places use this book (a shared book); absent from an older server. */
+  used_by_places?: number;
   purpose: string;
   restricted: boolean;
   status: string;
