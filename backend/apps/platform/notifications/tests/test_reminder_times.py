@@ -193,7 +193,7 @@ def test_a_soon_reminder_only_has_what_is_left_and_its_card_can_be_corrected(fam
 def test_a_phone_rings_for_your_own_events_and_tasks_until_they_end(family_group, people, ama_cal):  # noqa: F811
     ama, kofi, start = people["ama"], people["kofi"], _start()
     event = _event(ama_cal, people, start, title="Flight", location="City airport", details_private=True)
-    task = ts.create_task(account=ama, family_group=family_group, title="Call", assignee=ama, due_date=start.date(), due_time=(start - 5 * MIN).time())
+    task = ts.create_task(account=ama, family_group=family_group, title="Call", assignee=ama, due_date=(start - 5 * MIN).date(), due_time=(start - 5 * MIN).time())
     c = _client("ama", family_group)
     for kind, o in (("Event", event), ("Task", task)):
         assert c.post("/api/v1/notifications/rings/", {"type": kind, "id": str(o.id), "on": True}, format="json").json() == {"on": True}

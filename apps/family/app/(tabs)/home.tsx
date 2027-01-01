@@ -18,6 +18,7 @@ import { PinnedOnHome, RecentOnHome } from "@/design/PinnedOnHome";
 import { formatDue, formatRelative, formatTime, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { useWide } from "@/design/Split";
 import { QuickActions } from "@/design/QuickActions";
+import { NoticesOnHome } from "@/design/NoticesOnHome";
 import { EmergencyPanel } from "@/design/EmergencyPanel";
 import { ReportsOnHome, SuggestionsOnHome, taskStatus } from "@/design/HomeExtras";
 
@@ -266,6 +267,7 @@ export default function HomeScreen() {
           <Figure index={1} icon={ListTodo} value={myTasks.length} label={myTasks.length === 1 ? "open task" : "open tasks"} note={waiting.length && overdue ? `${overdue} overdue` : null} loading={tasks.loading} unknown={!tasks.data && !!tasks.error} onPress={() => router.navigate("/tasks")} />
           <Figure index={2} icon={MessageSquare} value={unreadMessages} label={unreadMessages === 1 ? "unread message" : "unread messages"} loading={conversations.loading} unknown={!conversations.data && !!conversations.error} onPress={() => router.navigate("/messages")} />
         </View>
+        <NoticesOnHome />
       </View>
 
       <OfflineNote at={tasks.offlineAt || events.offlineAt} />

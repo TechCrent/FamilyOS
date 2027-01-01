@@ -5,6 +5,25 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.79.0] - 2027-01-01
+
+### Added
+
+- While someone's notices are off, Home offers **Turn on notices**, in the app and in the family web app. On an iPhone browser it leads to
+  the steps for adding the app to the home screen, which notices need there.
+
+### Changed
+
+**To update:** update the server and run its database step, build the family web app, and publish the family and Circle apps again.
+
+- Notices on the phone are on by default, also for accounts made earlier that never chose. Whoever switched them off keeps them off, the
+  phone still asks each person first, and nothing is sent until your server is set up to send phone notices.
+- The phone's own question comes up by itself on Home, without a card of ours in front of it.
+
+### Fixed
+
+- Switching phone notices on or off no longer switches notices by email off.
+
 ## [0.78.0] - 2027-01-01
 
 ### Added
