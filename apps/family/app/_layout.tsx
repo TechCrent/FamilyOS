@@ -27,7 +27,8 @@ import { PhoneLockOffer } from "@/design/PhoneLockOffer";
 import { AlarmAsk } from "@/design/AlarmAsk";
 import { useRingKeeper } from "@/lib/rings";
 import { useZoneKeeper } from "@/lib/zone";
-import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
+import { forgetPlace, keepPlace, placeFrom, settled, takePlace, visit } from "@/lib/comeBack";
+import { useComeBackKeeper } from "@/lib/comeBackStore";
 
 lockPhonesUpright();
 
@@ -36,10 +37,13 @@ const TABS = new Set(["finance", "messages", "more", "tasks"]);
 
 /** Sends each session state to its screen: sign-in, unlock, or the app. */
 function useSessionGate() {
-  const { status, firstTime, twoStepBlocked } = useSession();
+  const { session, status, firstTime, twoStepBlocked } = useSession();
   const segments = useSegments();
   const path = usePathname();
   const params = useGlobalSearchParams();
+  useComeBackKeeper(status, session?.username);
+  const place = placeFrom(path, segments as string[], params as Record<string, string | string[]>);
+  useEffect(() => { if (status !== "loading" && status !== "signed-out") visit(path, place); }, [status, path, place]);
   useEffect(() => {
     if (status === "loading") return;
     const first = segments[0] as string | undefined;
@@ -48,7 +52,7 @@ function useSessionGate() {
     if (status === "signed-out" && !atSignIn) router.replace("/");
     else if (status === "locked" && first !== "unlock") {
       // A link or a notice opened while locked, or where they were when it locked.
-      keepPlace(placeFrom(path, segments as string[], params as Record<string, string | string[]>));
+      keepPlace(visit(path, place));
       router.replace("/unlock");
     }
     else if (status === "signed-in" && twoStepBlocked) {
@@ -61,11 +65,11 @@ function useSessionGate() {
       // Their own details come before the app.
       if (first !== "my-details") router.replace("/my-details");
     } else if (status === "signed-in" && (atSignIn || first === "unlock")) {
-      const place = first === "unlock" ? takePlace() : null;
-      if (place && TABS.has(place.split(/[/?]/)[1])) return router.replace(place as Href);
+      const back = takePlace();
+      if (back && TABS.has(back.split(/[/?]/)[1])) return router.replace(back as Href);
       router.replace("/home");
-      if (place) router.push(place as Href);
-    }
+      if (back) router.push(back as Href);
+    } else if (status === "signed-in") settled();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, firstTime, twoStepBlocked, segments]);
   return status;

@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.8] - 2027-01-01
+
+### Fixed
+
+**To update:** build and publish the family app and Family Circle again.
+
+- The family app and Family Circle open on the page you were on, not on Home, if Android closed them while you were briefly away.
+  Only the page's address is kept: encrypted on the phone, for 15 minutes, without any words you typed, and gone when you sign out.
+  Not tried on a phone yet.
+
 ## [0.72.7] - 2027-01-01
 
 ### Fixed
