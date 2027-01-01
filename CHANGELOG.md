@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.10] - 2027-01-01
+
+### Security
+
+**To update:** build and publish the family app and Family Circle again.
+
+- Android no longer copies the family app's or Family Circle's own data to a phone's Google backup. FamilyAI already refused. On a
+  new phone you sign in again, as before.
+
 ## [0.72.9] - 2027-01-01
 
 ### Fixed
