@@ -80,6 +80,23 @@ place is it for?**
 - Rent, repairs and deposits are marked for their property by themselves.
 - A private place uses its own book or its owner's personal book, and a family place never uses someone's personal book.
 
+### When you can't open the book
+
+Running a shop doesn't give you its book. Use **Send to be recorded** instead: money in or out, the amount, the date and what it was
+for.
+
+| Who | What they can do |
+|---|---|
+| The person who sends it | Sees only what they sent, and takes it back while it waits. Never the book, its accounts or its balance |
+| Whoever keeps an account, or manages the book | Records it in an account they choose, or says why not |
+| The console | Sends for a family place. It answers only when no family member can |
+
+- Nobody records what they sent themselves, unless they keep that account alone. Two accounts of one person count as one person.
+- A reminder goes out after three days. If nobody could answer, it is refused at once, so nothing is left waiting for no one.
+- Deleting the business or property closes what was still waiting and tells the person who sent it.
+
+A business or property without a book shows **Set up its book**: one step makes the book and its first account.
+
 ### Who can open a book
 
 Whoever manages a book sees **Who can open this book** on its page. They can let someone look, let someone manage it, or take it away again.

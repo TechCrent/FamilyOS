@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.84.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- **Send to be recorded**: someone who runs a business or property but has no access to its book sends a sale or a cost. Whoever keeps the
+  account, or manages the book, records it or says why not. Nothing is in the book until they do.
+- In the family app it is under **Finance → New**, or on the business's or property's **Money** page. What you sent and what waits for you are
+  under **Finance → Requests**. The console shows both too.
+- **Set up its book** on a business or property without one: name the account and its kind, and the book is ready. Who keeps the money and who
+  approves payments are under **More options**. Whoever runs a family one may do it, without asking for finance rights first.
+- Three short tutorials: sending money, recording what someone sent, and setting up a book.
+
 ## [0.83.0] - 2027-01-01
 
 ### Added

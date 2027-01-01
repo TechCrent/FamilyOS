@@ -140,6 +140,9 @@ export type Mine = {
   to_confirm?: WaitingTx[];
   handovers?: Handover[];
   /** Approved payments this person sends or confirms from an account they keep. */
+  /** Money others sent for this person to record, and what this person sent. Older servers send neither. */
+  submissions_to_confirm?: import("./submissions").Submission[];
+  submissions_sent?: import("./submissions").Submission[];
   payments_to_send?: { id: string; entity_id: string; fund: string; reference: string; status: string; amount: string; currency: string; payee: string; description: string; from_account: string; actions: string[] }[];
 };
 

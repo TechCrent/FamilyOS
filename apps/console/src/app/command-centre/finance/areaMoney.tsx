@@ -18,6 +18,7 @@ import { Notice } from "@/components/ui/Notice";
 import { errorMessage } from "@/lib/useApi";
 import { bookOptionLabel, usedByLine } from "@/lib/placeBooks";
 import { fmt, send, today } from "./lib";
+import { PlaceSending } from "./sending";
 import { PeriodPicker, periodQuery, THIS_MONTH, type Period } from "./PeriodPicker";
 
 type Kind = "business" | "property";
@@ -241,6 +242,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
           </ul>
         </>
       ) : null}
+      <PlaceSending kind={kind} id={id} recordsDirectly={Boolean(book?.can_record)} shown={shown} currency={book?.currency} />
       {d.investments.length ? (
         <>
           <h4>Investments</h4>

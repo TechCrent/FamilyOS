@@ -54,6 +54,13 @@ def _family_debt(account, o) -> bool:
     return may_see(account, o.entity)
 
 
+def _submission(account, o) -> bool:
+    """Money sent to be recorded: the person who sent it, and whoever could confirm it. Nobody else, and never the book for the sender."""
+    from apps.departments.finance.submissions import _is_sender, may_answer
+
+    return _is_sender(account, o) or may_answer(account, o)
+
+
 def _person_debt(account, o) -> bool:
     """A debt between two people: those two and nobody else."""
     from apps.departments.finance.debts import can_see
@@ -172,6 +179,7 @@ RULES: dict[str, tuple[str, Callable]] = {
     **{name: (f"finance.{name}", _money) for name in (
         "ContributionDue", "ContributionPlan", "DuePaymentNotice", "ExpenseClaim", "FinancialAccessGrant", "Loan", "PaymentDue",
         "PaymentRequest", "RegularPayment", "RepaymentReport", "Transaction")},
+    "MoneySubmission": ("finance.MoneySubmission", _submission),
     "FamilyDebt": ("finance.Loan", _family_debt),  # a notice kind of its own: a family debt has its own page, a lent loan doesn't
     "PersonDebt": ("finance.PersonDebt", _person_debt),
     **{name: (f"properties.{name}", _property) for name in ("InsurancePolicy", "MaintenanceRequest")},

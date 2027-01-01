@@ -30,6 +30,7 @@ import { DeletedPlaces } from "@/components/place/PlaceLists";
 import { MoneyHistory } from "./MoneyHistory";
 import { FamilyDebtPage } from "./familyDebt";
 import { groupOfBook } from "./areaMoney";
+import { WaitingForYou } from "./waiting";
 import { usedByLine } from "@/lib/placeBooks";
 import { useRecordOpened } from "@/lib/navigation";
 import { SectionNav } from "@/components/ui/SectionNav";
@@ -186,6 +187,9 @@ export default function FinancePage() {
       {view === "workspaces" ? <>
       {/* The console has no finances of its own: each fund's
           Contributions, Claims and Loans tabs show everyone's, with a person filter. */}
+
+      {/* Nothing shows unless money was sent to be recorded and the console may answer it. */}
+      <WaitingForYou />
 
       <FinanceTotals onOpenInvestments={() => setView("investments")} onOpenDebt={() => setView("debt")} onOpenHistory={() => setView("history")} />
 

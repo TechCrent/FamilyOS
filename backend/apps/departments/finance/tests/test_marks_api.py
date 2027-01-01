@@ -156,6 +156,7 @@ def test_a_family_book_that_other_places_use_cannot_become_private(w, family_gro
 def test_the_new_actions_ask_for_signing_on_the_web(w):
     from apps.platform.family_web import actions
 
-    for path in (f"/api/v1/finance/places/business/{w['shop'].id}/set-up/",
+    for path in (f"/api/v1/finance/places/business/{w['shop'].id}/set-up/", f"/api/v1/finance/submissions/{w['shop'].id}/confirm/",
+                 f"/api/v1/finance/submissions/{w['shop'].id}/decline/", f"/api/v1/finance/submissions/",
                  f"/api/v1/finance/entities/{w['book'].id}/transactions/{w['shop'].id}/marks/"):
         assert actions.exact_words("POST", path) == "Change money records", path

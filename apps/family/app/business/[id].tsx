@@ -387,7 +387,7 @@ export default function BusinessScreen() {
         }}
         onClose={() => setForm(null)}
       />
-      {current === "money" ? <AreaMoney kind="business" id={b.id} /> : null}
+      {current === "money" ? <AreaMoney kind="business" id={b.id} name={b.name} isPrivate={b.ownership_choice === "private"} /> : null}
       <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
     </Screen>
   );

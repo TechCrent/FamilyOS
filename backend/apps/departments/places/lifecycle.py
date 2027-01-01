@@ -41,6 +41,9 @@ def hide_now(pr: PlaceRequest, actor) -> None:
     if blocks:
         raise ValidationPlatformError(blockers_sentence(blocks))
     pr.cascaded = kind.hide(record, actor, pr.reason) or {}
+    from apps.departments.finance.submissions import close_for_place
+
+    close_for_place(kind.name, record.id, actor)  # money sent for it and never answered is closed, and its sender told
     now = timezone.now()
     pr.status, pr.closed_at, pr.goes_ahead_at = S.DONE, now, None
     pr.restorable_until = now + datetime.timedelta(days=RESTORE_DAYS)

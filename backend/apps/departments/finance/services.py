@@ -1180,6 +1180,9 @@ def refuse_waiting(*, actor, tx, reason: str) -> Transaction:
         tx.save(update_fields=["status", "status_reason", "updated_at"])
         _event(tx.entity, actor, "transaction_cancel" if taking_back else "transaction_refused",
                f"{tx.reference} {'cancelled' if taking_back else 'not confirmed'}" + (f": {reason}" if reason else ""), tx)
+    from .submissions import not_confirmed
+
+    not_confirmed(tx, actor, reason)
     if taking_back:
         _notify([k for k in confirmers_of(tx) if k.id != actor.id], tx.entity,
                 f"No need to confirm {money_text(tx.currency, tx.amount)}: it was cancelled", reason, tx)
@@ -3103,7 +3106,15 @@ def my_finance(*, account, family_group) -> dict:
         "claimable": [{"id": str(e.id), "name": e.name,
                        "categories": [{"id": str(c.id), "name": c.name} for c in e.ledger_accounts.filter(kind=LedgerAccount.Kind.EXPENSE, is_archived=False)]}
                       for e in claimable_entities(account=account, family_group=family_group)],
-    }
+    } | _sent_money(account, family_group)
+
+
+def _sent_money(account, family_group) -> dict:
+    """New keys for my_finance: money sent to be recorded that waits for my yes (submissions_to_confirm), and what I sent that no one has answered
+    yet (submissions_sent)."""
+    from .submissions_view import for_my_finance
+
+    return for_my_finance(account, family_group)
 
 
 def waiting_dict(tx, account) -> dict:

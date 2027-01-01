@@ -1,5 +1,5 @@
 /**
- * A place's book: "Set up its book" for a business or property that has none, one book shared by several places,
+ * A place's book: "Set up its book" for a business, property or deal that has none, one book shared by several places,
  * and who may open a book. The server says who may set up a book (`can_set_up`); a private place never shows a keeper or approver,
  * and a deal's currency is fixed.
  */

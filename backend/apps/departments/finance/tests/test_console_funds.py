@@ -88,3 +88,18 @@ def test_a_property_of_a_business_nobody_has_chosen_for_stays_closed(console, ac
     assert not access_of(console, book).summary
     Business.objects.filter(pk=shop.pk).update(ownership="family")
     assert access_of(console, book).manage
+
+
+@pytest.mark.django_db
+def test_the_console_answers_money_sent_only_when_nobody_else_can(console, account, family_group, membership):
+    from apps.departments.businesses.models import Business
+    from apps.departments.finance import submissions
+    from apps.departments.finance.models import FinancialAccessGrant
+    from apps.departments.places.tests.helpers import member
+
+    ama, kofi = member("ama", family_group), member("kofi", family_group)
+    book = _entity(family_group, FinancialEntity.EntityType.BUSINESS)
+    Business.objects.create(family_group=family_group, name="Shop", ownership="family", finance_entity_id=book.id)
+    assert submissions.answerers(book, ama) == [console]
+    FinancialAccessGrant.objects.create(entity=book, account=kofi, access_level="manage", granted_by=kofi, reason="runs it")
+    assert submissions.answerers(book, ama) == [kofi]

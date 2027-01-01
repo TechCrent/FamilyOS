@@ -370,7 +370,7 @@ export default function PropertyScreen() {
         </>
       ) : null}
 
-      {current === "money" ? <AreaMoney kind="property" id={p.id} /> : null}
+      {current === "money" ? <AreaMoney kind="property" id={p.id} name={p.name} isPrivate={p.ownership_choice === "private"} /> : null}
 
       {current === "documents" ? <RecordDocuments recordType="Property" recordId={p.id} /> : null}
 
