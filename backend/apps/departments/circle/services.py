@@ -175,13 +175,17 @@ def invite(*, actor, family_group, username, legal_name, date_of_birth, type_ids
 # --- what's shared with them --------------------------------------------------------------------
 
 
-def shared_with(account) -> list[dict]:
+def shared_with(account, include_private=False) -> list[dict]:
     """Everything currently shared with this Circle person. Businesses today; funds, documents and
-    chats join here as they're opened to the wider family."""
+    chats join here as they're opened to the wider family. A private business is left out (the console must never
+    learn it exists); `include_private` is for ending every share when a person is removed."""
     from apps.departments.businesses.models import BusinessMember
 
     rows = []
-    for m in BusinessMember.objects.filter(account=account, ended_at__isnull=True).select_related("business", "appointed_by"):
+    shares = BusinessMember.objects.filter(account=account, ended_at__isnull=True).select_related("business", "appointed_by")
+    if not include_private:
+        shares = shares.exclude(business__ownership="private")
+    for m in shares:
         rows.append({"kind": "business", "id": str(m.id), "record_id": str(m.business_id), "name": m.business.name,
                      "access": "Can edit" if m.can_edit else "Can view", "purpose": m.purpose,
                      "until": str(m.expires_on) if m.expires_on else None,
@@ -217,9 +221,26 @@ def take_back(*, actor, family_group, kind, share_id, reason):
 
     m = BusinessMember.objects.filter(id=share_id, business__family_group=family_group, account__realm="outside").select_related(
         "business").first()
-    if m is None:
-        raise PermissionDeniedError("Not found.")
+    if m is None or m.business.ownership == "private":
+        raise PermissionDeniedError("Not found.")  # a private business is not the console's to see or change
     return biz.close_member(actor=actor, business=m.business, member_row=m, reason=reason)
+
+
+def end_private_shares(actor, account) -> None:
+    """Someone removed from the Circle also leaves any private business that added them. The owner is told; the console isn't."""
+    from django.utils import timezone
+
+    from apps.departments.businesses import services as biz
+    from apps.departments.businesses.models import BusinessMember
+
+    for m in BusinessMember.objects.filter(account=account, ended_at__isnull=True, business__ownership="private").select_related("business__owner_person"):
+        m.ended_at, m.ended_by, m.end_reason = timezone.now(), actor, "Removed from the Circle"
+        m.save(update_fields=["ended_at", "ended_by", "end_reason", "updated_at"])
+        biz._notify([getattr(m.business.owner_person, "account", None)], m.business, f"{_person_name(account)} no longer has access to {m.business.name}")
+
+
+def _person_name(account) -> str:
+    return account.person.display_name if account.person_id else account.username
 
 
 def share_business(*, actor, family_group, account, business_id, role, modules=None, expires_on=None, profession="",
@@ -233,7 +254,8 @@ def share_business(*, actor, family_group, account, business_id, role, modules=N
 
     if getattr(account, "realm", "family") != "outside":
         raise ValidationPlatformError("Only Family Circle accounts are shared with here.")
-    business = Business.objects.filter(id=business_id, family_group=family_group, is_archived=False).first() if business_id else None
+    business = (Business.objects.filter(id=business_id, family_group=family_group, is_archived=False).exclude(ownership="private").first()
+                if business_id else None)  # a private business is never offered to the console
     if business is None:
         raise ValidationPlatformError("Choose a business.")
     if business.review_status != Business.Review.APPROVED:
@@ -251,7 +273,8 @@ def businesses_to_share(*, actor, family_group) -> list:
     from apps.departments.businesses.models import Business
 
     return [{"id": str(b.id), "name": b.name, "modules": list(b.modules or Business.MODULES)}
-            for b in Business.objects.filter(family_group=family_group, is_archived=False, review_status=Business.Review.APPROVED).order_by("name")]
+            for b in Business.objects.filter(family_group=family_group, is_archived=False, review_status=Business.Review.APPROVED)
+            .exclude(ownership="private").order_by("name")]
 
 
 # --- the one thing others see -----------------------------------------------------------------

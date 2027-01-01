@@ -4,7 +4,9 @@
  * "read:projects" and "edit:contracts") and checks again on every action.
  */
 
-export type BusinessRow = {
+import type { PlaceFields } from "./place";
+
+export type BusinessRow = PlaceFields & {
   id: string; public_id: string; name: string; structure: string; structure_label: string; industry: string; status: string;
   status_label: string; review_status: string; my_access: string[];
   can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[];
@@ -40,8 +42,9 @@ export function has(b: Pick<BusinessRow, "my_access">, token: string) {
 }
 
 /** How this person stands in the business, in words. */
-export function standingWords(b: Pick<BusinessRow, "my_access">) {
-  if (has(b, "owner")) return "You own it";
+/** Only a private one has an owner; running a family one is managing it. An older server doesn't say which it is. */
+export function standingWords(b: Pick<BusinessRow, "my_access" | "mine" | "ownership_choice">) {
+  if (has(b, "owner")) return b.mine || b.ownership_choice === undefined ? "You own it" : "You manage it";
   if (has(b, "manage")) return "You manage it";
   if (b.my_access.some((t) => t.startsWith("read:"))) return "You work in it";
   return null;

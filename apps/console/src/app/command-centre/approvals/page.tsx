@@ -21,6 +21,9 @@ import { getUsername } from "@/lib/session";
 import { formatDateTime, formatMoney, labelFor, statusTone } from "@/lib/format";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useEvery } from "@/lib/useEvery";
+import Link from "next/link";
+import { offersConditional, offeredDecisions } from "@/lib/place";
+import { recordPage } from "@/lib/recordPages";
 import { Part, Split } from "@/components/ui/Split";
 
 type QueueItem = {
@@ -48,7 +51,11 @@ type Detail = {
   finance_change?: FinanceChange | null;
   decisions: { decision: string; actor: string; for?: string | null; reason: string }[];
   discussions: { visibility: string; body: string; author: string }[];
-  you?: { asked: boolean; decide: boolean; deciding_for: { username: string; name: string }[]; can_review: boolean };
+  you?: { asked: boolean; decide: boolean; deciding_for: { username: string; name: string }[]; can_review: boolean;
+    /** What this person may answer now (approve, return, reject). Older servers don't send it: then all three are offered. */
+    decisions?: string[] };
+  /** The record this is about, when the viewer may open it. */
+  record?: { type: string; id: string; label?: string; name?: string } | null;
 };
 
 type FinanceChange = {
@@ -186,6 +193,8 @@ export default function ApprovalsPage() {
   const canDecide = Boolean(shown?.you && (shown.you.decide || shown.you.deciding_for.length > 0));
   const standingIn = shown?.you && !shown.you.decide ? shown.you.deciding_for : [];
   const change = shown?.finance_change || null;
+  const offered = offeredDecisions(["approve", "return", "reject"] as const, shown?.you || {});
+  const recordHref = shown?.record ? recordPage(shown.record.type, shown.record.id) : null;
 
   return (
     <div>
@@ -252,17 +261,19 @@ export default function ApprovalsPage() {
                       </p>
                     ) : null}
 
+                    {recordHref && shown.record ? <p><Link href={recordHref}>{`Open ${shown.record.name || shown.record.label || "the record"}`}</Link></p> : null}
                     <div className="decision-bar">
                       {ownRequest ? (
                         <p className="muted">You asked for this, so someone else decides it.</p>
                       ) : canDecide ? (
                         <>
                           {standingIn.length ? <p className="muted">{`You are standing in for ${standingIn.map((p) => p.name).join(", ")}.`}</p> : null}
-                          <Button type="button" onClick={() => decide("approve")}>Approve</Button>
+                          {offered.includes("approve") ? <Button type="button" onClick={() => decide("approve")}>Approve</Button> : null}
                           {/* A money change is a plain yes or no: it is carried out the moment everyone agrees. */}
-                          {change ? null : <Button type="button" variant="secondary" onClick={() => decide("conditional")}>Approve with conditions</Button>}
-                          <Button type="button" variant="secondary" onClick={() => decide("return")}>Return for changes</Button>
-                          <Button type="button" variant="destructive" onClick={() => decide("reject")}>Reject</Button>
+                          {change || !offered.includes("approve") || !offersConditional(shown.you || {}) ? null : <Button type="button" variant="secondary" onClick={() => decide("conditional")}>Approve with conditions</Button>}
+                          {offered.includes("return") ? <Button type="button" variant="secondary" onClick={() => decide("return")}>Return for changes</Button> : null}
+                          {offered.includes("reject") ? <Button type="button" variant="destructive" onClick={() => decide("reject")}>Reject</Button> : null}
+                          {!offered.length ? <p className="muted">There is nothing for you to answer here.</p> : null}
                         </>
                       ) : shown.you?.can_review ? (
                         <>

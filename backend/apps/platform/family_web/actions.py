@@ -41,6 +41,7 @@ EXACT = tuple((re.compile(pattern, re.DOTALL), words) for pattern, words in (
     (r"properties/[^/]+/[^/]+/[^/]+/[^/]+", "Change a property"),
     (r"properties/jobs/.+", "Update a job"),
     (r"businesses/[^/]+/(interests|actions|contracts|parties)(/.+)?", "Change a business"),
+    (r"places/.+", "Change a business or property"),
     (r"workflows/runs/[^/]+/steps/.+", "Answer a workflow step"),
     # FamilyAI does what this confirms, whatever it is, without asking again.
     (r"assistant/(actions/[^/]+/(confirm|undo|agent-step|phone-result)|tasks/[^/]+/start)", "Let FamilyAI do this"),
@@ -60,6 +61,7 @@ FRESH = tuple(re.compile(p, re.DOTALL) for p in (
     r"calendar/calendars/[^/]+/access(/.+)?",
     r"welfare/(safeguarding|cases/[^/]+/(consent|participants|bereavement))(/.+)?",
     r"households/[^/]+/roles(/.+)?",
+    r"households/[^/]+/properties/[^/]+/moved-out",
     r"directory/(.+/)?(share|archive|restore|status|verify|moderate)",
 ))
 EXPORT = re.compile(r"(^|/)export(\.\w+)?(/|$)|\.(csv|ics)$")

@@ -37,7 +37,8 @@ def _get(who, family_group, path, **params):
 
 def _delete(p, console, who, kind, obj, family_group, approver="yaw"):
     c = changes.ask(actor=p[who], family_group=family_group, kind="delete", target_type=kind, target_id=obj.id, reason="Mistake", approver_id=p[approver].id)
-    _say(c, p[approver]), _say(c, console)
+    if not c.private_book:  # a private book is deleted by its owner alone, at once
+        _say(c, p[approver]), _say(c, console)
     c.refresh_from_db()
     return c
 

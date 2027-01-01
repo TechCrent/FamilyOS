@@ -32,6 +32,12 @@ def is_party(account, *, accounts=(), persons=()) -> bool:
     return mine is not None and any(p is not None and p.id == mine for p in persons)
 
 
+def for_private(accounts) -> list:
+    """Who may be told of something private its owner wants to share. The console only when nobody else can answer."""
+    members = [a for a in accounts if not getattr(a, "is_console_holder", False)]
+    return one_per_person(members or accounts)
+
+
 def one_per_person(accounts) -> list:
     """One account per real person (their own phone account over the console), for one notice each."""
     out: dict = {}

@@ -29,6 +29,7 @@ urlpatterns = [
     path("api/v1/social/", include("apps.departments.social.urls")),
     path("api/v1/properties/", include("apps.departments.properties.urls")),
     path("api/v1/businesses/", include("apps.departments.businesses.urls")),
+    path("api/v1/places/", include("apps.departments.places.urls")),
     path("api/v1/finance/", include("apps.departments.finance.urls")),
     path("api/v1/workflows/", include("apps.platform.workflows.urls")),
     path("api/v1/assistant/", include("apps.platform.assistant.urls")),

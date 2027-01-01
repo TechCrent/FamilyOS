@@ -252,6 +252,7 @@ def remove_person(*, actor, family_group, account, reason) -> None:
     for share in services.shared_with(account):
         services.take_back(actor=actor, family_group=family_group, kind=share["kind"], share_id=share["id"],
                            reason=reason or "Removed from the Circle")
+    services.end_private_shares(actor, account)
     for session in AuthSession.objects.filter(account=account, is_active=True):
         session.revoke()
     for device in RegisteredDevice.objects.filter(account=account).exclude(status=RegisteredDevice.Status.REVOKED):

@@ -59,7 +59,8 @@ def _escalate_one(rid, now) -> int:
             title, body = f"Still waiting for your decision: {req.title}", "Asked 2 days ago."
         elif 2 not in steps and req.created_at <= now - SECOND and now >= _at(meta.get("escalation_step1_at")) + STEP_GAP:
             step = 2
-            recipients = list(UserAccount.objects.filter(is_console_holder=True, is_active=True))
+            # Something private is never told to the console, not even its name: the people asked are reminded once, above.
+            recipients = [] if meta.get("private") else list(UserAccount.objects.filter(is_console_holder=True, is_active=True))
             title = f"No decision after 3 days: {req.title}"
             body = "Waiting on " + ", ".join(name_of(p) for p in waiting) + "."
         else:

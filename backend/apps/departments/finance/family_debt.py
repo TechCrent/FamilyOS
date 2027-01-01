@@ -464,7 +464,7 @@ def remind(today=None) -> int:
     today = today or timezone.localdate()
     sent = 0
     for loan in Loan.objects.filter(direction=Loan.Direction.BORROWED, status=L.ACTIVE, entity__is_archived=False,
-                                    ).exclude(entity__entity_type=FinancialEntity.EntityType.PERSON).select_related("entity"):
+                                    entity__owner_person__isnull=True).exclude(entity__entity_type=FinancialEntity.EntityType.PERSON).select_related("entity"):
         nxt = next_payment(loan)
         if not nxt or loan.last_reminded_on == today:
             continue

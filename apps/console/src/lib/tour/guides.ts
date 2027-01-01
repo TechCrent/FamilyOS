@@ -81,11 +81,11 @@ export const GUIDES: Record<string, Guide[]> = {
     { id: "share", title: "Share or change a contact", words: "edit outdated emergency", steps: [...at("/contacts", "Contacts", row("Click the contact.", "There are no contacts yet.")), see(`tap:${MORE}`, "Edit, share and mark as emergency are in here.")] },
   ],
   [`${C}/property`]: [
-    { id: "add", title: "Register a property", words: "house land plot", steps: [...at("/property", "Property", tap("Register a property")), field("Property name", "Name it."), field("Type", "Choose the kind."), field("Who owns it", "Say who owns it."), end("Submit for review", "Then click Submit for review. Someone else checks it.")] },
+    { id: "add", title: "Register a property", words: "house land plot", steps: [...at("/property", "Property", tap("Register a property")), end("Next", "Read the i, then click Next. A form follows.")] },
     { id: "repair", title: "Report a repair or record rent", words: "maintenance tenant upkeep", steps: [...at("/property", "Property", row("Click the property.", "There are no properties yet.")), tap("Upkeep", "Repairs are under Upkeep."), see("tap:Occupancy", "Tenants and rent are under Occupancy.")] },
   ],
   [`${C}/business`]: [
-    { id: "add", title: "Register a business", words: "company", steps: [...at("/business", "Business", tap("Register a business")), field("Business name", "Name it."), field("Legal structure", "Choose the kind."), end("Submit for review", "Then click Submit for review. Someone else checks it.")] },
+    { id: "add", title: "Register a business", words: "company", steps: [...at("/business", "Business", tap("Register a business")), end("Next", "Read the i, then click Next. A form follows.")] },
     { id: "open", title: "Add people to a business", words: "staff owner shares", steps: [...at("/business", "Business", row("Click the business.", "There are no businesses yet.")), see('main [role="tablist"]:last-of-type', "Its people, ownership and contracts are in these tabs.")] },
   ],
   [`${C}/finance`]: [

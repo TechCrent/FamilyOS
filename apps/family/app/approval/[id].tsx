@@ -16,6 +16,8 @@ import { useSession } from "@/lib/session";
 import { useUnread } from "@/lib/unread";
 import { owner, SETTLED } from "@/lib/approvals";
 import { useRecordNav } from "@/lib/navigation";
+import { offersConditional, offeredDecisions } from "@/lib/place";
+import { routeFor } from "@/lib/recordRoutes";
 import { ChangeSummary, type FinanceChange } from "@/design/FinanceChanges";
 
 type Condition = { id: string; text: string; met: boolean; met_at?: string | null; met_by?: string | null; proof_note?: string };
@@ -40,7 +42,11 @@ type Detail = {
   finance_change?: FinanceChange | null;
   watchers: { username: string; name: string }[];
   discussions: { visibility: string; body: string; author: string }[];
-  you: { asked: boolean; decide: boolean; deciding_for: { username: string; name: string }[]; watching: boolean; can_change: boolean; can_review: boolean };
+  you: { asked: boolean; decide: boolean; deciding_for: { username: string; name: string }[]; watching: boolean; can_change: boolean; can_review: boolean;
+    /** What this person may answer now (approve, return, reject). Older servers don't send it: then all three are offered. */
+    decisions?: string[] };
+  /** The record this is about, when the viewer may open it. */
+  record?: { type: string; id: string; label?: string; name?: string } | null;
 };
 
 type Decision = "approve" | "return" | "reject";
@@ -92,6 +98,8 @@ export default function ApprovalScreen() {
   const spec = deciding ? DECISION[deciding] : null;
   const standIn = d.you.deciding_for;
   const canDecide = d.you.decide || standIn.length > 0;
+  const offered = offeredDecisions(["approve", "return", "reject"] as const, d.you);
+  const recordPath = d.record ? routeFor({ type: d.record.type, id: d.record.id }) : null;
   const forName = standIn.find((p) => p.username === forWhom)?.name;
 
   async function post(path: string, body: object, done?: string) {
@@ -128,6 +136,7 @@ export default function ApprovalScreen() {
         </View>
       </Card>
       {d.finance_change ? <ChangeSummary change={d.finance_change} /> : null}
+      {recordPath && d.record ? <LinkButton label={`Open ${d.record.name || d.record.label || "the record"}`} onPress={() => router.push(recordPath as never)} /> : null}
       {d.review ? (
         <Meta style={{ marginTop: 10 }}>
           {d.review.done
@@ -148,12 +157,15 @@ export default function ApprovalScreen() {
         ) : open && canDecide ? (
           <>
             {!d.you.decide ? <Meta>{`You're standing in for ${standIn.map((p) => p.name).join(", ")}.`}</Meta> : null}
-            <PrimaryButton label="Approve" onPress={() => startDecision("approve")} />
-            {d.finance_change ? null : <SecondaryButton label="Approve with conditions" onPress={() => startDecision("conditional")} />}
-            <View style={{ flexDirection: "row", gap: 10 }}>
-              <View style={{ flex: 1 }}><SecondaryButton label="Return" onPress={() => startDecision("return")} /></View>
-              <View style={{ flex: 1 }}><SecondaryButton label="Reject" danger onPress={() => startDecision("reject")} /></View>
-            </View>
+            {offered.includes("approve") ? <PrimaryButton label="Approve" onPress={() => startDecision("approve")} /> : null}
+            {d.finance_change || !offered.includes("approve") || !offersConditional(d.you) ? null : <SecondaryButton label="Approve with conditions" onPress={() => startDecision("conditional")} />}
+            {offered.includes("return") || offered.includes("reject") ? (
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                {offered.includes("return") ? <View style={{ flex: 1 }}><SecondaryButton label="Return" onPress={() => startDecision("return")} /></View> : null}
+                {offered.includes("reject") ? <View style={{ flex: 1 }}><SecondaryButton label="Reject" danger onPress={() => startDecision("reject")} /></View> : null}
+              </View>
+            ) : null}
+            {!offered.length ? <Meta>There is nothing for you to answer here.</Meta> : null}
           </>
         ) : d.you.can_review ? (
           <PrimaryButton label="Review this emergency approval" onPress={() => setReviewing("menu")} />

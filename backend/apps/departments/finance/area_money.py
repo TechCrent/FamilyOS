@@ -45,9 +45,9 @@ def _linked(entity_ids) -> dict:
 
 
 def _group(entity, linked_kind) -> str:
-    if entity.is_personal:
-        return "personal"
     kind = linked_kind or entity.entity_type
+    if entity.is_personal and kind not in KINDS:
+        return "personal"
     return {"business": "businesses", "property": "properties"}.get(kind, "funds")
 
 
@@ -136,7 +136,7 @@ def book_for(area) -> tuple:
     """(book, shared). A property with no book of its own that a business owns uses that business's book. Nothing is written for
     this: it follows the business's book, and giving the property its own book ends it."""
     own = book_of(area)
-    if own is not None or not hasattr(area, "ownership"):
+    if own is not None or not hasattr(type(area), "Ownership"):  # only a property can be owned by a business (a business has its own, private or family, "ownership")
         return own, False
     from apps.departments.businesses.models import Business
 
@@ -167,6 +167,15 @@ def _lock(model, pk):
     return model.objects.select_for_update().get(pk=pk)
 
 
+def _private_owner(area):
+    """Whose a private business or property is, else None."""
+    from apps.departments.places import registry
+
+    registry.load()
+    kind = registry.kind_of("business" if type(area).__name__ == "Business" else "property")
+    return kind.owner_person(area) if kind.is_private(area) else None
+
+
 def _chosen_book(actor, area, entity_id) -> FinancialEntity:
     """The book to use, found and checked under its lock. Anything the person may not use reads as one that isn't there."""
     row = FinancialEntity.all_objects.select_for_update().filter(id=entity_id, family_group_id=area.family_group_id).first() \
@@ -176,7 +185,11 @@ def _chosen_book(actor, area, entity_id) -> FinancialEntity:
     access = fin.access_of(actor, row)
     if not access.manage or access.minor or access.via_emergency:
         raise PermissionDeniedError("You need manage access to that book to use it here.")
-    if row.is_personal:
+    owner = _private_owner(area)
+    if owner is not None:
+        if row.owner_person_id != owner.id or row.entity_type not in KINDS:
+            raise ValidationPlatformError("A private one keeps its money in its own private book. Create one for it.")
+    elif row.is_personal:
         raise ValidationPlatformError("A personal book can't be used for a business or property.")
     if _used_elsewhere(row, area):
         raise ValidationPlatformError("That book is already used by another business or property.")
@@ -221,7 +234,8 @@ def set_book(*, actor, family, kind, area_id, entity_id=None, create=False, name
             if create:
                 entity = fin.create_financial_entity(
                     account=actor, family_group=family, name=name or area.name, entity_type=kind,
-                    primary_currency=(currency or getattr(area, "currency", "") or home_currency()), description=f"Money of a {kind}.")
+                    primary_currency=(currency or getattr(area, "currency", "") or home_currency()), description=f"Money of a {kind}.",
+                    place_owner=_private_owner(area))
                 entity = FinancialEntity.all_objects.select_for_update().get(pk=entity.pk)
             else:
                 entity = _chosen_book(actor, area, entity_id)
@@ -371,7 +385,7 @@ def section(*, actor, family, kind, area_id, params) -> dict:
 
     area, rights = area_for(actor, family, kind, area_id)
     book, shared = book_for(area)
-    out = {"kind": kind, "area_id": str(area.id), "can_link": rights["manage"], "can_create": rights["manage"] and _may_create(actor, family),
+    out = {"kind": kind, "area_id": str(area.id), "can_link": rights["manage"], "can_create": rights["manage"] and (_private_owner(area) is not None or _may_create(actor, family)),
            "shared": shared, "book": None, "figures": None, "recent": None, "investments": _investments(actor, family, kind, area)}
     if book is not None:
         out["book"] = {"exists": True}

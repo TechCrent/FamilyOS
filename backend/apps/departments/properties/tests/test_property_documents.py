@@ -145,7 +145,8 @@ def _shared_read_only(ppl, family_group, prop):
 def test_old_routes_only_open_documents_the_person_could_open(family_group, ppl):
     prop = ps.propose_property(account=ppl["ama"], family_group=family_group, name="Ama's plot", ownership="individual",
                                property_type="land")
-    ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
     ps.grant_access(account=ppl["ama"], prop=prop, grantee=ppl["esi"], actions=["view"], purpose="Sister")
     doc = _shared_read_only(ppl, family_group, prop)
     # Ama may see it but not change it: the old link is kept, nothing is opened to Esi.

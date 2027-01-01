@@ -1,0 +1,60 @@
+# Businesses and properties
+
+Record what the family owns and runs: shops, farms, houses, land. Open them in the family app under **More → Business** and
+**More → Property**, or in the console under the same names.
+
+## Private or family
+
+You choose when you register one.
+
+| | Private | Family | A property of a business |
+|---|---|---|---|
+| Who sees it | Its owner, and the people the owner adds | The family. Amounts stay hidden from people who may not see them | The same people as the business |
+| Who approves it first | Nobody | A reviewer, or another adult when there is none | As for the business |
+| Its money | The owner's own, in its own book | Family money | As for the business |
+
+- The console can't see a private one, can't register one, and isn't told that one exists. If its holder needs to look at one, they ask its
+  owner for private access, as for other private records.
+- A name that is already taken gives a warning only when you may see the other one, so a warning never gives a private one away.
+- Money and repair lines that name a private one say "a private business" or "a private property" to everyone else.
+- People under 18 can't register one. A parent or guardian does it for them, and runs it until they are 18.
+
+## Shares and roles
+
+A **share** is money or value someone put in. A **role** says who looks after it. Neither changes the other.
+
+On a family one, a verifier confirms a share. On a private one, the owner and the person named confirm it, and never the person who wrote it
+down. When nobody else is involved, the owner's own word is enough. Verified shares can't pass 100%.
+
+## Changing your mind
+
+These are under **More** on its page, and in the actions menu in the console.
+
+| What you ask for | Who answers |
+|---|---|
+| Make a private one a family one | A family reviewer, who sees only its name, type and your reason |
+| Make a family one private | The console and one other adult you choose |
+| Delete a family one | The console and one other adult you choose |
+| Delete a private one | Nobody. It is deleted at once |
+
+- The console and the person who holds it count as one person, so nobody answers their own request.
+- When you are the only adult and there is nobody to ask, it goes ahead by itself after 7 days, unless you call it off.
+- If the record changes after you asked, the request ends and you ask again, so nobody agrees to something they didn't see.
+- Something that isn't settled yet stops it: a share that belongs to someone else, a tenant, or a property the business still owns. The page
+  says what.
+
+Anything deleted can be brought back for 30 days, from **Recently deleted** in Finance. After that it is erased if it was never used. One with
+real records stays hidden and its records are kept.
+
+## Private money
+
+In a private book (your own, a child's, or that of a private business or property), the owner corrects and deletes alone, and only the owner
+can bring something back. Money in family books still needs someone else's yes.
+
+## After an upgrade to 0.81.0
+
+- Properties owned by one person are private now. One that was still waiting for approval is approved.
+- Businesses registered earlier say nothing until someone who runs them chooses private or family. Until then the family sees them as before.
+- A book made for a private property becomes its owner's private money. If somebody else keeps it, can see it or is waiting on it, that is
+  settled first, and a daily job does the rest.
+- Requests to delete or correct private money that were waiting for someone else are closed, and the owner is told.

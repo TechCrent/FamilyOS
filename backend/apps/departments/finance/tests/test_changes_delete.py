@@ -344,29 +344,21 @@ def test_the_approvals_page_shows_what_it_is_without_private_figures(fund, conso
 
 
 @pytest.mark.django_db
-def test_a_private_book_shows_its_name_and_reason_only(fund, console, family_group):
+def test_a_private_book_is_deleted_by_its_owner_alone_and_the_console_sees_nothing(fund, console, family_group):
     p, e, bank, cash = fund
     mine = fin.create_financial_entity(account=p["esi"], family_group=family_group, name="Esi's money", entity_type="person")
     wallet = fin.add_account(actor=p["esi"], entity=mine, name="MoMo", account_type="mobile_money", opening_balance="500")
     fin.record_transaction(actor=p["esi"], entity=mine, kind="expense", amount="500", date=TODAY, description="Private spend",
                            account_id=wallet.id, category_id=mine.ledger_accounts.filter(kind="expense").first().id)
     assert not fin.access_of(console, mine).summary
-    # anyone is a candidate for a private book, picked by its owner; the console must say yes too
     pv = changes.preview(p["esi"], family_group, "delete", "book", mine.id)
-    assert pv["private_book"] and pv["console_approves"] and {"Yaw", "Kofi"} <= {a["name"] for a in pv["approvers"]}
+    assert pv["private_book"] and pv["alone"] and not pv["console_approves"] and pv["approvers"] == []
+    with pytest.raises(PermissionDeniedError):  # only the owner (or whoever looks after a child's money) acts
+        changes.ask(actor=p["kofi"], family_group=family_group, kind="delete", target_type="book", target_id=mine.id, reason="my turn")
     c = changes.ask(actor=p["esi"], family_group=family_group, kind="delete", target_type="book", target_id=mine.id, reason="Closing it",
-                    approver_id=p["kofi"].id)
-    assert _names(c) == {"kofi", "console"}
-    assert "Esi's money" in c.approval.summary and "Closing it" in c.approval.summary and not any(ch.isdigit() for ch in c.approval.summary)
-    for who in (p["kofi"], console):
-        d = changes.change_dict(c, who)
-        assert d["impact"] is None and d["private_book"]
-    assert changes.change_dict(c, p["esi"])["impact"]  # the owner sees what would go
-    with pytest.raises(PermissionDeniedError):  # only the owner (or whoever looks after a child's money) asks
-        changes.ask(actor=p["kofi"], family_group=family_group, kind="delete", target_type="book", target_id=mine.id, reason="my turn", approver_id=p["yaw"].id)
-    _say(c, p["kofi"]), _say(c, console)
-    c.refresh_from_db()
-    assert c.status == S.DONE and mine.id not in {x.id for x in fin.visible_entities(account=p["esi"], family_group=family_group)}
+                    approver_id=p["kofi"].id)  # an older phone's approver is ignored
+    assert c.status == S.DONE and c.approval_id is None
+    assert mine.id not in {x.id for x in fin.visible_entities(account=p["esi"], family_group=family_group)}
     assert not FinancialEntity.objects.filter(id=mine.id).exists()
     # it has records: after 30 days it stays hidden and every record is kept
     FinanceChange.objects.filter(id=c.id).update(restorable_until=timezone.now() - datetime.timedelta(days=1))

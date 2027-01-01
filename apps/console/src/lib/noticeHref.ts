@@ -12,7 +12,7 @@ const CC = "/command-centre";
  *  its own page is never where one goes by default (a briefing opened the approvals area). */
 const BY_SOURCE: Record<string, string> = {
   AssistantBriefing: `${CC}/ask?view=briefing`, AssistantReminder: `${CC}/ask?view=briefing`,
-  ApprovalDelegation: `${CC}/approvals`, DecisionChainHead: `${CC}/approvals`, WorkflowInstance: `${CC}/approvals`,
+  ApprovalDelegation: `${CC}/approvals`, PlaceRequest: `${CC}/approvals`, DecisionChainHead: `${CC}/approvals`, WorkflowInstance: `${CC}/approvals`,
   AdminEditDispute: `${CC}/activity`, FullLogRequest: `${CC}/activity`, RegisteredDevice: `${CC}/security`, UserAccount: `${CC}/security`,
   AuthSession: `${CC}/security`, AppUpdate: `${CC}/operations`, HostingPlan: `${CC}/operations`,
   Dashboard: `${CC}/boards`, CircleRequest: `${CC}/circle`, Incident: `${CC}/welfare?section=emergencies`,

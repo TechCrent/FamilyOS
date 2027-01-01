@@ -188,10 +188,12 @@ def tx_direction(t) -> str:
     return "in" if t.kind in IN_KINDS else "out"
 
 
-def tx_dict(t) -> dict:
+def tx_dict(t, viewer=None) -> dict:
+    from .private_names import scrub
+
     return {"id": str(t.id), "direction": tx_direction(t), "reference": t.reference, "kind": t.kind, "kind_label": t.get_kind_display(), "status": t.status,
             "date": str(t.date), "amount": str(t.amount), "currency": t.currency, "exchange_rate": str(t.exchange_rate),
-            "description": t.description, "account": keepers.place_label(t.account), "account_id": str(t.account_id),
+            "description": scrub(t.description, viewer, t.entity.family_group), "account": keepers.place_label(t.account), "account_id": str(t.account_id),
             "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
             "to_amount": str(t.to_amount) if t.to_amount is not None else None,
             "category": t.category.name if t.category_id else None, "counterparty": t.counterparty,
@@ -204,6 +206,12 @@ def tx_dict(t) -> dict:
                           for r in t.revisions.all()]}
 
 
+def _scrub(text, viewer, family_group):
+    from .private_names import scrub
+
+    return scrub(text, viewer, family_group)
+
+
 def _name(account):
     from apps.surfaces.console import name_of
 
@@ -212,7 +220,8 @@ def _name(account):
 
 def payment_dict(p, user) -> dict:
     return {"id": str(p.id), "reference": p.reference, "kind": p.kind, "status": p.status, "amount": str(p.amount),
-            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "payee": p.payee, "description": p.description,
+            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "payee": p.payee,
+            "description": _scrub(p.description, user, p.entity.family_group),
             "category": p.category.name if p.category_id else None, "required_approvals": p.required_approvals,
             "approvals": [{"approver": a.approver.username, "decision": a.decision, "reason": a.reason, "at": a.created_at}
                           for a in p.approvals.all()],
@@ -415,7 +424,7 @@ class TransactionListView(APIView):
         qs = qs.order_by("-date", "-created_at", "-reference", "-id")
 
         def row(t):
-            r = {**tx_dict(t), "actions": services.tx_actions(request.user, t)}
+            r = {**tx_dict(t, request.user), "actions": services.tx_actions(request.user, t)}
             if access.minor:
                 _redact([r], *TX_MONEY)
                 r["revisions"] = []
@@ -442,7 +451,7 @@ class TransactionListView(APIView):
             exchange_rate=d.get("exchange_rate"), to_exchange_rate=d.get("to_exchange_rate"),
             document_id=d.get("document_id") or None, allow_duplicate=bool(d.get("allow_duplicate")),
         )
-        return Response(tx_dict(tx), status=status.HTTP_201_CREATED)
+        return Response(tx_dict(tx, request.user), status=status.HTTP_201_CREATED)
 
 
 class TransactionActionView(APIView):
@@ -460,7 +469,7 @@ class TransactionActionView(APIView):
         else:
             tx = services.change_transaction(actor=request.user, tx=tx, action=action, reason=d.get("reason") or "",
                                              date=d.get("date"))
-        return Response({**tx_dict(tx), "actions": services.tx_actions(request.user, tx)})
+        return Response({**tx_dict(tx, request.user), "actions": services.tx_actions(request.user, tx)})
 
 
 class TransactionHistoryView(APIView):
@@ -498,7 +507,7 @@ class JournalView(APIView):
         _no_child(access)
         entries = entity.journal_entries.prefetch_related("lines__ledger_account").select_related("created_by", "approved_by")[:200]
         return Response([{
-            "reference": e.reference, "date": str(e.date), "description": e.description, "source_type": e.source_type,
+            "reference": e.reference, "date": str(e.date), "description": _scrub(e.description, request.user, entity.family_group), "source_type": e.source_type,
             "created_by": e.created_by.username if e.created_by_id else None,
             "approved_by": e.approved_by.username if e.approved_by_id else None,
             "reversal_of": e.reversal_of.reference if e.reversal_of_id else None,
@@ -1064,7 +1073,7 @@ class DueActionView(APIView):
                                   date=d.get("date"), external_reference=d.get("external_reference") or "")
             if not isinstance(done, Transaction):  # it waits for that account's keeper
                 return Response(notice_dict(done), status=status.HTTP_201_CREATED)
-            return Response(tx_dict(done), status=status.HTTP_201_CREATED)
+            return Response(tx_dict(done, request.user), status=status.HTTP_201_CREATED)
         if due.contributor_id != request.user.person_id and not services.access_of(request.user, due.plan.entity).view:
             raise PermissionDeniedError("Not found, or you don't have access to it.")
         due = services.change_due(actor=request.user, due=due, action=action, reason=d.get("reason") or "")

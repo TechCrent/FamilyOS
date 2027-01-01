@@ -36,58 +36,11 @@ import { addEach, usePersonNames } from "@/lib/addMany";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 
-type Row = {
-  id: string; public_id: string; name: string; structure: string; structure_label: string; industry: string; status: string;
-  registered_by?: string | null;
-  status_label: string; review_status: string; my_access: string[];
-  can_review?: boolean; can_resubmit?: boolean; review_decisions?: string[];
-};
-type Interest = { id: string; kind_label: string; holder: string; share_percentage: string | null; voting_percentage: string | null;
-  verification_status: string; verified_by: string | null; verification_basis: string; recorded_by: string | null; ended_on: string | null };
-type Change = { id: string; from: string | null; to: string; percentage: string; effective_on: string; reason: string; status: string;
-  proposed_by: string | null; decided_by: string | null; decision_note: string };
-type Detail = Row & {
-  note: string; description?: string; registration_number?: string; review_note?: string; proposed_by?: string; modules?: string[];
-  units?: { id: string; kind: string; name: string }[];
-  relationships?: { id: string; entity: string; kind_label: string; registration_number: string; ends_on: string | null }[];
-  members?: { id: string; username: string; role: string; role_label: string; modules: string[]; expires_on: string | null; profession: string }[];
-  interests?: Interest[]; changes?: Change[];
-  appointments?: { id: string; role_label: string; who: string; starts_on: string; ends_on: string | null; basis: string; authority: string }[];
-  licences?: { id: string; kind: string; name: string; authority: string; expires_on: string | null; state: string; renewed: boolean }[];
-  events?: { at: string; by: string | null; action: string; to: string; note: string }[];
-  commercial_notes?: boolean;
-  commercial_note?: string;
-  parties?: Party[];
-  contracts?: Contract[];
-  projects?: Project[];
-};
-type Party = {
-  id: string; name: string; kind: string; kind_label: string; contact_id: string | null; status: string; private_notes?: string;
-};
-type Contract = {
-  id: string; title: string; party_id: string | null; party_name: string | null; kind: string; kind_label: string; status: string;
-  starts_on: string | null; ends_on: string | null; value_reference: string; document_id: string | null; owner: string | null;
-  posted_to_finance: boolean;
-};
-type Milestone = { id: string; name: string; due_on: string | null; status: string };
-type Project = {
-  id: string; name: string; status: string; lead: string | null; starts_on: string | null; ends_on: string | null; members: string[];
-  task_id: string | null; completion_note: string; cancel_reason: string; milestones: Milestone[];
-  history: { at: string; by: string | null; action: string; note: string }[];
-};
-type Act = (fn: () => Promise<unknown>, done?: string) => void;
 
-const label = (s: string) => labelFor(s);
-const ROLES = ["administrator", "finance_admin", "hr_admin", "operations_manager", "compliance_officer", "auditor", "reviewer", "staff", "professional", "owner"];
-const STATUSES = ["under_registration", "active", "suspended", "dormant", "restructuring", "under_acquisition", "under_liquidation", "dissolved", "sold", "historical", "archived"];
-const MODULES = ["registry", "ownership", "governance", "compliance", "documents", "finance", "people", "contracts", "projects"];
-function ctx() {
-  return { token: getToken(), familyGroupId: getFamilyGroupId() };
-}
-function call<T>(path: string, method = "GET", body?: unknown) {
-  return apiFetch<T>(`/businesses${path}`, { method, ...ctx(), body: body === undefined ? undefined : JSON.stringify(body) });
-}
-const msg = (e: unknown) => (e instanceof Error ? e.message : "Something went wrong");
+import { type Row, type Detail, label, ROLES, STATUSES, MODULES, call, msg } from "./types";
+import { allowedReview, placeCan, privacyLabel, registerPayload } from "@/lib/place";
+import { chooseFamily, PlaceNotes, placeMenu } from "@/components/place/PlaceKit";
+import { PartiesSection, ContractsSection, ProjectsSection } from "./sections";
 
 export default function BusinessPage() {
   const [rows, setRows] = useState<Row[]>([]);
@@ -154,14 +107,16 @@ export default function BusinessPage() {
     }
   }
 
-  function register() {
+  async function register() {
+    // First the choice: the console registers family records, and names the family member who runs it.
+    if (!(await chooseFamily("business"))) return;
     let duplicate = false;
     let values: FormValues | null = null;
-    const body = (v: FormValues, confirm: boolean) => ({
-      name: text(v, "name"), structure: text(v, "structure"), industry: text(v, "industry"),
-      registration_number: text(v, "registration_number"), country: text(v, "country"), confirm_duplicate: confirm,
+    const body = (v: FormValues, confirm: boolean) => registerPayload("family", {
+      name: text(v, "name"), structure: text(v, "structure") || "llc", industry: text(v, "industry"),
+      registration_number: text(v, "registration_number"), country: text(v, "country") || HOME_COUNTRY, confirm_duplicate: confirm,
       run_by_person_id: text(v, "run_by_person_id"),
-    });
+    }, text(v, "run_by_person_id"));
     const done = async (d: Detail) => {
       selectBusiness(d.id);
       setOpen(d);
@@ -169,16 +124,17 @@ export default function BusinessPage() {
       await load();
     };
     void askForm({
-      title: "Register a business",
+      title: "Register a family business",
       intro: "The registration is reviewed. The family member you choose runs its workspace.",
       submitLabel: "Submit for review",
       fields: [
         { name: "name", label: "Business name", type: "text", required: true },
         { name: "run_by_person_id", label: "Who runs it", type: "person", valueKey: "person_id", required: true, help: "A family member runs the business. The console never does." },
-        { name: "structure", label: "Legal structure", type: "select", required: true, defaultValue: "llc", options: STRUCTURES.map((v) => ({ value: v, label: labelFor(v) })) },
-        { name: "industry", label: "Industry", type: "text" },
-        { name: "registration_number", label: "Registration number", type: "text" },
-        { name: "country", label: "Country", type: "select", defaultValue: HOME_COUNTRY, options: COUNTRIES },
+        { name: "more", label: "More details", type: "checkbox", defaultValue: false },
+        { name: "structure", label: "Legal structure", type: "select", defaultValue: "llc", options: STRUCTURES.map((v) => ({ value: v, label: labelFor(v) })), when: (v) => v.more === true },
+        { name: "industry", label: "Industry", type: "text", when: (v) => v.more === true },
+        { name: "registration_number", label: "Registration number", type: "text", when: (v) => v.more === true },
+        { name: "country", label: "Country", type: "select", defaultValue: HOME_COUNTRY, options: COUNTRIES, when: (v) => v.more === true },
       ],
       onSubmit: async (v) => {
         values = v;
@@ -214,7 +170,7 @@ export default function BusinessPage() {
         title="Business"
         intro="The family's businesses. Each one runs its own workspace."
         note="You see the family registry of every business. What happens inside a business's workspace (its people, ownership, contracts and projects) is private to the business: its owners add people, or grant you read-only access."
-        action={<NewButton onClick={register}>Register a business</NewButton>}
+        action={<NewButton onClick={() => void register()}>Register a business</NewButton>}
       />
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {info ? <Notice onDismiss={() => setInfo(null)}>{info}</Notice> : null}
@@ -250,7 +206,7 @@ export default function BusinessPage() {
             items={rows.map((r) => ({
               id: r.id,
               title: r.name,
-              facts: [r.structure_label, r.industry || null, r.registered_by ? `Registered by ${r.registered_by}` : null,
+              facts: [privacyLabel(r), r.owner_name ? `Owner: ${r.owner_name}` : null, r.structure_label, r.industry || null, r.registered_by ? `Registered by ${r.registered_by}` : null,
                 r.my_access.includes("manage") ? "You manage it" : null],
               status: r.status,
               statusLabel: r.status_label,
@@ -283,7 +239,7 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
   const has = (t: string) => b.my_access.includes(t);
   const post = (action: string, body: object = {}) => call<Detail>(`/${b.id}/actions/${action}/`, "POST", body);
   // What a reviewer may decide now; while it waits for its sender, only reject. Older servers send no list.
-  const decides = (d: string) => (b.can_review ?? has("review")) && (b.review_decisions ? b.review_decisions.includes(d) : true);
+  const decides = (d: string) => (b.can_review ?? has("review")) && (b.review_decisions ? b.review_decisions.includes(d) : true) && allowedReview([d], b.request).length > 0;
   function noted(title: string, labelText: string, submit: string, fn: (note: string) => Promise<unknown>, destructive = false) {
     void askForm({
       title, submitLabel: submit, destructive,
@@ -339,10 +295,17 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
             actions={[
               { label: "Ask for more information", hidden: !decides("needs_information"), onSelect: () => noted("Ask for more information", "What more is needed?", "Send request", (note) => post("review", { decision: "needs_information", note })) },
               { label: "Reject registration", hidden: !decides("reject"), destructive: true, onSelect: () => noted("Reject registration", "Why reject it?", "Reject", (note) => post("review", { decision: "reject", note }), true) },
+              { label: "Edit details", hidden: !placeCan(b, "edit"), onSelect: () => dlg("Edit the business", "Save", [
+                { name: "name", label: "Business name", type: "text", required: true, defaultValue: b.name },
+                { name: "industry", label: "Industry", type: "text", defaultValue: b.industry || "" },
+                { name: "description", label: "Description", type: "textarea", defaultValue: b.description || "" },
+              ], (v) => call<Detail>(`/${b.id}/`, "PATCH", { name: text(v, "name"), industry: text(v, "industry"), description: text(v, "description") }), "Saved.") },
+              ...placeMenu(b, "business", b.id, b.name, (done) => act(async () => undefined, done)),
             ]}
           />
         }
       />
+      <PlaceNotes x={b} reload={() => act(async () => call<Detail>(`/${b.id}/`))} />
       <p className="muted small">
         {b.note} Registration: {labelFor(b.review_status)}{b.review_note ? ` (${b.review_note})` : ""}{b.proposed_by ? `, registered by ${b.proposed_by}` : ""}.
       </p>
@@ -401,15 +364,15 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
         <section aria-label="Ownership">
           <h3>Ownership</h3>
           <div className="section-head">
-            <p className="muted small">A claim counts once a verifier checks it.</p>
-            {has("basic") ? <Button type="button" variant="secondary" size="small" onClick={() => dlg("Report an ownership claim", "Report claim", [
+            <p className="muted small">A share or role counts once it is confirmed.</p>
+            {(b.can ? placeCan(b, "claim") : has("basic")) ? <Button type="button" variant="secondary" size="small" onClick={() => dlg("Add a share or role", "Add it", [
               { name: "holder_name", label: "Holder", type: "text", required: true },
               { name: "share_percentage", label: "Economic share (%)", type: "number", min: 0, max: 100, step: 0.01 },
               { name: "voting_percentage", label: "Voting share (%)", type: "number", min: 0, max: 100, step: 0.01 },
             ], async (v) => {
               await call(`/${b.id}/interests/`, "POST", { holder_name: text(v, "holder_name"), share_percentage: text(v, "share_percentage"), voting_percentage: text(v, "voting_percentage"), kind: "shareholder" });
               return call<Detail>(`/${b.id}/`);
-            }, "Claim recorded; a verifier checks it.")}>Report a claim</Button> : null}
+            }, "Added. It counts once it is confirmed.")}>Add a share or role</Button> : null}
           </div>
           {b.interests.length ? (
             <ul className="plain-list" aria-label="Interests">
@@ -571,209 +534,5 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
       ) : null}
       </div>
     </article>
-  );
-}
-
-/** Loads records to choose from; falls back to a typed ID when the list can't be read. */
-async function recordField(name: string, fieldLabel: string, path: string, kind: "contact" | "document" | "task"): Promise<FieldSpec> {
-  try {
-    const list = await apiFetch<{ id: string; title?: string; display_name?: string }[]>(path, { token: getToken(), familyGroupId: getFamilyGroupId() });
-    if (!Array.isArray(list)) throw new Error("not a list");
-    return { name, label: fieldLabel, type: "select", placeholder: "None", options: list.map((row) => ({ value: row.id, label: (kind === "contact" ? row.display_name : row.title) || row.id })) };
-  } catch {
-    return { name, label: fieldLabel, type: "text", help: "The list could not be loaded. Paste an ID if you have one." };
-  }
-}
-
-/** A dialog that writes, then reloads the workspace; errors stay in the dialog. */
-function bizDialog(b: Detail, act: Act, title: string, submitLabel: string, fields: FieldSpec[], send: (v: FormValues) => Promise<unknown>, done?: string, destructive = false, intro?: string) {
-  void askForm({
-    title, submitLabel, fields, destructive, intro,
-    onSubmit: async (v) => {
-      await send(v);
-      const fresh = await call<Detail>(`/${b.id}/`);
-      act(async () => fresh, done);
-    },
-  });
-}
-
-function PartiesSection({ b, act }: { b: Detail; act: Act }) {
-  const canEdit = b.my_access.includes("edit:contracts");
-  async function add() {
-    const contact = await recordField("contact_id", "Directory contact", "/contacts/", "contact");
-    bizDialog(b, act, "Add a customer or supplier", "Add party", [
-      { name: "name", label: "Name", type: "text", required: true },
-      { name: "kind", label: "Kind", type: "select", required: true, defaultValue: "customer", options: ["customer", "supplier", "both"].map((k) => ({ value: k, label: label(k) })) },
-      contact,
-      ...(b.commercial_notes ? [{ name: "private_notes", label: "Private notes", type: "textarea" } as FieldSpec] : []),
-    ], (v) => call(`/${b.id}/parties/`, "POST", {
-      name: text(v, "name"), kind: text(v, "kind"), contact_id: text(v, "contact_id"), status: "active",
-      ...(b.commercial_notes ? { private_notes: text(v, "private_notes") } : {}),
-    }), "Party recorded. No invoice or payment was created.", false, "Phone numbers stay in the directory.");
-  }
-  return (
-    <section aria-label="Parties">
-      <h3>Customers and suppliers</h3>
-      <div className="section-head">
-        <p className="muted small">A name and, if you can see one, a contact from the directory.</p>
-        {canEdit ? <Button type="button" variant="secondary" size="small" onClick={() => void add()}>Add a party</Button> : null}
-      </div>
-      {(b.parties || []).length ? (
-        <ul className="plain-list">
-          {(b.parties || []).map((p) => (
-            <li key={p.id}>
-              <span>
-                <strong>{p.name}</strong> <span className="muted small">{p.kind_label}</span>
-                {p.contact_id || p.private_notes ? <span className="muted small block">{[p.contact_id ? "Linked to a directory contact" : null, p.private_notes || null].filter(Boolean).join(" · ")}</span> : null}
-              </span>
-              <span className="cluster">
-                <Status tone={statusTone(p.status)}>{label(p.status)}</Status>
-                {canEdit && p.status === "active" ? (
-                  <ActionMenu label={`Actions for ${p.name}`} actions={[
-                    { label: "Mark inactive", onSelect: () => act(() => call<Detail>(`/${b.id}/parties/${p.id}/`, "PATCH", { status: "inactive" }).then(() => call<Detail>(`/${b.id}/`)), "Marked inactive.") },
-                  ]} />
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="empty-line">No customers or suppliers yet.</p>}
-    </section>
-  );
-}
-
-function ContractsSection({ b, act }: { b: Detail; act: Act }) {
-  const canEdit = b.my_access.includes("edit:contracts");
-  const people = (b.members || []).map((m) => ({ value: m.username, label: m.username }));
-  async function add() {
-    const doc = await recordField("document_id", "Document", "/documents/", "document");
-    bizDialog(b, act, "Record a contract", "Record contract", [
-      { name: "title", label: "Title", type: "text", required: true },
-      { name: "kind", label: "Kind", type: "select", required: true, defaultValue: "customer", options: ["customer", "supplier", "other"].map((k) => ({ value: k, label: label(k) })) },
-      { name: "party_id", label: "Party", type: "select", placeholder: "No party", options: (b.parties || []).map((p) => ({ value: p.id, label: p.name })) },
-      { name: "starts_on", label: "Starts", type: "date" },
-      { name: "ends_on", label: "Ends", type: "date" },
-      { name: "value_reference", label: "Value", type: "text", placeholder: "For example, USD 12,000", help: "Written as text. Nothing is posted to Finance." },
-      doc,
-      { name: "owner", label: "Owner", type: "select", options: [{ value: "", label: "Nobody yet" }, ...people] },
-    ], (v) => call(`/${b.id}/contracts/`, "POST", {
-      title: text(v, "title"), kind: text(v, "kind"), party_id: text(v, "party_id") || null, starts_on: text(v, "starts_on"), ends_on: text(v, "ends_on"),
-      value_reference: text(v, "value_reference"), document_id: text(v, "document_id") || null, owner: text(v, "owner") || null,
-    }), "Contract recorded. It is not signed here and not posted to Finance.");
-  }
-  return (
-    <section aria-label="Contracts">
-      <h3>Contracts</h3>
-      <div className="section-head">
-        <p className="muted small">{b.commercial_note || "A contract record is not a signed legal instrument, and it is not posted to Finance."}</p>
-        {canEdit ? <Button type="button" variant="secondary" size="small" onClick={() => void add()}>Record a contract</Button> : null}
-      </div>
-      {(b.contracts || []).length ? (
-        <ul className="plain-list">
-          {(b.contracts || []).map((c) => (
-            <li key={c.id}>
-              <span>
-                <strong>{c.title}</strong> <span className="muted small">{c.kind_label}</span>
-                <span className="muted small block">
-                  {[c.party_name, c.value_reference, c.ends_on ? `Ends ${formatDate(c.ends_on)}` : null, c.owner, c.posted_to_finance ? null : "Not posted to Finance"].filter(Boolean).join(" · ")}
-                </span>
-              </span>
-              <span className="cluster">
-                <Status tone={statusTone(c.status)}>{label(c.status)}</Status>
-                {canEdit && c.status !== "ended" ? (
-                  <ActionMenu label={`Actions for ${c.title}`} actions={[
-                    { label: "End contract", onSelect: () => act(() => call<Detail>(`/${b.id}/contracts/${c.id}/`, "PATCH", { status: "ended" }).then(() => call<Detail>(`/${b.id}/`)), "Contract ended.") },
-                    { label: "Mark disputed", destructive: true, hidden: c.status === "disputed",
-                      onSelect: () => bizDialog(b, act, `Dispute ${c.title}`, "Mark disputed", [{ name: "note", label: "What is disputed?", type: "textarea", required: true }],
-                        (v) => call(`/${b.id}/contracts/${c.id}/`, "PATCH", { status: "disputed", note: text(v, "note") }), undefined, true) },
-                  ]} />
-                ) : null}
-              </span>
-            </li>
-          ))}
-        </ul>
-      ) : <p className="empty-line">No contracts recorded.</p>}
-    </section>
-  );
-}
-
-function ProjectsSection({ b, act }: { b: Detail; act: Act }) {
-  const canEdit = b.my_access.includes("edit:projects");
-  const people = (b.members || []).map((m) => ({ value: m.username, label: m.username }));
-  async function open() {
-    const task = await recordField("task_id", "Existing task", "/tasks/", "task");
-    bizDialog(b, act, "Open a project", "Open project", [
-      { name: "name", label: "Project name", type: "text", required: true },
-      { name: "lead", label: "Lead", type: "select", options: [{ value: "", label: "Nobody yet" }, ...people] },
-      { name: "members", label: "Members", type: "text", placeholder: "Usernames, separated by commas", help: people.length ? `Workspace people: ${people.map((x) => x.value).join(", ")}.` : "Add people to the workspace first." },
-      { name: "starts_on", label: "Starts", type: "date" },
-      { name: "ends_on", label: "Ends", type: "date" },
-      task,
-    ], (v) => call(`/${b.id}/projects/`, "POST", {
-      name: text(v, "name"), lead: text(v, "lead") || null, starts_on: text(v, "starts_on") || null, ends_on: text(v, "ends_on") || null,
-      members: text(v, "members").split(",").map((s) => s.trim()).filter(Boolean), task_id: text(v, "task_id") || null,
-    }), "Project opened.");
-  }
-  return (
-    <section aria-label="Projects">
-      <h3>Projects</h3>
-      <div className="section-head">
-        <p className="muted small">Completing a project does not close its milestones, and cancelling keeps the record.</p>
-        {canEdit ? <Button type="button" variant="secondary" size="small" onClick={() => void open()}>Open a project</Button> : null}
-      </div>
-      {(b.projects || []).length ? (
-        <div className="tenancies">
-          {(b.projects || []).map((p) => {
-            const live = canEdit && !["completed", "cancelled"].includes(p.status);
-            return (
-              <article key={p.id} className="tenancy" aria-label={`Project ${p.name}`}>
-                <div className="section-head">
-                  <h4 className="tenancy-name">{p.name} <span className="muted small">{[p.lead ? `Lead ${p.lead}` : null, p.members.length ? p.members.join(", ") : null].filter(Boolean).join(" · ")}</span></h4>
-                  <span className="cluster">
-                    <Status tone={statusTone(p.status)}>{label(p.status)}</Status>
-                    {live ? (
-                      <ActionMenu label={`Actions for ${p.name}`} actions={[
-                        { label: "Add a milestone", onSelect: () => bizDialog(b, act, `Add a milestone to ${p.name}`, "Add milestone", [
-                          { name: "name", label: "Milestone", type: "text", required: true },
-                          { name: "due_on", label: "Due", type: "date" },
-                        ], (v) => call(`/${b.id}/projects/${p.id}/milestones/`, "POST", { name: text(v, "name"), due_on: text(v, "due_on") })) },
-                        { label: "Complete project", onSelect: () => bizDialog(b, act, `Complete ${p.name}`, "Complete", [{ name: "note", label: "Note on completion", type: "textarea", required: true }],
-                          (v) => call(`/${b.id}/projects/${p.id}/`, "PATCH", { status: "completed", note: text(v, "note") })) },
-                        { label: "Cancel project", destructive: true, onSelect: () => bizDialog(b, act, `Cancel ${p.name}`, "Cancel project", [{ name: "reason", label: "Why cancel it?", type: "textarea", required: true }],
-                          (v) => call(`/${b.id}/projects/${p.id}/`, "PATCH", { status: "cancelled", reason: text(v, "reason") }), undefined, true) },
-                      ]} />
-                    ) : null}
-                  </span>
-                </div>
-                {p.completion_note || p.cancel_reason || p.task_id ? (
-                  <p className="muted small">{[p.task_id ? "Linked to a task" : null, p.completion_note, p.cancel_reason].filter(Boolean).join(" · ")}</p>
-                ) : null}
-                {p.milestones.length ? (
-                  <ul className="plain-list" aria-label={`Milestones for ${p.name}`}>
-                    {p.milestones.map((m) => (
-                      <li key={m.id}>
-                        <span>{m.name}{m.due_on ? <span className="muted small"> · due {formatDate(m.due_on)}</span> : null}</span>
-                        <span className="cluster">
-                          <Status tone={m.status === "done" ? "success" : "neutral"}>{label(m.status)}</Status>
-                          {canEdit && m.status === "open" ? (
-                            <Button type="button" size="small" variant="quiet" onClick={() => act(() => call(`/${b.id}/projects/${p.id}/milestones/${m.id}/`, "PATCH", { status: "done" }).then(() => call<Detail>(`/${b.id}/`)), "Milestone done.")}>Mark done</Button>
-                          ) : null}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className="empty-line">No milestones.</p>}
-                {p.history.length ? (
-                  <details className="history">
-                    <summary>Project history</summary>
-                    <ul className="plain-list">{p.history.map((h, n) => <li key={n} className="muted small">{h.by || "system"} · {label(h.action)}{h.note ? ` · ${h.note}` : ""}</li>)}</ul>
-                  </details>
-                ) : null}
-              </article>
-            );
-          })}
-        </div>
-      ) : <p className="empty-line">No projects yet.</p>}
-    </section>
   );
 }
