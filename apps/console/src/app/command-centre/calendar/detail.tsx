@@ -18,6 +18,7 @@ import { formatDate, formatTime, labelFor, statusTone } from "@/lib/format";
 import { DATE_MIN, dateMax } from "@/lib/dates";
 import { directionsTo } from "@/lib/directions";
 import { beforeLabel, choices, said } from "@/lib/reminderTimes";
+import { EVENT_MAX_EVERY, repeatFields, repeatFromValues, repeatLine, repeatProblem } from "@/lib/repeatFields";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { addEach, usePersonNames } from "@/lib/addMany";
 import { useCrumb } from "@/components/ui/Crumbs";
@@ -58,7 +59,6 @@ export const EVENT_TYPES = [
   { value: "educational", label: "Educational event" }, { value: "virtual", label: "Virtual meeting" },
   { value: "programme", label: "Multi-day programme" }, { value: "other", label: "Other" },
 ];
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 function call<T>(path: string, method = "GET", body?: unknown) {
   return apiFetch<T>(`/calendar${path}`, { method, token: getToken(), familyGroupId: getFamilyGroupId(), body: body === undefined ? undefined : JSON.stringify(body) });
@@ -191,18 +191,11 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
     void askForm({
       title: "Make it repeat",
       submitLabel: "Repeat",
-      fields: [
-        { name: "frequency", label: "How often", type: "select", required: true, defaultValue: "weekly", options: ["daily", "weekly", "monthly", "yearly"].map((f) => ({ value: f, label: labelFor(f) })) },
-        { name: "interval", label: "Every", type: "number", min: 1, defaultValue: "1", help: "1 means every time, 2 every other, and so on." },
-        ...DAYS.map((d, i) => ({ name: `wd${i}`, label: `On ${d} (weekly only)`, type: "checkbox" as const })),
-        { name: "until", label: "Until", type: "date", min: ev.starts_at.slice(0, 10), help: "On or after the event's first day." },
-      ],
+      fields: repeatFields({ max: EVENT_MAX_EVERY, untilMin: ev.starts_at.slice(0, 10) }),
       onSubmit: (v: FormValues) => {
-        const frequency = text(v, "frequency");
-        const weekdays = DAYS.map((_, i) => i).filter((i) => v[`wd${i}`] === true);
-        return run(() => call(`/events/${ev.id}/repeat/`, "POST", {
-          frequency, interval: Number(text(v, "interval")) || 1, weekdays: frequency === "weekly" ? weekdays : [], until: text(v, "until") || null,
-        }), true);
+        const problem = repeatProblem(v, { max: EVENT_MAX_EVERY, start: ev.starts_at.slice(0, 10) });
+        if (problem) throw new Error(problem);
+        return run(() => call(`/events/${ev.id}/repeat/`, "POST", repeatFromValues(v)), true);
       },
     });
   }
@@ -352,9 +345,7 @@ export function EventDetail({ id, occurrence, onChanged, onClose }: { id: string
         {ev.repeat ? (
           <li>
             <Repeat size={16} aria-hidden="true" />
-            Repeats {ev.repeat.interval > 1 ? `every ${ev.repeat.interval} ` : ""}{labelFor(ev.repeat.frequency).toLowerCase()}
-            {ev.repeat.weekdays.length ? ` on ${ev.repeat.weekdays.map((d) => DAYS[d]).join(", ")}` : ""}
-            {ev.repeat.until ? ` until ${formatDate(ev.repeat.until)}` : ""}
+            {repeatLine(ev.repeat)}
           </li>
         ) : null}
       </ul>

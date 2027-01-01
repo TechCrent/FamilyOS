@@ -90,7 +90,7 @@ def _detail(task: Task, account) -> dict:
         "comments": [{"id": str(c.id), "author": c.author.username, "kind": c.kind, "body": c.body, "at": c.created_at}
                      for c in task.comments.select_related("author")] if services.concerns(account=account, task=task) else [],
         "series": ({"id": str(task.series.id), "frequency": task.series.frequency, "interval": task.series.interval,
-                    "until": task.series.until, "active": task.series.is_active} if task.series_id else None),
+                    "weekdays": task.series.weekdays, "until": task.series.until, "active": task.series.is_active} if task.series_id else None),
         "is_reviewer": work.designated(task, account, "reviewer"),
         "is_verifier": work.designated(task, account, "verifier"),
         "can": services.allowed_actions(account=account, task=task),
@@ -241,8 +241,9 @@ class TaskListCreateView(APIView):
             responsibility = services.get_task(
                 account=request.user, task_id=data["responsibility_id"], family_group=family
             )
-        task = work.create_with_subtasks(
+        task = work.create_repeating(
             account=request.user,
+            repeat=data.get("repeat"),
             subtasks=_new_subtasks(data.get("subtasks")),
             family_group=family,
             title=data.get("title") or "",
@@ -451,7 +452,8 @@ class RepeatView(APIView):
     def post(self, request, task_id):
         task = _task(request, task_id)
         work.make_recurring(account=request.user, task=task, frequency=request.data.get("frequency") or "",
-                            interval=request.data.get("interval") or 1, until=_date(request.data.get("until")))
+                            interval=request.data.get("interval") or 1, weekdays=request.data.get("weekdays"),
+                            until=_date(request.data.get("until")))
         return Response(_detail(task, request.user), status=status.HTTP_201_CREATED)
 
 

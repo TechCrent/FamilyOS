@@ -17,6 +17,7 @@ import { Status } from "@/components/ui/Status";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
 import { taskTone } from "@/lib/taskTone";
 import { formatDate, formatDateTime, formatDue, labelFor, priorityLabel, statusTone } from "@/lib/format";
+import { repeatFields, repeatFromValues, repeatLine, repeatProblem, TASK_MAX_EVERY } from "@/lib/repeatFields";
 import { beforeLabel, choices, said } from "@/lib/reminderTimes";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Part, Split } from "@/components/ui/Split";
@@ -49,7 +50,7 @@ type Detail = {
   dependencies: { id: string; title: string; status: string; done: boolean }[];
   blockers: string[];
   comments: { id: string; author: string; kind: string; body: string; at: string }[];
-  series: { id: string; frequency: string; interval: number; until: string | null; active: boolean } | null;
+  series: { id: string; frequency: string; interval: number; weekdays?: number[]; until: string | null; active: boolean } | null;
   reminder_days: number[];
   reminder_minutes: number[];
   reminders_snoozed_until: string | null;
@@ -234,13 +235,12 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
     void askForm({
       title: "Repeat this task",
       submitLabel: "Repeat",
-      fields: [
-        {
-          name: "frequency", label: "How often", type: "select", required: true, defaultValue: "weekly",
-          options: ["daily", "weekly", "monthly", "yearly"].map((f) => ({ value: f, label: labelFor(f) })),
-        },
-      ],
-      onSubmit: (v: FormValues) => write(() => apiPost(`${base}/repeat/`, { frequency: text(v, "frequency") }), "It now repeats."),
+      fields: repeatFields({ max: TASK_MAX_EVERY, untilMin: d?.due_date || undefined }),
+      onSubmit: (v: FormValues) => {
+        const problem = repeatProblem(v, { max: TASK_MAX_EVERY, start: d?.due_date });
+        if (problem) throw new Error(problem);
+        return write(() => apiPost(`${base}/repeat/`, repeatFromValues(v) || {}), "It now repeats.");
+      },
     });
   }
 
@@ -285,7 +285,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
     { label: "Take it off them", onSelect: () => void takeOff(), hidden: !can.assign || !d.assignees.length, destructive: true },
     { label: "Hand over", onSelect: handOver, hidden: d.can ? !can.handover : !(d.is_mine && !FINISHED.includes(d.status)) },
     { label: "Add someone", onSelect: addPerson, hidden: !structure },
-    { label: d.series ? "Stop repeating" : "Repeat", hidden: !structure || (!d.series && !d.due_date) || (d.series ? !d.series.active : false),
+    { label: d.series ? "Stop repeating" : "Repeat", hidden: !structure || (!d.series && (!d.due_date || d.status === "proposed")) || (d.series ? !d.series.active : false),
       onSelect: () => (d.series ? void write(() => apiPost(`/tasks/series/${d.series!.id}/`, { action: "stop" }), "It no longer repeats.") : setRepeat()) },
     { label: "Reminders", onSelect: setReminders, hidden: !d.can_manage },
     { label: "Snooze reminders", onSelect: snooze, hidden: !((d.is_mine || d.can_manage) && d.due_date) },
@@ -330,7 +330,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
               ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
               ["Project", d.project?.name],
               ["Part of", d.parent ? <button key="parent" type="button" className="link" onClick={() => onOpen(d.parent!.id)}>{d.parent.title}</button> : null],
-              ["Repeats", d.series ? `${d.series.interval > 1 ? `Every ${d.series.interval} ` : ""}${labelFor(d.series.frequency).toLowerCase()}${d.series.until ? ` until ${formatDate(d.series.until)}` : ""}${d.series.active ? "" : " (stopped)"}` : null],
+              ["Repeats", d.series ? `${repeatLine(d.series)}${d.series.active ? "" : " (stopped)"}` : null],
               ["Reminders", d.can_manage || d.is_mine ? (said(d.due_time ? d.reminder_minutes : d.reminder_days.map((x) => x * 1440), !d.due_time)) : null],
               ["Snoozed until", d.reminders_snoozed_until ? formatDate(d.reminders_snoozed_until) : null],
             ]}

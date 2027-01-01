@@ -615,6 +615,10 @@ a.ft-line:hover, button.ft-line:hover { background: var(--hover); }
   .ft-amount { max-width: 45%; }
 }
 
+/* The days a task or an event repeats on, in one row. */
+.repeat-days { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 12px; font-size: 13px; }
+.repeat-days label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+
 /* The Investments summary uses the totals card; a late date is the one thing in it that is red. */
 .investments-summary { margin-bottom: 16px; }
 .ft-line-note.is-late { color: var(--danger); }

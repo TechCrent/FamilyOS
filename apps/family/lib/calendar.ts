@@ -1,4 +1,5 @@
 /** D08 calendar: shapes and date helpers shared by the calendar and event screens. Pure, so they can be tested. */
+import type { Repeat } from "./repeat.ts";
 
 export type Calendar = {
   id: string;
