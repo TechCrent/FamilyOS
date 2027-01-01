@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Check, Copy, FileUp, Link2, Smartphone } from "lucide-react";
+import { Check, Copy, FileUp, Link2, Plus, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorText } from "@/components/ui/ErrorText";
 import { TextArea } from "@/components/ui/TextArea";
 import { ABIS, loadBuilds, loadRoom, makeLink, newestFile, publishBuild, type Abi, type AppBuild, type AppRow, type Room } from "@/lib/appBuilds";
 import { formatDate, formatDateTime } from "@/lib/format";
+import { NOTES_LIMIT, readReleaseText } from "@/lib/releaseText";
 import { useEvery } from "@/lib/useEvery";
 import { megabytes } from "@/lib/uploadPieces";
 
@@ -156,12 +157,24 @@ function PublishForm({ slot, room, runningRef, onClose, onDone }: {
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [notes, setNotes] = useState("");
+  const [notesError, setNotesError] = useState<string | null>(null);
   const [sent, setSent] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const busy = sent !== null;
   const needed = file ? file.size + (room?.spare || 0) : 0;
   const noRoom = Boolean(room && file && !busy && room.free < needed);
   const percent = file && sent !== null ? Math.floor((sent / file.size) * 100) : 0;
+
+  async function importNotes(chosen: File) {
+    try {
+      const read = readReleaseText(chosen.name, new Uint8Array(await chosen.arrayBuffer()));
+      if ("error" in read) return setNotesError(read.error);
+      setNotes(read.text);
+      setNotesError(null);
+    } catch {
+      setNotesError("That file couldn't be opened. Try again.");
+    }
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -189,7 +202,15 @@ function PublishForm({ slot, room, runningRef, onClose, onDone }: {
           onChange={(e) => { setFile(e.target.files?.[0] || null); setError(null); }} />
       </label>
       {noRoom && room ? <ErrorText>{`This file needs ${megabytes(needed)} free on the server, and ${megabytes(room.free)} is free.`}</ErrorText> : null}
-      <TextArea label="What's new (optional)" name="notes" rows={6} maxLength={3000} value={notes} disabled={busy} onChange={(e) => setNotes(e.target.value)} />
+      <div className="phone-apps-notes">
+        <TextArea label="What's new (optional)" name="notes" rows={6} maxLength={NOTES_LIMIT} value={notes} disabled={busy} error={notesError}
+          onChange={(e) => { setNotes(e.target.value); setNotesError(null); }} />
+        <label className="phone-apps-import" title="Fill in from a .txt file">
+          <Plus size={16} aria-hidden="true" />
+          <input type="file" accept=".txt,text/plain" aria-label="Fill in from a .txt file" disabled={busy}
+            onChange={(e) => { const picked = e.target.files?.[0]; e.target.value = ""; if (picked) void importNotes(picked); }} />
+        </label>
+      </div>
       {busy ? (
         <div className="phone-apps-progress" role="status">
           <progress max={100} value={percent} aria-label="Uploading" />

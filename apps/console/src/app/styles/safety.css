@@ -48,6 +48,11 @@ body[data-paused] > :not(.paused-root):not(script):not(next-route-announcer) { d
 .phone-apps-file:hover, .phone-apps-file.chosen { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .phone-apps-file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .phone-apps-file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.phone-apps-notes { position: relative; }
+.phone-apps-import { position: absolute; top: -6px; right: 0; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--border); border-radius: 50%; cursor: pointer; }
+.phone-apps-import:hover { border-color: var(--accent); color: var(--accent); }
+.phone-apps-import:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.phone-apps-import input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .phone-apps-progress { display: grid; gap: 6px; margin-top: 14px; }
 .phone-apps-progress progress { width: 100%; height: 8px; accent-color: var(--accent); }
 @media (max-width: 560px) { .phone-apps li .ui-btn { flex: 1 1 0; min-height: 44px; } }
