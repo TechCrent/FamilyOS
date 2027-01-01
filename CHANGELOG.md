@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.78.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family and FamilyAI
+apps again.
+
+- FamilyAI's reminders can repeat: "remind me to take the bins out every Monday and Thursday until March". The card shows how it repeats
+  before you agree, and you can change the days, how often and the last day there. Stopping one stops all the ones after it.
+- Reminders in the calendar and the lists say how they repeat.
+
+### Changed
+
+- FamilyAI removes a reminder that was sent more than 90 days ago, because one that repeats leaves a line for each time.
+
 ## [0.77.0] - 2027-01-01
 
 ### Added

@@ -16,8 +16,10 @@ import logging
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
+from apps.platform.common import repeats
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from . import office
@@ -29,6 +31,8 @@ DEPARTMENT = "D01"
 DAILY_LIMIT = 3  # proactive notices a day per person, reminders they asked for excluded
 LATE = datetime.timedelta(hours=2)  # a briefing more than 2 hours late (server down) is skipped, not sent at noon
 KEEP_BRIEFINGS = datetime.timedelta(days=30)
+KEEP_REMINDERS = datetime.timedelta(days=90)  # a repeating one leaves a row for each time
+NEXT_TIMES = 14  # coming times of a repeating reminder given to the phones
 REMINDER_LIMIT = 50  # scheduled reminders per person
 SECTIONS = {"events": "Today's events", "tasks": "Tasks due or overdue", "payments": "Payments due",
             "approvals": "Waiting for your decision"}
@@ -353,42 +357,170 @@ def _still_visible(account, family_group, rows) -> set:
 
 # --- reminders ---------------------------------------------------------------------------------------------------
 
-def schedule_reminder(*, account, family_group, about: str, at: datetime.datetime, question: str = "",
-                      asked_for: bool = False, minutes=(0,), place: str = "", ring: str = "") -> AssistantReminder:
-    """`asked_for`: the person tapped a button for exactly this one, so the reminders switch doesn't matter.
-    `question`: kept to ask again when usage refreshes (allowance.py)."""
+def _repeat_fields(repeat: dict | None, first: datetime.date) -> dict:
+    if not repeat:
+        return {}
+    return {"repeat": repeat["frequency"], "repeat_every": repeat["interval"], "repeat_days": repeat["weekdays"] or None,
+            "repeat_until": repeat["until"], "repeat_from": first}
+
+
+def _on_day(at: datetime.datetime, day: datetime.date, zone) -> datetime.datetime:
+    """The same clock time on another day, in the person's own time zone (not a fixed offset)."""
+    return datetime.datetime.combine(day, at.astimezone(zone).time(), tzinfo=zone)
+
+
+def first_time(*, at: datetime.datetime, repeat: dict | None, account) -> datetime.datetime:
+    """`at`, or the next chosen weekday when `at` falls on a day that isn't one."""
+    if not repeat or not repeat["weekdays"]:
+        return at
+    zone = _zone(account)
+    day = at.astimezone(zone).date()
+    if day.weekday() in repeat["weekdays"]:
+        return at
+    found = repeats.next_after(first=day, after=day, frequency="weekly", interval=1, weekdays=repeat["weekdays"])
+    return _on_day(at, found, zone)
+
+
+def said_repeat(r: AssistantReminder) -> str:
+    if not r.repeat:
+        return ""
+    return repeats.said(frequency=r.repeat, interval=r.repeat_every or 1, weekdays=r.repeat_days or None, until=r.repeat_until)
+
+
+def _next_day(r: AssistantReminder, after: datetime.date) -> datetime.date | None:
+    first = r.repeat_from or r.remind_at.date()
+    return repeats.next_after(first=first, after=after, frequency=r.repeat, interval=r.repeat_every or 1,
+                              weekdays=r.repeat_days or None, until=r.repeat_until)
+
+
+def _notify(r: AssistantReminder, *, now: datetime.datetime) -> bool:
+    """Create the notices for `r.remind_at` that are still to come; the last one is kept on the row. False if none."""
     from apps.platform.notifications import lead
     from apps.platform.notifications.services import create_notification
+
+    at, account = r.remind_at, r.account
+    local = at.astimezone(_zone(account))
+    why = f"A reminder you asked FamilyAI for, set for {local:%a %d %b, %H:%M}."
+    made = None
+    for m in r.minutes:
+        comes = at - datetime.timedelta(minutes=m)
+        if comes <= now:
+            continue  # already past: the later ones still come
+        made = create_notification(
+            recipient=account, family_group=r.family_group, department=DEPARTMENT,
+            title="Reminder" if m == 0 else f"Reminder: {lead.ahead(m)}",
+            body="\n".join(x for x in (r.text, r.place and f"At {r.place}", why) if x), locked_preview="You have a reminder",
+            scheduled_for=comes, source_object_type="AssistantReminder", source_object_id=str(r.id), tag="private",
+            metadata={"why": why, "starts_at": at.isoformat(), **({"place": r.place} if r.place else {}),
+                      # Asked for by the person, so these two come even in quiet hours.
+                      **({"through_quiet": True} if m <= lead.THROUGH_QUIET and not r.question else {})})
+    if made is None:
+        return False
+    r.notification = made
+    r.save(update_fields=["notification"])
+    return True
+
+
+def _waiting_count(account, family_group) -> int:
+    from apps.platform.notifications.models import Notification
+
+    return AssistantReminder.objects.filter(account=account, family_group=family_group,
+                                            status=AssistantReminder.Status.SCHEDULED).filter(
+        Q(notification__isnull=True) | Q(notification__status=Notification.Status.PENDING)).count()
+
+
+def schedule_reminder(*, account, family_group, about: str, at: datetime.datetime, question: str = "",
+                      asked_for: bool = False, minutes=(0,), place: str = "", ring: str = "",
+                      repeat: dict | None = None) -> AssistantReminder:
+    """`asked_for`: the person tapped a button for exactly this one, so the reminders switch doesn't matter.
+    `question`: kept to ask again when usage refreshes (allowance.py). `repeat`: {frequency, interval, weekdays, until}
+    from common/repeats.clean; `at` is then the first time (moved to the next chosen weekday if it isn't one)."""
+    from apps.platform.notifications import lead
 
     if not asked_for and not reminders_on(account, family_group):
         raise ValidationPlatformError('Reminders are off. Turn on "Reminders" in the assistant settings first.')
     if at <= timezone.now():
         raise ValidationPlatformError("The reminder time has already passed.")
-    if AssistantReminder.objects.filter(account=account, family_group=family_group,
-                                        status=AssistantReminder.Status.SCHEDULED).count() >= REMINDER_LIMIT:
+    if _waiting_count(account, family_group) >= REMINDER_LIMIT:
         raise ValidationPlatformError(f"You already have {REMINDER_LIMIT} reminders waiting. Cancel some first.")
-    r = AssistantReminder.objects.create(account=account, family_group=family_group, text=about[:200], remind_at=at,
-                                         question=question, place=place[:300], ring=ring,
-                                         minutes=lead.clean(list(minutes)))
-    local = at.astimezone(_zone(account))
-    why = f"A reminder you asked FamilyAI for, set for {local:%a %d %b, %H:%M}."
-    now = timezone.now()
-    for m in r.minutes:
-        comes = at - datetime.timedelta(minutes=m)
-        if comes <= now:
-            continue  # already past: the later ones still come
-        r.notification = create_notification(
-            recipient=account, family_group=family_group, department=DEPARTMENT,
-            title="Reminder" if m == 0 else f"Reminder: {lead.ahead(m)}",
-            body="\n".join(x for x in (about[:200], place and f"At {place}", why) if x), locked_preview="You have a reminder",
-            scheduled_for=comes, source_object_type="AssistantReminder", source_object_id=str(r.id), tag="private",
-            metadata={"why": why, "starts_at": at.isoformat(), **({"place": place} if place else {}),
-                      # Asked for by the person, so these two come even in quiet hours.
-                      **({"through_quiet": True} if m <= lead.THROUGH_QUIET and not question else {})})
-    if r.notification is None:
-        raise ValidationPlatformError("Those reminder times have already passed.")
-    r.save(update_fields=["notification"])
+    if repeat:
+        at = first_time(at=at, repeat=repeat, account=account)
+        repeat = repeats.clean(first=at.astimezone(_zone(account)).date(), **repeat)
+    with transaction.atomic():
+        r = AssistantReminder.objects.create(
+            account=account, family_group=family_group, text=about[:200], remind_at=at, question=question,
+            place=place[:300], ring=ring, minutes=lead.clean(list(minutes)),
+            **_repeat_fields(repeat, at.astimezone(_zone(account)).date()))
+        if not _notify(r, now=timezone.now()):
+            raise ValidationPlatformError("Those reminder times have already passed.")
     return r
+
+
+# --- repeating reminders: the sweep moves each one on after its last notice ------------------------------------------
+
+def _stop_repeat(r: AssistantReminder) -> None:
+    AssistantReminder.objects.filter(id=r.id).update(repeat="")
+
+
+def _advance(reminder_id, now: datetime.datetime) -> bool:
+    """Make the next one for a repeating reminder whose last notice has gone (or been held back). One row waits at a
+    time: the old one becomes a plain sent one in the list. Safe to run twice at once."""
+    from apps.platform.authz.services import has_active_membership
+    from apps.platform.notifications.models import Notification
+
+    with transaction.atomic():
+        r = (AssistantReminder.objects.select_for_update(of=("self",)).select_related("notification", "account", "family_group")
+             .filter(id=reminder_id, status=AssistantReminder.Status.SCHEDULED).exclude(repeat="").first())
+        if r is None or r.notification is None or r.notification.status == Notification.Status.PENDING:
+            return False
+        account = r.account
+        if (not account.is_active or not has_active_membership(person=account.person, family_group=r.family_group)
+                or not reminders_on(account, r.family_group)):
+            _stop_repeat(r)
+            return False
+        zone = _zone(account)
+        lead_time = datetime.timedelta(minutes=min(r.minutes or [0]))
+        after = max(r.remind_at.astimezone(zone).date(), now.astimezone(zone).date() - datetime.timedelta(days=1))
+        for _ in range(60):
+            day = _next_day(r, after)
+            if day is None:  # the last day has passed
+                _stop_repeat(r)
+                AssistantReminder.objects.filter(id=r.id).update(status=AssistantReminder.Status.SENT)
+                return False
+            at = _on_day(r.remind_at, day, zone)
+            if at - lead_time > now:
+                break
+            after = day
+        else:
+            _stop_repeat(r)
+            return False
+        nxt = AssistantReminder.objects.create(
+            account=account, family_group=r.family_group, text=r.text, remind_at=at, place=r.place, ring=r.ring,
+            minutes=r.minutes, repeat=r.repeat, repeat_every=r.repeat_every, repeat_days=r.repeat_days,
+            repeat_until=r.repeat_until, repeat_from=r.repeat_from or r.remind_at.astimezone(zone).date())
+        _notify(nxt, now=now)
+        AssistantReminder.objects.filter(id=r.id).update(repeat="", status=AssistantReminder.Status.SENT)
+    return True
+
+
+def sweep_reminder_repeats(now: datetime.datetime | None = None) -> int:
+    """Every 15 minutes (with the briefings): the repeating reminders whose last notice is done get their next time. A
+    server that was off goes on to the next time still to come, not to every missed one."""
+    from apps.platform.notifications.models import Notification
+
+    now = now or timezone.now()
+    ids = list(AssistantReminder.objects.filter(status=AssistantReminder.Status.SCHEDULED).exclude(repeat="")
+               .filter(notification__isnull=False).exclude(notification__status=Notification.Status.PENDING)
+               .values_list("id", flat=True)[:500])
+    made = 0
+    for rid in ids:
+        try:
+            made += _advance(rid, now)
+        except Exception:  # noqa: BLE001 - one reminder's failure doesn't stop the rest
+            log.exception("reminder repeat failed")
+    AssistantReminder.objects.filter(status=AssistantReminder.Status.SENT, question="",
+                                     remind_at__lt=now - KEEP_REMINDERS).delete()
+    return made
 
 
 def _status(r: AssistantReminder) -> str:
@@ -411,7 +543,28 @@ def list_reminders(*, account, family_group) -> list[dict]:
     for r in (AssistantReminder.objects.filter(account=account, family_group=family_group, remind_at__gte=since)
               .select_related("notification").order_by("-remind_at")[:100]):
         out.append({"id": str(r.id), "text": r.text, "remind_at": r.remind_at.isoformat(), "status": _status(r),
-                    "place": r.place, "ring": r.ring, "when": lead.said(r.minutes or [0])})
+                    "place": r.place, "ring": r.ring, "when": lead.said(r.minutes or [0]), **_repeat_view(r, account)})
+    return out
+
+
+def _repeat_view(r: AssistantReminder, account) -> dict:
+    """`repeat` (null once), `repeats` in words, and `next_times`: its coming times (up to 14) for a phone that plans
+    alarms, so a daily one keeps ringing when the app isn't opened."""
+    if not r.repeat:
+        return {"repeat": None, "repeats": "", "next_times": []}
+    out = {"repeat": {"frequency": r.repeat, "interval": r.repeat_every or 1, "weekdays": r.repeat_days or [],
+                      "until": r.repeat_until.isoformat() if r.repeat_until else None},
+           "repeats": said_repeat(r), "next_times": []}
+    if r.status == AssistantReminder.Status.SCHEDULED:
+        zone, at, times = _zone(account), r.remind_at, [r.remind_at]
+        after = at.astimezone(zone).date()
+        while len(times) < NEXT_TIMES:
+            day = _next_day(r, after)
+            if day is None:
+                break
+            times.append(_on_day(r.remind_at, day, zone))
+            after = day
+        out["next_times"] = [t.isoformat() for t in times]
     return out
 
 
@@ -436,10 +589,13 @@ def cancel_reminder(*, account, family_group, reminder_id) -> dict:
              .filter(account=account, family_group=family_group, id=reminder_id).first())
         if r is None:
             raise ValidationPlatformError("That reminder isn't there any more.")
-        if _status(r) != AssistantReminder.Status.SCHEDULED:
-            raise ValidationPlatformError("That reminder has already been sent or cancelled.")
+        was = _status(r)
+        if was != "sent" or not r.repeat:  # a repeating one whose notice has gone is still waiting for its next time
+            if was != AssistantReminder.Status.SCHEDULED:
+                raise ValidationPlatformError("That reminder has already been sent or cancelled.")
         r.status = AssistantReminder.Status.CANCELLED
-        r.save(update_fields=["status"])
+        r.repeat = ""
+        r.save(update_fields=["status", "repeat"])
         if r.notification_id:
             Notification.objects.filter(source_object_type="AssistantReminder", source_object_id=str(r.id), recipient=account, status=Notification.Status.PENDING).update(
                 status=Notification.Status.DISMISSED)
@@ -455,6 +611,7 @@ def cancel_all_reminders(*, account, family_group) -> int:
         Notification.objects.filter(source_object_type="AssistantReminder", source_object_id__in=[str(r.id) for r in waiting],
                                     recipient=account, status=Notification.Status.PENDING).update(
             status=Notification.Status.DISMISSED)
+        AssistantReminder.objects.filter(id__in=[r.id for r in waiting]).exclude(repeat="").update(repeat="")  # none goes on
         AssistantReminder.objects.filter(id__in=[r.id for r in waiting], notification__status=Notification.Status.DISMISSED
                                          ).update(status=AssistantReminder.Status.CANCELLED)
         AssistantReminder.objects.filter(id__in=[r.id for r in waiting], notification__isnull=True).update(

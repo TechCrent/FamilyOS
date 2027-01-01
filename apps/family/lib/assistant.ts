@@ -104,4 +104,7 @@ export type BriefingSummary = { id: string; on: string; summary: string; count: 
 /** What a briefing in the history says on its line. */
 export const briefingLine = (b: BriefingSummary) => b.summary || (b.count ? `${b.count} ${b.count === 1 ? "thing" : "things"}` : "Nothing that day");
 export type Reminder = { id: string; text: string; remind_at: string; status: "scheduled" | "sent" | "cancelled";
-  place: string; /** The app whose phone rings at the time; "" when none does. */ ring: string; /** When it comes, in words. */ when: string };
+  place: string; /** The app whose phone rings at the time; "" when none does. */ ring: string; /** When it comes, in words. */ when: string;
+  /** How it repeats; null when it comes once. `repeats` is the same in words ("Every day until 3 Mar 2027"), empty when once. */
+  repeat: { frequency: "daily" | "weekly" | "monthly" | "yearly"; interval: number; weekdays: number[]; until: string | null } | null; repeats: string;
+  /** A repeating one's coming times (up to 14, the first is `remind_at`), for planning alarms; empty otherwise. */ next_times?: string[] };

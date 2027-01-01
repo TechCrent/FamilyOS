@@ -36,6 +36,18 @@ def test_a_reminder_shows_only_to_its_owner(family_group, people):
 
 
 @pytest.mark.django_db
+def test_a_repeating_reminder_shows_once_at_its_next_time_with_how_it_repeats(family_group, people):
+    from apps.platform.assistant.models import AssistantReminder
+
+    r = _reminder(people["ama"], family_group, "Bins", timezone.now() + datetime.timedelta(days=1))
+    AssistantReminder.objects.filter(id=r.id).update(repeat="daily", repeat_every=2)
+    got = overlay.also_on(account=people["ama"], family_group=family_group, **_range())["reminders"]
+    assert [(x["title"], x["repeats"]) for x in got] == [("Bins", "Every 2 days")]
+    _reminder(people["ama"], family_group, "Once", timezone.now() + datetime.timedelta(days=2))
+    assert overlay.also_on(account=people["ama"], family_group=family_group, **_range())["reminders"][1]["repeats"] == ""
+
+
+@pytest.mark.django_db
 def test_the_endpoint_gives_reminders_to_nobody_else_even_an_administrator(family_group, people):
     from apps.platform.identity.models import UserAccount
 
