@@ -132,6 +132,8 @@ def _narrow(qs, params):
     # Dismissed and snoozed notices are out of the inbox (Batch 15, G1), unless asked for.
     if params.get("status") != Notification.Status.DISMISSED:
         qs = qs.exclude(status=Notification.Status.DISMISSED)
+    # One held for later (quiet hours, or a reminder set ahead) isn't here yet; reading it now would stop it from coming.
+    qs = qs.exclude(status=Notification.Status.PENDING, scheduled_for__gt=timezone.now())
     if params.get("snoozed") in TRUE:
         qs = qs.filter(snoozed_until__gt=timezone.now())
     else:
@@ -176,7 +178,8 @@ class NotificationDetailView(APIView):
             raise PermissionDeniedError("Notification not found.") from exc
         # Recheck access to the underlying record each time it is opened.
         shown = present(n, restricted=n.id in restricted_ids([n], account=request.user))
-        if n.status in (Notification.Status.DELIVERED, Notification.Status.PENDING):
+        held = n.status == Notification.Status.PENDING and n.scheduled_for is not None and n.scheduled_for > timezone.now()
+        if n.status in Notification.UNREAD and not held:
             n.status = Notification.Status.READ
             n.read_at = timezone.now()
             n.snoozed_until = None  # opened, so it needn't come back

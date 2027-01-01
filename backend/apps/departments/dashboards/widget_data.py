@@ -58,7 +58,8 @@ def notifications_unread(*, account, family_group, config):
     count = Notification.objects.filter(
         recipient=account,
         status__in=[Notification.Status.PENDING, Notification.Status.DELIVERED],
-    ).exclude(snoozed_until__gt=timezone.now()).count()  # snoozed ones don't count until they're back
+    ).exclude(snoozed_until__gt=timezone.now()).exclude(  # snoozed ones don't count until they're back, nor ones held for later
+        status=Notification.Status.PENDING, scheduled_for__gt=timezone.now()).count()
     return {
         "label": "Unread notifications",
         "value": count,
