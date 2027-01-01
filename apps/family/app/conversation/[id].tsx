@@ -23,6 +23,7 @@ import { sizeText } from "@/lib/documents";
 import { extensionLabel, fileIcon, withExtension } from "@/lib/fileKinds";
 import { fetchDocument, openOrShare, saveToPhone } from "@/lib/fileSave";
 import { formatDate, formatTime } from "@/lib/format";
+import { useCamera, type CameraPhoto } from "@/lib/keptPhoto";
 import { useMemberNames } from "@/lib/members";
 import { shortWhen, type Conversation } from "@/lib/messaging";
 import { useSession } from "@/lib/session";
@@ -380,8 +381,8 @@ export default function ConversationScreen() {
       if (source === "camera") {
         const ok = await ImagePicker.requestCameraPermissionsAsync();
         if (!ok.granted) return toast("The camera isn't allowed. Allow it in the phone's settings.");
-        const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 1, exif: false });
-        if (!r.canceled) picked = r.assets.map((a) => ({ uri: a.uri, name: "Photo.jpg", type: a.mimeType || "image/jpeg", width: a.width, height: a.height }));
+        const r = await openCamera({ mediaTypes: ["images"], quality: 1, exif: false });
+        if (!r.canceled) picked = r.assets.map(taken);
       } else if (source === "photo") {
         const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 1, exif: false, allowsMultipleSelection: true, selectionLimit: 10 });
         if (!r.canceled) picked = r.assets.map((a) => ({ uri: a.uri, name: a.fileName || "Photo.jpg", type: a.mimeType || "image/jpeg", width: a.width, height: a.height }));
@@ -489,6 +490,12 @@ export default function ConversationScreen() {
   }
 
   const title = detail?.title || initialTitle || "Conversation";
+  const taken = (a: CameraPhoto): Picked => ({ uri: a.uri, name: "Photo.jpg", type: a.mimeType || "image/jpeg", width: a.width, height: a.height });
+  // A photo taken just before Android closed the app goes to its preview, as it would have.
+  const openCamera = useCamera(`chat:${id}`, `the chat ${title}`, (photo) => {
+    handOver({ conversationId: id, title, items: [taken(photo)] });
+    router.push("/compose/photos");
+  });
   const isGroup = detail?.kind === "group";
   messagesRef.current = messages;
   const canPost = detail ? detail.status === "active" && detail.can_post !== false : true;

@@ -14,6 +14,7 @@ import { formatDate } from "@/lib/format";
 import { fetchDocument, needsSaveFolder, openOrShare, saveToPhone } from "@/lib/fileSave";
 import { ChosenFile, FilePreview, type PreviewFile } from "./FilePreview";
 import { SaveFolderSheet } from "./SaveFolderSheet";
+import { useCamera, type CameraPhoto } from "@/lib/keptPhoto";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 
@@ -56,6 +57,11 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
   const [seeing, setSeeing] = useState<PreviewFile | null>(null);
   const [explain, setExplain] = useState<Linked | null>(null);
 
+  // A photo taken just before Android closed the app opens the form again, with the photo in it.
+  const openCamera = useCamera(`docs:${recordType}:${recordId}`, docs.data?.label || "this record", (photo) => {
+    start();
+    takeIn(photo);
+  });
 
   // This person may not see this record's documents: nothing on a page, a short note in a sheet.
   if (docs.forbidden) return forbiddenNote ? <Body tone="secondary">{forbiddenNote}</Body> : null;
@@ -87,7 +93,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
     }
     let res: ImagePicker.ImagePickerResult;
     try {
-      res = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.7, exif: false });
+      res = await openCamera({ mediaTypes: ["images"], quality: 0.7, exif: false });
     } catch {
       setFormError("The camera couldn't be opened. Choose a file instead.");
       return;
@@ -95,7 +101,7 @@ export function RecordDocuments({ recordType, recordId, title = "Documents", for
     if (!res.canceled && res.assets?.length) takeIn(res.assets[0]);
   }
 
-  function takeIn(a: ImagePicker.ImagePickerAsset) {
+  function takeIn(a: CameraPhoto) {
     // The camera names files with a random code; name it by the day and time instead.
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
