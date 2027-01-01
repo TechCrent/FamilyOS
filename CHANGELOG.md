@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.12] - 2027-01-01
+
+### Security
+
+**To update:** update the server.
+
+- Showing a picture or a file no longer leaves its address in the activity log. The address could say whose private photo it was.
+  Entries made before this update stay, as the log can't be changed.
+
 ## [0.72.11] - 2027-01-01
 
 ### Security
