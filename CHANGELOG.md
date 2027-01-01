@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.21] - 2027-01-01
+
+### Fixed
+
+**To update:** build the family web app, and publish the family app.
+
+- Forms in the family app say what is missing under the box it belongs to, and again by the button. Before, it always showed under the
+  last box, which could be a different one.
+
 ## [0.72.20] - 2027-01-01
 
 ### Fixed
