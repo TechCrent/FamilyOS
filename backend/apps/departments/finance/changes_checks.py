@@ -26,6 +26,7 @@ from .models import (
     JournalEntry,
     JournalLine,
     Loan,
+    MoneySubmission,
     PaymentRequest,
     Reconciliation,
     RegularPayment,
@@ -238,6 +239,8 @@ def _book_blockers(entity) -> list[str]:
         out.append("Contributions are still owed. Collect or waive them first.")
     if RegularPayment.objects.filter(entity=entity, is_active=True).exists():
         out.append("A regular payment is still running. Stop it first.")
+    if MoneySubmission.objects.filter(entity=entity, status=MoneySubmission.Status.WAITING).exists():
+        out.append("Money that was sent to be recorded is waiting for an answer. Confirm it or turn it down first.")
     if T.objects.filter(entity=entity, status__in=WAITING_TX).exists() and not any("waiting" in o for o in out):
         out.append("Money is still waiting to arrive or be confirmed.")
     return out

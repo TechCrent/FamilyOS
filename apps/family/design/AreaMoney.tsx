@@ -3,6 +3,7 @@
  * kept: this shows what the person may see of the one book it uses, and lets them put its rent, deposits and repairs in
  * that book when they choose. Nothing here is recorded by itself, and what the server doesn't allow is never shown.
  */
+import { HOME_CURRENCY } from "@/lib/choices";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { router } from "expo-router";
@@ -13,6 +14,8 @@ import { PeriodFilter, periodQuery, type PeriodValue } from "./MoneyFilters";
 import { ActionSheet, Body, Card, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, SecondaryButton, SectionHead, Skeleton, useToast, type SheetAction } from "./ui";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
+import { PlaceBookActions, usePlacesToSend } from "./PlaceBookSetup";
+import { mayOfferSetUp } from "@/lib/submissions";
 import { bookChoiceLabel, booksToUseQuery, SHARED_BOOK_LINE } from "@/lib/placeBooks";
 import { financeWords, notInFinance, paymentWords, depositProblem, type AreaKind, type AreaMoneyData, type HeldDeposit, type RentItem, type RepairItem } from "@/lib/areaMoney";
 import { formatDate, labelFor } from "@/lib/format";
@@ -26,7 +29,7 @@ type Form = { title: string; intro?: string; fields: ChoiceField[]; submitLabel:
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Nothing at all for someone who couldn't know it has money in Finance (the server refuses them). */
-export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
+export function AreaMoney({ kind, id, name = "", isPrivate = false }: { kind: AreaKind; id: string; name?: string; isPrivate?: boolean }) {
   const { call } = useSession();
   const toast = useToast();
   const { colors } = useTheme();
@@ -34,6 +37,7 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
   const [period, setPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const load = useApi<AreaMoneyData>(`/finance/area-money/${kind}/${id}/?${periodQuery(period)}`);
   const [form, setForm] = useState<Form | null>(null);
+  const sendable = usePlacesToSend();
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 
   useRefocus(() => void load.reload());
@@ -136,12 +140,14 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
         {d.figures ? <EyeButton shown={hidden.shown} onToggle={hidden.toggle} /> : null}
       </View>
 
+      <PlaceBookActions kind={kind} id={id} name={name} currency={book?.currency || HOME_CURRENCY} isPrivate={isPrivate} canRecord={Boolean(book?.can_record)} hasBook={Boolean(book)} onDone={() => load.reload()} from={sendable} />
+
       {!book ? (
         <Card style={{ padding: 16, gap: 10 }}>
           <Body>{d.can_link ? "Its money is not in Finance yet." : "Nobody has set up its money in Finance yet."}</Body>
           {d.can_link ? (
             <>
-              {d.can_create ? (
+              {mayOfferSetUp(sendable.places, kind, id) ? null : d.can_create ? (
                 <PrimaryButton label="Create a book" onPress={() => setForm({ title: "Create a book", submitLabel: "Create", fields: [{ name: "name", label: "Name", hint: "Leave empty to use its own name." }], run: (v) => post("/book/", { action: "create", name: v.name }, "Book created.") })} />
               ) : <Meta>A family finance administrator can create one.</Meta>}
               <SecondaryButton label="Use one of my books" onPress={chooseBook} />

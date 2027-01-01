@@ -17,7 +17,10 @@ import { AskForMoney, RequestList } from "@/design/MoneyRequests";
 import { DueList, type PaymentDue } from "@/design/RegularPayments";
 import { MyLoans } from "@/design/FamilyLoans";
 import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
+import { SentList, SubmissionsToConfirm } from "@/design/SubmissionLists";
+import { SendToRecordSheet, usePlacesToSend } from "@/design/PlaceBookSetup";
 import { MarksField, useMarks } from "@/design/MarksPicker";
+import { sendablePlaces, submissionsOf } from "@/lib/submissions";
 import { marksProblem, withMarks } from "@/lib/marks";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
@@ -58,6 +61,8 @@ function FinanceScreen() {
   const toPay = useApi<PaymentDue[]>("/finance/payments-due/");
   const books = useApi<Entity[]>("/finance/entities/");
   const totalsApi = useApi<Totals>("/finance/totals/");
+  const sendTo = usePlacesToSend();
+  const [sending, setSending] = useState(false);
   // History: every movement in the books you may read, filtered.
   const [hPeriod, setHPeriod] = useState<PeriodValue>({ period: "all", from: "", to: "" });
   const [hBooks, setHBooks] = useState<string[]>([]);
@@ -211,7 +216,8 @@ function FinanceScreen() {
     void mine.reload();
     void books.reload();
   };
-  const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
+  const { toConfirm: sentForMe, sent: iSent } = submissionsOf(m);
+  const waiting = sentForMe.length + (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
   const { ask: askedFromQuick, page: askedPage } = useLocalSearchParams<{ ask?: string; page?: string }>();
@@ -389,6 +395,14 @@ function FinanceScreen() {
           <>
             <Handovers rows={m.handovers || []} showFund onChanged={changed} />
             <MoneyToConfirm rows={m.to_confirm || []} showFund onChanged={changed} />
+            {sentForMe.length || iSent.length ? (
+              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
+                <Meta style={{ flex: 1 }}>Money sent to be recorded</Meta>
+                <EyeButton shown={hidden.shown} onToggle={hidden.toggle} />
+              </View>
+            ) : null}
+            <SubmissionsToConfirm rows={sentForMe} mask={hidden.mask} onChanged={changed} />
+            <SentList rows={iSent} mask={hidden.mask} onChanged={changed} />
             {m.payments_to_send?.length ? (
               <>
                 <SectionHead title="Payments to send" aside={m.payments_to_send.length} />
@@ -462,9 +476,11 @@ function FinanceScreen() {
         actions={[
           ...(canAsk ? [{ label: "Ask for money", hint: "From a fund you're linked to", onPress: () => setAsking(true) }] : []),
           ...(targets.length ? [{ label: "Claim an expense", hint: "Get back money you spent for a fund", onPress: startClaim }] : []),
+          ...(sendablePlaces(sendTo.places).length ? [{ label: "Send to be recorded", hint: "Money in or out for a business or property", onPress: () => setSending(true) }] : []),
           ...(canInvest ? [{ label: "Add an investment", hint: "A T-bill, crypto, a business stake or anything else", onPress: () => router.push("/investment/new") }] : []),
         ]}
       />
+      <SendToRecordSheet open={sending} places={sendTo.places} onClose={() => setSending(false)} onDone={() => { changed(); void sendTo.reload(); }} />
       <AskForMoney open={asking} funds={m?.requestable || []} onClose={() => setAsking(false)} onDone={() => void mine.reload()} />
 
       <Sheet open={claiming} title="Claim an expense" onClose={() => setClaiming(false)}>

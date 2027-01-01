@@ -164,6 +164,21 @@ export const GUIDE_AREAS: GuideArea[] = [
         { ...field("Which place is it for?", "If it is for a business or property, choose it."), maybe: true },
         end("Record"),
       ] },
+      { id: "send-to-record", title: "Send money to be recorded", words: "submit place business property keeper in out", steps: [
+        tab("finance", "Finance"),
+        tap("New", "Tap New.", { none: "You can't send money for a place yet." }),
+        see("tap:Send to be recorded", "Tap Send to be recorded. Whoever keeps the account records it."),
+        field("What happened", "Money in or money out."),
+        field("Amount", "Write how much."),
+        field("What was it for?", "Say what it was for."),
+        end("Send"),
+      ] },
+      { id: "record-sent", title: "Record money someone sent", words: "confirm waiting keeper place don't record", steps: [
+        tab("finance", "Finance"),
+        page("Requests"),
+        see("tap:Sent for you to record", "Money sent for you to record is here. Tap one to record it, or not."),
+        see("tap:What I sent", "What you sent is here. Tap a waiting one to take it back."),
+      ] },
       { id: "new-account", title: "Add an account to a book", words: "bank mobile money momo cash", steps: [
         tab("finance", "Finance"),
         page("Overview"),
@@ -409,6 +424,16 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("Business name", "Name it."),
         tap("More", "Structure, industry and country are under More."),
         end("Submit for review"),
+      ] },
+      { id: "set-up-book", title: "Set up a place's book", words: "money account keeper approver finance business property", steps: [
+        ...more("business", "Business"),
+        { target: "business.first", text: "Tap the business.", press: true, none: "There are no businesses yet." },
+        page("Money"),
+        tap("Set up its book", "Tap Set up its book.", { none: "Its book is set up already, or you can't set one up." }),
+        field("Name of the account", "Name the first account."),
+        field("Kind of account", "Bank, cash, savings or mobile money."),
+        see("tap:More options", "Who keeps the money and who approves are under More options."),
+        end("Set it up"),
       ] },
       { id: "business-look", title: "See a business's projects and owners", words: "contracts shares documents", steps: [
         ...more("business", "Business"),
