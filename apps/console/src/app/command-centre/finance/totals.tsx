@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { useAmountsShown } from "@/lib/amountsShown";
 import { Button } from "@/components/ui/Button";
 import { fmt, send } from "./lib";
 
@@ -32,7 +33,7 @@ export function hide(v: string) {
 
 export function FinanceTotals({ onOpenInvestments, onOpenDebt, onOpenHistory }: { onOpenInvestments: () => void; onOpenDebt?: () => void; onOpenHistory?: () => void }) {
   const [t, setT] = useState<Totals | null>(null);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useAmountsShown();
   useEffect(() => {
     let live = true;
     send<Totals>("/totals/", "GET").then((d) => { if (live) setT(d); }).catch(() => { if (live) setT(null); });

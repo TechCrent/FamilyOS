@@ -575,3 +575,6 @@
 .inv-facts dt { color: var(--text-muted); font-size: 13px; }
 .inv-facts dd { margin: 0; }
 @media (max-width: 600px) { .inv-facts { grid-template-columns: 1fr; gap: 2px 0; } .inv-facts dd { margin-bottom: 8px; } }
+
+/* While amounts are hidden, no colour says whether one is money in or out. */
+.amounts-hidden .money-in, .amounts-hidden .money-out { color: inherit; }

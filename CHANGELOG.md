@@ -5,6 +5,17 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.74.0] - 2027-01-01
+
+### Changed
+
+**To update:** build the console and the family web app, and publish the family app again.
+
+- One eye for all money pages. Show the amounts once, and they stay shown while you move between Finance, a book, a debt, an investment,
+  a business and a property. They hide again when you go to another part of the app, switch to another app or window, or lock it.
+- Single amounts in a book's records, a record's history, rent, repairs, valuations and investments are hidden too until you press the
+  eye, without the colour or sign that says whether money came in or went out.
+
 ## [0.73.0] - 2027-01-01
 
 ### Added

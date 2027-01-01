@@ -18,6 +18,7 @@ import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
 import { RecordTop } from "@/design/Trail";
+import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { useRefocus } from "@/lib/useRefocus";
 import { dateProblem } from "@/lib/households";
 
@@ -31,6 +32,7 @@ export default function PropertyScreen() {
   const { call } = useSession();
   const toast = useToast();
   const { nameOf } = useMemberNames();
+  const eye = useHiddenAmounts();
   const [p, setP] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -92,6 +94,7 @@ export default function PropertyScreen() {
       run: (v) => send("actions/review/", { decision, note: v.note }, decision === "reject" ? "Rejected." : "Asked for more information."),
     });
   const cur = p.currency || "";
+  const hide = eye.mask;
 
   function workMenu(r: NonNullable<Property["maintenance"]>[number]) {
     const steps = workSteps(r, manager);
@@ -193,7 +196,7 @@ export default function PropertyScreen() {
 
       {current === "about" ? (
         <>
-          <SectionHead title="The record" />
+          <SectionHead title="The record" aside={p.maintenance_limit ? <EyeButton shown={eye.shown} onToggle={eye.toggle} /> : undefined} />
           {p.description ? <Body style={{ marginBottom: 12 }}>{p.description}</Body> : null}
           <Facts
             items={[
@@ -203,7 +206,7 @@ export default function PropertyScreen() {
               ["Title reference", p.title_reference || null],
               ["Registered by", p.proposed_by ? nameOf(p.proposed_by) : null],
               ["Registration", `${labelFor(p.review_status)}${p.review_note ? ` (${p.review_note})` : ""}`],
-              ["Maintenance limit", p.maintenance_limit ? formatMoney(p.maintenance_limit, cur) : null],
+              ["Maintenance limit", p.maintenance_limit ? hide(formatMoney(p.maintenance_limit, cur)) : null],
             ]}
           />
         </>
@@ -211,7 +214,7 @@ export default function PropertyScreen() {
 
       {current === "maintenance" ? (
         <>
-          <SectionHead title="Maintenance" aside={p.maintenance?.length || undefined} action={approved ? { label: "Report a problem", onPress: () => setReporting(true) } : undefined} />
+          <SectionHead title="Maintenance" aside={p.maintenance?.some((r) => r.estimated_cost || r.approved_cost || r.actual_cost) ? <EyeButton shown={eye.shown} onToggle={eye.toggle} /> : p.maintenance?.length || undefined} action={approved ? { label: "Report a problem", onPress: () => setReporting(true) } : undefined} />
           {p.maintenance?.length ? (
             <LocalPages rows={p.maintenance}>{(rows) => (
             <Rows>
@@ -223,9 +226,9 @@ export default function PropertyScreen() {
                   meta={[
                     r.category_label || labelFor(r.category),
                     priorityLabel(r.priority),
-                    r.estimated_cost ? `estimate ${formatMoney(r.estimated_cost, r.currency || cur)}` : null,
-                    r.approved_cost ? `approved ${formatMoney(r.approved_cost, r.currency || cur)}` : null,
-                    r.actual_cost ? `actual ${formatMoney(r.actual_cost, r.currency || cur)}` : null,
+                    r.estimated_cost ? `estimate ${hide(formatMoney(r.estimated_cost, r.currency || cur))}` : null,
+                    r.approved_cost ? `approved ${hide(formatMoney(r.approved_cost, r.currency || cur))}` : null,
+                    r.actual_cost ? `actual ${hide(formatMoney(r.actual_cost, r.currency || cur))}` : null,
                     r.contractor || null,
                   ].filter(Boolean).join(" · ")}
                   status={{ label: r.status_label || labelFor(r.status), tone: statusTone(r.status) }}
@@ -242,7 +245,7 @@ export default function PropertyScreen() {
 
       {current === "tenancies" && p.tenancies ? (
         <>
-          <SectionHead title="Tenancies" aside={p.tenancies.length || undefined} />
+          <SectionHead title="Tenancies" aside={p.tenancies.length ? <EyeButton shown={eye.shown} onToggle={eye.toggle} /> : undefined} />
           {p.tenancies.length ? (
             <LocalPages rows={p.tenancies}>{(rows) => rows.map((t) => (
               <Card key={t.id} style={{ marginBottom: 12 }}>
@@ -251,13 +254,13 @@ export default function PropertyScreen() {
                     <Body style={{ flex: 1, fontFamily: FONT.bold }}>{t.tenant_name}</Body>
                     <StatusDot label={labelFor(t.status)} tone={statusTone(t.status)} />
                   </View>
-                  <Meta>{`${formatMoney(t.rent_amount, t.currency)} ${labelFor(t.frequency).toLowerCase()} · from ${formatDate(t.starts_on)}${t.ends_on ? ` to ${formatDate(t.ends_on)}` : ""}`}</Meta>
+                  <Meta>{`${hide(formatMoney(t.rent_amount, t.currency))} ${labelFor(t.frequency).toLowerCase()} · from ${formatDate(t.starts_on)}${t.ends_on ? ` to ${formatDate(t.ends_on)}` : ""}`}</Meta>
                   <Statement t={t} />
                   {t.payments.length ? (
                     <View style={{ marginTop: 6, gap: 2 }}>
                       {t.payments.slice(-3).map((pay) => (
                         <View key={pay.id} style={{ gap: 6 }}>
-                          <Meta>{`${formatDate(pay.paid_on)} · ${formatMoney(pay.amount, t.currency)} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
+                          <Meta>{`${formatDate(pay.paid_on)} · ${hide(formatMoney(pay.amount, t.currency))} · ${labelFor(pay.status)}${pay.reference ? ` · ${pay.reference}` : ""}`}</Meta>
                           {paymentSteps(pay).includes("accept") ? <SecondaryButton label="Accept this payment" onPress={() => void send(`payments/${pay.id}/verify/`, { accept: true }, "Payment accepted.")} /> : null}
                           {paymentSteps(pay).includes("reject") ? <SecondaryButton danger label="Reject this payment" onPress={() => setForm({ title: "Reject this payment", submitLabel: "Reject", fields: [{ name: "note", label: "Why?", required: true, multiline: true }], run: (v) => send(`payments/${pay.id}/verify/`, { accept: false, note: v.note }, "Payment rejected.") })} /> : null}
                         </View>
@@ -352,6 +355,7 @@ export default function PropertyScreen() {
 
 /** What is owed and paid on a tenancy, from the server's statement. */
 function Statement({ t }: { t: NonNullable<Property["tenancies"]>[number] }) {
+  const eye = useHiddenAmounts();
   const { colors } = useTheme();
   const cells: [string, string, boolean?][] = [
     ["Due so far", t.statement.due_to_date],
@@ -364,7 +368,7 @@ function Statement({ t }: { t: NonNullable<Property["tenancies"]>[number] }) {
       {cells.map(([label, value, warn]) => (
         <View key={label}>
           <Meta>{label}</Meta>
-          <Text style={{ color: warn ? colors.danger : colors.text, fontFamily: FONT.bold, fontSize: 15 }}>{formatMoney(value, t.currency)}</Text>
+          <Text style={{ color: warn && eye.shown ? colors.danger : colors.text, fontFamily: FONT.bold, fontSize: 15 }}>{eye.mask(formatMoney(value, t.currency))}</Text>
         </View>
       ))}
     </View>

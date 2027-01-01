@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import { PageStack } from "@/design/PageStack";
+import { useAmountsKeeper } from "@/design/HiddenAmounts";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { ThemeProvider, useTheme } from "@/design/theme";
@@ -40,6 +41,7 @@ function useSessionGate() {
   const { session, status, firstTime, twoStepBlocked } = useSession();
   const segments = useSegments();
   const path = usePathname();
+  useAmountsKeeper(path, status === "signed-in");
   const params = useGlobalSearchParams();
   useComeBackKeeper(status, session?.username);
   const place = placeFrom(path, segments as string[], params as Record<string, string | string[]>);
