@@ -29,7 +29,7 @@ export function TimeField({ label, value, onChange, hint, optional }: {
       <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52, borderWidth: focused ? 2 : 1, borderColor: wrong ? colors.danger : focused ? colors.focus : colors.border, borderRadius: 16, backgroundColor: colors.surface, paddingLeft: focused ? 13 : 14 }}>
         <TextInput accessibilityLabel={`${label}, hours and minutes`} value={value} onChangeText={(t) => onChange(maskTime(t))} placeholder="14:30" keyboardType="number-pad"
           placeholderTextColor={colors["text-muted"]} selectionColor={colors.accent} cursorColor={colors.text} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
-          style={{ flex: 1, paddingVertical: 12, fontSize: 15, fontFamily: FONT.body, color: colors.text }} />
+          style={{ flex: 1, minWidth: 0, paddingVertical: 12, fontSize: 15, fontFamily: FONT.body, color: colors.text }} />
         {optional && value ? (
           <Pressable accessibilityRole="button" accessibilityLabel={`Clear ${label.toLowerCase()}`} onPress={() => onChange("")} style={button}><X size={18} color={colors["text-secondary"]} /></Pressable>
         ) : null}

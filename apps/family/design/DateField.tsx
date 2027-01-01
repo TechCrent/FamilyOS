@@ -108,7 +108,7 @@ export function DateField({ label, value, onChange, hint, error, min, max, first
             setFocused(false);
             setTouched(true);
           }}
-          style={{ flex: 1, paddingVertical: 12, fontSize: 15, fontFamily: FONT.body, color: colors.text }}
+          style={{ flex: 1, minWidth: 0, paddingVertical: 12, fontSize: 15, fontFamily: FONT.body, color: colors.text }}
         />
         {Platform.OS === "android" ? (
           <Pressable

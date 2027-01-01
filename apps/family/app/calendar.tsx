@@ -7,6 +7,7 @@ import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { Bell, Cake, CalendarDays, CalendarRange, CalendarSync, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout, Users } from "lucide-react-native";
+import { clearParams } from "@/lib/usedParams";
 import { ON_WEB } from "@/lib/onWeb";
 import { shareCalendar } from "@/lib/calendarFile";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
@@ -217,7 +218,7 @@ export default function CalendarScreen() {
       toast("There's no calendar to add events to yet.");
     }
     // Used once: a revisit doesn't reopen it, and the next quick action does.
-    router.setParams({ new: undefined });
+    clearParams({ new: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedNew, calendars.data]);
 
