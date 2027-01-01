@@ -1,7 +1,7 @@
 {
   "name": "familyos",
   "private": true,
-  "version": "0.72.19",
+  "version": "0.72.20",
   "license": "Apache-2.0",
   "scripts": {
     "backend:test": "cd backend && python -m pytest",

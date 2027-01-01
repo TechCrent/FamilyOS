@@ -1,6 +1,6 @@
 {
   "name": "familyos-family",
-  "version": "0.72.19",
+  "version": "0.72.20",
   "license": "Apache-2.0",
   "private": true,
   "main": "expo-router/entry",

@@ -5,6 +5,16 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.72.20] - 2027-01-01
+
+### Fixed
+
+**To update:** update the server.
+
+- One notice that can't be delivered no longer stops the others that are due. It is tried again the next time.
+- A notice waiting for later, because of quiet hours or a reminder set ahead, stays out of the inbox and the unread count until its
+  time. Opening it early no longer stops it from coming.
+
 ## [0.72.19] - 2027-01-01
 
 ### Fixed
