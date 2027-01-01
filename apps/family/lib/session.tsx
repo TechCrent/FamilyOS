@@ -17,6 +17,7 @@ import type { Session } from "./sessionData";
 import { clearSession, readSession, writeSession } from "./sessionStore";
 import { ON_WEB } from "./onWeb";
 import { forgetSessionKey, loadSessionKey } from "./deviceKey";
+import { dropPlace, recallPlace } from "./comeBackStore";
 import { forgetLoadedData } from "./useApi";
 import { moveKept } from "./rename";
 import { forgetOffline } from "./offline";
@@ -88,6 +89,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       try { clearLink(); } catch { /* not on this platform */ }
       await clearSession();
       await forgetSessionKey();
+      await dropPlace();
       await forgetOffline();
     },
     [setAccount, detailsSeen],
@@ -132,6 +134,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSession(stored);
       setAccount(stored.username);
       await loadSessionKey();
+      await recallPlace(stored.username);
       // Paused (emergency shutdown): stay on the loading screen, signed in, and ask again once it is on.
       for (let again = true; again;) {
       again = false;

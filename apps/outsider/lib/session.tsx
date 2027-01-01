@@ -15,6 +15,7 @@ import { router } from "expo-router";
 import { apiFetch, setSessionProblemHandler } from "./api";
 import { whenResumed } from "./paused";
 import { parseStoredSession, type Session } from "./sessionData";
+import { dropPlace, recallPlace } from "./comeBackStore";
 import { forgetSessionKey, loadSessionKey } from "./deviceKey";
 import { forgetLoadedData } from "./useApi";
 import { moveKept } from "./rename";
@@ -75,6 +76,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setStatus("signed-out");
       await SecureStore.deleteItemAsync(STORE_KEY).catch(() => undefined);
       await forgetSessionKey();
+      await dropPlace();
     },
     [setAccount, detailsSeen],
   );
@@ -123,6 +125,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSession(stored);
       setAccount(stored.username);
       await loadSessionKey();
+      await recallPlace(stored.username);
       // Paused (emergency shutdown): stay on the loading screen, signed in, and ask again once it is on.
       for (let again = true; again;) {
       again = false;

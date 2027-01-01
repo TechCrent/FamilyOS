@@ -20,7 +20,8 @@ import { UpdateAsk } from "@/design/UpdateAsk";
 import { NoticesAsk } from "@/design/NoticesAsk";
 import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
-import { forgetPlace, keepPlace, placeFrom, takePlace } from "@/lib/comeBack";
+import { forgetPlace, keepPlace, placeFrom, settled, takePlace, visit } from "@/lib/comeBack";
+import { useComeBackKeeper } from "@/lib/comeBackStore";
 import { openWhenSignedOut } from "@/lib/invite";
 
 lockPhonesUpright();
@@ -30,10 +31,13 @@ const TABS = new Set(["me", "messages", "notifications", "shared"]);
 
 /** Sends each session state to its screen: sign-in, unlock, or the app (as in the family app). */
 function useSessionGate() {
-  const { status, firstTime } = useSession();
+  const { session, status, firstTime } = useSession();
   const segments = useSegments();
   const path = usePathname();
   const params = useGlobalSearchParams();
+  useComeBackKeeper(status, session?.username);
+  const place = placeFrom(path, segments as string[], params as Record<string, string | string[]>);
+  useEffect(() => { if (status !== "loading" && status !== "signed-out") visit(path, place); }, [status, path, place]);
   useEffect(() => {
     if (status === "loading") return;
     const first = segments[0] as string | undefined;
@@ -42,18 +46,18 @@ function useSessionGate() {
     if (status === "signed-out" && !openWhenSignedOut(first)) router.replace("/");
     else if (status === "locked" && first !== "unlock") {
       // A link or a notice opened while locked, or where they were when it locked.
-      keepPlace(placeFrom(path, segments as string[], params as Record<string, string | string[]>));
+      keepPlace(visit(path, place));
       router.replace("/unlock");
     }
     else if (status === "signed-in" && firstTime) {
       // Their own details come before the app (or the two-step set-up, if that has to come first).
       if (first !== "my-details" && first !== "two-step") router.replace("/my-details");
     } else if (status === "signed-in" && (atSignIn || first === "unlock" || first === "join")) {
-      const place = first === "unlock" ? takePlace() : null;
-      if (place && TABS.has(place.split(/[/?]/)[1])) return router.replace(place as Href);
+      const back = first === "join" ? null : takePlace();
+      if (back && TABS.has(back.split(/[/?]/)[1])) return router.replace(back as Href);
       router.replace("/home");
-      if (place) router.push(place as Href);
-    }
+      if (back) router.push(back as Href);
+    } else if (status === "signed-in") settled();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, firstTime, segments]);
   return status;
