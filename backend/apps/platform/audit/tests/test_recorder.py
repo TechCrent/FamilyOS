@@ -148,3 +148,9 @@ def test_members_read_plain_words_and_not_the_apps_own_steps(account, membership
     assert "Removed something in Finance" in shown and "Finished Paint the gate" in shown
     assert not any("quiet key" in s or "the vault" in s for s in shown)
     assert AuditRecord.objects.filter(action="post:vault-quiet-key").exists()  # still in the log itself
+
+
+@pytest.mark.django_db
+def test_showing_a_photo_leaves_no_address_in_the_log(account, membership, family_group):
+    path = "/api/v1/people/8f7b8e0c-1111-4a4a-9a9a-000000000002/photo/"
+    assert _run(account, family_group, "/api/v1/auth/file-ticket/", {"path": path}, status=200) == []
