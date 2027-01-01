@@ -11,6 +11,7 @@ import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { FONT } from "./fonts";
+import { Step } from "./Trail";
 import { TourTarget } from "./Tour";
 import { useTheme } from "./theme";
 import { TabPill, Tap } from "./Motion";
@@ -85,6 +86,7 @@ export function AreaBar<K extends string>({ pages, value, onChange, action }: { 
       accessibilityRole="tablist"
       style={{ flexDirection: "row", alignItems: "flex-end", backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.border, borderRadius: 28, marginHorizontal: 12, marginBottom: 8 + insets.bottom, paddingVertical: 8, paddingHorizontal: 4 }}
     >
+      <Step level={1} label={pages.find((p) => p.id === value)?.label || ""} home={() => { if (value !== pages[0]?.id) onChange(pages[0].id); }} />
       {left.map(item)}
       {action ? (
         // The raised circle and its label are one button: tapping either works.

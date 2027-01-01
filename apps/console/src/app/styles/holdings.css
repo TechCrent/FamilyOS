@@ -575,3 +575,53 @@
 .inv-facts dt { color: var(--text-muted); font-size: 13px; }
 .inv-facts dd { margin: 0; }
 @media (max-width: 600px) { .inv-facts { grid-template-columns: 1fr; gap: 2px 0; } .inv-facts dd { margin-bottom: 8px; } }
+
+/* ---------- Finance totals card (as the phone's Funds card): funds on one side, one line per figure on the other ---------- */
+.ft-card { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0; margin-bottom: 20px; border-radius: 24px; background: var(--surface-2); overflow: hidden; }
+.ft-funds { min-width: 0; padding: 20px 24px 22px; }
+.ft-kicker { margin: 0; color: var(--text-secondary); font-size: 14px; font-weight: 600; }
+.ft-total { margin: 4px 0 0; color: var(--series-1); font-family: var(--font-display); font-size: 36px; line-height: 1.15; overflow-wrap: anywhere; }
+.ft-total.is-none { color: var(--text-muted); }
+.ft-note { margin: 4px 0 0; color: var(--text-muted); font-size: 14px; }
+.ft-bar { display: flex; gap: 3px; height: 8px; margin-top: 16px; }
+.ft-bar span { flex-basis: 0; min-width: 6px; border-radius: 4px; }
+.ft-bar span.is-plain { flex: 1; background: var(--border); }
+.ft-legend { display: grid; gap: 8px; margin: 12px 0 8px; padding: 0; list-style: none; }
+.ft-legend li { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.ft-legend .num { flex-shrink: 1; margin-left: auto; color: var(--text); font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.ft-legend-label { color: var(--text-secondary); }
+.ft-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.ft-lines { display: flex; flex-direction: column; min-width: 0; border-left: 1px solid var(--border); }
+.ft-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 12px 14px 12px 20px; border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
+.ft-line:first-child { border-top: 0; }
+a.ft-line, button.ft-line { cursor: pointer; transition: background-color var(--fast) var(--ease); }
+a.ft-line:hover, button.ft-line:hover { background: var(--hover); }
+.ft-icon { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--selected); color: var(--series-1); }
+.ft-line-text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+.ft-line-label { font-size: 15px; font-weight: 600; }
+.ft-line-note { margin-top: 1px; color: var(--text-muted); font-size: 13px; }
+.ft-amount { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 1; max-width: 50%; font-size: 15px; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.ft-amount.is-none { color: var(--text-muted); font-weight: 400; }
+.ft-amount.is-owed { color: var(--danger); }
+.ft-chevron { flex: none; color: var(--text-muted); }
+@media (max-width: 899px) {
+  .ft-card { grid-template-columns: minmax(0, 1fr); }
+  .ft-lines { border-left: 0; border-top: 1px solid var(--border); }
+}
+@media (max-width: 400px) {
+  .ft-funds { padding: 16px; }
+  .ft-total { font-size: 30px; }
+  .ft-line { padding-left: 14px; gap: 10px; }
+  .ft-amount { max-width: 45%; }
+}
+
+/* The days a task or an event repeats on, in one row. */
+.repeat-days { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 12px; font-size: 13px; }
+.repeat-days label { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; cursor: pointer; }
+
+/* The Investments summary uses the totals card; a late date is the one thing in it that is red. */
+.investments-summary { margin-bottom: 16px; }
+.ft-line-note.is-late { color: var(--danger); }
+
+/* While amounts are hidden, no colour says whether one is money in or out. */
+.amounts-hidden .money-in, .amounts-hidden .money-out { color: inherit; }

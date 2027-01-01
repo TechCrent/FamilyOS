@@ -16,7 +16,7 @@ import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
-import { money } from "@/lib/finance";
+import { maskFigures, money } from "@/lib/finance";
 import { formatDate, formatDateTime, toDateParam } from "@/lib/format";
 import { addDays, daysBetween, dueWords, frequencyWords, partsPayload, partsProblem, type InvestmentDetail, type PartsMode } from "@/lib/investments";
 import { useSession } from "@/lib/session";
@@ -367,7 +367,7 @@ export default function InvestmentScreen() {
       </View>
       {showHistory ? (
         <Rows>
-          {(history.data || []).map((h, n) => <Row key={n} title={h.label} meta={[formatDateTime(h.at), h.by, h.summary].filter(Boolean).join(" · ")} strong={false} />)}
+          {(history.data || []).map((h, n) => <Row key={n} title={h.label} meta={[formatDateTime(h.at), h.by, h.summary && maskFigures(h.summary, hidden.mask)].filter(Boolean).join(" · ")} strong={false} />)}
         </Rows>
       ) : null}
 

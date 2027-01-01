@@ -5,12 +5,14 @@ import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { MoreHorizontal, Users } from "lucide-react-native";
 import { ActionSheet, Body, Card, Empty, ErrorNote, Facts, Meta, Row, Rows, Screen, SectionHead, Segmented, Sheet, Skeleton, StatusDot, TextField, Title, useToast } from "@/design/ui";
+import { RepeatSheet } from "@/design/RepeatFields";
+import { repeatBody, repeatSaid } from "@/lib/repeat";
 import { ChoiceSheet, type ChoiceField } from "@/design/ChoiceSheet";
 import { ReasonSheet } from "@/design/forms";
 import { formatRelative } from "@/lib/format";
 import { errorText, loadError } from "@/lib/api";
 import { addEach } from "@/lib/addMany";
-import { timeRange, type Conflict } from "@/lib/calendar";
+import { isoDate, timeRange, type Conflict } from "@/lib/calendar";
 import { formatDate, labelFor } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
@@ -62,6 +64,7 @@ export default function EventScreen() {
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [repeating, setRepeating] = useState(false);
   const [form, setForm] = useState<{ title: string; intro?: string; submitLabel: string; fields: ChoiceField[];
     run: (v: Record<string, string>) => Promise<void> } | null>(null);
   const [cancelling, setCancelling] = useState(false);
@@ -175,15 +178,7 @@ export default function EventScreen() {
       label: "Stop repeating", onPress: () => void quick(() => send(`${base}/repeat/`, { frequency: "" }), "It no longer repeats."),
     }] : [{
       label: "Repeat",
-      onPress: () => setForm({
-        title: "Repeat the event", submitLabel: "Repeat",
-        fields: [
-          { name: "frequency", label: "How often", kind: "choice" as const, required: true, initial: "weekly",
-            options: ["daily", "weekly", "monthly", "yearly"].map((x) => ({ id: x, label: labelFor(x) })) },
-          { name: "until", label: "Until (optional)", kind: "date" as const },
-        ],
-        run: (v) => saveFrom(() => send(`${base}/repeat/`, { frequency: v.frequency, until: v.until || null }), "It now repeats."),
-      }),
+      onPress: () => setRepeating(true),
     }]) : []),
     ...(ev.my_invitation ? [{
       label: ev.my_invitation.muted ? "Turn my reminders back on" : "Mute my reminders",
@@ -218,7 +213,7 @@ export default function EventScreen() {
   }
 
   return (
-    <Screen
+    <Screen name={ev.title || "Untitled event"}
       pin={nav}
       back
       action={actions.length ? { icon: MoreHorizontal, label: "Event actions", onPress: () => setMenu(true) } : undefined}
@@ -258,7 +253,7 @@ export default function EventScreen() {
         items={[
           ["Where", ev.location || null],
           ["Organiser", ev.owner ? nameOf(ev.owner) : null],
-          ["Repeats", ev.repeat ? `${ev.repeat.interval > 1 ? `Every ${ev.repeat.interval} ` : ""}${labelFor(ev.repeat.frequency).toLowerCase()}${ev.repeat.until ? ` until ${formatDate(ev.repeat.until)}` : ""}` : null],
+          ["Repeats", repeatSaid(ev.repeat)],
           ["Places", ev.capacity ? `${coming} of ${ev.capacity} taken` : null],
         ]}
       />
@@ -288,6 +283,8 @@ export default function EventScreen() {
       {/* Documents on this record; hidden when not allowed. */}
       <RecordDocuments recordType="Event" recordId={id} />
       <ActionSheet open={menu} title="Event actions" onClose={() => setMenu(false)} actions={actions} />
+      <RepeatSheet open={repeating} title="Repeat the event" first={isoDate(new Date(ev.starts_at))} most={99} onClose={() => setRepeating(false)}
+        onSave={(v) => saveFrom(() => send(`${base}/repeat/`, repeatBody(v) || {}), "It now repeats.")} />
       <ChoiceSheet open={Boolean(form)} title={form?.title || ""} intro={form?.intro} fields={form?.fields || []} submitLabel={form?.submitLabel || ""}
         onSubmit={(v) => form?.run(v) ?? Promise.resolve()} onClose={() => setForm(null)} />
       <ReasonSheet open={cancelling} title="Cancel the event" intro={ev.title} prompt="Why is it cancelled? Everyone invited is told." submitLabel="Cancel the event" destructive

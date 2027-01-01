@@ -7,7 +7,6 @@ import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import * as SecureStore from "expo-secure-store";
 import { Bell, Cake, CalendarDays, CalendarRange, CalendarSync, ChevronLeft, ChevronRight, Layers, ListTodo, Mail, Plus, Repeat, Sprout, Users } from "lucide-react-native";
-import { clearParams } from "@/lib/usedParams";
 import { ON_WEB } from "@/lib/onWeb";
 import { shareCalendar } from "@/lib/calendarFile";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
@@ -19,7 +18,10 @@ import { useTheme } from "@/design/theme";
 import { Appear } from "@/design/Motion";
 import { ReminderTimes } from "@/design/ReminderParts";
 import { TimeField } from "@/design/TimeField";
+import { RepeatFields } from "@/design/RepeatFields";
+import { NO_REPEAT, repeatBody, repeatProblem, type RepeatForm } from "@/lib/repeat";
 import { DateField } from "@/design/DateField";
+import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { byDay, isTime, isoDate, monthGrid, startOf, timeRange, type CalEvent, type Calendar, type Conflict } from "@/lib/calendar";
 import { ISO_DATE } from "@/lib/dates";
@@ -49,7 +51,6 @@ type MoneyDate = { date: string; what: string; investment_id: string; title: str
 type Slot = { starts_at: string; ends_at: string };
 
 const REPLIES = [{ id: "accepted", label: "Yes" }, { id: "tentative", label: "Maybe" }, { id: "declined", label: "No" }] as const;
-const REPEATS = [{ id: "", label: "Doesn't repeat" }, { id: "daily", label: "Daily" }, { id: "weekly", label: "Weekly" }, { id: "monthly", label: "Monthly" }, { id: "yearly", label: "Yearly" }];
 const LENGTHS = [{ id: "30", label: "30 min" }, { id: "60", label: "1 hour" }, { id: "120", label: "2 hours" }];
 
 function dayHeading(key: string) {
@@ -190,8 +191,7 @@ export default function CalendarScreen() {
   const [privacy, setPrivacy] = useState<"open" | "private">("open");
   const [invitees, setInvitees] = useState<string[]>([]);
   const [findPeople, setFindPeople] = useState("");
-  const [repeat, setRepeat] = useState("");
-  const [until, setUntil] = useState("");
+  const [repeat, setRepeat] = useState<RepeatForm>(NO_REPEAT);
   // Null: the usual times, which are the server's own.
   const [reminders, setReminders] = useState<number[] | null>(null);
   const [choosingTimes, setChoosingTimes] = useState(false);
@@ -233,8 +233,7 @@ export default function CalendarScreen() {
     setPrivacy("open");
     setInvitees([]);
     setFindPeople("");
-    setRepeat("");
-    setUntil("");
+    setRepeat(NO_REPEAT);
     setReminders(null);
     setChoosingTimes(false);
     setLimit("");
@@ -273,7 +272,8 @@ export default function CalendarScreen() {
     if (!ISO_DATE.test(date)) return setFormError("Write the date as day/month/year, e.g. 24/12/2026.");
     if (allDay === "timed" && (!isTime(start) || !isTime(end))) return setFormError("Write times as hours and minutes, e.g. 09:30.");
     if (allDay === "timed" && end.trim() <= start.trim()) return setFormError("The event must end after it starts.");
-    if (repeat && until && !ISO_DATE.test(until)) return setFormError("Write the repeat end date as day/month/year.");
+    const unclear = repeatProblem(repeat, date.trim(), 99);
+    if (unclear) return setFormError(unclear);
     if (limit.trim() && (!/^\d+$/.test(limit.trim()) || Number(limit.trim()) < 1)) return setFormError("Write how many can come as a number, 1 or more.");
     setBusy(true);
     setFormError(null);
@@ -313,13 +313,13 @@ export default function CalendarScreen() {
         setStepsDone([...done]);
       };
       if (invitees.length) await step("the invitations", "invitations", { usernames: invitees });
-      if (repeat) await step("the repeat", "repeat", { frequency: repeat, until: until || null });
+      if (repeat.frequency) await step("the repeat", "repeat", repeatBody(repeat) || {});
       if (reminders) await step("the reminders", "reminders", { minutes: reminders });
       if (limit.trim()) await step("the number who can come", "capacity", { capacity: Number(limit.trim()) });
       setConflicts(found);
       setCreating(false);
       // Undo only for a bare event made just now: once people are invited, it's cancelled from its page.
-      const bare = !invitees.length && !repeat && !reminders && !limit.trim();
+      const bare = !invitees.length && !repeat.frequency && !reminders && !limit.trim();
       toast(invitees.length ? `Event added and ${invitees.length} invited` : "Event added",
         bare ? undoAction(call, undoToken.current, () => void events.reload(), toast) : undefined);
       undoToken.current = undefined;
@@ -550,8 +550,7 @@ export default function CalendarScreen() {
         <TextField label="Location (optional)" value={location} onChangeText={setLocation} />
 
         <Meta style={{ marginBottom: 2 }}>Repeat</Meta>
-        <Chips label="Repeat" value={repeat} onChange={setRepeat} options={REPEATS} />
-        {repeat ? <View style={{ marginTop: 8 }}><DateField label="Until (optional)" value={until} onChange={setUntil} /></View> : null}
+        <RepeatFields value={repeat} onChange={setRepeat} first={date.trim()} />
         <Meta style={{ marginTop: 14, marginBottom: 2 }}>Reminders</Meta>
         {choosingTimes ? <Appear><ReminderTimes chosen={times} dated={dated} onChange={setReminders} /></Appear> : (
           <>

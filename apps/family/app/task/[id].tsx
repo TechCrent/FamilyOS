@@ -28,6 +28,8 @@ import {
   useToast,
 } from "@/design/ui";
 import { ReasonSheet } from "@/design/forms";
+import { RepeatSheet } from "@/design/RepeatFields";
+import { repeatBody, repeatSaid } from "@/lib/repeat";
 import { ChoiceSheet, type ChoiceField } from "@/design/ChoiceSheet";
 import { Sheet } from "@/design/ui";
 import { FONT } from "@/design/fonts";
@@ -65,6 +67,7 @@ export default function TaskScreen() {
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [repeating, setRepeating] = useState(false);
   const [asking, setAsking] = useState<TaskAction | null>(null);
   const [declining, setDeclining] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -213,14 +216,7 @@ export default function TaskScreen() {
           run: () => post(`/tasks/series/${d.series?.id}/`, { action: "stop" }) }),
       }] : d.due_date ? [{
         label: "Repeat",
-        onPress: () => setForm({
-          title: "Repeat the task", submitLabel: "Repeat",
-          fields: [{ name: "frequency", label: "How often", kind: "choice" as const, required: true, initial: "monthly",
-            options: ["daily", "weekly", "monthly", "yearly"].map((x) => ({ id: x, label: labelFor(x) })) },
-            { name: "interval", label: "Every how many", initial: "1", keyboard: "numbers-and-punctuation" as const },
-            { name: "until", label: "Until (optional)", kind: "date" as const }],
-          run: (v) => saveFrom(() => post(`${base}/repeat/`, { frequency: v.frequency, interval: Number(v.interval) || 1, until: v.until || null }), "It will repeat.")(),
-        }),
+        onPress: () => setRepeating(true),
       }] : []),
     ] : []),
     {
@@ -242,7 +238,7 @@ export default function TaskScreen() {
   ];
 
   return (
-    <Screen
+    <Screen name={d.title}
       back
       pin={nav}
       action={sheetActions.length ? { icon: MoreHorizontal, label: "More actions", onPress: () => setMenu(true) } : undefined}
@@ -306,6 +302,7 @@ export default function TaskScreen() {
           ["Accountable", d.accountable.map((u) => nameOf(u)).join(", ") || "Nobody named"],
           [on.length > 1 ? "For any of" : "For", on.map(nameOf).join(", ") || "Nobody yet"],
           ["Done by", d.completed_by ? nameOf(d.completed_by) : null],
+          ["Repeats", d.series?.active ? repeatSaid(d.series) : null],
           ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
           ["Project", d.project?.name],
         ]}
@@ -443,6 +440,8 @@ export default function TaskScreen() {
       </> : null}
 
       <ActionSheet open={menu} title="Task actions" onClose={() => setMenu(false)} actions={sheetActions} />
+      <RepeatSheet open={repeating} title="Repeat the task" first={d.due_date || ""} onClose={() => setRepeating(false)}
+        onSave={(v) => saveFrom(() => post(`${base}/repeat/`, repeatBody(v)), "It will repeat.")()} />
       <ChoiceSheet open={Boolean(form)} title={form?.title || ""} intro={form?.intro} fields={form?.fields || []} submitLabel={form?.submitLabel || ""}
         destructive={form?.destructive} onSubmit={(v) => form?.run(v) ?? Promise.resolve()} onClose={() => setForm(null)} />
       <ActionSheet open={Boolean(confirm)} title={confirm?.title || ""} onClose={() => setConfirm(null)}

@@ -173,7 +173,7 @@ export default function WelfarePage() {
       />
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
 
-      <SectionNav label="Welfare sections" sections={sections} value={section} onChange={(id) => router.replace(`${pathname}?section=${id}`, { scroll: false })} />
+      <SectionNav crumb={1} label="Welfare sections" sections={sections} value={section} onChange={(id) => router.replace(`${pathname}?section=${id}`, { scroll: false })} />
 
       {/* Always loaded, so an open emergency is counted on its tab whichever one is open. */}
       <div className="welfare-emergencies" hidden={section !== "emergencies"}>
@@ -182,8 +182,10 @@ export default function WelfarePage() {
 
       {section === "cases" ? (
         <ListDetail
+          crumbLevel={2}
           open={Boolean(open)}
           onBack={() => setOpen(null)}
+          crumb={open?.reference}
           placeholder="Choose a case to see its outline."
           list={
             <RecordList

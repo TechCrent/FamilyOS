@@ -1,4 +1,5 @@
 /** Passkeys in the browser (ADR 0007). Used by the web version only. */
+import { whileAsking } from "./passkeyState";
 import { b64url } from "./deviceKey.web";
 import type { useSession } from "./session";
 
@@ -25,14 +26,14 @@ function plain(error: unknown): Error {
 export async function createPasskey({ options }: Challenge): Promise<Json> {
   try {
     const user = options.user as Json;
-    const made = (await navigator.credentials.create({
+    const made = (await whileAsking(() => navigator.credentials.create({
       publicKey: {
         ...(options as unknown as PublicKeyCredentialCreationOptions),
         challenge: bytes(options.challenge),
         user: { id: bytes(user.id), name: String(user.name), displayName: String(user.displayName) },
         excludeCredentials: list(options.excludeCredentials),
       },
-    })) as PublicKeyCredential;
+    }))) as PublicKeyCredential;
     const answer = made.response as AuthenticatorAttestationResponse;
     return { id: made.id, rawId: b64url(made.rawId), type: made.type,
       response: { clientDataJSON: b64url(answer.clientDataJSON), attestationObject: b64url(answer.attestationObject) } };
@@ -43,13 +44,13 @@ export async function createPasskey({ options }: Challenge): Promise<Json> {
 
 export async function askPasskey({ options }: Challenge): Promise<Json> {
   try {
-    const got = (await navigator.credentials.get({
+    const got = (await whileAsking(() => navigator.credentials.get({
       publicKey: {
         ...(options as unknown as PublicKeyCredentialRequestOptions),
         challenge: bytes(options.challenge),
         allowCredentials: list(options.allowCredentials),
       },
-    })) as PublicKeyCredential;
+    }))) as PublicKeyCredential;
     const answer = got.response as AuthenticatorAssertionResponse;
     return { id: got.id, rawId: b64url(got.rawId), type: got.type,
       response: { clientDataJSON: b64url(answer.clientDataJSON), authenticatorData: b64url(answer.authenticatorData),

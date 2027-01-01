@@ -87,7 +87,7 @@ export default function IncidentScreen() {
   ] : [];
 
   return (
-    <Screen
+    <Screen name={labelFor(i.kind)}
       back
       onRefresh={async () => {
         setRefreshing(true);

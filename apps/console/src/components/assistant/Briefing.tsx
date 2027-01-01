@@ -13,7 +13,7 @@ type Settings = {
 };
 type Made = { id: string; on: string; summary: string; sections: { key: string; title: string; empty: string; items: { text: string; type: string; id: string }[] }[] };
 type Past = { id: string; on: string; summary: string; count: number };
-type Reminder = { id: string; text: string; remind_at: string; status: string };
+type Reminder = { id: string; text: string; remind_at: string; status: string; repeat?: { frequency: string } | null; repeats?: string };
 
 /** The console's daily briefing, the last 30 days' ones, and the reminders asked for here. `asked`: one opened from a notice. */
 export function Briefing({ onOpen, asked }: { onOpen: (href: string) => void; asked?: string | null }) {
@@ -51,7 +51,7 @@ export function Briefing({ onOpen, asked }: { onOpen: (href: string) => void; as
   async function cancel(r: Reminder) {
     try {
       const next = await assistantApi<Reminder>(`reminders/${r.id}/`, { method: "DELETE" });
-      setReminders((all) => all.map((x) => (x.id === r.id ? next : x)));
+      setReminders((all) => all.map((x) => (x.id === r.id ? { ...next, repeats: "" } : x)));
     } catch (err) {
       setError(said(err, "Couldn't cancel it"));
     }
@@ -121,8 +121,12 @@ export function Briefing({ onOpen, asked }: { onOpen: (href: string) => void; as
         <ul className="ai-list tight">
           {reminders.map((r) => (
             <li key={r.id} className="ai-row">
-              <span>{r.text}<small className="muted">{formatDateTime(r.remind_at)}{r.status === "scheduled" ? "" : r.status === "sent" ? " · Sent" : " · Cancelled"}</small></span>
-              {r.status === "scheduled" ? <button type="button" className="ui-btn quiet small" onClick={() => void cancel(r)}>Cancel</button> : null}
+              <span>{r.text}<small className="muted">{formatDateTime(r.remind_at)}{r.repeats ? ` · ${r.repeats}` : ""}{r.status === "scheduled" ? "" : r.status === "sent" ? " · Sent" : " · Cancelled"}</small></span>
+              {r.status === "scheduled" || r.repeat ? (
+                <button type="button" className="ui-btn quiet small" title={r.repeat ? "This and all the ones after it" : undefined} onClick={() => void cancel(r)}>
+                  {r.repeat ? "Stop all" : "Cancel"}
+                </button>
+              ) : null}
             </li>
           ))}
         </ul>

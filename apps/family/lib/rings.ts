@@ -6,6 +6,11 @@ import { useSession } from "./session";
 
 type Call = <T>(path: string, init?: RequestInit) => Promise<T>;
 
+/** When a reminder rings: once, or for a repeating one its coming times (up to 14), so it keeps ringing when the app isn't opened. */
+export function reminderTimes(r: Reminder): number[] {
+  return (r.repeat && r.next_times?.length ? r.next_times : [r.remind_at]).map((t) => Date.parse(t));
+}
+
 /** Reminders made in this app or the console, and the events and tasks switched on here. FamilyAI rings for its own. */
 async function wanted(call: Call): Promise<Ring[]> {
   const [reminders, own] = await Promise.all([
@@ -13,8 +18,8 @@ async function wanted(call: Call): Promise<Ring[]> {
     call<{ type: "Event" | "Task"; id: string; at: string; text: string; place: string }[]>("/notifications/rings/"),
   ]);
   return [
-    ...reminders.filter((r) => r.ring === "family" && r.status === "scheduled").map((r) => ({
-      key: `reminder:${r.id}`, at: Date.parse(r.remind_at), text: r.text, place: r.place, link: `familyos:///assistant-proactive?reminder=${r.id}` })),
+    ...reminders.filter((r) => r.ring === "family" && (r.status === "scheduled" || r.repeat)).flatMap((r) => reminderTimes(r).map((at) => ({
+      key: r.repeat ? `reminder:${r.id}:${at}` : `reminder:${r.id}`, at, text: r.text, place: r.place, link: `familyos:///assistant-proactive?reminder=${r.id}` }))),
     ...own.map((o) => ({
       key: `${o.type}:${o.id}:${o.at}`, at: Date.parse(o.at), text: o.text, place: o.place,
       link: o.type === "Event" ? `familyos:///event/${o.id}?at=${encodeURIComponent(o.at)}` : `familyos:///task/${o.id}` })),

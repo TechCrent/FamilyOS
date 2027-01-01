@@ -197,7 +197,7 @@ export default function DirectoryPage() {
         intro="Apps and service providers the family uses or recommends."
         note="Being listed isn't approval, a subscription or access. Keep passwords and keys in the Vault."
       />
-      <SectionNav label="Services sections" sections={SECTIONS.map((x) => ({ id: x.id, label: x.label }))} value={section} onChange={(id) => setSection(id as Section)} />
+      <SectionNav crumb={1} label="Services sections" sections={SECTIONS.map((x) => ({ id: x.id, label: x.label }))} value={section} onChange={(id) => setSection(id as Section)} />
       {section !== "catalogue" ? <div className="property-module"><DirectoryPhase2 section={section} /></div> : null}
       {section === "catalogue" ? (
         <>
@@ -225,8 +225,10 @@ export default function DirectoryPage() {
             <Button type="button" variant="secondary" size="small" onClick={newListing}>{kind === "applications" ? "List an application" : "List a provider"}</Button>
           </div>
           <ListDetail
+            crumbLevel={2}
             open={Boolean(open)}
             onBack={() => setOpen(null)}
+            crumb={open?.name}
             placeholder={kind === "applications" ? "Choose an application to see its status and restrictions." : "Choose a provider to see their services and verification."}
             list={
               <>

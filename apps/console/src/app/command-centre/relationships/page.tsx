@@ -207,7 +207,7 @@ export default function RelationshipsPage() {
         </section>
       ) : null}
 
-      <SectionNav label="Relationship sections" sections={[...SECTIONS]} value={tab} onChange={(id) => setQuery((query) => { query.set("section", id); query.delete("id"); })} />
+      <SectionNav crumb={1} label="Relationship sections" sections={[...SECTIONS]} value={tab} onChange={(id) => setQuery((query) => { query.set("section", id); query.delete("id"); })} />
 
       {scope !== null ? (
         <>
@@ -224,8 +224,10 @@ export default function RelationshipsPage() {
           </div>
           {!rows ? <LoadState label="Loading" /> : (
             <ListDetail
+              crumbLevel={2}
               open={Boolean(recordId)}
               onBack={() => setQuery((query) => query.delete("id"))}
+              crumb={rows.find((r) => r.id === recordId)?.counterpart_name}
               placeholder="Choose a relationship to see its interactions and history."
               list={
                 <RecordList
@@ -630,8 +632,10 @@ function Responsibilities({ ov, run }: { ov: Overview; run: Run }) {
       </div>
       {!rows ? <LoadState label="Loading" /> : (
         <ListDetail
+          crumbLevel={2}
           open={Boolean(open)}
           onBack={() => setOpenId(null)}
+          crumb={open ? labelFor(open.custom_label || open.category) : null}
           placeholder="Choose a responsibility to see its scope and history."
           list={
             <RecordList
@@ -736,8 +740,10 @@ function Restricted({ ov, run }: { ov: Overview; run: Run }) {
       </div>
       {!rows ? <LoadState label="Loading" /> : (
         <ListDetail
+          crumbLevel={2}
           open={Boolean(open)}
           onBack={() => setOpen(null)}
+          crumb={open?.subject}
           placeholder="Choose a record."
           list={
             <RecordList

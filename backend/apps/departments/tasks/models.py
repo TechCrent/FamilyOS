@@ -264,6 +264,7 @@ class TaskSeries(UUIDPrimaryKeyModel, TimeStampedModel):
     frequency = models.CharField(max_length=8, choices=Frequency.choices)
     interval = models.PositiveSmallIntegerField(default=1)
     first_due = models.DateField()
+    weekdays = models.JSONField(default=list, db_default=[], blank=True, help_text="0 = Monday to 6 = Sunday; empty = the first day's weekday.")
     until = models.DateField(null=True, blank=True)
     template = models.JSONField(default=dict, help_text="Fields each new occurrence starts from.")
     is_active = models.BooleanField(default=True)

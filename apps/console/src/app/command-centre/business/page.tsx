@@ -33,6 +33,8 @@ import { SearchSelect } from "@/components/ui/SearchSelect";
 import { useRecordOpened } from "@/lib/navigation";
 import { Part, Split } from "@/components/ui/Split";
 import { addEach, usePersonNames } from "@/lib/addMany";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 
 type Row = {
   id: string; public_id: string; name: string; structure: string; structure_label: string; industry: string; status: string;
@@ -103,8 +105,12 @@ export default function BusinessPage() {
     if (id) query.set("id", id);
     else query.delete("id");
     query.delete("tab");
+    INNER_PARAMS.forEach((p) => query.delete(p));
     const next = query.toString();
-    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+    const url = next ? `${pathname}?${next}` : pathname;
+    // Opening a business is one step Back undoes; closing it is not.
+    if (id) router.push(url, { scroll: false });
+    else router.replace(url, { scroll: false });
   }
   // The administrator view's filters. Workspaces are private to
   // each business, so "People" here means who registered it.
@@ -233,6 +239,7 @@ export default function BusinessPage() {
       <ListDetail
         open={Boolean(recordId)}
         onBack={() => { selectBusiness(null); setOpen(null); }}
+        crumb={shown?.name}
         placeholder="Choose a business to open its workspace."
         list={
           <RecordList
@@ -269,6 +276,7 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
   const setSection = (id: string) => {
     const query = new URLSearchParams(params.toString());
     query.set("tab", id);
+    INNER_PARAMS.forEach((p) => query.delete(p));
     router.replace(`${pathname}?${query.toString()}`, { scroll: false });
   };
   const me = getUsername();
@@ -306,6 +314,18 @@ function BusinessView({ b, act }: { b: Detail; act: (fn: () => Promise<unknown>,
     ...(b.events?.length ? [{ id: "history", label: "History" }] : []),
   ];
   const current = sections.some((item) => item.id === section) ? section : sections[0]?.id;
+  // The tab joins the trail when it is not the one a business opens on, or when something is open inside it.
+  const opensOn = sections.some((item) => item.id === "people") ? "people" : sections[0]?.id;
+  const insideTab = INNER_PARAMS.some((p) => params.get(p));
+  const tabLabel = sections.find((item) => item.id === current)?.label;
+  const clearTab = () => {
+    const query = new URLSearchParams(params.toString());
+    query.delete("tab");
+    INNER_PARAMS.forEach((p) => query.delete(p));
+    const next = query.toString();
+    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
+  };
+  useCrumb(CRUMB_LEVEL.tab, tabLabel, clearTab, current !== opensOn || insideTab);
   return (
     <article aria-label={`Business detail ${b.name}`} className="property">
       <DetailHeader

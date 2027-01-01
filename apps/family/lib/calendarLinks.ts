@@ -34,9 +34,10 @@ export type PhoneEvent = {
   all_day?: boolean;
   location?: string;
   description?: string;
-  repeat?: { frequency: string; interval: number; until: string | null } | null;
+  repeat?: { frequency: string; interval: number; weekdays?: number[]; until: string | null } | null;
 };
 
+const BYDAY = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
 const RULE = { daily: "DAILY", weekly: "WEEKLY", monthly: "MONTHLY", yearly: "YEARLY" } as Record<string, string>;
 const DAY = 86_400_000;
 
@@ -58,6 +59,6 @@ export function insertExtras(ev: PhoneEvent): Record<string, string | number | b
   if (ev.location) extra.eventLocation = ev.location;
   if (ev.description) extra.description = ev.description;
   const frequency = ev.repeat ? RULE[ev.repeat.frequency] : undefined;
-  if (frequency && ev.repeat) extra.rrule = `FREQ=${frequency}${ev.repeat.interval > 1 ? `;INTERVAL=${ev.repeat.interval}` : ""}`;
+  if (frequency && ev.repeat) extra.rrule = `FREQ=${frequency}${ev.repeat.interval > 1 ? `;INTERVAL=${ev.repeat.interval}` : ""}${ev.repeat.frequency === "weekly" && ev.repeat.weekdays?.length ? `;BYDAY=${ev.repeat.weekdays.map((d) => BYDAY[d]).join(",")}` : ""}`;
   return extra;
 }

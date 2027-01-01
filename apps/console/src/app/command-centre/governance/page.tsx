@@ -175,7 +175,7 @@ export default function GovernancePage() {
         </section>
       ) : null}
 
-      <SectionNav label="Governance sections" sections={SECTIONS} value={section} onChange={chooseSection} />
+      <SectionNav crumb={1} label="Governance sections" sections={SECTIONS} value={section} onChange={chooseSection} />
       <div className="filters" role="group" aria-label="Filter by person">
         <div className="filters-people">
           <PeopleField label="People (proposer, attendee or office holder)" value={people} onChange={setPeople} />
@@ -262,8 +262,10 @@ function BodiesSection({ data, openId, setOpenId, run }: SectionProps) {
         {admin ? <NewButton onClick={newBody}>New body</NewButton> : null}
       </div>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(open)}
         onBack={() => setOpenId(null)}
+        crumb={data.bodies.find((b) => b.id === openId)?.name}
         placeholder="Choose a body to see its members and jurisdiction."
         list={
           <RecordList
@@ -388,8 +390,10 @@ function OfficesSection({ data, openId, setOpenId, run }: SectionProps) {
         {admin ? <NewButton onClick={newOffice}>New office</NewButton> : null}
       </div>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(open)}
         onBack={() => setOpenId(null)}
+        crumb={data.offices.find((o) => o.id === openId)?.title}
         placeholder="Choose an office to see who holds it."
         list={
           <RecordList
@@ -533,8 +537,10 @@ function DocumentsSection({ data, openId, setOpenId, run }: SectionProps) {
         {administer ? <NewButton onClick={newInstrument}>Draft a document</NewButton> : null}
       </div>
       <ListDetail
+        crumbLevel={2}
         open={Boolean(listed)}
         onBack={() => setOpenId(null)}
+        crumb={data.instruments.find((i) => i.id === openId)?.title}
         placeholder="Choose a document to read it and see its versions."
         list={
           <RecordList

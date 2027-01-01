@@ -1,6 +1,10 @@
+import logging
+
 from celery import shared_task
 
 from .services import purge_expired
+
+log = logging.getLogger(__name__)
 
 
 @shared_task
@@ -48,10 +52,16 @@ def read_for_memories_task(conversation_id: str) -> dict:
 
 @shared_task
 def sweep_briefings_task() -> int:
-    """Every 15 minutes: make the daily briefings whose time has come (stage 6)."""
-    from .proactive import sweep_briefings
+    """Every 15 minutes: make the daily briefings whose time has come (stage 6), and give each repeating reminder its
+    next time once its last notice is done."""
+    from .proactive import sweep_briefings, sweep_reminder_repeats
 
-    return sweep_briefings()
+    made = sweep_briefings()
+    try:
+        sweep_reminder_repeats()
+    except Exception:  # noqa: BLE001 - the briefings above already ran; the next sweep tries the reminders again
+        log.exception("reminder repeats failed")
+    return made
 
 
 @shared_task

@@ -7,11 +7,13 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArrowLeft, Camera, CornerUpLeft, FileText, Image as ImageIcon, Pencil, Plus, SendHorizontal, Trash2, X } from "lucide-react-native";
 import { useTheme } from "@/design/theme";
 import { FONT } from "@/design/fonts";
-import { ActionSheet, ErrorNote, greenText, IconButton, Meta, Row, Rows, Sheet, Title, useToast } from "@/design/ui";
+import { ActionSheet, ErrorNote, greenText, IconButton, Meta, PrimaryButton, Row, Rows, Sheet, Title, useToast } from "@/design/ui";
 import { MicButton, RecordingStrip, ReviewStrip, useRecorder, VoiceNotePlayer } from "@/design/VoiceNote";
 import { noteTouch } from "@/lib/touchActivity";
 import { errorText, fileUrl } from "@/lib/api";
-import { chatFilePath, openChatFile, shortHash, sizeText, uploadToChat, type ChatAttachment } from "@/lib/chatFiles";
+import { chatFilePath, fetchChatFile, shortHash, sizeText, uploadToChat, type ChatAttachment } from "@/lib/chatFiles";
+import { useCamera, type CameraPhoto } from "@/lib/keptPhoto";
+import { ChosenFile, FilePreview, type PreviewFile } from "@/design/FilePreview";
 import { ServerImage } from "@/design/ServerImage";
 import { Appear, Tap } from "@/design/Motion";
 import { formatTime } from "@/lib/format";
@@ -80,6 +82,10 @@ export default function ChatScreen() {
   const [confirmDelete, setConfirmDelete] = useState<Message | null>(null);
   const [preview, setPreview] = useState<Outgoing[]>([]);
   const [previewAt, setPreviewAt] = useState(0);
+  const [files, setFiles] = useState<(PreviewFile & { key: string })[]>([]);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const sendingFiles = useRef(false);
+  const [seeing, setSeeing] = useState<PreviewFile | null>(null);
   const since = useRef<string | null>(null);
   const draftBeforeEdit = useRef("");
   const scroller = useRef<ScrollView>(null);
@@ -234,20 +240,59 @@ export default function ChatScreen() {
     }
   }
 
+  const fromCamera = (a: CameraPhoto) => ({ uri: a.uri, fileName: "Photo.jpg", mimeType: a.mimeType });
+  // A photo taken just before Android closed the app goes to its preview, as it would have.
+  const openCamera = useCamera(`chat:${id}`, chat?.title ? `the chat ${chat.title}` : "a chat", (photo) => openPreview([fromCamera(photo)]));
+
+  /** The chosen files go one by one; each one sent leaves the list, so Send again sends only the rest. */
+  async function sendFiles() {
+    if (sendingFiles.current) return;
+    sendingFiles.current = true;
+    setSending(true);
+    setFileError(null);
+    try {
+      for (const f of files) {
+        const docId = await uploadToChat(id, { uri: f.uri, name: f.name, type: f.mimeType || "application/octet-stream" }, "file", session);
+        // The same key when it is tried again, so a file that did go isn't posted twice.
+        await call(`/messages/conversations/${id}/messages/`, { method: "POST", body: JSON.stringify({ body: "", document_ids: [docId], client_id: `file-${shortHash(f.key)}` }) });
+        setFiles((all) => all.filter((x) => x.key !== f.key));
+      }
+      await poll();
+    } catch (err) {
+      setFileError(errorText(err, "Couldn't send it"));
+    } finally {
+      sendingFiles.current = false;
+      setSending(false);
+    }
+  }
+
+  async function seeFile(a: ChatAttachment) {
+    try {
+      const got = await fetchChatFile(id, a, session);
+      setSeeing({ ...got, mimeType: a.content_type, size: a.size_bytes });
+    } catch (err) {
+      toast(errorText(err));
+    }
+  }
+
   async function attach(source: "camera" | "photo" | "file") {
     setAttaching(false);
     try {
       if (source === "camera") {
         const ok = await ImagePicker.requestCameraPermissionsAsync();
         if (!ok.granted) return toast("The camera isn't allowed. Allow it in the phone's settings.");
-        const r = await ImagePicker.launchCameraAsync({ mediaTypes: ["images"], quality: 0.8, exif: false });
-        if (!r.canceled) openPreview(r.assets.map((a) => ({ uri: a.uri, fileName: "Photo.jpg", mimeType: a.mimeType })));
+        const r = await openCamera({ mediaTypes: ["images"], quality: 0.8, exif: false });
+        if (!r.canceled) openPreview(r.assets.map(fromCamera));
       } else if (source === "photo") {
         const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8, exif: false, allowsMultipleSelection: true, selectionLimit: 10 });
         if (!r.canceled) openPreview(r.assets);
       } else {
         const r = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: true, type: "*/*" });
-        if (!r.canceled) for (const a of r.assets.slice(0, 10)) await sendFile({ uri: a.uri, name: a.name, type: a.mimeType || "application/octet-stream" }, "file");
+        if (!r.canceled) {
+          const stamp = String(Date.now());
+          setFileError(null);
+          setFiles(r.assets.slice(0, 10).map((a) => ({ key: `${stamp}|${a.uri}`, uri: a.uri, name: a.name, mimeType: a.mimeType, size: a.size })));
+        }
       }
     } catch {
       toast("That couldn't be opened.");
@@ -267,7 +312,7 @@ export default function ChatScreen() {
       );
     }
     return (
-      <Pressable key={i} onPress={() => void openChatFile(id, a, session).catch((err) => toast(errorText(err)))} accessibilityRole="button"
+      <Pressable key={i} onPress={() => void seeFile(a)} accessibilityRole="button"
         accessibilityLabel={`File ${a.title || ""}. Open it.`}
         style={{ flexDirection: "row", alignItems: "center", gap: 10, padding: 8, borderRadius: 10, backgroundColor: colors["surface-2"] }}>
         <FileText size={22} color={colors.text} />
@@ -434,6 +479,14 @@ export default function ChatScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+      <Sheet open={files.length > 0} title={files.length === 1 ? "Send a file" : `Send ${files.length} files`} onClose={() => (sending ? undefined : setFiles([]))}>
+        <View style={{ gap: 14 }}>
+          {files.map((f) => <ChosenFile key={f.key} file={f} onRemove={sending ? undefined : () => setFiles((all) => all.filter((x) => x.key !== f.key))} />)}
+          {fileError ? <ErrorNote message={fileError} /> : null}
+          <PrimaryButton label="Send" busy={sending} disabled={sending} onPress={() => void sendFiles()} />
+        </View>
+      </Sheet>
+      <FilePreview file={seeing} onClose={() => setSeeing(null)} />
       <Modal visible={Boolean(viewing)} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
         <View style={{ flex: 1, backgroundColor: "#000000", justifyContent: "center" }}>
           {viewing ? <ServerImage path={viewing} style={{ width: "100%", height: "80%" }} resizeMode="contain" accessibilityLabel="Photo" /> : null}

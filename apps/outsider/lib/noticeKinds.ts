@@ -29,6 +29,13 @@ export async function makeKinds(Notifications: Notifications) {
   }
 }
 
+const listeners = new Set<() => void>();
+/** Told when notices are switched on, so an offer to do it can leave the screen. */
+export function onNoticesOn(tell: () => void): () => void {
+  listeners.add(tell);
+  return () => { listeners.delete(tell); };
+}
+
 /** This phone's address for notices, kept right on the server. Asks for nothing: the phone must already allow notices. */
 export async function registerPhone(call: Call) {
   const Notifications = await import("expo-notifications");
@@ -44,6 +51,20 @@ export async function noticesAllowed(): Promise<boolean> {
   return (await Notifications.getPermissionsAsync()).granted;
 }
 
+/** Notices are on by default: only the phone's own question is left, asked without the person looking for a switch.
+ *  Refused before for good: nothing happens, and Home still offers it. */
+export async function askPhoneForNotices(call: Call): Promise<void> {
+  const Notifications = await import("expo-notifications");
+  const now = await Notifications.getPermissionsAsync();
+  if (!now.granted) {
+    if (!now.canAskAgain) return;
+    await makeKinds(Notifications); // Android 13 only asks once the app has a kind to ask about
+    if (!(await Notifications.requestPermissionsAsync()).granted) return;
+  }
+  await registerPhone(call);
+  listeners.forEach((tell) => tell());
+}
+
 /** Android's question, then this phone registered and the person's switch on. Refused before, Android asks no more: its
  *  own page for the app opens instead. */
 export async function turnNoticesOn(call: Call): Promise<"on" | "refused" | "settings"> {
@@ -57,5 +78,6 @@ export async function turnNoticesOn(call: Call): Promise<"on" | "refused" | "set
   }
   await registerPhone(call);
   await call("/notifications/preferences/", { method: "PATCH", body: JSON.stringify({ channels_enabled: { push: true } }) });
+  listeners.forEach((tell) => tell());
   return "on";
 }

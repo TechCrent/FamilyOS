@@ -17,7 +17,7 @@ export default function RuleScreen() {
   if (!r) return <Screen back title="Family rules">{rule.error ? <ErrorNote message={rule.error} onRetry={rule.refresh} /> : <Skeleton rows={4} />}</Screen>;
   const v = r.current_version;
   return (
-    <Screen back onRefresh={rule.refresh} refreshing={rule.refreshing}>
+    <Screen name={r.title} back onRefresh={rule.refresh} refreshing={rule.refreshing}>
       <Appear>
         <Meta>{labelFor(r.kind)}{v ? ` · Version ${v.number}${v.effective_from ? `, from ${formatDate(v.effective_from)}` : ""}` : ""}</Meta>
         <Title size={26}>{r.title}</Title>

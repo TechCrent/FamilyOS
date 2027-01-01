@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
+import { useAmountsShown } from "@/lib/amountsShown";
 import { Button } from "@/components/ui/Button";
 import { Pager } from "@/components/ui/Pager";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -38,7 +39,7 @@ function meta(r: Row): string {
 export function MoneyHistory({ books }: { books: Entity[] }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useAmountsShown();
   const [period, setPeriod] = useState<Period>(ALL_TIME);
   const [group, setGroup] = useState("");
   const [book, setBook] = useState("");

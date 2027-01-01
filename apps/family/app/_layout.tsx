@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { type Href, router, useGlobalSearchParams, usePathname, useSegments } from "expo-router";
 import { PageStack } from "@/design/PageStack";
+import { useAmountsKeeper } from "@/design/HiddenAmounts";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { ThemeProvider, useTheme } from "@/design/theme";
@@ -29,6 +30,7 @@ import { useRingKeeper } from "@/lib/rings";
 import { useZoneKeeper } from "@/lib/zone";
 import { forgetPlace, keepPlace, placeFrom, settled, takePlace, visit } from "@/lib/comeBack";
 import { useComeBackKeeper } from "@/lib/comeBackStore";
+import { KeptPhotoAsk } from "@/design/KeptPhotoAsk";
 
 lockPhonesUpright();
 
@@ -40,6 +42,7 @@ function useSessionGate() {
   const { session, status, firstTime, twoStepBlocked } = useSession();
   const segments = useSegments();
   const path = usePathname();
+  useAmountsKeeper(path, status === "signed-in");
   const params = useGlobalSearchParams();
   useComeBackKeeper(status, session?.username);
   const place = placeFrom(path, segments as string[], params as Record<string, string | string[]>);
@@ -124,6 +127,7 @@ function RootStack() {
       <TourOffer homePath="/home" wait={!noticesSettled} />
       <AlarmAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked} />
       <PhoneLockOffer />
+      <KeptPhotoAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />
       <UpdateAsk ready={status === "signed-in" && !firstTime && !twoStepBlocked && otherApp === false} />
       <PasskeyAsk />
       <HomeScreenAsk />

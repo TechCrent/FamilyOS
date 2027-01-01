@@ -18,6 +18,7 @@ import { RecordList } from "@/components/ui/RecordList";
 import { formatDate } from "@/lib/format";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 import { DocumentDetail } from "./detail";
+import { FileLook } from "@/components/FilePreview";
 import { FileTitle } from "@/components/FileTitle";
 import { extensionLabel } from "@/lib/fileKinds";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -191,6 +192,7 @@ export default function DocumentsPage() {
         <ListDetail
           open={Boolean(open)}
           onBack={() => setOpen(null)}
+          crumb={docs.find((d) => d.id === open)?.title}
           placeholder="Choose a document to see its versions, sharing and how long it is kept."
           list={
             <RecordList
@@ -306,6 +308,7 @@ function UploadDialog({ open, categories, onClose, onDone }: { open: boolean; ca
           )}
           <input type="file" className="sr-only" aria-label="File (required)" onChange={(e) => setFile(e.target.files?.[0] || null)} />
         </label>
+        {file ? <FileLook file={file} name={file.name} /> : null}
         <label className="ui-field">
           Title
           <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Defaults to the file name" />

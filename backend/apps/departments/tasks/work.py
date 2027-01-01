@@ -17,7 +17,6 @@ blame (§14.2, rule 16).
 
 from __future__ import annotations
 
-import calendar
 import datetime
 
 from django.db import transaction
@@ -25,6 +24,7 @@ from django.db.models import Count, Q
 from django.utils import timezone
 
 from apps.platform.authz.services import has_active_membership
+from apps.platform.common import repeats
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from .models import ChecklistItem, Project, Task, TaskComment, TaskDependency, TaskParticipant, TaskReminderLog, TaskSeries
@@ -195,6 +195,23 @@ def create_with_subtasks(*, account, subtasks: list[dict], **task) -> Task:
     return parent
 
 
+def create_repeating(*, account, repeat: dict | None, subtasks: list[dict], **task) -> Task:
+    """create_with_subtasks, and its repeat set at once: a task that can't repeat is not made at all."""
+    if not repeat:
+        return create_with_subtasks(account=account, subtasks=subtasks, **task)
+    if not isinstance(repeat, dict):
+        raise ValidationPlatformError("The repeat is {frequency, interval, weekdays, until}.")
+    if not task.get("due_date"):
+        raise ValidationPlatformError("Give the task a due date first; repeats are counted from it.")
+    with transaction.atomic():
+        made = create_with_subtasks(account=account, subtasks=subtasks, **task)
+        if made.status == S.PROPOSED:
+            raise ValidationPlatformError("A proposed family task can't repeat. Ask a family manager to make it.")
+        make_recurring(account=account, task=made, frequency=repeat.get("frequency") or "", interval=repeat.get("interval") or 1,
+                       weekdays=repeat.get("weekdays"), until=repeat.get("until"))
+    return made
+
+
 def subtask_counts(tasks) -> dict:
     """{task id: (finished, all)} for the tasks that have subtasks, in one query. Cancelled ones don't count."""
     rows = (Task.objects.filter(parent_id__in=[t.id for t in tasks]).exclude(status__in=[S.CANCELLED, S.ARCHIVED])
@@ -318,19 +335,7 @@ TEMPLATE_FIELDS = ("title", "description", "expected_outcome", "completion_crite
                    "owner_object_id", "requires_verification", "deadline_kind", "reminder_days", "reminder_minutes")
 
 
-def _step(series: TaskSeries, n: int) -> datetime.date:
-    d = series.first_due
-    if series.frequency == TaskSeries.Frequency.DAILY:
-        return d + datetime.timedelta(days=n * series.interval)
-    if series.frequency == TaskSeries.Frequency.WEEKLY:
-        return d + datetime.timedelta(weeks=n * series.interval)
-    months = n * series.interval * (12 if series.frequency == TaskSeries.Frequency.YEARLY else 1)
-    y, m = divmod(d.month - 1 + months, 12)
-    year, month = d.year + y, m + 1
-    return d.replace(year=year, month=month, day=min(d.day, calendar.monthrange(year, month)[1]))
-
-
-def make_recurring(*, account, task, frequency: str, interval: int = 1, until=None) -> TaskSeries:
+def make_recurring(*, account, task, frequency: str, interval: int = 1, weekdays=None, until=None) -> TaskSeries:
     _require_manager(account, task)
     if frequency not in TaskSeries.Frequency.values:
         raise ValidationPlatformError("Choose daily, weekly, monthly or yearly.")
@@ -338,9 +343,7 @@ def make_recurring(*, account, task, frequency: str, interval: int = 1, until=No
         raise ValidationPlatformError("Give the task a due date first; repeats are counted from it.")
     if task.series_id:
         raise ValidationPlatformError("This task already repeats.")
-    interval = int(interval or 1)
-    if not 1 <= interval <= 52:
-        raise ValidationPlatformError("Repeat every 1 to 52 periods.")
+    rule = repeats.clean(first=task.due_date, frequency=frequency, interval=interval, weekdays=weekdays, until=until)
     template = {f: getattr(task, f) for f in TEMPLATE_FIELDS}
     template.update({"category_id": str(task.category_id) if task.category_id else None,
                      "owner_person_id": str(task.owner_person_id) if task.owner_person_id else None,
@@ -348,12 +351,19 @@ def make_recurring(*, account, task, frequency: str, interval: int = 1, until=No
                      "assignee_ids": [str(a.id) for a in doers(task)],
                      "project_id": str(task.project_id) if task.project_id else None})
     with transaction.atomic():
-        series = TaskSeries.objects.create(family_group=task.family_group, frequency=frequency, interval=interval,
-                                           first_due=task.due_date, until=until or None, template=template, created_by=account)
+        series = TaskSeries.objects.create(family_group=task.family_group, frequency=frequency, interval=rule["interval"],
+                                           weekdays=rule["weekdays"], first_due=task.due_date, until=rule["until"], template=template, created_by=account)
         task.series = series
         task.save(update_fields=["series", "updated_at"])
-        _record(task, account, "made_recurring", {"frequency": frequency, "interval": interval, "until": str(until) if until else None})
+        _record(task, account, "made_recurring", {"frequency": frequency, "interval": rule["interval"], "weekdays": rule["weekdays"],
+                                                  "until": str(rule["until"]) if rule["until"] else None})
     return series
+
+
+def drop_empty_series(sender, instance, **kwargs):
+    """A repeat whose only task is gone (made, then undone) has nothing left to repeat."""
+    if instance.series_id:
+        TaskSeries.objects.filter(id=instance.series_id, occurrences__isnull=True).delete()
 
 
 def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
@@ -367,11 +377,9 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
         return None
     if latest.status not in CLOSED and latest.due_date and latest.due_date >= today:
         return None
-    n = 1
-    while _step(series, n) <= latest.due_date:
-        n += 1
-    due = _step(series, n)
-    if series.until and due > series.until:
+    due = repeats.next_after(first=series.first_due, after=max(latest.due_date, series.first_due), frequency=series.frequency,
+                             interval=series.interval, weekdays=series.weekdays, until=series.until)
+    if due is None:
         series.is_active = False
         series.save(update_fields=["is_active", "updated_at"])
         return None

@@ -5,6 +5,126 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.80.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console again.
+
+- When you publish a new version of a phone app in **Operations → Phone apps**, "What's new" can be filled in from a text file. Press the
+  plus beside it and choose a `.txt` file of up to 3,000 characters. You can still change the words before publishing.
+
+## [0.79.0] - 2027-01-01
+
+### Added
+
+- While someone's notices are off, Home offers **Turn on notices**, in the app and in the family web app. On an iPhone browser it leads to
+  the steps for adding the app to the home screen, which notices need there.
+
+### Changed
+
+**To update:** update the server and run its database step, build the family web app, and publish the family and Circle apps again.
+
+- Notices on the phone are on by default, also for accounts made earlier that never chose. Whoever switched them off keeps them off, the
+  phone still asks each person first, and nothing is sent until your server is set up to send phone notices.
+- The phone's own question comes up by itself on Home, without a card of ours in front of it.
+
+### Fixed
+
+- Switching phone notices on or off no longer switches notices by email off.
+
+## [0.78.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family and FamilyAI
+apps again.
+
+- FamilyAI's reminders can repeat: "remind me to take the bins out every Monday and Thursday until March". The card shows how it repeats
+  before you agree, and you can change the days, how often and the last day there. Stopping one stops all the ones after it.
+- Reminders in the calendar and the lists say how they repeat.
+
+### Changed
+
+- FamilyAI removes a reminder that was sent more than 90 days ago, because one that repeats leaves a line for each time.
+
+## [0.77.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- A task can repeat on chosen days of the week, every few days, weeks, months or years, and until a last day or for good. Choose it while
+  making the task, in the app or the console, instead of making the task first and setting its repeat afterwards.
+- Events use the same choice in the app, with the days of the week and "every how many" that only the console had. The days also go along
+  when an event is added to the phone's own calendar.
+
+### Changed
+
+- How a task or event repeats is said in full: "Every 2 weeks on Mon, Wed, until 3 Mar 2027".
+
+## [0.76.1] - 2027-01-01
+
+### Fixed
+
+**To update:** publish the family and Circle apps again.
+
+- A photo is no longer lost when Android closes the app while the camera is open. When the app starts again it says "Your photo was kept",
+  and one tap takes it back to the chat, record or vault it was for. Only the person who took it is asked, for one hour, and signing out
+  deletes it.
+
+## [0.76.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console and the family web app, and publish the family and Circle apps again. The Circle app has a new native part,
+so build it again rather than updating only its code.
+
+- See a file before you send it: in a chat, in Documents, on a record and in the Circle app. Each chosen file shows a small picture or its
+  kind, its name and size, and opens in full with a tap.
+- See a file after it is sent without leaving the app: photos with zoom, every page of a PDF, and text. Other kinds still open in another
+  app. The console has the same **Preview** in Documents, on records and in Messages. In the family web app, a PDF opens in a new tab.
+- In the Circle app, several files can be chosen at once. If one fails to send, trying again sends only the ones that are left.
+
+## [0.75.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server, build the console and the family web app, and publish the family app again.
+
+- The Investments page starts with a summary: what is still invested and how it splits by kind, what it's worth now, what came back, what
+  was gained, and the next date. Each currency stands on its own. In the app, choose between all the investments you may see and yours.
+
+### Changed
+
+- A clearer card for what the family holds: the total in funds with a bar that shows how it splits, then one line each for what is
+  invested and what is owed. "Your position" has the same look, and says "All settled" when nothing is owed.
+
+## [0.74.0] - 2027-01-01
+
+### Changed
+
+**To update:** build the console and the family web app, and publish the family app again.
+
+- One eye for all money pages. Show the amounts once, and they stay shown while you move between Finance, a book, a debt, an investment,
+  a business and a property. They hide again when you go to another part of the app, switch to another app or window, or lock it.
+- Single amounts in a book's records, a record's history, rent, repairs, valuations and investments are hidden too until you press the
+  eye, without the colour or sign that says whether money came in or went out.
+
+## [0.73.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console and the family web app, and publish the family app again.
+
+- The top of every page inside another one says where you are, like **Finance › Family fund › Investments**. Press any part to go there.
+- **Back** goes one step at a time. It closes what you opened last before it leaves the page, and the list is where you left it. The
+  phone's own Back and the browser's Back do the same.
+
+### Changed
+
+- In the console, opening a business, an investment or a Circle person puts it in the address, so a reload or a shared link keeps it.
+
 ## [0.72.23] - 2027-01-01
 
 ### Changed

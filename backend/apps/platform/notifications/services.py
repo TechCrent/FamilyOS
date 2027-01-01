@@ -29,9 +29,8 @@ def get_or_create_preferences(*, account) -> NotificationPreference:
             "channels_enabled": {
                 "in_app": True,
                 "email": False,
-                # On from the start only where the server sends phone notices; the phone still asks each person first.
-                "push": bool(getattr(settings, "PUSH_PROVIDER", "")),
-                "sms": False,
+                # On from the start; each phone still asks its person first, and nothing leaves until the server is set up to send.
+                "push": True,
             }
         },
     )

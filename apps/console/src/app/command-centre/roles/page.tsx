@@ -158,6 +158,7 @@ export default function RolesPage() {
         <ListDetail
           open={Boolean(openId)}
           onBack={() => setOpenId(null)}
+          crumb={data.roles.find((r) => r.id === openId)?.name}
           placeholder="Choose a role to see its powers and who holds it."
           list={
             <RecordList

@@ -177,6 +177,7 @@ export default function PrivateAccessPage() {
         <ListDetail
           open={Boolean(openId)}
           onBack={() => setOpenId(null)}
+          crumb={rows.find((row) => row.id === openId)?.subject}
           placeholder="Choose a request to read its history and actions."
           list={
             <RecordList

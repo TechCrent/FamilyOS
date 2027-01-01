@@ -16,11 +16,13 @@ import { AskHost } from "./ui/ask";
 import { StepUpDialog } from "./StepUpDialog";
 import { ToastProvider } from "./ui/Toast";
 import { AppearanceSwitch } from "./shell/AppearanceSwitch";
+import { CrumbProvider, CrumbTrail } from "./ui/Crumbs";
 import { FreshPage } from "./shell/FreshPage";
 import { Mark } from "./brand/Mark";
 import { AskPopup } from "./assistant/AskPopup";
 import { TourProvider } from "./tour/TourProvider";
 import { TourOffer } from "./tour/TourOffer";
+import { hideAmountsNow, useAmountsGuard } from "@/lib/amountsShown";
 import { CIRCLE_GROUPS, CIRCLE_HOME, CIRCLE_ITEMS, isCirclePath, isNavActive, NAV_GROUPS, NAV_ITEMS, SHELL_LINKS, type NavItem } from "./shell/navigation";
 
 const OPEN_KEY = "fos.nav.open.v1";
@@ -29,6 +31,7 @@ const ASK = "/command-centre/ask";
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  useAmountsGuard(pathname);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [username, setUsername] = useState<string | null>(null);
@@ -115,6 +118,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     events.forEach((e) => window.addEventListener(e, seen, { passive: true }));
     const timer = window.setInterval(() => {
       if (Date.now() - last >= idleSeconds * 1000 && !window.location.pathname.startsWith("/unlock")) {
+        hideAmountsNow();
         rememberPage();
         window.location.href = "/unlock";
       }
@@ -250,6 +254,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   async function logout() {
+    hideAmountsNow();
     const token = getToken();
     try {
       if (token) await apiFetch("/auth/logout/", { method: "POST", token });
@@ -318,6 +323,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <ToastProvider>
+      <CrumbProvider>
       <MembersProvider>
       <PeopleFilterProvider>
       <TourProvider>
@@ -404,7 +410,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           </header>
-          <FreshPage page={pathname} skip={pathname.startsWith(ASK)}>{familyReady ? children : null}</FreshPage>
+          <FreshPage page={pathname} skip={pathname.startsWith(ASK)} top={<CrumbTrail />}>{familyReady ? children : null}</FreshPage>
         </div>
         {sheetOpen ? (
           <div
@@ -465,6 +471,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </TourProvider>
       </PeopleFilterProvider>
       </MembersProvider>
+      </CrumbProvider>
     </ToastProvider>
   );
 }

@@ -29,7 +29,7 @@ export default function ArchiveItemScreen() {
   const picture = pictureOf(i);
   const write = (action: string, body: object) => call(`/families/actions/${action}/`, { method: "POST", body: JSON.stringify({ id: i.id, ...body }) });
   return (
-    <Screen back onRefresh={item.refresh} refreshing={item.refreshing}>
+    <Screen name={i.title} back onRefresh={item.refresh} refreshing={item.refreshing}>
       {picture ? (
         <Appear>
           <ServerImage path={`/documents/${picture}/preview/`} accessibilityLabel={i.title} resizeMode="cover"

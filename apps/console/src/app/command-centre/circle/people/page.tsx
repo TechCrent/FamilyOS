@@ -17,6 +17,9 @@ import { Status } from "@/components/ui/Status";
 import { formatDate, formatRelative } from "@/lib/format";
 import { auth, circle, circlePhotoUrl, type CirclePerson, type MemberType } from "../lib";
 import { Part, Split } from "@/components/ui/Split";
+import { useOpenRecord } from "@/components/ui/ListDetail";
+import { useCrumb } from "@/components/ui/Crumbs";
+import { CRUMB_LEVEL } from "@/lib/crumbs";
 
 type Device = { id: string; device_label: string; platform: string; status: string; last_seen_at: string | null };
 
@@ -50,8 +53,10 @@ export default function CircleDirectory() {
   const [q, setQ] = useState("");
   const [typeId, setTypeId] = useState("");
   const [connected, setConnected] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
+  // The open person is in the address (?id=), so Back and Refresh keep to them.
+  const [openId, setOpenId] = useOpenRecord("id");
   const [open, setOpen] = useState<CirclePerson | null>(null);
+  useCrumb(CRUMB_LEVEL.record, open && open.account_id === openId ? open.name : null, () => setOpenId(null));
   const [devices, setDevices] = useState<Device[]>([]);
   const [photo, setPhoto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

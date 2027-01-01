@@ -22,6 +22,7 @@ import { TourOffer } from "@/design/TourOffer";
 import { PhoneLockOffer } from "@/design/PhoneLockOffer";
 import { forgetPlace, keepPlace, placeFrom, settled, takePlace, visit } from "@/lib/comeBack";
 import { useComeBackKeeper } from "@/lib/comeBackStore";
+import { KeptPhotoAsk } from "@/design/KeptPhotoAsk";
 import { openWhenSignedOut } from "@/lib/invite";
 
 lockPhonesUpright();
@@ -99,6 +100,7 @@ function RootStack() {
       <NoticesAsk homePath="/home" onSettled={() => setNoticesSettled(true)} />
       <TourOffer homePath="/home" wait={!noticesSettled} />
       <PhoneLockOffer />
+      <KeptPhotoAsk ready={status === "signed-in" && !firstTime && otherApp === false} />
       <UpdateAsk ready={status === "signed-in" && !firstTime && otherApp === false} />
       {/* C82: the screens stay mounted (navigation needs them); the notice covers them while the other app is here. */}
       {otherApp !== false && (

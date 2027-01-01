@@ -99,6 +99,50 @@ def test_someone_with_no_access_gets_zeroes(fund, family_group):
     assert "funds" in data and "invested" in data
 
 
+# --- the summary on the Investments page -------------------------------------------------------
+
+
+SUMMARY = "/api/v1/finance/investments/summary/"
+
+
+@pytest.mark.django_db
+def test_the_summary_agrees_with_the_overview_and_splits_by_kind(fund, family_group):
+    p, e, bank, _ = fund
+    _tbill(p, e, bank)
+    _outside(p, e)
+    data = _get("kofi", family_group, SUMMARY)
+    row = data["currencies"][0]
+    assert row["invested"] == _principal(_get("kofi", family_group, "/api/v1/finance/totals/")) == "1700.00"
+    assert (row["money_in"], row["money_back"], row["gained"]) == ("1700.00", "0.00", "0.00")
+    assert data["count"] == 2 and data["closed_count"] == 0 and data["next"]["what"] == "maturity"
+    assert [(k["kind"], k["count"], k["currencies"][0]["held"]) for k in data["kinds"]] == [("tbill", 2, "1700.00")]
+
+
+@pytest.mark.django_db
+def test_a_closed_investment_keeps_what_it_gained_in_the_summary(fund, family_group):
+    p, e, bank, _ = fund
+    inv = _tbill(p, e, bank)
+    inv_s.record(actor=p["kofi"], inv=inv, kind="matured", data={"amount": "1100", "account_id": str(bank.id), "date": str(TODAY)})
+    data = _get("kofi", family_group, SUMMARY)
+    row = data["currencies"][0]
+    assert (row["invested"], row["money_back"], row["gained"]) == ("0.00", "1100.00", "100.00")
+    assert data["count"] == 0 and data["closed_count"] == 1 and data["next"] is None and data["kinds"] == []
+
+
+@pytest.mark.django_db
+def test_the_summary_adds_only_what_a_person_may_see(fund, family_group):
+    p, e, bank, _ = fund
+    _tbill(p, e, bank, investors=("abena",))
+    _outside(p, e)  # nana is tagged on this one only
+    nana = _get("nana", family_group, SUMMARY)
+    assert nana["currencies"][0]["invested"] == "700.00" and nana["all"] == nana["yours"] == 1
+    esi = _get("esi", family_group, SUMMARY)  # sees the whole book, tagged on nothing
+    assert esi["currencies"][0]["invested"] == "1700.00" and (esi["all"], esi["yours"]) == (2, 0)
+    assert _get("esi", family_group, SUMMARY, mine="1")["currencies"] == []
+    kid = _get("abena", family_group, SUMMARY)  # under 18: how many, never how much
+    assert kid["currencies"] == [] and kid["kinds"] == [] and kid["next"] is None and kid["hidden_count"] == 1
+
+
 # --- history ----------------------------------------------------------------------------------
 
 

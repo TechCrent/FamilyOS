@@ -369,7 +369,8 @@ class NotificationPreferencesView(APIView):
         prefs = get_or_create_preferences(account=request.user)
         if "channels_enabled" in request.data:
             # Validated (round 1 review): only in_app/email/push booleans, in_app always on.
-            prefs.channels_enabled = clean_channels(request.data["channels_enabled"])
+            # Only what was sent changes: a phone sends just its own switch, and the email choice stays.
+            prefs.channels_enabled = {**prefs.channels_enabled, **clean_channels(request.data["channels_enabled"])}
         for field in ("lock_screen_details", "show_sender"):
             if field in request.data:
                 if not isinstance(request.data[field], bool):

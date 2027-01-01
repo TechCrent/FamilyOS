@@ -33,7 +33,8 @@ On some phones Android asks about full-screen notices too. Without them the remi
 
 Nothing is asked all at once when an app opens for the first time. Each question comes where it matters, once:
 
-- **Notifications:** on Home after signing in, and only if your server sends them. Switch them on later in **Me → Notifications**.
+- **Notifications:** on Home after signing in, and only if your server sends them. They are on by default, so the phone asks straight
+  away. Until they are allowed, Home offers **Turn on notices**. Switch them off or on in **Me → Notifications**.
 - **Reminders over other apps:** the first time you open Tasks or the calendar.
 - **Microphone and camera:** when you record or take something.
 - **Installing updates:** on the page for a new version.

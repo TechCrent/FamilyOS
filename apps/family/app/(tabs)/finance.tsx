@@ -1,16 +1,15 @@
 import { ChangeList } from "@/design/FinanceChanges";
 import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
-import { Pressable, Text, View } from "react-native";
+import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { ArrowUpRight, Building2, CircleCheck, HandCoins, History, House, Landmark, LayoutDashboard, Lock, MessageSquareWarning, Plus, Receipt, Scale, Sprout, Wallet } from "lucide-react-native";
-import { ActionSheet, Chips, Empty, ErrorNote, BRAND, INK, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Skeleton, TextField, Sheet, useToast } from "@/design/ui";
+import { ActionSheet, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SectionHead, Skeleton, TextField, Sheet, useToast } from "@/design/ui";
 import { FormSheet, ReasonSheet } from "@/design/forms";
-import { FONT } from "@/design/fonts";
 import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDue, labelFor, statusTone, toDateParam } from "@/lib/format";
-import { accessWords, hideAmount, isAmount, money, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
+import { accessWords, isAmount, money, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { AskForMoney, RequestList } from "@/design/MoneyRequests";
@@ -29,7 +28,10 @@ import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages, PagedList } from "@/design/PagedList";
 import { usePaged } from "@/lib/usePaged";
 import { InvestmentRows } from "@/design/Investments";
-import type { InvestmentRow } from "@/lib/investments";
+import { InvestmentSummaryCard } from "@/design/InvestmentSummaryCard";
+import { FundsCard, type Totals } from "@/design/FundsCard";
+import { PositionCard } from "@/design/PositionCard";
+import type { InvestmentRow, InvestmentSummary } from "@/lib/investments";
 import { useOpenDetail, withSplit } from "@/design/Split";
 import BookDetail from "@/app/book/[id]";
 import { groupBooks, groupOf, type BookGroup } from "@/lib/bookGroups";
@@ -37,37 +39,6 @@ import { groupBooks, groupOf, type BookGroup } from "@/lib/bookGroups";
 const PAGES = ["overview", "requests", "investments", "history"] as const;
 type Page = (typeof PAGES)[number];
 const GROUP_ICON = { funds: Landmark, businesses: Building2, properties: House, personal: Wallet } as const;
-
-/** The two totals on the overview (the server counts only what you may see). Money in investments is not in the funds' figure. */
-type Totals = {
-  funds: {
-    books: number; currencies: { currency: string; held: string; owed: string; net: string }[];
-    /** A subtotal for each kind of book. Missing from an older server. */
-    groups?: { group: BookGroup; label: string; books: number; currencies: { currency: string; held: string }[] }[];
-  };
-  /** What the family still owes on money it borrowed. Missing from an older server. */
-  debts?: { count: number; currencies: { currency: string; owed: string }[] };
-  invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
-};
-
-/** "GHS 4,300.00 · USD 20.00": the main currency first, the others listed, never added together. */
-function perCurrency(rows: { currency: string; amount: string }[]): string {
-  const shown = rows.filter((r) => Number(r.amount) !== 0);
-  return shown.length ? shown.map((r) => money(r.amount, r.currency)).join(" · ") : "None";
-}
-
-/** One figure on the position card. */
-function Figure({ label, value, note, shown, onPress, hint }: { label: string; value: string; note: string; shown: boolean; onPress?: () => void; hint?: string }) {
-  const empty = value === "Nothing" || value === "None";
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} accessibilityRole={onPress ? "button" : undefined} accessibilityHint={hint}
-      style={({ pressed }) => ({ paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1, borderTopColor: "#2A2A2A", opacity: pressed ? 0.7 : 1 })}>
-      <Text style={{ color: "#C8C8C8", fontFamily: FONT.strong, fontSize: 12 }}>{label}</Text>
-      <Text accessibilityLabel={shown || empty ? `${label}: ${value}` : `${label}: hidden`} style={{ color: empty ? "#A3A3A3" : BRAND, fontFamily: FONT.serif, fontSize: 21, marginTop: 2 }}>{shown || empty ? value : hideAmount(value)}</Text>
-      <Text style={{ color: "#A3A3A3", fontFamily: FONT.body, fontSize: 12 }}>{note}</Text>
-    </Pressable>
-  );
-}
 
 /**
  * D07 on the phone, as an area: Overview (your position,
@@ -105,7 +76,9 @@ function FinanceScreen() {
     hWhat === "investments" ? "investments=only" : "investments=1",
   ].filter(Boolean).join("&");
   const history = usePaged<BookMoney>(page === "history" ? `/finance/history/?${historyQuery}` : null);
-  const investments = usePaged<InvestmentRow>(page === "investments" ? "/finance/investments/mine/" : null);
+  const [yoursOnly, setYoursOnly] = useState(false);
+  const investments = usePaged<InvestmentRow>(page === "investments" ? `/finance/investments/${yoursOnly ? "mine/" : ""}` : null);
+  const invested = useApi<InvestmentSummary>(page === "investments" ? `/finance/investments/summary/${yoursOnly ? "?mine=1" : ""}` : null);
   const hidden = useHiddenAmounts();
   useRefocus(() => {
     void mine.reload();
@@ -114,6 +87,7 @@ function FinanceScreen() {
     void totalsApi.reload();
     void history.reload();
     void investments.reload();
+    void invested.reload();
   });
   const [error, setError] = useState<string | null>(null);
   const [disputing, setDisputing] = useState<{ path: string; title: string; prompt: string; done: string } | null>(null);
@@ -234,7 +208,13 @@ function FinanceScreen() {
   const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
-  const { ask: askedFromQuick } = useLocalSearchParams<{ ask?: string }>();
+  const { ask: askedFromQuick, page: askedPage } = useLocalSearchParams<{ ask?: string; page?: string }>();
+  // Back from one investment to the list it is in.
+  useEffect(() => {
+    if (askedPage !== "investments") return;
+    setPage("investments");
+    clearParams({ page: undefined });
+  }, [askedPage, setPage]);
   useEffect(() => {
     if (!askedFromQuick || !m) return;
     // Requests lists what you've asked for, and says so when there's no fund you can ask.
@@ -252,6 +232,7 @@ function FinanceScreen() {
     void totalsApi.reload();
     void history.reload();
     void investments.reload();
+    void invested.reload();
   };
 
   return (
@@ -303,13 +284,25 @@ function FinanceScreen() {
             {(rows) => <BookMoneyRows rows={rows} mask={hidden.mask} />}
           </PagedList>
         </>
+      ) : page === "investments" && invested.loading && !invested.data ? (
+        <View style={{ marginTop: 12 }}><Skeleton rows={4} /></View>
       ) : page === "investments" ? (
         <>
-          <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2, marginBottom: 4 }}>
-            <Meta style={{ flex: 1 }}>Yours and the family's</Meta>
-            <EyeButton shown={hidden.shown} onToggle={hidden.toggle} />
-          </View>
-          <PagedList load={investments} emptyIcon={Sprout} empty={canInvest ? "None yet. Tap New to add an investment." : "You're not tagged on any investment."}>
+          {invested.data && (invested.data.count || invested.data.closed_count) ? (
+            <InvestmentSummaryCard summary={invested.data} shown={hidden.shown} onToggle={hidden.toggle} onOpen={(id) => router.push({ pathname: "/investment/[id]", params: { id } })} />
+          ) : (
+            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
+              <Meta style={{ flex: 1 }}>Yours and the family's</Meta>
+              <EyeButton shown={hidden.shown} onToggle={hidden.toggle} />
+            </View>
+          )}
+          {invested.data && invested.data.yours && invested.data.yours !== invested.data.all ? (
+            <View style={{ marginTop: 14 }}>
+              <Chips label="Whose" value={yoursOnly ? "yours" : "all"} onChange={(v) => setYoursOnly(v === "yours")} options={[{ id: "all", label: `All (${invested.data.all})` }, { id: "yours", label: `Yours (${invested.data.yours})` }]} />
+            </View>
+          ) : null}
+          <View style={{ height: 12 }} />
+          <PagedList load={investments} emptyIcon={Sprout} empty={canInvest ? "None yet. Tap New to add an investment." : "No investments you can see."}>
             {(rows) => <InvestmentRows rows={rows} mask={hidden.mask} />}
           </PagedList>
         </>
@@ -320,25 +313,8 @@ function FinanceScreen() {
               <Lock size={14} color="#8A8A8A" style={{ marginTop: 3 }} />
               <Meta style={{ flex: 1 }}>Your money is private unless you share it.</Meta>
             </View>
-            {owedTotal || loanTotal || claimTotal ? (
-              <View style={{ marginTop: 16, backgroundColor: INK, borderRadius: 24, borderWidth: 1, borderColor: "#2A2A2A", overflow: "hidden" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 8, paddingVertical: 6 }}>
-                  <Text style={{ color: "#F5F5F5", fontFamily: FONT.bold, fontSize: 14 }}>Your position</Text>
-                  <EyeButton shown={hidden.shown} onToggle={hidden.toggle} color="#C8C8C8" />
-                </View>
-                <Figure shown={hidden.shown} label="You owe in contributions" value={owedTotal ? owedTotal.join(" · ") : "Nothing"} note={owed.length ? `${owed.length} ${owed.length === 1 ? "contribution" : "contributions"}${owed.some((d) => d.overdue) ? ", some overdue" : ""}` : "All settled"} />
-                <Figure shown={hidden.shown} label="Left on your family loans" value={loanTotal ? loanTotal.join(" · ") : "None"} note={m.loans.length ? `${m.loans.length} ${m.loans.length === 1 ? "loan" : "loans"}` : "No loans"} />
-                <Figure shown={hidden.shown} label="Claims in progress" value={claimTotal ? claimTotal.join(" · ") : "None"} note={openClaims.length ? `${openClaims.length} not yet paid` : "Nothing waiting"}
-                  onPress={openClaims.length ? () => setPage("requests") : undefined} hint="Opens Requests, where your claims are" />
-              </View>
-            ) : (
-              // Everything settled: one calm line instead of three empty figures.
-              <View style={{ marginTop: 16, backgroundColor: INK, borderRadius: 24, borderWidth: 1, borderColor: "#2A2A2A", padding: 16 }}>
-                <Text style={{ color: "#F5F5F5", fontFamily: FONT.bold, fontSize: 14 }}>Your position</Text>
-                <Text style={{ color: "#F5F5F5", fontFamily: FONT.serif, fontSize: 23, marginTop: 8 }}>All settled</Text>
-                <Text style={{ color: "#A3A3A3", fontFamily: FONT.body, fontSize: 13, marginTop: 2 }}>No contributions owed, no loans from funds, no claims waiting.</Text>
-              </View>
-            )}
+            <PositionCard owed={owedTotal} owedCount={owed.length} overdue={owed.some((d) => d.overdue)} loans={loanTotal} loanCount={m.loans.length}
+              claims={claimTotal} claimCount={openClaims.length} shown={hidden.shown} onToggle={hidden.toggle} onClaims={() => setPage("requests")} />
             {waiting ? (
               <View style={{ marginTop: 12 }}>
                 <Rows><Row icon={HandCoins} title={`${waiting} ${waiting === 1 ? "thing is" : "things are"} waiting for you`} meta="Open Requests to decide" onPress={() => setPage("requests")} /></Rows>
@@ -364,42 +340,7 @@ function FinanceScreen() {
             ) : null}
 
             {totalsApi.data && (totalsApi.data.funds.books > 0 || totalsApi.data.invested.count > 0) ? (
-              <View style={{ marginTop: 16, backgroundColor: INK, borderRadius: 24, borderWidth: 1, borderColor: "#2A2A2A", overflow: "hidden" }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 8, paddingVertical: 6 }}>
-                  <Text style={{ color: "#F5F5F5", fontFamily: FONT.bold, fontSize: 14 }}>Funds and investments</Text>
-                  <EyeButton shown={hidden.shown} onToggle={hidden.toggle} color="#C8C8C8" />
-                </View>
-                <Figure shown={hidden.shown} label="Total in funds"
-                  value={perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.held })))}
-                  note={[`Held now in ${totalsApi.data.funds.books} ${totalsApi.data.funds.books === 1 ? "book" : "books"}, listed below`,
-                    totalsApi.data.funds.currencies.some((c) => Number(c.owed) !== 0)
-                      ? `owed on cards and loans: ${perCurrency(totalsApi.data.funds.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))}` : null,
-                  ].filter(Boolean).join(" · ")} />
-                {(totalsApi.data.funds.groups || []).length > 1 ? (
-                  <View style={{ paddingHorizontal: 16, paddingBottom: 12, gap: 4 }}>
-                    {(totalsApi.data.funds.groups || []).map((g) => {
-                      const value = perCurrency(g.currencies.map((c) => ({ currency: c.currency, amount: c.held })));
-                      return (
-                        <View key={g.group} style={{ flexDirection: "row", justifyContent: "space-between", gap: 12 }}>
-                          <Text style={{ color: "#A3A3A3", fontFamily: FONT.body, fontSize: 13 }}>{g.label}</Text>
-                          <Text style={{ color: "#C8C8C8", fontFamily: FONT.strong, fontSize: 13, flexShrink: 1, textAlign: "right" }}>{value === "None" ? value : hidden.mask(value)}</Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                ) : null}
-                <Figure shown={hidden.shown} label="Total invested"
-                  value={perCurrency(totalsApi.data.invested.currencies.map((c) => ({ currency: c.currency, amount: c.principal })))}
-                  note={totalsApi.data.invested.count ? `Money still in ${totalsApi.data.invested.count} ${totalsApi.data.invested.count === 1 ? "investment" : "investments"}, not counted in the funds`
-                    : "Nothing invested right now"}
-                  onPress={() => setPage("investments")} hint="Opens Investments" />
-                {totalsApi.data.debts ? (
-                  <Figure shown={hidden.shown} label="Family debt"
-                    value={perCurrency(totalsApi.data.debts.currencies.map((c) => ({ currency: c.currency, amount: c.owed })))}
-                    note={totalsApi.data.debts.count ? `Still owed on ${totalsApi.data.debts.count} ${totalsApi.data.debts.count === 1 ? "debt" : "debts"}` : "Nothing borrowed right now"}
-                    onPress={() => router.push("/family-debt")} hint="Opens Family debt" />
-                ) : null}
-              </View>
+              <FundsCard totals={totalsApi.data} shown={hidden.shown} onToggle={hidden.toggle} onInvestments={() => setPage("investments")} onOpen={(path) => router.push(path)} />
             ) : null}
 
             <SectionHead title="Books you can open" aside={allBooks.length || undefined} />

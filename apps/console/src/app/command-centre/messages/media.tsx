@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Download, FileText, Image as ImageIcon, Mic, Pause, Play, Send, Square, Trash2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { API_BASE, authFetch } from "@/lib/api";
+import { DocumentPreview, FileLook, canPreview } from "@/components/FilePreview";
 import { Button } from "@/components/ui/Button";
 import { getFamilyGroupId, getToken } from "@/lib/session";
 
@@ -78,6 +79,12 @@ export function AttachmentView({ a, onError }: { a: Attachment; onError?: (e: st
   const type = a.content_type || "";
   if (type.startsWith("audio/")) return <VoicePlayer documentId={a.document_id} label={a.title || "Voice note"} />;
   if (type.startsWith("image/") && a.sent_as !== "file") return <Photo a={a} onError={onError} />;
+  return <FileCard a={a} onError={onError} />;
+}
+
+function FileCard({ a, onError }: { a: Attachment; onError?: (e: string) => void }) {
+  const [seeing, setSeeing] = useState(false);
+  const name = a.filename || a.title || "file";
   return (
     <div className="msg-file">
       <FileText size={22} aria-hidden="true" />
@@ -85,10 +92,12 @@ export function AttachmentView({ a, onError }: { a: Attachment; onError?: (e: st
         <strong>{a.title || a.filename}</strong>
         <span className="muted small">{[ext(a.filename), sizeText(a.size_bytes)].filter(Boolean).join(" · ")}</span>
       </div>
+      {canPreview(name, a.content_type) ? <Button type="button" size="small" variant="quiet" aria-label={`Preview ${a.title || a.filename}`} onClick={() => setSeeing(true)}>Preview</Button> : null}
       <Button type="button" size="small" variant="quiet" aria-label={`Download ${a.title || a.filename}`}
         onClick={() => void download(a.document_id!, a.filename || a.title || "file").catch((e: Error) => onError?.(e.message))}>
         <Download size={16} aria-hidden="true" /> Download
       </Button>
+      <DocumentPreview doc={seeing ? { id: a.document_id!, title: a.title || name, filename: name } : null} onClose={() => setSeeing(false)} />
     </div>
   );
 }
@@ -205,6 +214,7 @@ export async function sendFiles(convId: string, items: Outgoing[], kind: "photo"
 export function OutgoingTray({ items, onChange, onSend, onCancel, busy }: {
   items: Outgoing[]; onChange: (items: Outgoing[]) => void; onSend: () => void; onCancel: () => void; busy: boolean;
 }) {
+  const [seeing, setSeeing] = useState<File | null>(null);
   return (
     <div className="outgoing" aria-label="Photos and files to send">
       {items.map((it, i) => (
@@ -216,11 +226,13 @@ export function OutgoingTray({ items, onChange, onSend, onCancel, busy }: {
             <input aria-label={`Caption for ${it.file.name}`} placeholder="Add a caption…" value={it.caption}
               onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, caption: e.target.value } : x)))} />
           </div>
+          {canPreview(it.file.name, it.file.type) ? <Button type="button" size="small" variant="quiet" aria-label={`Preview ${it.file.name}`} aria-pressed={seeing === it.file} onClick={() => setSeeing(seeing === it.file ? null : it.file)}>Preview</Button> : null}
           <button type="button" className="ui-icon-btn" aria-label={`Take out ${it.file.name}`} onClick={() => onChange(items.filter((_, j) => j !== i))}>
             <X size={16} aria-hidden="true" />
           </button>
         </div>
       ))}
+      {seeing && items.some((it) => it.file === seeing) ? <FileLook file={seeing} name={seeing.name} /> : null}
       <div className="cluster">
         <Button type="button" size="small" variant="quiet" onClick={onCancel}>Cancel</Button>
         <Button type="button" size="small" onClick={onSend} disabled={busy || !items.length}>

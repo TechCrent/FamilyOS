@@ -7,6 +7,7 @@ import { askForm } from "@/components/ui/ask";
 import { isDialogSubmitting, list, optional, text, type FormValues } from "@/components/ui/FormDialog";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
+import { repeatFields, repeatFromValues, repeatProblem, TASK_MAX_EVERY } from "@/lib/repeatFields";
 import { NewButton } from "@/components/ui/NewButton";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -246,12 +247,16 @@ export default function TasksPage() {
         { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: PRIORITIES.map((p) => ({ value: p, label: priorityLabel(p) })) },
         { name: "due_date", label: "Due", type: "date" },
         { name: "due_time", label: "Due time (optional)", type: "time", help: "Overdue from this time on the day." },
+        ...repeatFields({ optional: true, max: TASK_MAX_EVERY }),
         { name: "category_id", label: "Category", type: "select", placeholder: "None", options: categories.map((c) => ({ value: c.id, label: c.name })) },
         { name: "requires_verification", label: "Completion must be reviewed by someone else", type: "checkbox" },
         { name: "subtasks", label: "Subtasks (optional)", type: "custom", render: (value, onChange) => <SubtasksField value={value} onChange={onChange} /> },
       ],
-      onSubmit: (v: FormValues) =>
-        run(
+      onSubmit: (v: FormValues) => {
+        const problem = repeatProblem(v, { max: TASK_MAX_EVERY, start: optional(v, "due_date") });
+        if (problem) throw new Error(problem);
+        const repeat = repeatFromValues(v);
+        return run(
           () =>
             apiPost("/tasks/", {
               title: text(v, "title"),
@@ -264,9 +269,11 @@ export default function TasksPage() {
               category_id: optional(v, "category_id") || undefined,
               requires_verification: Boolean(v.requires_verification),
               subtasks: subtaskBodies(text(v, "subtasks")),
+              ...(repeat ? { repeat } : {}),
             }),
           "Task created.",
-        ),
+        );
+      },
     });
   }
 
@@ -299,7 +306,7 @@ export default function TasksPage() {
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
 
-      <SectionNav label="Task sections" sections={SECTIONS} value={section} onChange={chooseSection} />
+      <SectionNav crumb={1} label="Task sections" sections={SECTIONS} value={section} onChange={chooseSection} />
 
       {section === "projects" ? (
         <ProjectsSection onChanged={() => void load()} />
@@ -380,8 +387,10 @@ export default function TasksPage() {
           {!tasks && !error ? <LoadState label="Loading tasks" /> : null}
           {tasks ? (
             <ListDetail
+              crumbLevel={2}
               open={Boolean(open)}
               onBack={() => setOpenId(null)}
+              crumb={tasks.find((t) => t.id === openId)?.title}
               placeholder="Choose a task to see its people, checklist and conversation."
               list={
                 <RecordList

@@ -495,7 +495,9 @@ STEP_TOOLS = [step_cant_be_done, step_not_needed]
 
 
 def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: list[int] | None = None,
-                     ring: bool = True, leave_blank: bool = False) -> str:
+                     ring: bool = True, leave_blank: bool = False,
+                     repeat: Literal["once", "daily", "weekly", "monthly", "yearly"] = "once", every: int = 1,
+                     weekdays: list[str] | None = None, until: str = "") -> str:
     """Prepare a card to remind the person of something. They are reminded the day before, 2 hours before, 10 minutes
     before and at the time itself, whichever are still to come. Nothing happens unless they tap Confirm.
 
@@ -507,9 +509,14 @@ def prepare_reminder(ctx, about: str, at: str, place: str = "", minutes_before: 
             hour before and at the time). Leave empty for the usual times.
         ring: The phone rings and shows it over the whole screen at the time. False only when they want it quiet.
         leave_blank: True only when they don't know the time yet and said to go ahead: the card leaves it for them.
+        repeat: How often, only when they ask for it to come again ("every day", "every Monday", "monthly"). "once" otherwise.
+        every: Every how many days, weeks, months or years: 2 for "every other week".
+        weekdays: With weekly only, the days it comes on, such as ["Mon", "Thu"]. Empty means the day of `at`.
+        until: The last day as YYYY-MM-DD, only when they say when it stops. Empty means it goes on for good.
     """
     return prepare(ctx.deps, "set_reminder", dict(about=about, at=at, place=place, minutes_before=minutes_before,
-                                                  ring=ring, leave_blank=leave_blank))
+                                                  ring=ring, leave_blank=leave_blank, repeat=repeat, every=every,
+                                                  weekdays=weekdays, until=until))
 
 
 REMINDER_TOOLS = [prepare_reminder]

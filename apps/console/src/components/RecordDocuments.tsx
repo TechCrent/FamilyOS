@@ -13,6 +13,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import { ErrorText } from "@/components/ui/ErrorText";
 import { LoadState } from "@/components/ui/LoadState";
 import { SearchSelect } from "@/components/ui/SearchSelect";
+import { DocumentPreview, FileLook, canPreview } from "@/components/FilePreview";
 import { FileTitle } from "@/components/FileTitle";
 import { extensionLabel } from "@/lib/fileKinds";
 
@@ -59,6 +60,7 @@ export function RecordDocuments({ recordType, recordId, heading = "Documents" }:
   const path = `/documents/records/${encodeURIComponent(recordType)}/${encodeURIComponent(recordId)}/`;
   const docs = useResource<RecordDocs>(path);
   const [adding, setAdding] = useState(false);
+  const [seeing, setSeeing] = useState<Linked["document"] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (docs.error && isForbidden(docs.error)) return null;
@@ -103,6 +105,7 @@ export function RecordDocuments({ recordType, recordId, heading = "Documents" }:
                 </span>
               </span>
               <span className="cluster">
+                {canPreview(row.document.file.filename, row.document.file.content_type) ? <Button size="small" variant="secondary" aria-label={`Preview ${row.document.title}`} onClick={() => setSeeing(row.document)}>Preview</Button> : null}
                 <Button size="small" variant="secondary" onClick={() => void download(row.document).catch((e) => setError(errorMessage(e)))}>Download</Button>
                 {row.can_unlink ? <Button size="small" variant="quiet" onClick={() => void remove(row)}>Remove</Button> : null}
               </span>
@@ -110,6 +113,7 @@ export function RecordDocuments({ recordType, recordId, heading = "Documents" }:
           ))}
         </ul>
       ) : null}
+      <DocumentPreview doc={seeing ? { id: seeing.id, title: seeing.title, filename: seeing.file.filename } : null} onClose={() => setSeeing(null)} />
       {data ? (
         <AddDialog open={adding} path={path} label={data.label} kinds={data.kinds} onClose={() => setAdding(false)}
                    onDone={() => { setAdding(false); void docs.reload(); }} />
@@ -177,6 +181,7 @@ function AddDialog({ open, path, label, kinds, onClose, onDone }: { open: boolea
                  accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.jpg,.jpeg,.png,.gif,.webp,.heic,.tif,.tiff,.mp3,.m4a,.wav,.mp4,.mov,.zip"
                  onChange={(e) => setFile(e.target.files?.[0] || null)} />
         </label>
+        {file ? <FileLook file={file} name={file.name} /> : null}
         <label className="ui-field">
           What it is (required)
           <SearchSelect value={kind} onChange={(e) => setKind(e.target.value)} required>
@@ -190,7 +195,7 @@ function AddDialog({ open, path, label, kinds, onClose, onDone }: { open: boolea
         </label>
         <label className="inline-check">
           <input type="checkbox" checked={confidential} onChange={(e) => setConfidential(e.target.checked)} />
-          Confidential: only the uploader and people it's shared with see it
+          Confidential: only the uploader and people it&apos;s shared with see it
         </label>
         {error ? <p className="ui-error" role="alert">{error}</p> : null}
         <div className="dialog-actions">
