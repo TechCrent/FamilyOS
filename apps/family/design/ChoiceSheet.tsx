@@ -31,7 +31,9 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
 }) {
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // `at` is the field that is wrong; a problem from the server belongs to none.
+  const [error, setProblem] = useState<{ text: string; at?: string } | null>(null);
+  const setError = (text: string | null, at?: string) => setProblem(text ? { text, at } : null);
   const fields = allFields.filter((f) => !f.when || f.when(values));
   const key = allFields.map((f) => `${f.name}=${f.initial ?? ""}`).join("|");
 
@@ -45,9 +47,9 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
   async function submit() {
     for (const f of fields) {
       const v = (values[f.name] ?? "").trim();
-      if (f.required && !v) return setError(`Fill in "${f.label}".`);
+      if (f.required && !v) return setError(`Fill in "${f.label}".`, f.name);
       const problem = v && (f.date || f.kind === "date") && !ISO_DATE.test(v) ? `Write "${f.label}" as day/month/year.` : v && f.check ? f.check(v) : null;
-      if (problem) return setError(problem);
+      if (problem) return setError(problem, f.name);
     }
     setBusy(true);
     setError(null);
@@ -65,8 +67,6 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
       setBusy(false);
     }
   }
-
-  const lastText = fields.map((f, i) => (f.kind === "choice" || f.kind === "people" ? -1 : i)).filter((i) => i >= 0).pop() ?? -1;
 
   return (
     <Sheet open={open} title={title} onClose={onClose}>
@@ -89,11 +89,13 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
                 />
               );
             })}
+            {error?.at === f.name ? <Body tone="danger">{error.text}</Body> : null}
           </View>
         ) : f.kind === "choice" ? (
           <View key={f.name} style={{ marginBottom: 12 }}>
             <Body tone="secondary" style={{ marginBottom: 6 }}>{f.label}</Body>
             <Chips label={f.label} value={values[f.name] || ""} options={f.options || []} onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))} />
+            {error?.at === f.name ? <Body tone="danger" style={{ marginTop: 6 }}>{error.text}</Body> : null}
           </View>
         ) : f.kind === "date" || f.date ? (
           <DateField
@@ -102,7 +104,7 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
             hint={f.hint}
             value={values[f.name] ?? ""}
             onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
-            error={i === lastText ? error : null}
+            error={error?.at === f.name ? error.text : null}
           />
         ) : f.money ? (
           <MoneyField
@@ -112,7 +114,7 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
             value={values[f.name] ?? ""}
             onChangeText={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))}
             autoFocus={i === 0}
-            error={i === lastText ? error : null}
+            error={error?.at === f.name ? error.text : null}
           />
         ) : (
           <TextField
@@ -125,12 +127,13 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
             keyboardType={f.keyboard ?? "default"}
             autoFocus={i === 0}
             style={f.multiline ? { minHeight: 80, textAlignVertical: "top" } : undefined}
-            error={i === lastText ? error : null}
+            error={error?.at === f.name ? error.text : null}
           />
         ),
       )}
       {extra}
-      {lastText < 0 && error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}
+      {/* Said again by the button when the field itself may be scrolled out of sight. */}
+      {error && error.at !== fields[fields.length - 1]?.name ? <Body tone="danger" style={{ marginBottom: 12 }}>{error.text}</Body> : null}
       {destructive ? (
         <SecondaryButton danger label={busy ? "Working…" : submitLabel} onPress={() => void submit()} disabled={busy} />
       ) : (
