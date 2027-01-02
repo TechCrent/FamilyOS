@@ -444,10 +444,13 @@ def left(tx: Transaction) -> bool:
 
 
 def posted(tx: Transaction, actor=None) -> None:
-    """Every record that counts passes here once its journal is posted: who may release it, and who hears that it left."""
+    """Every record that counts passes here once its journal is posted: who may release it, and who hears of it."""
+    from . import money_notices
+
     if left(tx):
         check_out(actor, tx.account)
     tell_of_money_out(tx, actor)
+    money_notices.tell(tx, actor)
 
 
 def tell_of_money_out(tx: Transaction, actor=None) -> None:

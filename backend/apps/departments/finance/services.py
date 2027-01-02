@@ -670,6 +670,16 @@ def managers_to_tell(entity, *told) -> list:
     return out
 
 
+def tell_managers(deciders, entity, what: str, note, obj, *told) -> None:
+    """`deciders` were asked to approve `what`. The book's other managers are told, with nothing for them to do."""
+    from apps.surfaces.console import name_of
+
+    if not deciders:
+        return
+    body = f"To decide: {', '.join(name_of(a) for a in deciders)}." + (f"\n{note}" if note else "")
+    _notify(managers_to_tell(entity, *deciders, *told), entity, f"Waiting for approval: {what}", body, obj)
+
+
 def approvers(entity, exclude=()):
     """The fund's own approvers, or else the family-wide ones (family and purpose funds). An excluded account also
     drops the same person's other account."""
@@ -1191,6 +1201,7 @@ def _not_a_charge(tx) -> None:
         raise ValidationPlatformError(f"This is the charge on {tx.charge_of.reference}. Open that record: the two go together.")
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def confirm_waiting(*, actor, tx) -> Transaction:
     """The keeper says the money really came, went or arrived. Only now does it count."""
     with transaction.atomic():
@@ -1847,6 +1858,7 @@ def pay_due(*, actor, due: ContributionDue, amount, account_id, date=None, exter
                                external_reference=external_reference)
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def _record_due_payment(*, actor, due: ContributionDue, amount, account_id, date=None, external_reference="") -> Transaction:
     """Records money received against a due. Callers check who may do it first."""
     entity = due.plan.entity
@@ -2127,6 +2139,7 @@ def _create_payment(*, actor, entity, kind, amount, fa, category, payee, descrip
     if pay.status == P.PENDING_APPROVAL:
         deciders, what = approvers(entity, exclude=[actor]), f"{money_text(pay.currency, pay.amount)} to {pay.payee}"
         _notify(deciders, entity, f"Payment to approve: {what}", pay.description, pay)
+        tell_managers(deciders, entity, what, pay.description, pay, actor)
     elif pay.status == P.APPROVED:
         payment_rules.tell_keeper_to_send(pay, actor)
     return pay
@@ -2370,6 +2383,7 @@ def request_money(*, actor, entity, amount, description, needed_by=None, is_loan
         _req_event(req, actor, "made", f"{actor.username} asked for {money_text(req.currency, amount)}" + (" as a loan" if req.is_loan else "") + f": {description}")
     asked, what = _request_people(req, actor), f"{money_text(req.currency, amount)} for {req.payee}"
     _notify(asked, entity, f"Money request: {what}", description, req)
+    tell_managers(_other_approvers(req), entity, what, description, req, actor, *asked)
     return req
 
 
@@ -2464,6 +2478,7 @@ def _release_category(entity, category_id):
     return cats.filter(name="Distributions to beneficiaries").first() or cats.order_by("code").first()
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def release_request(*, actor, req, category_id=None, date=None, reference="", account_id=None) -> PaymentRequest:
     """`account_id`: which place it comes from, when a multi-account pays."""
     with transaction.atomic():
@@ -2705,6 +2720,7 @@ def submit_claim(*, actor, entity, category_id, amount, spent_on, description, r
            + (f" (possible duplicate of {dup.reference})" if dup else ""), claim)
     deciders = approvers(entity, exclude=[actor])
     _notify(deciders, entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
+    tell_managers(deciders, entity, f"expense claim of {money_text(claim.currency, amount)}", claim.description, claim, actor)
     return claim
 
 
@@ -2802,6 +2818,7 @@ def change_claim(*, actor, claim: ExpenseClaim, action: str, reason="") -> Expen
     if action == "dispute":
         deciders = approvers(claim.entity, exclude=[actor])
         _notify(deciders, claim.entity, f"Claim {claim.reference} disputed", reason, claim)
+        tell_managers(deciders, claim.entity, f"disputed claim {claim.reference}", reason, claim, actor)
     return claim
 
 
@@ -2834,6 +2851,7 @@ def create_loan(*, actor, entity, direction, counterparty, principal, term_month
     if loan.status == Loan.Status.APPLICATION:
         deciders, what = approvers(entity, exclude=[actor]), f"{money_text(loan.currency, loan.principal)} to {loan.counterparty}"
         _notify(deciders, entity, f"Loan to approve: {what}", loan.purpose, loan)
+        tell_managers(deciders, entity, f"loan of {what}", loan.purpose, loan, actor)
     return loan
 
 
@@ -2898,6 +2916,7 @@ def keep_payment(loan, fa, tx, paid, principal, interest, when, actor) -> None:
                                recorded_by=actor)
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, amount=None, date=None) -> Loan:
     """approve | reject | disburse (lent: prepares the payment) | receive
     (borrowed: money in) | repay | write_off."""
@@ -3074,6 +3093,7 @@ def report_repayment(*, actor, loan, amount, date, note="") -> RepaymentReport:
     return rep
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def confirm_repayment(*, actor, report, account_id) -> RepaymentReport:
     with transaction.atomic():
         report = RepaymentReport.objects.select_for_update(of=("self",)).select_related("loan__entity").get(pk=report.pk)

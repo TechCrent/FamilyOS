@@ -279,9 +279,10 @@ def reverse(entry: JournalEntry, *, actor, reason: str, date: datetime.date | No
                         lines=lines, actor=actor, source_type="reversal", source_id=str(entry.id))
         reversal.reversal_of = entry
         reversal.save(update_fields=["reversal_of"])
-        from . import charges
+        from . import charges, money_notices
 
         charges.follow_undo(entry, actor=actor, reason=reason, date=date)  # whatever undoes a payment undoes its charge
+        money_notices.undone(entry, reversal, actor, reason)
     return reversal
 
 

@@ -124,6 +124,17 @@ for.
 
 A business or property without a book shows **Set up its book**: one step makes the book and its first account.
 
+### Who hears about money
+
+| Who | What they hear when money is recorded, corrected or undone |
+|---|---|
+| Keepers, managers and approvers of the fund | Who did it, how much, what for and which account |
+| Every other member of the fund | Only that something was recorded |
+| Anyone under 18 | Only that something was recorded, whatever their part in it |
+| Anyone, about a personal book | Nothing |
+
+Managers also hear when something waits for an approver, and who decides it.
+
 ### Who can open a book
 
 Whoever manages a book sees **Who can open this book** on its page. They can let someone look, let someone manage it, or take it away again.

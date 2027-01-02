@@ -17,7 +17,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from . import changes_checks as chk
 from . import changes_money as money
 from . import investments as inv_s
-from . import charges, keepers, ledger, marks
+from . import charges, keepers, ledger, marks, money_notices
 from . import services as fin
 from .models import FinancialAccount, Investment, InvestmentActivity, LedgerAccount, Transaction, TransactionRevision
 
@@ -387,10 +387,15 @@ def apply(change, requester, obj, entity, approver) -> dict:
     if before != change.before or after != change.after:
         raise ValidationPlatformError("The books changed after it was asked. Ask again if you still want it.")
     if change.target_type == "investment":
-        return _apply_investment(change, requester, obj, after)
-    if change.target_type == "opening_balance":
-        return _apply_opening(change, requester, obj, after)
-    return _apply_transaction(change, requester, obj, after, approver)
+        carry_out = lambda: _apply_investment(change, requester, obj, after)  # noqa: E731
+    elif change.target_type == "opening_balance":
+        carry_out = lambda: _apply_opening(change, requester, obj, after)  # noqa: E731
+    else:
+        carry_out = lambda: _apply_transaction(change, requester, obj, after, approver)  # noqa: E731
+    with money_notices.quiet():  # one notice for the correction, not one for each side of it
+        done = carry_out()
+    money_notices.corrected(done, requester, change)
+    return done
 
 
 def _asked(change) -> dict:
