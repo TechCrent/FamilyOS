@@ -20,6 +20,7 @@ from apps.platform.common.exceptions import PermissionDeniedError
 
 from .links import Attachable, Kind, register_attachable
 from .models import Document
+from .record_photo_rules import PLACE_PHOTOS
 
 
 def _valid(ids):
@@ -144,6 +145,7 @@ register_attachable(Attachable(
     can_add=lambda account, h: _hh_view(account, h).level in ("member", "admin"),
     can_remove=lambda account, h: _hh_view(account, h).level == "admin",
     can_see=_hh_sees,
+    photo_limit=PLACE_PHOTOS,
 ))
 
 

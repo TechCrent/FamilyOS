@@ -146,6 +146,14 @@ export function foldPages<T extends { id: string }, M extends { id: string }>(pa
   return { bar: [...pages.slice(0, max - 1), more], rest: pages.slice(max - 1) };
 }
 
+/** Its money is looked at often, so it keeps a place in the bar: moved up to third when it would fall behind. */
+export function moneyInReach<T extends { id: string }>(pages: T[]): T[] {
+  const at = pages.findIndex((p) => p.id === "money");
+  if (at <= 2) return pages;
+  const rest = pages.filter((_, i) => i !== at);
+  return [...rest.slice(0, 2), pages[at], ...rest.slice(2)];
+}
+
 /** Which page is open: `tab` in the bar, `page` on the screen. A page kept under More opens there, whether a tap, a button or a link asked for it. */
 export function openPage<T extends string>(section: T, sub: T | null, bar: { id: T }[], rest: { id: T }[]): { tab: T | undefined; page: T | undefined } {
   const under = (id: T | null) => rest.some((r) => r.id === id);

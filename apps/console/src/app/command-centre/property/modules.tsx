@@ -561,7 +561,7 @@ export function Access({ p, act, post }: { p: Detail; act: Act; post: Post }) {
   return (
     <section aria-label="Access">
       <h3>Who else has access</h3>
-      <ModuleHead note="Access here covers this property only." action={<Button type="button" variant="secondary" size="small" onClick={grant}>Give access</Button>} />
+      <ModuleHead action={<Button type="button" variant="secondary" size="small" onClick={grant}>Give access</Button>} />
       {live.length ? (
         <ul className="plain-list">
           {live.map((g) => (

@@ -7,6 +7,7 @@ import uuid
 
 from apps.departments.documents.links import Attachable, Kind, register_attachable
 from apps.departments.documents.models import Document
+from apps.departments.documents.record_photo_rules import PLACE_PHOTOS
 
 from .models import Business
 
@@ -65,6 +66,7 @@ register_attachable(Attachable(
         Kind("photo", "Photo", "photographs-media"),
         Kind("other", "Other", "other"),
     ],
+    photo_limit=PLACE_PHOTOS,
     load=_load,
     label=lambda b: b.name,
     owner=lambda b: (Document.OwnerType.BUSINESS, None, str(b.id)),

@@ -68,8 +68,8 @@ def _jpeg(img, side, quality, name):
     return SimpleUploadedFile(name, buf.getvalue(), content_type="image/jpeg")
 
 
-def reencode(upload):
-    """(full, preview) fresh JPEGs; refuses anything that isn't really a photo or is absurdly large."""
+def reencode(upload, sides=(FULL_SIDE, PREVIEW_SIDE)):
+    """Fresh JPEGs, the full-size one first and then the preview; refuses anything that isn't really a photo or is absurdly large."""
     from PIL import Image, ImageOps, UnidentifiedImageError
 
     from apps.platform.common.images import open_picture
@@ -80,7 +80,7 @@ def reencode(upload):
         if img.width * img.height > MAX_PHOTO_PIXELS:
             raise ValidationPlatformError("That photo is too large. Use a smaller one.")
         img = _flat(ImageOps.exif_transpose(img))
-        return _jpeg(img, FULL_SIDE, 85, "photo.jpg"), _jpeg(img, PREVIEW_SIDE, 80, "preview.jpg")
+        return tuple(_jpeg(img, side, 85, "photo.jpg") if side == FULL_SIDE else _jpeg(img, side, 80, "preview.jpg") for side in sides)
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
         raise ValidationPlatformError("That file isn't a photo we can use.") from exc
 

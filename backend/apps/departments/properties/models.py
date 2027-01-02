@@ -49,6 +49,7 @@ class Property(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     class PropertyType(models.TextChoices):
         RESIDENTIAL = "residential", "Residential"
         COMMERCIAL = "commercial", "Commercial"
+        HOTEL = "hotel", "Hotel or guest house"
         OFFICE = "office", "Office"
         SHOP = "shop", "Shop"
         WAREHOUSE = "warehouse", "Warehouse"
@@ -134,7 +135,7 @@ class PropertyComponent(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel)
         related_name="children",
     )
     name = models.CharField(max_length=255)
-    component_type = models.CharField(max_length=64, blank=True)  # portfolio | parcel | building | floor | unit | room | facility
+    component_type = models.CharField(max_length=64, blank=True)  # the layers are in parts.py
     description = models.TextField(blank=True)
     reference = models.CharField(max_length=64, blank=True)
 

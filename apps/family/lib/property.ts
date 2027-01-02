@@ -17,6 +17,8 @@ export type Maintenance = {
   approved_by?: string | null; contractor?: string; currency?: string; completion_note?: string;
   /** What the server would accept from this person now. Older servers don't send it. */
   allowed?: string[]; reported_by_me?: boolean;
+  /** The building, floor or room it is in. */
+  component?: string | null;
 };
 export type Tenancy = {
   id: string; tenant_name: string; rent_amount: string; currency: string; frequency: string; deposit_amount: string; starts_on: string;
@@ -33,13 +35,13 @@ export type Property = PropertyRow & {
   maintenance_limit?: string; currency?: string;
   /** Households living there, for "Someone moved out". Older servers don't send it. */
   households?: { id: string; name: string }[];
-  components?: { id: string; name: string; component_type: string }[];
+  components?: { id: string; name: string; component_type: string; parent?: string | null }[];
   interests?: Interest[];
   tenancies?: Tenancy[];
   maintenance?: Maintenance[];
 };
 
-export const PROPERTY_TYPES = ["residential", "commercial", "office", "shop", "warehouse", "agricultural", "farm", "plantation", "land", "other"] as const;
+export const PROPERTY_TYPES = ["residential", "commercial", "hotel", "office", "shop", "warehouse", "agricultural", "farm", "plantation", "land", "other"] as const;
 export const OWNERSHIP = [
   { id: "collective", label: "The family" },
   { id: "individual", label: "Me (private)" },

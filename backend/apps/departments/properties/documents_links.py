@@ -3,6 +3,9 @@
 from apps.departments.documents.links import Attachable, Kind, register_attachable
 from apps.departments.documents.models import Document
 
+from apps.departments.documents.record_photo_rules import PLACE_PHOTOS
+
+from . import privacy as pv
 from .models import Property
 
 # Seeing a property's documents takes more than its basic details (which every member may see of a
@@ -69,8 +72,14 @@ def _can_see(*, account, family_group, record_ids):
     rows = Property.objects.filter(id__in=[i for i in record_ids if _uuid(i)], family_group=family_group, is_archived=False)
     who = _who(account, family_group)
     officer = has_permission(account=account, family_group=family_group, permission_code=PERM_VIEW_COLLECTIVE)
-    wanted = SEES_DOCUMENTS | ({"basic"} if officer else set())
-    return [str(p.id) for p in rows if actions_for(account, p, who) & wanted]
+
+    def sees(p) -> bool:
+        acts = actions_for(account, p, who)
+        # Knowing a private property is not being the officer for its papers.
+        by_office = officer and "basic" in acts and not pv.is_private(p)
+        return bool(acts & SEES_DOCUMENTS) or by_office
+
+    return [str(p.id) for p in rows if sees(p)]
 
 
 def _can_remove(account, prop) -> bool:
@@ -95,4 +104,5 @@ register_attachable(Attachable(
     can_see=_can_see,
     all_ids=_all_ids,
     can_remove=_can_remove,
+    photo_limit=PLACE_PHOTOS,
 ))

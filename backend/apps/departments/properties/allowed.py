@@ -25,7 +25,7 @@ def maintenance_allowed(account, r, acts) -> list[str]:
         own = reviewing.is_party(account, accounts=[r.reported_by, r.manager])
         contractor = bool(r.contractor_account_id) and reviewing.is_party(account, accounts=[r.contractor_account])
         cost = r.estimated_cost if r.estimated_cost is not None else Decimal(0)
-        if not contractor and (not own or alone) and (full or not svc._needs_owner(r, cost)):
+        if not contractor and (not own or alone) and (full or svc.within_approval(account, r, cost, acts)):
             out += ["approve", "reject"]
     if r.status == M.APPROVED and (managers or mine):
         out.append("start")
