@@ -52,7 +52,7 @@ def link_document(*, account, prop, document_id, doc_type, component_id=None, or
 
 def add_occupancy(*, account, prop, category, starts_on, occupant_person=None, occupant_name="", component_id=None,
                   access_arrangements="") -> Occupancy:
-    require(account, prop, "tenants")
+    require(account, prop, "tenants", component_id)
     if category not in Occupancy.Category.values:
         raise ValidationPlatformError("Choose the kind of occupancy.")
     if occupant_person is None and not (occupant_name or "").strip():
@@ -74,7 +74,7 @@ def add_occupancy(*, account, prop, category, starts_on, occupant_person=None, o
 
 
 def end_occupancy(*, account, occupancy, ends_on=None, handover_notes="") -> Occupancy:
-    require(account, occupancy.property, "tenants")
+    require(account, occupancy.property, "tenants", occupancy.component_id)
     if occupancy.ends_on:
         raise ValidationPlatformError("Already ended.")
     occupancy.ends_on = _date(ends_on, required=False) or timezone.localdate()
@@ -86,7 +86,7 @@ def end_occupancy(*, account, occupancy, ends_on=None, handover_notes="") -> Occ
 
 def create_tenancy(*, account, prop, tenant_name, rent_amount, frequency, starts_on, ends_on=None, deposit_amount=0, currency="",
                    component_id=None, tenant_contact="", tenant_person=None, lease_document_id=None) -> Tenancy:
-    require(account, prop, "tenants")
+    require(account, prop, "tenants", component_id)
     if not (tenant_name or "").strip():
         raise ValidationPlatformError("Name the tenant.")
     if frequency not in Tenancy.Frequency.values:
@@ -148,7 +148,7 @@ def generate_charges(t: Tenancy, until=None) -> int:
 
 def change_tenancy(*, account, tenancy: Tenancy, action: str, note="", deposit_returned=None) -> Tenancy:
     prop = tenancy.property
-    require(account, prop, "tenants")
+    require(account, prop, "tenants", tenancy.component_id)
     T = Tenancy.Status
     if action == "activate":
         if tenancy.status != T.DRAFT:
@@ -198,7 +198,7 @@ def statement(t: Tenancy, today=None) -> dict:
 
 def record_payment(*, account, tenancy: Tenancy, amount, paid_on, method="", reference="", kind="rent") -> RentPayment:
     """A record of money received elsewhere (§7.4). D07 stays the ledger."""
-    acts = require(account, tenancy.property, "basic")
+    acts = require(account, tenancy.property, "basic", tenancy.component_id)
     if not ({"tenants", "finance"} & acts):
         raise PermissionDeniedError("Only people managing tenants or the property's finances record payments.")
     if kind not in ("rent", "deposit"):

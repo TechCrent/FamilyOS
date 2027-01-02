@@ -13,8 +13,9 @@ from django.db import transaction
 from django.db.models import Sum
 from django.utils import timezone
 
+from . import privacy as pv
 from .models import MaintenanceRequest, MaintenanceSchedule, Property, Tenancy
-from .access import M, SPLIT_WINDOW_DAYS, _date, _event, _hist, _money, _notify, _owners, _with_action, actions_for, decides_alone, is_caretaker, require
+from .access import M, SPLIT_WINDOW_DAYS, _date, _event, _hist, _money, _notify, _owners, _with_action, actions_for, actions_on, decides_alone, is_caretaker, require
 from .records import remind_insurance
 from .registration import _component
 from .tenancy import _add_months, generate_charges
@@ -31,9 +32,14 @@ def _mref(prop) -> str:
 def report_maintenance(*, account, prop, category, description, priority="normal", component_id=None, estimated_cost=None,
                        schedule=None) -> MaintenanceRequest:
     """Anyone who can see the property may report a problem."""
-    acts = actions_for(account, prop)
+    acts = actions_on(account, prop, component_id)
     if "basic" not in acts:
         raise PermissionDeniedError("Property not found.")
+    only_parts = "parts" in acts and "view" not in acts
+    if only_parts and component_id and "view" not in actions_on(account, prop, component_id):
+        raise PermissionDeniedError("Property not found.")  # a part they were not given
+    if pv.is_private(prop) and only_parts and not component_id:
+        raise PermissionDeniedError("Choose the part of the property it is in.")
     if category not in MaintenanceRequest.Category.values or priority not in MaintenanceRequest.Priority.values:
         raise ValidationPlatformError("Choose the category and priority.")
     if not (description or "").strip():
@@ -46,7 +52,7 @@ def report_maintenance(*, account, prop, category, description, priority="normal
         _hist(r, account, "reported")
         r.save(update_fields=["history"])
     _event(prop, account, "maintenance_reported", f"{r.reference} {r.get_category_display()}", audit=False)
-    _notify([a for a in _with_action(prop, "maintenance") if a.id != account.id], prop,
+    _notify([a for a in _with_action(prop, "maintenance", r.component_id) if a.id != account.id], prop,
             f"Maintenance reported on {prop.name}: {r.get_category_display()}", obj=prop,
             priority="high" if priority in ("emergency", "urgent") else "normal")
     return r
@@ -65,7 +71,7 @@ def report_maintenance_for_household(*, reporter, passed_on_by, prop, category, 
         _hist(r, passed_on_by or reporter, "reported", "passed on from a household")
         r.save(update_fields=["history"])
     _event(prop, passed_on_by or reporter, "maintenance_reported", f"{r.reference} {r.get_category_display()}", audit=False)
-    _notify([a for a in _with_action(prop, "maintenance") if a.id != reporter.id], prop,
+    _notify([a for a in _with_action(prop, "maintenance", getattr(component, "id", None)) if a.id != reporter.id], prop,
             f"Maintenance reported on {prop.name}: {r.get_category_display()}", obj=prop,
             priority="high" if priority in ("emergency", "urgent") else "normal")
     return r
@@ -79,7 +85,7 @@ def reporter_not_fixed(*, account, request: MaintenanceRequest, note: str) -> Ma
 def plan_maintenance(*, account, request: MaintenanceRequest, estimated_cost, manager=None, contractor_name="", contractor_account=None):
     """A manager prices the work and sends it for approval."""
     prop = request.property
-    require(account, prop, "maintenance")
+    require(account, prop, "maintenance", request.component_id)
     if request.status not in (M.REPORTED, M.AWAITING_APPROVAL, M.REJECTED):
         raise ValidationPlatformError("This request is past planning.")
     request.estimated_cost = _money(estimated_cost, "estimate", allow_zero=True)
@@ -91,7 +97,7 @@ def plan_maintenance(*, account, request: MaintenanceRequest, estimated_cost, ma
     _hist(request, account, "planned", f"estimate {money_text(request.currency, request.estimated_cost)}")
     request.save()
     needs_owner = _needs_owner(request, request.estimated_cost)
-    approvers = _owners(prop) if needs_owner else _with_action(prop, "maintenance")
+    approvers = _owners(prop) if needs_owner else _with_action(prop, "maintenance", request.component_id)
     _notify([a for a in approvers if a.id != account.id], prop, f"Maintenance {request.reference} on {prop.name} awaiting approval", obj=prop)
     return request
 
@@ -127,7 +133,7 @@ def _held(request) -> None:
 def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, approved_cost=None, note="") -> MaintenanceRequest:
     _held(request)
     prop = request.property
-    acts = require(account, prop, "basic")
+    acts = require(account, prop, "basic", request.component_id)
     if request.status != M.AWAITING_APPROVAL:
         raise ValidationPlatformError("This request isn't waiting for approval." if request.status == M.REPORTED
                                       else "Already decided.")
@@ -192,7 +198,7 @@ def emergency_start(*, account, request: MaintenanceRequest, reason: str, cost_l
     """§8.4: emergency repairs go ahead now and are reviewed afterwards."""
     _held(request)
     prop = request.property
-    require(account, prop, "maintenance")
+    require(account, prop, "maintenance", request.component_id)
     if request.priority != MaintenanceRequest.Priority.EMERGENCY:
         raise ValidationPlatformError("Only emergency-priority work can skip approval.")
     if request.status not in (M.REPORTED, M.AWAITING_APPROVAL):
@@ -257,7 +263,7 @@ def _tell_reporter(request, prop, account, action) -> None:
 
 def progress_maintenance(*, account, request: MaintenanceRequest, action: str, actual_cost=None, note="") -> MaintenanceRequest:
     prop = request.property
-    acts = actions_for(account, prop)
+    acts = actions_on(account, prop, request.component_id)
     is_contractor = request.contractor_account_id == account.id
     if action == "start":
         if request.status != M.APPROVED or not ({"maintenance", "owner"} & acts or is_contractor):
@@ -312,7 +318,7 @@ def progress_maintenance(*, account, request: MaintenanceRequest, action: str, a
         _notify(_owners(prop), prop, f"Emergency repair {request.reference} went over its cap", obj=request, priority="high")
     _tell_reporter(request, prop, account, action)
     if action == "not_fixed":
-        _notify([x for x in [request.manager, request.contractor_account, *_with_action(prop, "maintenance")] if x is not None and x.id != account.id], prop,
+        _notify([x for x in [request.manager, request.contractor_account, *_with_action(prop, "maintenance", request.component_id)] if x is not None and x.id != account.id], prop,
                 f"{request.reference} at {prop.name} was reported as not fixed.", obj=prop, priority="high")
     if action == "verify" and request.schedule_id:
         s = request.schedule
@@ -325,7 +331,7 @@ def progress_maintenance(*, account, request: MaintenanceRequest, action: str, a
 
 
 def add_schedule(*, account, prop, name, category, every_months, next_due, responsible=None, component_id=None) -> MaintenanceSchedule:
-    require(account, prop, "maintenance")
+    require(account, prop, "maintenance", component_id)
     if category not in MaintenanceRequest.Category.values or not (name or "").strip():
         raise ValidationPlatformError("Name it and choose the category.")
     try:
@@ -334,7 +340,7 @@ def add_schedule(*, account, prop, name, category, every_months, next_due, respo
         raise ValidationPlatformError("How many months between visits?") from exc
     if not (1 <= every <= 120):
         raise ValidationPlatformError("Between 1 and 120 months.")
-    if responsible is not None and not ({"maintenance", "owner"} & actions_for(responsible, prop)):
+    if responsible is not None and not ({"maintenance", "owner"} & actions_on(responsible, prop, component_id)):
         raise ValidationPlatformError("The responsible person needs maintenance access to this property.")
     return MaintenanceSchedule.objects.create(property=prop, component=_component(prop, component_id), name=name.strip(), category=category,
                                               every_months=every, next_due=_date(next_due, "first due date"),

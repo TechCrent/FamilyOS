@@ -56,8 +56,11 @@ def place_fields(prop, acts, account) -> dict:
     owner = pv.owner_of(prop) if pv.is_private(prop) else prop.owner_person
     standing = owner_authority(account, owner, prop.family_group) if pv.is_private(prop) else None
     frozen = handover.frozen_state("property", prop)
+    parts_only = "parts" in acts and "view" not in acts  # someone who works in one part isn't told whose it is
+    if frozen and parts_only:
+        frozen = {**frozen, "caretaker_name": None}
     req = pr.open_for("property", prop.id)
-    return {"ownership_choice": pv.choice_of(prop), "owner_name": owner.display_name if owner is not None else "",
+    return {"ownership_choice": pv.choice_of(prop), "owner_name": owner.display_name if owner is not None and not parts_only else "",
             "mine": standing == "owner", "request": pr.brief(req, account) if req is not None else None,
             "can": can_of(prop, acts, account, frozen), "frozen": frozen}
 

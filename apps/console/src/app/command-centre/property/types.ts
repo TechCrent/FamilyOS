@@ -37,7 +37,7 @@ export type Detail = Row & {
   tenancies?: Tenancy[];
   maintenance?: Maint[];
   schedules?: { id: string; name: string; next_due: string; overdue: boolean; responsible: string | null; every_months?: number; category?: string; last_done?: string | null }[];
-  grants?: { id: string; grantee: string; actions: string[]; purpose: string; expires_on: string | null; revoked: boolean }[];
+  grants?: { id: string; grantee: string; actions: string[]; purpose: string; expires_on: string | null; revoked: boolean; component_ids?: string[] }[];
   events?: { at: string; by: string | null; action: string; to: string; note: string }[];
   inspections?: { id: string; timing: string; purpose: string; findings: string; status: string; scheduled_on: string | null; contractor: string | null; completed_by: string | null }[];
   engagements?: { id: string; contractor_id: string; contractor: string; trade: string; status: string; scope: string; starts_on: string; ends_on: string | null }[];

@@ -75,8 +75,8 @@ def _can_see(*, account, family_group, record_ids):
 
     def sees(p) -> bool:
         acts = actions_for(account, p, who)
-        # Knowing a private property is not being the officer for its papers.
-        by_office = officer and "basic" in acts and not pv.is_private(p)
+        # Knowing a private property, or one part of any, is not being the officer for its papers.
+        by_office = officer and "basic" in acts and not pv.is_private(p) and (p.ownership == Property.Ownership.COLLECTIVE or "parts" not in acts)
         return bool(acts & SEES_DOCUMENTS) or by_office
 
     return [str(p.id) for p in rows if sees(p)]

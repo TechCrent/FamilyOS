@@ -263,3 +263,21 @@ def test_a_picture_that_cannot_be_made_smaller_is_refused_as_a_photo(family_grou
     heic = SimpleUploadedFile("front.heic", b"\x00\x00\x00\x18ftypheic" + b"0" * 64, content_type="image/heic")
     r = _client("admin", family_group).post(_url(prop), {"file": heic, "title": "x", "kind": "photo"}, format="multipart")
     assert r.status_code == 400 and "JPEG, PNG or WebP" in str(r.json())
+
+
+@pytest.mark.django_db
+def test_the_documents_officer_learns_nothing_from_one_room_of_a_private_home(family_group, ppl):
+    from apps.departments.documents.services import PERM_VIEW_COLLECTIVE
+    from apps.departments.properties import parts
+
+    from .test_property_stage1 import _grant
+
+    prop = ps.propose_property(account=ppl["ama"], family_group=family_group, name="Ama's home", ownership="individual", property_type="residential")
+    room = parts.add(account=ppl["ama"], prop=prop, name="Guest room", component_type="room")
+    _grant(ppl["kofi"], family_group, PERM_VIEW_COLLECTIVE)
+    ps.grant_access(account=ppl["ama"], prop=prop, grantee=ppl["kofi"], actions=["maintenance"], purpose="Repairs", component_ids=[room.id])
+    sent = _client("ama", family_group).post(_url(prop), {"file": _pdf(), "title": "Deed", "kind": "title_deed"}, format="multipart")
+    assert sent.status_code == 201
+    kofi = _client("kofi", family_group)
+    assert _ids(kofi, _url(prop))[0] in (403, 404)
+    assert "Deed" not in str(kofi.get("/api/v1/documents/").json())

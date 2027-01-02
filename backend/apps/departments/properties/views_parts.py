@@ -12,7 +12,7 @@ from .views import _get
 
 
 def _level(request, prop, under=None, code=status.HTTP_200_OK):
-    return Response(parts.level(prop, svc.actions_for(request.user, prop), under), status=code)
+    return Response(parts.level(request.user, prop, svc.actions_for(request.user, prop), under), status=code)
 
 
 class PartsView(APIView):
@@ -20,7 +20,7 @@ class PartsView(APIView):
 
     def get(self, request, property_id):
         prop, acts = _get(request, property_id, look=True)
-        return Response(parts.level(prop, acts, request.query_params.get("under") or None))
+        return Response(parts.level(request.user, prop, acts, request.query_params.get("under") or None))
 
     def post(self, request, property_id):
         prop, _ = _get(request, property_id)

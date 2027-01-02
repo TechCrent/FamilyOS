@@ -9,7 +9,7 @@ from apps.platform.identity.models import UserAccount
 from django.db.models import Q
 
 from .models import Contractor, ContractorEngagement, Inspection
-from .access import _date, _event, _hist, _ops, _uuid, actions_for, visible_properties
+from .access import _date, _event, _hist, _ops, _uuid, actions_on, visible_properties
 from .registration import _component, _not_frozen
 
 
@@ -18,7 +18,7 @@ from .registration import _component, _not_frozen
 
 def schedule_inspection(*, account, prop, purpose, timing="one_off", scheduled_on=None, component_id=None,
                         contractor_id=None) -> Inspection:
-    _ops(account, prop, "inspections")
+    _ops(account, prop, "inspections", part=component_id)
     if timing not in Inspection.Timing.values:
         raise ValidationPlatformError("An inspection is scheduled or one-off.")
     if not (purpose or "").strip():
@@ -41,7 +41,7 @@ def schedule_inspection(*, account, prop, purpose, timing="one_off", scheduled_o
 
 def progress_inspection(*, account, inspection: Inspection, action: str, findings="") -> Inspection:
     prop = inspection.property
-    acts = actions_for(account, prop)
+    acts = actions_on(account, prop, inspection.component_id)
     if "basic" not in acts:
         raise PermissionDeniedError("Property not found.")
     subject = bool(inspection.contractor_id and inspection.contractor.account_id

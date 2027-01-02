@@ -14,6 +14,7 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Q
 from django.utils import timezone
 
+from . import part_access as pa
 from . import privacy as pv
 from .models import MaintenanceRequest, Property, PropertyAccessGrant, PropertyEvent
 
@@ -67,7 +68,7 @@ def _private_actions(account, prop) -> set[str]:
     acts, hold = _private_rights(account, prop), handover.hold_of("property", prop, account)
     if hold == "caretaker":  # rent, repairs and papers keep going; "owner" (sell, share, give rights) is never theirs
         return acts | ACTIONS | {"basic"}
-    return acts & {"basic", "view"} if hold == "hold" else acts
+    return acts & {"basic", "view", "parts"} if hold == "hold" else acts
 
 
 def _private_rights(account, prop) -> set[str]:
@@ -83,8 +84,14 @@ def _private_rights(account, prop) -> set[str]:
         return set(ALL)
     acts: set[str] = {"basic"} if standing == "child" else set()  # under 18: that it exists, not its amounts
     for g in active_grants(prop, account):
-        acts |= {"basic", "view", *[a for a in g.actions if a in ACTIONS]}
+        acts |= _granted(g)
     return acts
+
+
+def _granted(g) -> set[str]:
+    """Access to the whole property counts everywhere; access to some parts counts only there (part_access.py), so on the
+    property itself it only says that there is something to open."""
+    return {"basic", "parts"} if g.component_ids else {"basic", "view", *[a for a in g.actions if a in ACTIONS]}
 
 
 def actions_for(account, prop: Property, who: dict | None = None) -> set[str]:
@@ -112,7 +119,7 @@ def actions_for(account, prop: Property, who: dict | None = None) -> set[str]:
     elif prop.ownership == Property.Ownership.COLLECTIVE:
         acts.add("basic")
     for g in active_grants(prop, account):
-        acts |= {"basic", "view", *[a for a in g.actions if a in ACTIONS]}  # working on it means seeing it
+        acts |= _granted(g)  # working on it means seeing it
     if who["verify"] and \
             prop.interests.filter(verification_status__in=["reported", "under_review"]).exists():
         acts |= {"basic", "verify_interests"}  # sees the claims it has to verify, not the rest
@@ -157,6 +164,11 @@ def decides_alone(account, prop) -> str:
     return "caretaker alone" if is_caretaker(account, prop) else ""
 
 
+def actions_on(account, prop, part=None) -> set[str]:
+    acts = actions_for(account, prop)
+    return acts | pa.rights_on(account, prop, part) if part and "parts" in acts else acts
+
+
 def _business_manager(account, business_id) -> bool:
     from apps.departments.businesses.models import BusinessMember
     from apps.departments.businesses.services import active_members
@@ -167,8 +179,9 @@ def _business_manager(account, business_id) -> bool:
     return bool(m and active_members(m.business).filter(account=account, role__in=["owner", "administrator"]).exists())
 
 
-def require(account, prop, action: str) -> set[str]:
-    acts = actions_for(account, prop)
+def require(account, prop, action: str, part=None) -> set[str]:
+    """What they may do, or a refusal. `part` is the component it is about: someone with access to that part may act there."""
+    acts = actions_on(account, prop, part)
     if "basic" not in acts and action != "basic":
         raise PermissionDeniedError("Property not found.")
     if action not in acts:
@@ -244,10 +257,10 @@ def _owners(prop) -> list:
     return reviewing.one_per_person(found)
 
 
-def _with_action(prop, action) -> list:
-    whole = {g.grantee for g in active_grants(prop).select_related("grantee") if action in g.actions
+def _with_action(prop, action, part=None) -> list:
+    whole = {g.grantee for g in active_grants(prop).select_related("grantee") if action in g.actions and not g.component_ids
              and has_active_membership(person=g.grantee.person, family_group=prop.family_group)}
-    return list(whole) + _owners(prop)
+    return list(whole | set(pa.people_with(prop, action, part))) + _owners(prop)
 
 
 def _notify(accounts, prop, title, obj=None, priority="normal"):
@@ -303,10 +316,10 @@ def _hist(obj, actor, action, note=""):
 _CREDENTIAL = re.compile(r"password\s*=|api_key", re.IGNORECASE)
 
 
-def _ops(account, prop, *actions):
+def _ops(account, prop, *actions, part=None):
     """Operational records follow the property's own grants. Owners pass;
     a basic-only member does not."""
-    acts = require(account, prop, "basic")
+    acts = require(account, prop, "basic", part)
     if "owner" not in acts and not (set(actions) & acts):
         raise PermissionDeniedError("You don't have access to do this on this property.")
     return acts
