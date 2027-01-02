@@ -29,6 +29,17 @@ allows it.
 Every account of a fund has one keeper: the person who really holds that money. Only they move it. What a manager or the
 console records in someone else's account waits for its keeper's yes, and counts in no total until then.
 
+**While nobody keeps an account, no money leaves it**: not through an approver, a manager or the console. Choose its keeper first. Undoing a
+wrong record is not spending, so it still works.
+
+### Expense claims
+
+1. Someone claims money they spent: the fund, the kind of expense, the amount and the receipt.
+2. An approver says yes, in part or in full, or no. Nobody approves their own claim.
+3. Every keeper of the fund hears that it is ready. The first to release it picks one of their own accounts, and the money leaves it then.
+
+A keeper can release a claim of their own once someone else has approved it. The record says it was paid to themselves.
+
 ### Money held by a relative who doesn't use the app
 
 An account can be held by a relative instead, such as a grandparent with the cash box. One or more people record it for them.
@@ -58,13 +69,95 @@ A new fund opens on its own page. While only the console can use it, the page sa
 For any period and each currency: **started with + money in − money out = what is there now**. If something else changed the
 balance, such as an exchange difference, it has a line of its own.
 
-The money page shows two totals that never overlap: money in funds, and money invested. Different currencies are listed next to each
+The money page shows two totals that never overlap: money in funds, and money invested. Money [in deals](deals.md), and money held for the
+partners of a deal, have lines of their own. Different currencies are listed next to each
 other, never added together.
 
 ## Businesses and properties
 
-A business or a property can have **one book of its own**. Someone who manages it creates the book, or picks one they already manage.
-Its page then has a **Money** section: money in, money out and what is left, for any period.
+A business or a property can have a book of its own, or **share one**. Someone who manages it creates the book, or picks one they already
+manage. Its page then has a **Money** section: money in, money out and what is left, for any period.
+
+### Which place is it for?
+
+When a book is used by a business or a property, the form for money in, money out, a payment, a claim or a regular payment asks **Which
+place is it for?**
+
+- Choose one place and all of it counts there. **Split it** gives each place its own amount. Choosing none is fine too.
+- A flat or a shop inside a property can be chosen as well. It counts once in the property.
+- The money itself is in the book once. A place only shows what was marked as its own, so two places can share a book without mixing their
+  figures.
+- What was marked follows the money: a claim that is paid back, a regular payment, or a payment that arrives in parts.
+- Change it later from the record's own page, unless its month is closed or it was checked against a statement.
+- Rent, repairs and deposits are marked for their property by themselves.
+- A private place uses its own book or its owner's personal book, and a family place never uses someone's personal book.
+
+### Bank and mobile money charges
+
+When money leaves a bank or mobile money account, the form shows the charge and the total that leaves. It is worked out from a list your
+family keeps, and it is only a suggestion: change it, remove it or add one.
+
+**Setting the list up.** It starts empty. In the console open **Finance → Banks and mobile money** and add each bank or network with what it
+takes: a fixed amount, a percentage, or steps such as "up to 100: nothing; up to 1,000: 0.5%; above: 5". You can set a lowest and a highest
+charge, and different charges for each kind of payment (same bank, another bank, cash out). The console and finance administrators change the
+family's list. Whoever manages a book, or keeps its accounts, can add one for that book alone.
+
+**What it does to the figures.** The charge is its own cost under "Bank and mobile money charges", joined to the payment. A debt of 100 paid
+with a charge of 1 is 100 paid, and 101 leaves the account. Undo or correct the payment and its charge goes with it. Cash and investment
+accounts have none.
+
+Charges are worked out only for accounts in the server's own currency. In another currency, type the charge.
+
+### When you can't open the book
+
+Running a shop doesn't give you its book. Use **Send to be recorded** instead: money in or out, the amount, the date and what it was
+for.
+
+| Who | What they can do |
+|---|---|
+| The person who sends it | Sees only what they sent, and takes it back while it waits. Never the book, its accounts or its balance |
+| Whoever keeps an account, or manages the book | Records it in an account they choose, or says why not |
+| The console | Sends for a family place. It answers only when no family member can |
+
+- Nobody records what they sent themselves, unless they keep that account alone. Two accounts of one person count as one person.
+- A reminder goes out after three days. If nobody could answer, it is refused at once, so nothing is left waiting for no one.
+- Deleting the business or property closes what was still waiting and tells the person who sent it.
+
+A business or property without a book shows **Set up its book**: one step makes the book and its first account.
+
+### Disputing a decision
+
+One approver's yes or no is enough. Another approver who thinks it was wrong can dispute it within 30 days, with a reason. It can't be someone who
+asked for the money or is paid by it, and a personal book has no disputes.
+
+- The console keeps the decision or changes it. This is the one time the console can approve money.
+- If the person behind the console asked, decided, is paid or disputes, the family votes instead. Every adult who votes reads the amount, the
+  fund, what it is for and the reason, unless the fund is restricted: then they read only who decided and who disagrees.
+- An approved payment waits while it is disputed. Money already sent is put right by hand.
+- A changed decision is final.
+
+### Who hears about money
+
+| Who | What they hear when money is recorded, corrected or undone |
+|---|---|
+| Keepers, managers and approvers of the fund | Who did it, how much, what for and which account |
+| Every other member of the fund | Only that something was recorded |
+| Anyone under 18 | Only that something was recorded, whatever their part in it |
+| Anyone, about a personal book | Nothing |
+
+Managers also hear when something waits for an approver, and who decides it.
+
+### Who can open a book
+
+Whoever manages a book sees **Who can open this book** on its page. They can let someone look, let someone manage it, or take it away again.
+
+### What the console sees
+
+The console sees and records in the books of **family** businesses and properties. It never keeps an account there, and approves a
+payment only when it answers a dispute. It sees nothing of a book that a private place uses, or one whose business hasn't chosen private or
+family yet.
+
+### What goes in
 
 | Money | In the book |
 |---|---|

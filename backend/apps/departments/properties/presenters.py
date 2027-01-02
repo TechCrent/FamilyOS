@@ -10,6 +10,7 @@ from apps.departments.businesses import reviewing
 
 from . import services as svc  # noqa: F401
 from .allowed import payment_allowed
+from .place_fields import households_of, place_fields
 from .models import (  # noqa: F401
     Contractor,
     Encumbrance,
@@ -50,13 +51,16 @@ def _name(person):
     return person.display_name if person else None
 
 
-def basic(p, acts) -> dict:
-    return {
+def basic(p, acts, account=None) -> dict:
+    d = {
         "id": str(p.id), "public_id": p.public_id, "name": p.name, "property_type": p.property_type, "status": p.status,
         "status_label": p.get_status_display(), "ownership": p.ownership, "review_status": p.review_status, "city": p.city,
         "country": p.country, "owner": _name(p.owner_person) if p.ownership == "individual" else None,
         "my_access": sorted(acts),
     }
+    if account is not None:
+        d.update(place_fields(p, acts, account))
+    return d
 
 
 def maintenance_dict(r, acts, account) -> dict:
@@ -80,13 +84,15 @@ def maintenance_dict(r, acts, account) -> dict:
 
 
 def detail(p, acts, account) -> dict:
-    d = basic(p, acts)
+    d = basic(p, acts, account)
+    d["households"] = households_of(p, acts, account)
     # Review goes to someone other than the submitter or claimed owner; the submitter resubmits.
     pending = p.review_status in ("pending", "needs_information")
     d["can_review"] = "review" in acts and pending and svc._may_review(account, p)[0]
     d["review_decisions"] = ((["reject"] if p.review_status == "needs_information" else ["approve", "reject", "needs_information"])
                              if d["can_review"] else [])
     d["i_own_it_alone"] = svc.owner_alone(account, p)
+    d["decides_alone"] = bool(svc.decides_alone(account, p))  # also a child's guardian, or a caretaker
     d["can_resubmit"] = p.proposed_by_id == account.id and p.review_status == "needs_information"
     d["note"] = "Recording a property or an interest doesn't establish ownership; verification is separate."
     mine = [maintenance_dict(r, acts, account) for r in p.maintenance.select_related("reported_by", "component").filter(reported_by=account)]

@@ -10,17 +10,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff } from "lucide-react";
 import { useAmountsShown } from "@/lib/amountsShown";
+import { chargeField, chargeToSend } from "./charges";
 import { Button } from "@/components/ui/Button";
 import { askForm } from "@/components/ui/ask";
 import { formatDate } from "@/lib/format";
 import { LoadState } from "@/components/ui/LoadState";
 import { Notice } from "@/components/ui/Notice";
 import { errorMessage } from "@/lib/useApi";
+import { bookOptionLabel, usedByLine } from "@/lib/placeBooks";
 import { fmt, send, today } from "./lib";
+import { PlaceSending } from "./sending";
 import { PeriodPicker, periodQuery, THIS_MONTH, type Period } from "./PeriodPicker";
 
 type Kind = "business" | "property";
-type Book = { exists: true; id?: string; name?: string; currency?: string; can_record?: boolean; accounts?: { id: string; name: string; currency: string; waiting_for?: string | null }[] };
+type Book = { exists: true; id?: string; name?: string; currency?: string; can_record?: boolean; used_by_places?: number; accounts?: { id: string; name: string; currency: string; waiting_for?: string | null }[] };
 type Item = { id: string; state: "recorded" | "not_yet" | "waiting"; waiting_for?: string | null; amount: string; currency: string; reference?: string | null; finance_reference?: string | null };
 type Data = {
   can_link: boolean;
@@ -113,7 +116,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
     });
   }
   async function choose() {
-    const { books } = await send<{ books: { id: string; name: string; currency: string }[] }>("/area-money/books-to-use/", "GET");
+    const { books } = await send<{ books: { id: string; name: string; currency: string; used_by_places?: number }[] }>("/area-money/books-to-use/", "GET");
     if (!books.length) {
       if (canCreate) { create(); return; }
       setInfo("You manage no book that is free to use. A family finance administrator can create one.");
@@ -124,7 +127,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
       intro: book ? "Everything already recorded stays in the book it was recorded in." : undefined,
       submitLabel: "Use this book",
       fields: [
-        { name: "entity_id", label: "Book", type: "select", required: true, options: books.map((b) => ({ value: b.id, label: `${b.name} (${b.currency})` })) },
+        { name: "entity_id", label: "Book", type: "select", required: true, options: books.map((b) => ({ value: b.id, label: bookOptionLabel(b) })) },
         ...(book ? [{ name: "reason", label: "Why are you changing it?", type: "textarea" as const, required: true }] : []),
       ],
       onSubmit: async (v) => { await post("/book/", { action: "use", entity_id: v.entity_id, reason: v.reason }); await after("Its book is set."); },
@@ -137,10 +140,12 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
       onSubmit: async (v) => { await post("/book/", { action: "remove", reason: v.reason }); await after("Its book was removed."); },
     });
   }
-  function record(path: string, currency: string, intro: string, day: string) {
+  /** `out`: money leaving (a repair), which may pay a charge; rent and deposits coming in never do. */
+  function record(path: string, currency: string, intro: string, day: string, out = false) {
     void askForm({
-      title: "Put it in Finance", intro, submitLabel: "Put it in Finance", fields: [accountField(currency), { name: "date", label: "Date", type: "date", required: true, defaultValue: day, max: today() }],
-      onSubmit: async (v) => { await post(path, { account_id: v.account_id, date: v.date }); await after("It is in Finance."); },
+      title: "Put it in Finance", intro, submitLabel: "Put it in Finance", fields: [accountField(currency), { name: "date", label: "Date", type: "date", required: true, defaultValue: day, max: today() },
+        ...(out ? [chargeField({ account: (v) => String(v.account_id || ""), amount: () => amountOf(path), currency })] : [])],
+      onSubmit: async (v) => { await post(path, { account_id: v.account_id, date: v.date, ...(out ? chargeToSend(v, String(v.account_id || "")) : {}) }); await after("It is in Finance."); },
     });
   }
   function payBack(h: { tenancy_id: string; tenant_name: string; currency: string; held: string }) {
@@ -151,11 +156,13 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
         { ...accountField(h.currency), when: (v) => Number(v.returned || 0) > 0 },
         { name: "kept", label: "Kept", type: "money", currency: h.currency, help: "Optional." },
         { name: "reason", label: "Why part is kept", type: "textarea", when: (v) => Number(v.kept || 0) > 0 },
+        chargeField({ account: (v) => String(v.account_id || ""), amount: (v) => String(v.returned || ""), currency: h.currency, when: (v) => Number(v.returned || 0) > 0 }),
       ],
       onSubmit: async (v) => {
         const problem = depositProblem(v.returned as string, v.kept as string, h.held, (v.reason as string) || "");
         if (problem) throw new Error(problem);
-        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason });
+        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason,
+          ...(Number(v.returned || 0) > 0 ? chargeToSend(v, String(v.account_id || "")) : {}) });
         await after("Recorded.");
       },
     });
@@ -169,7 +176,8 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
     });
   }
 
-  const open = (item: Item, path: string, intro: string, day: string) => (item.state === "not_yet" && book?.can_record ? <Button type="button" size="small" variant="secondary" onClick={() => record(path, item.currency, intro, day)}>Put in Finance</Button> : null);
+  const amountOf = (path: string) => d.rent?.repairs.find((r) => path === `/repairs/${r.id}/record/`)?.amount || "";
+  const open = (item: Item, path: string, intro: string, day: string, out = false) => (item.state === "not_yet" && book?.can_record ? <Button type="button" size="small" variant="secondary" onClick={() => record(path, item.currency, intro, day, out)}>Put in Finance</Button> : null);
 
   return (
     <section aria-label="Money">
@@ -187,7 +195,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
         </p>
       ) : !book.id ? <p className="muted">Its money is kept in Finance.</p> : (
         <>
-          <p><strong>{book.name}</strong> <span className="muted">{d.shared ? "Kept in its business's book" : "Kept in Finance"}</span></p>
+          <p><strong>{book.name}</strong> <span className="muted">{d.shared ? "Kept in its business's book" : "Kept in Finance"}{usedByLine(book.used_by_places) ? ` \u00b7 ${usedByLine(book.used_by_places)}` : ""}</span></p>
           {d.figures ? (
             <>
               <PeriodPicker value={period} onChange={setPeriod} />
@@ -199,7 +207,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
                   <div className="figure"><p className="figure-label">Left</p><p className="figure-value num">{money(c.ended_with, c.currency)}</p></div>
                 </div>
               )) : <p className="muted">Nothing moved in this period.</p>}
-              {d.shared ? <p className="muted small">Only this property&apos;s own rent, repairs and deposits.</p> : null}
+              {d.shared || (book.used_by_places ?? 0) > 0 ? <p className="muted small">This book is shared. Only this place&apos;s money is shown.</p> : null}
               {d.figures.deposits_held.map((h) => <p key={h.currency} className="muted small">{money(h.amount, h.currency)} is held for tenants now. That is not yours.</p>)}
             </>
           ) : <p className="muted">Its totals are not shown to you.</p>}
@@ -229,7 +237,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
             ))}
             {d.rent.repairs.map((r) => (
               <li key={r.id} style={ROW}>Repair {r.reference} · {r.description} · {money(r.amount, r.currency)} · {r.state === "recorded" ? `In Finance ${r.finance_reference || ""}` : r.state === "waiting" ? `Waiting for ${r.waiting_for || "the keeper"}` : "Not in Finance yet"}{" "}
-                {open(r, `/repairs/${r.id}/record/`, "It is recorded once, as Property and maintenance.", today())}</li>
+                {open(r, `/repairs/${r.id}/record/`, "It is recorded once, as Property and maintenance.", today(), true)}</li>
             ))}
             {d.rent.deposits_held.map((h) => (
               <li key={h.tenancy_id} style={ROW}>Deposit held for {h.tenant_name} · {money(h.held, h.currency)} {book?.can_record ? <Button type="button" size="small" variant="secondary" onClick={() => payBack(h)}>Pay back</Button> : null}</li>
@@ -240,6 +248,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
           </ul>
         </>
       ) : null}
+      <PlaceSending kind={kind} id={id} recordsDirectly={Boolean(book?.can_record)} shown={shown} currency={book?.currency} />
       {d.investments.length ? (
         <>
           <h4>Investments</h4>

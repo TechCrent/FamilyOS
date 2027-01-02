@@ -98,13 +98,13 @@ class PropertyListCreateView(APIView):
         family = resolve_family_group(request)
         rows = svc.visible_properties(account=request.user, family_group=family)
         rows = _admin_filters(list(rows), request.query_params)
-        return Response([basic(p, a) for p, a in rows])
+        return Response([basic(p, a, request.user) for p, a in rows])
 
     def post(self, request):
         family = resolve_family_group(request)
         d = request.data
         fields = {k: d.get(k) for k in (*svc.DETAIL_FIELDS, "property_type", "ownership", "latitude", "longitude", "land_area", "acquired_on",
-                                        "business_id")}
+                                        "business_id", "ownership_choice")}
         prop = svc.propose_property(account=request.user, family_group=family, name=(d.get("name") or "").strip(),
                                     confirm_duplicate=bool(d.get("confirm_duplicate")), owner_person=_person(d.get("owner_person_id"), family),
                                     **fields)
@@ -134,6 +134,10 @@ class PropertyActionView(APIView):
             svc.review_registration(account=me, prop=prop, decision=d.get("decision") or "", note=d.get("note") or "")
         elif action == "resubmit":
             svc.resubmit(account=me, prop=prop, note=d.get("note") or "")
+        elif action == "moved_out":
+            from .place_fields import moved_out
+
+            moved_out(account=me, prop=prop, acts=svc.actions_for(me, prop), household_id=d.get("household_id"), ended_on=d.get("ended_on"))
         elif action == "status":
             svc.set_status(account=me, prop=prop, status=d.get("status") or "", note=d.get("note") or "")
         elif action == "component":

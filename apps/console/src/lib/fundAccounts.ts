@@ -5,6 +5,9 @@
 export type FundAccount = {
   id: string; name: string; account_type: string; currency: string; status: string; balance: string; masked_reference: string; institution_name: string;
   account_type_label?: string;
+  /** The bank or network it is kept with, and its own charges when they differ from that provider's (null: the usual ones). */
+  provider_id?: string | null;
+  charge_rates?: Record<string, { up_to: string | null; flat: string; percent: string; min: string | null; max: string | null }[]> | null;
   /** Who holds this money; none in a personal book, or while nobody has been chosen. */
   keeper?: { id: string; name: string | null } | null;
   /** A relative who has the money but doesn't use the app, and who records it for them. */
@@ -20,7 +23,7 @@ export type FundAccount = {
   /** Its new keeper hasn't confirmed it yet. */
   handover?: { id: string; to: string | null; to_id: string; immediate: boolean } | null;
 };
-export type PlaceDraft = { type: string; name: string; opening: string };
+export type PlaceDraft = { type: string; name: string; opening: string; provider_id?: string };
 
 export const PLACE_KINDS = [
   { value: "cash", label: "Cash" }, { value: "bank", label: "Bank" }, { value: "mobile_money", label: "Mobile money" },
@@ -33,11 +36,11 @@ export function placesOf<T extends FundAccount>(accounts: T[]): T[] {
     ? ((a.places || []) as T[]).filter((p) => p.status === "active").map((p) => ({ ...p, name: `${a.name}, ${p.name}` })) : [a]));
 }
 
-/** The book as the money forms need it: every account a real place, and a default that is one of them. */
-export function inPlaces<T extends FundAccount, D extends { accounts: T[]; default_account_id?: string | null }>(d: D): D {
+/** The book as the money forms need it: every account a real place, and a default that is one of them. `all_accounts` keeps them as they are, for filters. */
+export function inPlaces<T extends FundAccount, D extends { accounts: T[]; default_account_id?: string | null }>(d: D): D & { all_accounts: T[] } {
   const accounts = placesOf(d.accounts);
   const usual = accounts.find((a) => a.id === d.default_account_id || (a.parent_id && a.parent_id === d.default_account_id));
-  return { ...d, accounts, default_account_id: usual?.id ?? null };
+  return { ...d, accounts, all_accounts: d.accounts, default_account_id: usual?.id ?? null };
 }
 
 /** Whose yes money recorded there waits for, or null when it counts at once. */
@@ -71,5 +74,5 @@ export function placesProblem(rows: PlaceDraft[]): string | null {
 }
 
 export function placeBody(p: PlaceDraft): Record<string, unknown> {
-  return { account_type: p.type, name: placeName(p), institution_name: p.type === "other" ? p.name.trim() : "", opening_balance: p.opening.trim() };
+  return { account_type: p.type, name: placeName(p), institution_name: p.type === "other" ? p.name.trim() : "", opening_balance: p.opening.trim(), ...(p.provider_id ? { provider_id: p.provider_id } : {}) };
 }

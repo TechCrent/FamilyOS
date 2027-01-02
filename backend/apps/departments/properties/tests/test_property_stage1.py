@@ -58,7 +58,8 @@ def ppl(family_group):
 
 def _family_house(ppl, family_group, **kw):
     prop = ps.propose_property(account=ppl["kofi"], family_group=family_group, name="East Legon House", city="Accra", **kw)
-    ps.review_registration(account=ppl["admin"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["admin"], prop=prop, decision="approve")
     return prop
 
 
@@ -81,7 +82,8 @@ def test_registration_is_reviewed_by_someone_else_and_duplicates_are_caught(fami
         ps.review_registration(account=ppl["verifier"], prop=prop, decision="needs_information")
     ps.review_registration(account=ppl["verifier"], prop=prop, decision="needs_information", note="Add the site plan")
     ps.resubmit(account=ppl["kofi"], prop=prop, note="Site plan uploaded")
-    ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
     assert prop.status == "active" and ps.actions_for(ppl["ama"], prop) == {"basic"}
     actions = list(PropertyEvent.objects.filter(property=prop).values_list("action", flat=True))
     assert actions == ["proposed", "registration_needs_information", "resubmitted", "registration_approve"]
@@ -92,7 +94,8 @@ def test_individual_property_is_private_to_its_owner_and_grantees(family_group, 
     prop = ps.propose_property(account=ppl["ama"], family_group=family_group, name="Ama's plot", ownership="individual",
                                property_type="land")
     assert prop.owner_person == ppl["ama"].person
-    ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
     assert "owner" in ps.actions_for(ppl["ama"], prop)
     assert ps.actions_for(ppl["admin"], prop) == set()  # family administrators get nothing (§5.1)
     assert ps.actions_for(ppl["kofi"], prop) == set()
@@ -307,7 +310,8 @@ def test_api_flow_and_households_see_only_visible_properties(family_group, ppl):
 @pytest.mark.django_db
 def test_an_owner_approves_work_on_their_own_property_but_a_contractor_never_does(family_group, ppl):
     prop = ps.propose_property(account=ppl["ama"], family_group=family_group, name="Ama's flat", ownership="individual")
-    ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["verifier"], prop=prop, decision="approve")
     r = ps.report_maintenance(account=ppl["ama"], prop=prop, category="painting", description="Repaint bedroom")
     ps.plan_maintenance(account=ppl["ama"], request=r, estimated_cost="5000", contractor_account=ppl["kofi"])
     ps.approve_maintenance(account=ppl["ama"], request=r)
@@ -365,5 +369,6 @@ def test_farm_records_wait_for_the_registration(family_group, ppl):
     prop = ps.propose_property(account=ppl["kofi"], family_group=family_group, name="Cocoa farm", property_type="farm")
     with pytest.raises(ValidationPlatformError, match="approved first"):
         ps.add_farm_unit(account=ppl["admin"], prop=prop, name="North plot", use="Cocoa")
-    ps.review_registration(account=ppl["admin"], prop=prop, decision="approve")
+    if prop.review_status != "approved":  # a private property needs no review
+        ps.review_registration(account=ppl["admin"], prop=prop, decision="approve")
     assert ps.add_farm_unit(account=ppl["admin"], prop=prop, name="North plot", use="Cocoa").name == "North plot"

@@ -44,10 +44,7 @@ def test_console_sees_family_property_not_private_and_filters_narrow(membership,
     ps.review_registration(account=console, prop=plot, decision="approve")
     flat = ps.propose_property(account=ama, family_group=family_group, name="Ama's own flat", ownership="individual", owner_person=ama.person)
 
-    # Reviewing a registration is an administrative duty: a private property is shown to
-    # the console while it waits for review, and becomes private once approved.
-    assert _names(console, family_group) == {"East Legon House", "Kumasi plot", "Ama's own flat"}
-    ps.review_registration(account=console, prop=flat, decision="approve")
+    # A private property needs no review, so the console never sees it.
     assert _names(console, family_group) == {"East Legon House", "Kumasi plot"}
     assert _names(console, family_group, "?person=kofi") == {"East Legon House"}
     assert _names(console, family_group, f"?person={ama.person_id}") == {"Kumasi plot"}

@@ -9,8 +9,8 @@ def finance_daily_task() -> dict:
     from .investments import send_alerts
     from .services import remind_dues
 
-    from . import changes_clean
+    from . import changes_clean, changes_private, submissions
 
     return {"reminders_sent": remind_dues(), "investment_alerts": send_alerts(),
             "regular_payments": recurring.remind(), "keepers_reminded": keepers.remind(), "deleted_records": changes_clean.run(),
-            "family_debt_reminders": family_debt.remind(), "people_debt_reminders": debts_remind.send_reminders()}
+            "private_requests_closed": changes_private.close_waiting(), "family_debt_reminders": family_debt.remind(), "submissions_reminded": submissions.remind(), "people_debt_reminders": debts_remind.send_reminders()}

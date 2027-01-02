@@ -17,7 +17,7 @@ from apps.platform.common.exceptions import ValidationPlatformError
 from . import changes_checks as chk
 from . import changes_money as money
 from . import investments as inv_s
-from . import keepers, ledger
+from . import charges, keepers, ledger, marks, money_notices
 from . import services as fin
 from .models import FinancialAccount, Investment, InvestmentActivity, LedgerAccount, Transaction, TransactionRevision
 
@@ -289,6 +289,10 @@ def _plan_transaction(actor, tx, entity, ch) -> tuple[dict, dict]:
     if tx.kind == T.Kind.LOAN_REPAYMENT:
         raise ValidationPlatformError("A loan repayment can't be corrected: the interest on what follows is worked out from its date and "
                                       "amount. Record any later repayment again after the loan's own record is put right by an approver.")
+    if tx.charge_of_id:
+        raise ValidationPlatformError(f"This is the charge on {tx.charge_of.reference}. Change it on that record, so the two stay together.")
+    if tx.source_type == "deal":
+        raise ValidationPlatformError("This came from a deal. Undo it there and record it again, so that stays in step.")
     if tx.kind not in OWN_KINDS and due is None:
         raise ValidationPlatformError(f"This came from {WHERE.get(tx.kind, 'where it was recorded')}. Correct it there, so that stays in step.")
     if due is None and (tx.source_type not in ("", "correction") or hasattr(tx, "payment")):
@@ -385,10 +389,15 @@ def apply(change, requester, obj, entity, approver) -> dict:
     if before != change.before or after != change.after:
         raise ValidationPlatformError("The books changed after it was asked. Ask again if you still want it.")
     if change.target_type == "investment":
-        return _apply_investment(change, requester, obj, after)
-    if change.target_type == "opening_balance":
-        return _apply_opening(change, requester, obj, after)
-    return _apply_transaction(change, requester, obj, after, approver)
+        carry_out = lambda: _apply_investment(change, requester, obj, after)  # noqa: E731
+    elif change.target_type == "opening_balance":
+        carry_out = lambda: _apply_opening(change, requester, obj, after)  # noqa: E731
+    else:
+        carry_out = lambda: _apply_transaction(change, requester, obj, after, approver)  # noqa: E731
+    with money_notices.quiet():  # one notice for the correction, not one for each side of it
+        done = carry_out()
+    money_notices.corrected(done, requester, change)
+    return done
 
 
 def _asked(change) -> dict:
@@ -403,6 +412,7 @@ def _apply_transaction(change, requester, tx, after, approver) -> dict:
     tx = T.objects.select_for_update().get(pk=tx.pk)
     entity = tx.entity
     old_journal = tx.journal
+    charge = charges.kept(tx)
     reason = f"Corrected: {change.reason}"
     tx.reversal_journal = ledger.reverse(old_journal, actor=requester, reason=reason, date=old_journal.date)
     tx.status, tx.status_reason = T.Status.REVERSED, reason[:500]
@@ -413,26 +423,33 @@ def _apply_transaction(change, requester, tx, after, approver) -> dict:
         due.refresh_from_db()
         new = fin._record_due_payment(actor=requester, due=due, amount=after.get("amount", tx.amount), date=after.get("date", tx.date),
                                       account_id=after.get("account_id", tx.account_id), external_reference=tx.external_reference)
+        marks.carry(tx, new, replace=True)  # what was marked on the record it replaces is what counts
+        charges.again(charge, new, requester)
         TransactionRevision.objects.create(transaction=tx, actor=requester, action="corrected", reason=change.reason,
                                            changes={k: [change.before.get(k), v] for k, v in after.items()})
         return {"new_transaction": str(new.id), "reversal_journal": str(tx.reversal_journal_id)}
     fa = FinancialAccount.objects.get(id=after.get("account_id", tx.account_id))
     date = _date(after.get("date", tx.date))
+    same_day = date == tx.date  # the rate it was recorded with (perhaps typed) stays unless its day or currency changed
     new = T.objects.create(
         entity=entity, kind=tx.kind, status=T.Status.SETTLED, date=date, amount=Decimal(after.get("amount", tx.amount)), currency=fa.currency,
-        exchange_rate=ledger.rate_for(entity, fa.currency, date), description=tx.description, account=fa,
+        exchange_rate=ledger.rate_for(entity, fa.currency, date, tx.exchange_rate if same_day and fa.currency == tx.currency else None),
+        description=tx.description, account=fa,
         to_account_id=after.get("to_account_id", tx.to_account_id), to_amount=Decimal(after["to_amount"]) if after.get("to_amount") else None,
         to_exchange_rate=tx.to_exchange_rate,
         category_id=after.get("category_id", tx.category_id), counterparty=tx.counterparty, external_reference=tx.external_reference,
         document_id=tx.document_id, created_by=requester, source_type="correction", source_id=str(tx.id))
     if new.kind == T.Kind.TRANSFER:
-        new.to_exchange_rate = ledger.rate_for(entity, new.to_account.currency, date)
+        kept = tx.to_exchange_rate if same_day and tx.to_account and tx.to_account.currency == new.to_account.currency else None
+        new.to_exchange_rate = ledger.rate_for(entity, new.to_account.currency, date, kept)
         if new.to_account.currency == fa.currency:
             new.to_amount = None
         elif new.to_amount is None:
             new.to_amount = tx.to_amount
         new.save(update_fields=["to_exchange_rate", "to_amount"])
     _post_tx(new, requester, approved_by=approver)
+    marks.carry(tx, new, replace=True)
+    charges.again(charge, new, requester)
     TransactionRevision.objects.create(transaction=tx, actor=requester, action="corrected", reason=change.reason,
                                        changes={k: [change.before.get(k), v] for k, v in after.items()})
     return {"new_transaction": str(new.id), "reversal_journal": str(tx.reversal_journal_id)}
@@ -458,6 +475,7 @@ def _apply_investment(change, requester, inv, after) -> dict:
     old_amount = inv.amount_invested
     first = money.first_entry(inv)
     info = money.take_back(inv, requester, f"Corrected: {change.reason}")
+    charge = info["charge"]
     amount = Decimal(after.get("amount", old_amount))
     if "paid_from_id" in after:
         inv.paid_from = FinancialAccount.objects.get(id=after["paid_from_id"]) if after["paid_from_id"] else None
@@ -477,6 +495,7 @@ def _apply_investment(change, requester, inv, after) -> dict:
     qty = first.quantity
     new = money.post_first(inv, requester, amount=amount, date=inv.invested_on, fa=inv.paid_from, note="Corrected",
                            asset=first.asset, quantity=qty)
+    charges.again(charge, new.transaction, requester)
     fin._event(inv.entity, requester, "investment_corrected", f"Investment {inv.reference}: figures corrected", inv)
     people = [a for p in inv.investors.select_related("person") for a in fin.accounts_of(p.person)]
     fin._notify([p for p in people if p.id != requester.id], inv.entity, f"{inv.name}: figures corrected",

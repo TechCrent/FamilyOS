@@ -12,6 +12,8 @@ import { EyeButton } from "./HiddenAmounts";
 import { errorText } from "@/lib/api";
 import { labelFor } from "@/lib/format";
 import { keptWords } from "@/lib/accounts";
+import { providerKind } from "@/lib/charges";
+import { BankCharges } from "./BankCharges";
 import { money, type Account, type Book } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 
@@ -27,6 +29,7 @@ export function FundAccounts({ book: b, base, hidden, onChanged }: { book: Book;
   const [handing, setHanding] = useState<Account | null>(null);
   const [splitting, setSplitting] = useState<Account | null>(null);
   const [renaming, setRenaming] = useState<Account | null>(null);
+  const [charging, setCharging] = useState<Account | null>(null);
   const manages = b.access.manage && !b.access.minor;
   const add = manages ? { label: "Add", onPress: () => setAdding(true) } : undefined;
 
@@ -35,13 +38,16 @@ export function FundAccounts({ book: b, base, hidden, onChanged }: { book: Book;
 
   function actionsFor({ account: a, parent }: { account: Account; parent?: Account }): SheetAction[] {
     const active = a.status === "active";
+    const banks: SheetAction[] = a.may_move && active && (providerKind(a.account_type) || a.provider_id) ? [{ label: "Bank and charges", icon: Banknote, hint: "Which bank or network, and what it charges", onPress: () => setCharging(a) }] : [];
     if (parent) {
       return a.may_move && active ? [
         { label: "Rename it", onPress: () => setRenaming(a) },
+        ...banks,
         { label: "Close this place", icon: X, destructive: true, hint: "Its balance must be zero", onPress: () => run(patch(a, { status: "closed" }), "Closed") },
       ] : [];
     }
     return [
+      ...banks,
       ...(manages && !b.personal && active && a.id !== b.default_account_id ? [{ label: "Make this the default", icon: Star, hint: "Money requests are paid from it",
         onPress: () => run(call(`${base}/roles/`, { method: "PUT", body: JSON.stringify({ default_account_id: a.id }) }), `${a.name} is now the default`) }] : []),
       ...(a.may_move && active && a.account_type === "multi" ? [{ label: "Add a place", icon: Plus, onPress: () => setPlaceIn(a) }] : []),
@@ -100,7 +106,8 @@ export function FundAccounts({ book: b, base, hidden, onChanged }: { book: Book;
 
       <ActionSheet open={Boolean(menu)} title={menu?.account.name || ""} onClose={() => setMenu(null)} actions={menu ? actionsFor(menu) : []} />
       <AddAccountSheet open={adding} base={base} personal={b.personal} currency={b.primary_currency} onClose={() => setAdding(false)} onDone={onChanged} />
-      <AddPlaceSheet account={placeIn} onClose={() => setPlaceIn(null)} onDone={onChanged} />
+      <AddPlaceSheet account={placeIn} base={base} onClose={() => setPlaceIn(null)} onDone={onChanged} />
+      <BankCharges account={charging} base={base} onClose={() => setCharging(null)} onDone={onChanged} />
       <HandOverSheet account={handing} base={base} onClose={() => setHanding(null)} onDone={onChanged} />
       <FormSheet open={Boolean(splitting)} title="Make it a multi-account" submitLabel="Continue"
         intro={splitting ? `What's in ${splitting.name} now becomes its first place.` : undefined}

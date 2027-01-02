@@ -5,6 +5,207 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.91.0] - 2027-01-01
+
+### Added
+
+**To update:** back up, update the server and run its database step, build the console and the family web app, and publish the family app.
+
+- **A death can be recorded when only one other adult is left.** Until now that was impossible, because a second person had to confirm it. The one
+  who reported it can now confirm it after 72 hours, with proof the console has accepted, and only if the person's account wasn't used meanwhile.
+- The person is told at once when this happens, and has an **I'm alive** button that stops a mistaken report.
+- An adult who was suspended, or taken out of the family in the last 30 days, still counts as someone who could confirm it.
+- The console opens the proof under **Members → Review** and accepts it, or says what is wrong.
+
+### Fixed
+
+- A mistaken report about someone who is suspended can be seen and stopped by that person.
+- A family vote about a death that nobody else could vote in is no longer opened. It would have waited for ever.
+
+## [0.90.0] - 2027-01-01
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Deals**: one piece of business with partners, such as buying land together and selling it again. Write down what each one put in, what it cost
+  and what came back. Closing it works out what everyone gets.
+- **Private or family.** A private deal is known only to its owner and the partners they name, not even to the console. The family can see that a
+  family deal exists, but its money only if they are in it or run it.
+- Profit is shared by the money each put in, in equal parts, or by percentages you agree. A loss can be shared another way.
+- Partners from the family confirm the figures, and for a family deal an adult who isn't a partner approves them. Then each share is paid out.
+- Its money goes through a book you choose, and waits for the keeper like all other money. When a partner holds the money,
+  what you put in is kept as an investment.
+- **Finance** shows what is in deals and what is held for partners, apart from your funds.
+- Reminders a week before a deal ends, on the day, and every three days while it stays open.
+- A private deal passes on like a private business or property.
+- Two tutorials, and a guide: [docs/deals.md](docs/deals.md).
+
+## [0.89.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console and the family web app, and publish the family app again. The server doesn't change.
+
+- **History for one account.** Choose a fund, then one of its accounts. An account kept in several places can be chosen as a whole, or one place
+  at a time. It works in the family app, on a fund's own page, and in the console.
+
+## [0.88.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- **Dispute a decision**: one yes or no is enough for a money request, a payment or a claim. Another approver who thinks it was wrong can now
+  dispute it, with a reason, for 30 days.
+- The console keeps the decision or changes it, under **Activity → Disputes**. If the person behind the console is part of it, the family votes.
+- While a dispute is open, an approved payment that hasn't gone out waits. Money already sent stays where it is and is put right by hand.
+- A fund's page in the family app lists what was decided lately and why.
+
+### Changed
+
+- Whoever runs the console is told when they sit out a family vote, and why.
+- A family vote on a dispute can't be called off, and a question asked during it no longer keeps it open past its deadline.
+
+## [0.87.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server. Nothing else changes.
+
+- **Money recorded in a family fund is no longer silent.** Keepers, managers and approvers hear who recorded how much, what for and in which
+  account. Every other member of the fund hears only that something was recorded. Corrected, undone and changed charges are told too.
+- Under-18s always get the general notice. A personal book tells nobody, and neither is anyone in Family Circle told.
+- **Managers hear that something waits for an approver**: a payment, a money request, a claim, a loan or a change to a record. There is nothing
+  for them to do, and the notice says who decides.
+
+### Changed
+
+- Nobody hears twice about the same money, and someone with two accounts hears once.
+
+## [0.86.0] - 2027-01-01
+
+### Added
+
+**To update:** before you update, give every account of a family fund a keeper (**Finance → the fund → Accounts**). Afterwards no money can
+leave an account nobody keeps. Then update the server, build the console and the family web app, and publish the family app again.
+
+- **Any keeper releases an approved claim.** Whoever approves an expense claim no longer picks the account. Every keeper of the fund hears that
+  it's ready, and the first one to release it picks one of their own accounts.
+- A keeper whose own claim was approved by someone else can release it. The record says "paid to themselves".
+- If nobody can release a claim, the fund's managers are told to choose a keeper.
+
+### Changed
+
+- **Claiming an expense asks for the fund first**, then for the kind of expense, each with a search.
+- **Only a keeper takes money out of a family fund.** While nobody keeps an account, no approver, manager or console can spend from it. Undoing
+  a wrong record still works. Personal books are as before.
+- Nobody approves a payment that refunds their own claim.
+- A claim's payment shows the person's name, not their username.
+
+## [0.85.0] - 2027-01-01
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again. Apps that aren't updated keep recording money without charges, as before.
+
+- **Bank and mobile money charges**: a form that sends money out shows what the bank or network takes, and what leaves the account in all.
+  Change it, remove it, or add one. Saving never waits long for it.
+- The charge is its own small cost, joined to its payment: confirmed, undone, disputed and corrected with it. A debt of 100 paid with a
+  charge of 1 is still 100 paid. It can be added to a record later too.
+- **Finance → Banks and mobile money** in the console holds the family's own list and what each one charges, in steps. It starts empty,
+  because banks differ from country to country. An account can have charges of its own.
+- An account can say which bank or network it is with. A new one is added as you save the account.
+
+### Changed
+
+- The category "Bank and service fees" is now "Bank and mobile money charges", unless someone had renamed it.
+- Correcting a record keeps the exchange rate typed on it, unless its date or currency changed.
+
+## [0.84.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- **Send to be recorded**: someone who runs a business or property but has no access to its book sends a sale or a cost. Whoever keeps the
+  account, or manages the book, records it or says why not. Nothing is in the book until they do.
+- In the family app it is under **Finance → New**, or on the business's or property's **Money** page. What you sent and what waits for you are
+  under **Finance → Requests**. The console shows both too.
+- **Set up its book** on a business or property without one: name the account and its kind, and the book is ready. Who keeps the money and who
+  approves payments are under **More options**. Whoever runs a family one may do it, without asking for finance rights first.
+- Three short tutorials: sending money, recording what someone sent, and setting up a book.
+
+## [0.83.0] - 2027-01-01
+
+### Added
+
+**To update:** back up first, update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- Several businesses and properties can **share one book**. Each shows only its own money.
+- **Which place is it for?** on money in, money out, payments, claims and regular payments. Choose one place, or split the amount between
+  several. It can be changed later from the record, and it follows a claim or a regular payment when it is paid.
+- **Who can open this book** on a book's page: let someone look or manage, or take it away again.
+- The console sees and records in the books of family businesses and properties. It never approves payments or keeps an account there, and
+  sees nothing of a private one.
+
+### Changed
+
+- A business or property that kept its money in a family fund shows only what is marked as its own, no longer the whole fund. Rent, repairs
+  and deposits recorded before are marked for their property by the update. Mark other earlier records from their own page.
+- Searches, the money export and lists never give away the name of a private business or property to someone who can't see it.
+
+### Good to know
+
+- The database step that lets places share a book can't simply be undone once two places share one. Back up first.
+
+## [0.82.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- **Who takes over**, under **More** on a private business or property: name people in order, for that one or for everything private. Each
+  person is asked and can say no. They don't learn its name.
+- If its owner dies or leaves the family, it is put on hold. After 72 hours it is offered to the first person named, then to the next.
+  With nobody named, the console and one other adult choose together. A mistake that is corrected gives it back.
+- While its owner is seriously ill, the first person named looks after it day to day, without being able to sell, share or delete it.
+- At 18, a young person takes over the private business, property and money a guardian looked after for them.
+
+## [0.81.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- A business or a property is **private** or **family**, and you choose when you register it. Nobody approves a private one, and nobody else
+  sees it: not the rest of the family, not administrators, not the console. Only its owner and the people they add do. A property that
+  belongs to a business follows that business.
+- Ask to make a private one a family one, to make a family one private, or to delete one. The page says first who will answer and what
+  happens. Deleting a family one needs the console and one other adult. If you are the only adult, it goes ahead after 7 days unless you
+  call it off.
+- **Recently deleted** in Finance brings back a business or a property for 30 days.
+- Shares with proof that the people named confirm, and roles that say who looks after something.
+- The small *i* beside each choice says what it means, with an example.
+- A new guide: [Businesses and properties](docs/businesses-and-properties.md).
+
+### Changed
+
+- A property one person owns is private now. One that was still waiting for approval is approved. Businesses registered earlier ask whoever
+  runs them to choose.
+- In a private book, its owner corrects and deletes alone. Requests about private money that were waiting for someone else are closed, and
+  the owner is told.
+- Pages of a business or property that don't fit in the bar, and actions you seldom need, are under **More**.
+- Registering asks for the name first. The other details are optional.
+- **Operations → Phone apps** says when a version is still waiting for its 32-bit or 64-bit file.
+
+### Security
+
+- Warnings about a name that is already taken, lines in money records and the log no longer give away that someone else's private business or
+  property exists.
+
 ## [0.80.0] - 2027-01-01
 
 ### Added

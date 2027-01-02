@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { askConfirm, askForm } from "@/components/ui/ask";
+import { chargeField, chargeToSend } from "./charges";
 import { ActionMenu, type MenuAction } from "@/components/ui/ActionMenu";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { Button } from "@/components/ui/Button";
@@ -222,9 +223,10 @@ export function FamilyDebtPage() {
         { name: "account", label: "Paid from", type: "select", required: true, defaultValue: accounts[0].id, options: accounts.map((a) => ({ value: a.id, label: a.name })) },
         { name: "amount", label: `How much (${d.currency})`, type: "money", required: true, min: 0, step: 0.01 },
         { name: "date", label: "When", type: "date", required: true, defaultValue: today(), max: today() },
+        chargeField({ account: (v) => text(v, "account"), amount: (v) => text(v, "amount"), currency: d.currency }),
       ],
       onSubmit: async (v) => {
-        await send(`/family-debt/${d.id}/repay/`, "POST", { account_id: text(v, "account"), amount: text(v, "amount"), date: text(v, "date") });
+        await send(`/family-debt/${d.id}/repay/`, "POST", { account_id: text(v, "account"), amount: text(v, "amount"), date: text(v, "date"), ...chargeToSend(v, text(v, "account")) });
         await after("Repayment recorded", d.id);
       },
     });

@@ -15,7 +15,8 @@ M = MaintenanceRequest.Status
 def maintenance_allowed(account, r, acts) -> list[str]:
     prop = r.property
     managers = bool({"maintenance", "owner"} & acts)
-    alone = svc.owner_alone(account, prop)
+    alone = bool(svc.decides_alone(account, prop))
+    full = "owner" in acts or svc.is_caretaker(account, prop)
     mine = r.contractor_account_id == account.id
     out: list[str] = []
     if "maintenance" in acts and r.status in (M.REPORTED, M.AWAITING_APPROVAL, M.REJECTED):
@@ -24,7 +25,7 @@ def maintenance_allowed(account, r, acts) -> list[str]:
         own = reviewing.is_party(account, accounts=[r.reported_by, r.manager])
         contractor = bool(r.contractor_account_id) and reviewing.is_party(account, accounts=[r.contractor_account])
         cost = r.estimated_cost if r.estimated_cost is not None else Decimal(0)
-        if not contractor and (not own or alone) and ("owner" in acts or not svc._needs_owner(r, cost)):
+        if not contractor and (not own or alone) and (full or not svc._needs_owner(r, cost)):
             out += ["approve", "reject"]
     if r.status == M.APPROVED and (managers or mine):
         out.append("start")
@@ -35,7 +36,7 @@ def maintenance_allowed(account, r, acts) -> list[str]:
         completer = UserAccount.objects.filter(username=by).first() if by else None
         own_work = reviewing.is_party(account, accounts=[r.contractor_account, completer])
         over = r.approved_cost is not None and r.actual_cost is not None and r.actual_cost > r.approved_cost * Decimal("1.10")
-        if (not own_work or alone) and ("owner" in acts or not over):
+        if (not own_work or alone) and (full or not over):
             out.append("verify")
     if r.status in (M.COMPLETED, M.VERIFIED) and reviewing.is_party(account, accounts=[r.reported_by]):
         out.append("not_fixed")
@@ -48,7 +49,7 @@ def payment_allowed(account, payment, acts) -> list[str]:
     """Accept or reject a rent payment: someone else than who recorded it, or the owner of a private property alone."""
     if payment.status != RentPayment.Status.RECORDED or payment.finance_transaction_id or not ({"finance", "owner"} & acts):
         return []
-    alone = svc.owner_alone(account, payment.tenancy.property) and payment.recorded_by_id == account.id
+    alone = payment.recorded_by_id == account.id and bool(svc.decides_alone(account, payment.tenancy.property))
     if reviewing.is_party(account, accounts=[payment.recorded_by]) and not alone:
         return []
     return ["accept", "reject"]

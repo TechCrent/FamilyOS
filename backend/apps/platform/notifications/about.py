@@ -54,6 +54,13 @@ def _family_debt(account, o) -> bool:
     return may_see(account, o.entity)
 
 
+def _submission(account, o) -> bool:
+    """Money sent to be recorded: the person who sent it, and whoever could confirm it. Nobody else, and never the book for the sender."""
+    from apps.departments.finance.submissions import _is_sender, may_answer
+
+    return _is_sender(account, o) or may_answer(account, o)
+
+
 def _person_debt(account, o) -> bool:
     """A debt between two people: those two and nobody else."""
     from apps.departments.finance.debts import can_see
@@ -134,7 +141,15 @@ def _asked(*fields: str) -> Callable:
 
 
 # kind: (model, fn(account, record)). Only ever for the person the notice was sent to.
+def _handover(account, h) -> bool:
+    from apps.departments.places.handover import concerns
+
+    return concerns(account, h)
+
+
 RULES: dict[str, tuple[str, Callable]] = {
+    "Handover": ("places.Handover", _handover),
+    "PlaceSuccessor": ("places.PlaceSuccessor", lambda a, o: a.person_id in (o.owner_id, o.person_id)),
     "AssistantBriefing": ("assistant.AssistantBriefing", _is("account_id")),
     "AssistantReminder": ("assistant.AssistantReminder", _is("account_id")),
     "AssistantJob": ("assistant.AssistantJob", _is("account_id")),
@@ -164,6 +179,8 @@ RULES: dict[str, tuple[str, Callable]] = {
     **{name: (f"finance.{name}", _money) for name in (
         "ContributionDue", "ContributionPlan", "DuePaymentNotice", "ExpenseClaim", "FinancialAccessGrant", "Loan", "PaymentDue",
         "PaymentRequest", "RegularPayment", "RepaymentReport", "Transaction")},
+    "MoneySubmission": ("finance.MoneySubmission", _submission),
+    "DecisionDispute": ("finance.DecisionDispute", _console),  # everyone else hears about the payment or claim itself
     "FamilyDebt": ("finance.Loan", _family_debt),  # a notice kind of its own: a family debt has its own page, a lent loan doesn't
     "PersonDebt": ("finance.PersonDebt", _person_debt),
     **{name: (f"properties.{name}", _property) for name in ("InsurancePolicy", "MaintenanceRequest")},

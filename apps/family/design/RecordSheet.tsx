@@ -11,8 +11,10 @@ import { useTheme } from "./theme";
 import { Body, ErrorNote, Facts, Meta, PrimaryButton, SecondaryButton, Sheet, Skeleton, moneyColor } from "./ui";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDateTime, labelFor } from "@/lib/format";
-import { maskFigures, signedMoney, txTone, type Tx } from "@/lib/finance";
+import { maskFigures, money, signedMoney, txTone, type Tx } from "@/lib/finance";
 import { useSession } from "@/lib/session";
+import { RecordPlaces } from "./MarksPicker";
+import { RecordCharge } from "./RecordCharge";
 
 /** What can be corrected from here; loans and investments are corrected from their own pages. */
 const CORRECTABLE = ["income", "expense", "transfer", "contribution", "opening_balance"];
@@ -41,10 +43,12 @@ export function History({ steps }: { steps: HistoryStep[] }) {
   );
 }
 
-export function RecordSheet({ tx, base, onClose, onAct }: {
+export function RecordSheet({ tx, base, onClose, onAct, onChanged }: {
   tx: Tx | null;
   base: string;
   onClose: () => void;
+  /** Something about the record changed (its charge): the list behind it reloads. */
+  onChanged?: () => void;
   /** Expected money: open its actions (it arrived, change it, cancel it). */
   onAct?: (tx: Tx) => void;
 }) {
@@ -86,16 +90,20 @@ export function RecordSheet({ tx, base, onClose, onAct }: {
           ["Account", tx.account],
           ["Category", tx.category],
           [tx.direction === "in" ? "From" : "To", tx.counterparty],
+          ["Charge", tx.charge ? eye.mask(money(tx.charge.amount, tx.currency)) : null],
+          ["Charge on", tx.charge_of ? tx.charge_of.reference : null],
           ["Reference", tx.reference],
           ["Why", tx.status_reason || null],
         ]}
       />
+      {!tx.charge_of ? <RecordCharge tx={tx} base={base} onChanged={() => { onChanged?.(); onClose(); }} /> : null}
+      {(tx.kind === "income" || tx.kind === "expense") && !tx.charge_of ? <RecordPlaces base={base} txId={tx.id} total={tx.amount} currency={tx.currency} direction={tx.direction} showAmounts={tx.amount !== null && eye.shown} /> : null}
       {canAct ? (
         <View style={{ marginTop: 14 }}>
           <PrimaryButton label={waiting ? "Confirm or cancel it" : "Update this expected money"} onPress={() => onAct?.(tx)} />
         </View>
       ) : null}
-      {tx.status === "settled" && tx.amount !== null && CORRECTABLE.includes(tx.kind) ? (
+      {tx.status === "settled" && tx.amount !== null && !tx.charge_of && CORRECTABLE.includes(tx.kind) ? (
         <View style={{ marginTop: 10 }}>
           <SecondaryButton label="Correct the figures" onPress={() => setCorrecting(true)} />
           <ChangeAsk open={correcting} kind="correct" targetType={tx.kind === "opening_balance" ? "opening_balance" : "transaction"} targetId={tx.id} name={tx.description || tx.kind_label}

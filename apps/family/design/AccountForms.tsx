@@ -9,9 +9,24 @@ import { errorText } from "@/lib/api";
 import { ACCOUNT_KINDS, PLACE_KINDS, countCheck, draftBody, draftProblem, placeBody, type AccountDraft, type PlaceDraft } from "@/lib/accounts";
 import { CURRENCIES, withCurrent } from "@/lib/choices";
 import { isAmount, money, type Account, type Handover, type Who } from "@/lib/finance";
+import { NEW_PROVIDER, providerFields, providerKind } from "@/lib/charges";
+import { ProviderPick, useProviders, type ProviderChoice } from "./ProviderPick";
+import type { Provider } from "@/lib/charges";
 import { useSession } from "@/lib/session";
 
 const PLACE: PlaceDraft = { type: "cash", name: "", opening: "" };
+/** The book's id, from `/finance/entities/<id>`. */
+const entityOf = (base: string): string | null => base.split("/").filter(Boolean).pop() || null;
+
+/** A change of kind drops the bank or network chosen for the old one (the typed name of an "Other" place stays). */
+function kindChange<T extends { type: string; institution?: string; provider?: string }>(x: T, type: string): T {
+  const had = providerKind(x.type) !== null;
+  return { ...x, type, provider: "", institution: had || providerKind(type) !== null ? "" : x.institution };
+}
+
+/** What is sent for each place, with its bank or network. */
+const placesWith = (drafts: PlaceDraft[], rows: Record<string, unknown>[]) =>
+  drafts.map((p, i) => ({ ...rows[i], ...(providerKind(p.type) ? providerFields(p.provider || "", p.institution || "") : {}) }));
 
 /** Who can keep money: the family's adults. Loaded when a sheet that needs them opens. */
 function useCandidates(base: string, wanted: boolean) {
@@ -52,12 +67,14 @@ function useSaving(open: boolean, onClose: () => void, onDone: () => void) {
   return { busy, error, setError, save };
 }
 
-function PlaceFields({ value, currency, onChange }: { value: PlaceDraft; currency: string; onChange: (p: PlaceDraft) => void }) {
+function PlaceFields({ value, currency, providers, onChange }: { value: PlaceDraft; currency: string; providers: Provider[]; onChange: (p: PlaceDraft) => void }) {
+  const pk = providerKind(value.type);
   return (
     <>
       <Meta style={{ marginBottom: 2 }}>Kind</Meta>
-      <Chips label="Kind of place" value={value.type} onChange={(type) => onChange({ ...value, type })} options={PLACE_KINDS} />
+      <Chips label="Kind of place" value={value.type} onChange={(type) => onChange(kindChange(value, type))} options={PLACE_KINDS} />
       <View style={{ height: 12 }} />
+      {pk ? <ProviderPick kind={pk} providers={providers} value={{ id: value.provider || "", name: value.institution || "" }} onChange={(c: ProviderChoice) => onChange({ ...value, provider: c.id, institution: c.name })} /> : null}
       <TextField label={value.type === "other" ? "Where it's kept" : "Name (optional)"} value={value.name} onChangeText={(name) => onChange({ ...value, name })}
         placeholder={value.type === "other" ? "e.g. the app's name" : undefined} />
       <MoneyField label={`Money in it today (${currency}, optional)`} value={value.opening} onChangeText={(opening) => onChange({ ...value, opening })} placeholder="0.00" />
@@ -72,6 +89,10 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
   const [d, setD] = useState<AccountDraft>({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", how: "app", heldBy: "", recorders: [], places: [PLACE] });
   const { people, holders, error: peopleError } = useCandidates(base, open && !personal);
   const { busy, error, setError, save } = useSaving(open, onClose, onDone);
+  const entityId = entityOf(base);
+  const pk = providerKind(d.type);
+  const needsList = pk !== null || (d.type === "multi" && d.places.some((p) => providerKind(p.type) !== null));
+  const { providers } = useProviders(entityId, open && needsList);
   useEffect(() => {
     if (open) setD({ name: "", type: "bank", currency, institution: "", opening: "", keeper: "", how: "app", heldBy: "", recorders: [], places: [PLACE] });
   }, [open, currency]);
@@ -108,7 +129,7 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
         </>
       ) : null}
       <Meta style={{ marginBottom: 2 }}>Kind</Meta>
-      <Chips label="Kind" value={d.type} onChange={(type) => set({ type })} options={ACCOUNT_KINDS} />
+      <Chips label="Kind" value={d.type} onChange={(type) => setD((x) => kindChange(x, type))} options={ACCOUNT_KINDS} />
       {multi ? <Meta style={{ marginTop: 6 }}>For money kept in more than one place.</Meta> : null}
       <View style={{ height: 12 }} />
       <Meta style={{ marginBottom: 6 }}>Currency</Meta>
@@ -119,7 +140,7 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
           {d.places.map((p, i) => (
             <Card key={i} style={{ marginBottom: 12 }}>
               <View style={{ padding: 14 }}>
-                <PlaceFields value={p} currency={d.currency} onChange={(next) => set({ places: d.places.map((x, at) => (at === i ? next : x)) })} />
+                <PlaceFields value={p} currency={d.currency} providers={providers} onChange={(next) => set({ places: d.places.map((x, at) => (at === i ? next : x)) })} />
                 {d.places.length > 1 ? <SecondaryButton label="Remove this place" onPress={() => set({ places: d.places.filter((_, at) => at !== i) })} /> : null}
               </View>
             </Card>
@@ -129,8 +150,12 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
         </>
       ) : (
         <>
-          <TextField label={d.type === "other" ? "Where it's kept" : "Bank or provider (optional)"} value={d.institution} onChangeText={(institution) => set({ institution })}
-            placeholder={d.type === "other" ? "e.g. the app's name" : undefined} />
+          {pk ? (
+            <ProviderPick kind={pk} providers={providers} value={{ id: d.provider || "", name: d.institution }} onChange={(c) => set({ provider: c.id, institution: c.name })} />
+          ) : (
+            <TextField label={d.type === "other" ? "Where it's kept" : "Bank or provider (optional)"} value={d.institution} onChangeText={(institution) => set({ institution })}
+              placeholder={d.type === "other" ? "e.g. the app's name" : undefined} />
+          )}
           <MoneyField label="Money in it today (optional)" value={d.opening} onChangeText={(opening) => set({ opening })} placeholder="0.00" />
         </>
       )}
@@ -138,28 +163,38 @@ export function AddAccountSheet({ open, base, personal, currency, onClose, onDon
       <PrimaryButton label="Add the account" busy={busy} onPress={() => {
         const problem = draftProblem(d, personal, isAmount);
         if (problem) return setError(problem);
-        void save(() => call(`${base}/accounts/`, { method: "POST", body: JSON.stringify(draftBody(d, currency)) }), "Account added");
+        void save(async () => {
+          const body = draftBody(d, currency);
+          if (d.type === "multi") body.places = placesWith(d.places, body.places as Record<string, unknown>[]);
+          else if (pk) Object.assign(body, providerFields(d.provider || "", d.institution));
+          await call(`${base}/accounts/`, { method: "POST", body: JSON.stringify(body) });
+        }, "Account added");
       }} />
     </Sheet>
   );
 }
 
-export function AddPlaceSheet({ account, onClose, onDone }: { account: Account | null; onClose: () => void; onDone: () => void }) {
+export function AddPlaceSheet({ account, base, onClose, onDone }: { account: Account | null; /** The book, `/finance/entities/<id>`, for the banks added in it. */ base?: string; onClose: () => void; onDone: () => void }) {
   const { call } = useSession();
   const [p, setP] = useState(PLACE);
   const { busy, error, setError, save } = useSaving(Boolean(account), onClose, onDone);
+  const entityId = base ? entityOf(base) : null;
+  const { providers } = useProviders(entityId, Boolean(account) && providerKind(p.type) !== null);
   useEffect(() => {
     if (account) setP(PLACE);
   }, [account]);
   return (
     <Sheet open={Boolean(account)} title={`Add a place to ${account?.name || ""}`} onClose={onClose}>
-      <PlaceFields value={p} currency={account?.currency || ""} onChange={setP} />
+      <PlaceFields value={p} currency={account?.currency || ""} providers={providers} onChange={setP} />
       {error ? <Body tone="danger" style={{ marginBottom: 12 }}>{error}</Body> : null}
       <PrimaryButton label="Add the place" busy={busy} onPress={() => {
         if (!account) return;
         if (p.type === "other" && !p.name.trim()) return setError("Name where the money is kept.");
         if (p.opening.trim() && Number(p.opening) !== 0 && !isAmount(p.opening)) return setError("Write the amount, e.g. 120 or 120.50.");
-        void save(() => call(`/finance/accounts/${account.id}/places/`, { method: "POST", body: JSON.stringify(placeBody(p)) }), "Place added");
+        void save(async () => {
+          const [row] = placesWith([p], [placeBody(p)]);
+          await call(`/finance/accounts/${account.id}/places/`, { method: "POST", body: JSON.stringify(row) });
+        }, "Place added");
       }} />
     </Sheet>
   );

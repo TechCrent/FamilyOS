@@ -7,6 +7,9 @@
  */
 import { useEffect, useState } from "react";
 import { DocumentsSheet } from "./DocumentsSheet";
+import { ChargeLine, useCharge } from "./ChargeLine";
+import { useDispute } from "./Disputes";
+import { openLabel, outcome, type DecisionDispute } from "@/lib/disputes";
 import { View } from "react-native";
 import { HandCoins } from "lucide-react-native";
 import { ActionSheet, Body as BodyText, Chips, ErrorNote, Meta, PrimaryButton, Row, Rows, Sheet, TextField, ToggleRow, useToast, type SheetAction } from "./ui";
@@ -50,6 +53,8 @@ export type MoneyRequest = {
   concern: string;
   decisions: { by: string | null; decision: string; reason: string; at: string }[];
   actions: Record<"approve" | "reject" | "release" | "decline" | "change_account" | "cancel" | "acknowledge" | "concern", boolean>;
+  /** What was decided, and a dispute over it. Older servers don't send it. */
+  dispute?: DecisionDispute | null;
 };
 
 type Tone = "success" | "warning" | "danger" | "neutral" | "info";
@@ -60,6 +65,8 @@ const TONE: Record<string, Tone> = {
 
 function statusOf(r: MoneyRequest) {
   if (r.waiting_acknowledgement) return { label: "Released, waiting for approval", tone: "warning" as Tone };
+  const disputed = openLabel(r.dispute);
+  if (disputed) return disputed;
   return { label: r.status_label, tone: TONE[r.status] || ("neutral" as Tone) };
 }
 
@@ -78,7 +85,7 @@ function metaOf(r: MoneyRequest, showFund: boolean) {
     r.needed_by ? `needed by ${formatDate(r.needed_by)}` : null,
     r.from_account ? `from ${r.from_account.name}` : null,
     r.self_requested ? "self-requested" : null,
-    r.reason ? r.reason : null,
+    ...(r.dispute ? outcome(r.dispute) : [r.reason || null]),
     r.concern ? `Concern: ${r.concern}` : null,
   ];
   return bits.filter(Boolean).join(" · ");
@@ -93,6 +100,7 @@ export function RequestList({ rows, showFund, onChanged }: { rows: MoneyRequest[
   const [releasing, setReleasing] = useState<MoneyRequest | null>(null);
   const [moving, setMoving] = useState<{ r: MoneyRequest; accounts: { id: string; name: string; currency: string }[] } | null>(null);
   const [docsOf, setDocsOf] = useState<MoneyRequest | null>(null);
+  const dispute = useDispute(onChanged);
 
   async function act(r: MoneyRequest, body: Record<string, unknown>, done: string) {
     await call(`/finance/requests/${r.id}/`, { method: "POST", body: JSON.stringify(body) });
@@ -111,6 +119,7 @@ export function RequestList({ rows, showFund, onChanged }: { rows: MoneyRequest[
     if (a.acknowledge) out.push({ label: "Acknowledge the release", hint: "It was released before approval.", onPress: () => void act(r, { action: "acknowledge" }, "Acknowledged").catch((e) => toast(errorText(e))) });
     if (a.concern) out.push({ label: "Raise a concern", destructive: true, onPress: () => setReasonFor({ r, action: "concern", title: "Raise a concern", prompt: "What's the concern? It goes to the family log.", submit: "Raise it", done: "Concern raised", destructive: true }) });
     if (a.cancel) out.push({ label: "Cancel my request", destructive: true, onPress: () => setReasonFor({ r, action: "cancel", title: "Cancel the request", prompt: "Why are you cancelling it?", submit: "Cancel it", done: "Cancelled", destructive: true }) });
+    out.push(...dispute.actions({ type: "payment", id: r.id, dispute: r.dispute }));
     // Invoices, quotes, receipts.
     out.push({ label: "Documents", hint: "Invoices, quotes and receipts", onPress: () => setDocsOf(r) });
     return out;
@@ -144,7 +153,8 @@ export function RequestList({ rows, showFund, onChanged }: { rows: MoneyRequest[
           );
         })}
       </Rows>
-      <ActionSheet open={Boolean(menu)} title={menu ? `${menu.amount === null ? "" : `${money(menu.amount, menu.currency)}: `}${menu.description}` : ""} onClose={() => setMenu(null)} actions={menu ? actionsFor(menu) : []} />
+      <ActionSheet open={Boolean(menu)} title={menu ? `${menu.amount === null ? "" : `${money(menu.amount, menu.currency)}: `}${menu.description}` : ""} note={outcome(menu?.dispute)} onClose={() => setMenu(null)} actions={menu ? actionsFor(menu) : []} />
+      {dispute.sheet}
       <DocumentsSheet record={docsOf ? { type: "PaymentRequest", id: docsOf.id, title: docsOf.description } : null} onClose={() => setDocsOf(null)} />
       <ReasonSheet
         open={Boolean(reasonFor)}
@@ -174,10 +184,14 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
   const [inside, setInside] = useState<Account[]>([]);
   const [place, setPlace] = useState("");
   const [noPlace, setNoPlace] = useState(false);
+  // Each request starts clean: nothing is kept from the last one opened.
   useEffect(() => {
     setNoPlace(false);
     setInside([]);
     setPlace("");
+    setDate(toDateParam(new Date()));
+    setRef("");
+    setError(null);
     if (!request) return;
     let still = true;
     call<{ accounts: Account[] }>(`/finance/entities/${request.entity_id}/`).then((b) => {
@@ -191,6 +205,9 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
       still = false;
     };
   }, [call, request]);
+  const fromId = request?.from_account?.id || "";
+  const payFrom = place || (inside.length ? "" : fromId);
+  const charge = useCharge({ accountId: payFrom, amount: request?.amount || "", currency: request?.currency, open: Boolean(request), itemKey: request?.id });
   if (!request) return null;
   return (
     <Sheet open title="Release the money" onClose={onClose}>
@@ -207,6 +224,7 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
         </>
       ) : null}
       <DateField label="Date released" value={date} onChange={setDate} max={toDateParam(new Date())} error={error} />
+      <ChargeLine c={charge} />
       <TextField label="Reference (optional)" value={ref} onChangeText={setRef} placeholder="e.g. transaction ID" />
       <PrimaryButton
         label="Release"
@@ -217,7 +235,8 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
           setBusy(true);
           setError(null);
           try {
-            await call(`/finance/requests/${request.id}/`, { method: "POST", body: JSON.stringify({ action: "release", date: date.trim(), reference: ref.trim(), account_id: place || undefined }) });
+            const fee = await charge.ready();
+            await call(`/finance/requests/${request.id}/`, { method: "POST", body: JSON.stringify({ action: "release", date: date.trim(), reference: ref.trim(), account_id: place || (fee.charge ? fromId : undefined), ...fee }) });
             toast("Released");
             onClose();
             onDone();
@@ -239,6 +258,12 @@ function MoveSheet({ value, onClose, onDone }: { value: { r: MoneyRequest; accou
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Each request starts clean: nothing is kept from the last one opened.
+  useEffect(() => {
+    setTo("");
+    setWhy("");
+    setError(null);
+  }, [value?.r.id]);
   if (!value) return null;
   return (
     <Sheet open title="Pay it from another account" onClose={onClose}>

@@ -15,7 +15,7 @@ import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { movable, places, waitsFor } from "@/lib/accounts";
-import { accessWords, isAmount, money, paymentActions, paymentNeedsYou, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
+import { accessWords, isAmount, money, paymentActions, paymentNeedsYou, paymentStage, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { AskForMoney, RequestList, type MoneyRequest } from "@/design/MoneyRequests";
@@ -37,7 +37,14 @@ import { BookReports } from "@/design/BookReports";
 import { WhoCanSee } from "@/design/WhoCanSee";
 import { useRecordNav } from "@/lib/navigation";
 import { useDetailParams } from "@/design/Split";
+import { MarksField, useMarks } from "@/design/MarksPicker";
+import { BookAccess } from "@/design/BookAccess";
+import { NO_MARKS, marksProblem, withMarks } from "@/lib/marks";
 import { useRefocus } from "@/lib/useRefocus";
+import { ChargeLine, useCharge } from "@/design/ChargeLine";
+import { SettleSheet } from "@/design/SettlePayment";
+import { useDispute } from "@/design/Disputes";
+import { decidedLately, disputeLine, openLabel, outcome } from "@/lib/disputes";
 
 const ALL_PAGES = ["overview", "waiting", "requests", "lending", "history", "reports"] as const;
 /** An "I've paid", waiting for the keeper of the account it went to (finance plan, Part C). */
@@ -52,7 +59,7 @@ type Page = (typeof ALL_PAGES)[number];
 export default function BookScreen() {
   const { id } = useDetailParams<{ id: string }>();
   // Opened from a business or property's Money section: start recording money in or out at once.
-  const { record: wanted } = useLocalSearchParams<{ record?: string }>();
+  const { record: wanted, place: wantedPlace } = useLocalSearchParams<{ record?: string; place?: string }>();
   const startRef = useRef<((as: "expense" | "income") => void) | null>(null);
   const started = useRef(false);
   const nav = useRecordNav("FinancialEntity", id);
@@ -109,6 +116,8 @@ export default function BookScreen() {
   }, [load]);
   useRefocus(() => void load());
 
+  const dispute = useDispute(() => void load());
+
   // Record money in or out.
   const [recording, setRecording] = useState(false);
   const [kind, setKind] = useState<"expense" | "income" | "transfer">("expense");
@@ -122,12 +131,17 @@ export default function BookScreen() {
   const [what, setWhat] = useState("");
   const [who, setWho] = useState("");
   const [state, setState] = useState<"settled" | "expected">("settled");
+  // Which place it is for: asked only when the server lists places, and the place it came from is chosen already.
+  const marks = useMarks(id ? `/finance/entities/${id}` : null, recording && kind !== "transfer", typeof wantedPlace === "string" ? wantedPlace : null);
+  // The bank or mobile money charge on money that leaves an account (not on money in).
+  const charge = useCharge({ accountId, toAccountId: kind === "transfer" ? toAccountId : undefined, amount, open: recording && kind !== "income" });
+  const [settling, setSettling] = useState<Payment | null>(null);
   const [expectedTx, setExpectedTx] = useState<Tx | null>(null);
   const [openTx, setOpenTx] = useState<Tx | null>(null);
   const hidden = useHiddenAmounts();
   // The fund's investments, for people who may see the fund.
   // Whether a business or property keeps its money here (only its name if this person may see it).
-  const belongs = useApi<{ linked: boolean; kind?: "business" | "property"; id?: string; name?: string }>(`/finance/area-money/book/${id}/`);
+  const belongs = useApi<{ linked: boolean; kind?: "business" | "property"; id?: string; name?: string; places?: { kind: "business" | "property"; id: string; name: string }[] }>(`/finance/area-money/book/${id}/`);
   const investments = useApi<InvestmentRow[]>(`/finance/entities/${id}/investments/?status=active`);
   const [oPeriod, setOPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const [oAccounts, setOAccounts] = useState<string[]>([]);
@@ -176,13 +190,13 @@ export default function BookScreen() {
   const cats = b.categories.filter((c) => c.kind === (kind === "income" ? "income" : "expense"));
   const waitingPayments = payments.filter((p) => paymentNeedsYou(p, b.access));
   const otherPayments = payments.filter((p) => !paymentNeedsYou(p, b.access) && ["pending_approval", "approved", "initiated"].includes(p.status));
+  // Already decided, by one approver: the others see the outcome, and can dispute it.
+  const decidedPayments = payments.filter((p) => !["pending_approval", "approved", "initiated"].includes(p.status) && decidedLately(p.dispute));
+  const decidedClaims = claims.filter((c) => !["submitted", "disputed"].includes(c.status) && decidedLately(c.dispute));
+  const decided = [...decidedPayments.map((p) => ({ id: p.id, payment: p, claim: null })), ...decidedClaims.map((c) => ({ id: c.id, payment: null, claim: c }))];
   // Nobody decides their own claim (the server refuses too), so yours are left out here.
-  const claimsToDecide = b.access.approve ? claims.filter((c) => c.status === "submitted" && c.claimant !== session?.username) : [];
-  // A claim is paid from an account someone else keeps: whoever approves it never pays it too.
-  const canPay = spots.filter((a) => !a.is_mine);
+  const claimsToDecide = b.access.approve ? claims.filter((c) => ["submitted", "disputed"].includes(c.status) && c.claimant !== session?.username) : [];
   const defaultSpot = spots.find((a) => a.id === b.default_account_id || a.parent_id === b.default_account_id);
-  const payFrom = (canPay.find((a) => a.id === defaultSpot?.id) || canPay[0])?.id || "";
-  const payFromName = spots.find((a) => a.id === payFrom)?.name;
 
   function startRecord(as: "expense" | "income" | "transfer" = "expense") {
     setKind(as);
@@ -215,17 +229,21 @@ export default function BookScreen() {
     if (!isAmount(amount)) return setFormError("Write the amount, e.g. 120 or 120.50.");
     if (!ISO_DATE.test(date)) return setFormError("Write the date as day/month/year.");
     if (!what.trim()) return setFormError("Say what it was for.");
+    const markProblem = moving ? null : marksProblem(marks.pick, amount);
+    if (markProblem) return setFormError(markProblem);
     setBusy(true);
     setFormError(null);
     try {
+      const fee = kind === "income" ? {} : await charge.ready();
       // Same payload as the console's "Record money in or out".
       await call(`${base}/transactions/`, {
         method: "POST",
-        body: JSON.stringify({
+        body: JSON.stringify(withMarks({
           kind, account_id: accountId, to_account_id: moving ? toAccountId : "", category_id: moving ? "" : categoryId, amount: amount.trim(),
           to_amount: moving && from && to && from.currency !== to.currency ? toAmount.trim() : "", date: date.trim(),
           description: what.trim(), counterparty: moving ? "" : who.trim(), status: moving ? "settled" : state, exchange_rate: "", allow_duplicate: allowDuplicate,
-        }),
+          ...fee,
+        }, moving ? NO_MARKS : marks.pick)),
       });
       setRecording(false);
       setDuplicate(null);
@@ -337,7 +355,15 @@ export default function BookScreen() {
             </Card>
           ) : null}
           <View style={{ marginTop: 12 }}><WhoCanSee type="FinancialEntity" id={b.id} /></View>
-          {belongs.data?.linked ? (
+          {belongs.data?.linked && (belongs.data.places?.length || 0) > 1 ? (
+            <View style={{ marginTop: 12 }}>
+              <Rows>
+                {belongs.data.places!.map((p) => (
+                  <Row key={`${p.kind}:${p.id}`} icon={Wallet} title={`Money of a ${p.kind}`} meta={p.name} onPress={() => router.push({ pathname: p.kind === "business" ? "/business/[id]" : "/property/[id]", params: { id: p.id } })} />
+                ))}
+              </Rows>
+            </View>
+          ) : belongs.data?.linked ? (
             <View style={{ marginTop: 12 }}>
               <Rows>
                 <Row icon={Wallet} title={`Money of a ${belongs.data.kind}`} meta={belongs.data.name || "Its details are not shown to you."}
@@ -447,7 +473,7 @@ export default function BookScreen() {
         <>
           <Handovers rows={handovers} onChanged={() => void load()} />
           <MoneyToConfirm rows={toConfirm} onChanged={() => void load()} />
-          {!waitingCount && !handovers.length && !otherPayments.length && !requests.length ? <View style={{ marginTop: 16 }}><Empty icon={Inbox}>Nothing is waiting for you.</Empty></View> : null}
+          {!waitingCount && !handovers.length && !otherPayments.length && !decided.length && !requests.length ? <View style={{ marginTop: 16 }}><Empty icon={Inbox}>Nothing is waiting for you.</Empty></View> : null}
 
           {notices.length ? (
             <>
@@ -481,7 +507,7 @@ export default function BookScreen() {
                         icon={ArrowUpRight}
                         title={`${money(p.amount, p.currency)} to ${p.payee}`}
                         meta={`${p.description} · prepared by ${nameOf(p.prepared_by)} · ${p.approvals.filter((x) => x.decision === "approved").length} of ${p.required_approvals} approvals`}
-                        status={{ label: paymentActions(p, b.access).approve ? "Needs your decision" : p.status === "initiated" ? "Sent, confirm it arrived" : "Ready to send", tone: "warning" }}
+                        status={{ label: paymentActions(p, b.access).approve ? "Needs your decision" : paymentStage(p), tone: "warning" }}
                         onPress={() => setPaymentMenu(p)}
                       />
                     ))}
@@ -503,7 +529,7 @@ export default function BookScreen() {
                         icon={Receipt}
                         title={`${money(c.amount, c.currency)}: ${c.description}`}
                         meta={`${nameOf(c.claimant)} · ${c.category} · spent ${formatDate(c.spent_on)}`}
-                        status={{ label: "Submitted", tone: "warning" }}
+                        status={{ label: labelFor(c.status), tone: "warning" }}
                         onPress={() => setClaimMenu(c)}
                       />
                     ))}
@@ -527,9 +553,28 @@ export default function BookScreen() {
                 {(rows) => (
                   <Rows>
                     {rows.map((p) => (
-                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={`${p.description} · ${p.reference}`} status={{ label: labelFor(p.status), tone: statusTone(p.status) }}
-                        onPress={paymentActions(p, b.access).cancel ? () => setPaymentMenu(p) : undefined} />
+                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={[p.description, p.reference, disputeLine(p.dispute)].filter(Boolean).join(" · ")} status={openLabel(p.dispute) || (p.waits_for_keeper ? { label: paymentStage(p), tone: "warning" } : null) || { label: labelFor(p.status), tone: statusTone(p.status) }}
+                        onPress={paymentActions(p, b.access).cancel || p.dispute?.can || p.dispute?.current ? () => setPaymentMenu(p) : undefined} />
                     ))}
+                  </Rows>
+                )}
+              </LocalPages>
+            </>
+          ) : null}
+
+          {decided.length ? (
+            <>
+              <SectionHead title="Decided lately" aside={decided.length} />
+              <LocalPages keepScroll rows={decided}>
+                {(rows) => (
+                  <Rows>
+                    {rows.map(({ id: key, payment: p, claim: c }) => p ? (
+                      <Row key={key} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={[p.description, ...outcome(p.dispute)].join(" · ")}
+                        status={openLabel(p.dispute) || { label: labelFor(p.status), tone: statusTone(p.status) }} onPress={() => setPaymentMenu(p)} />
+                    ) : c ? (
+                      <Row key={key} icon={Receipt} title={`${money(c.amount, c.currency)}: ${c.description}`} meta={[nameOf(c.claimant), ...outcome(c.dispute)].join(" · ")}
+                        status={openLabel(c.dispute) || { label: labelFor(c.status), tone: statusTone(c.status) }} onPress={() => setClaimMenu(c)} />
+                    ) : null)}
                   </Rows>
                 )}
               </LocalPages>
@@ -559,6 +604,7 @@ export default function BookScreen() {
         <>
           <ChangeList book={b.id} onChanged={() => void load()} />
           <ChangeList book={b.id} deleted onChanged={() => void load()} />
+          {b.access.manage && !b.access.minor ? <BookAccess bookId={b.id} /> : null}
           {b.access.manage && !b.access.minor ? (
             <View style={{ marginTop: 18, gap: 10 }}>
               <SectionHead title="Remove" />
@@ -584,7 +630,7 @@ export default function BookScreen() {
         }} />
       <ChangeAsk open={removing !== null} kind="delete" targetType={removing?.type || "book"} targetId={removing?.id || ""} name={removing?.name || ""}
         onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void load(); }} />
-      <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
+      <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onChanged={() => void load()} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
       <ExpectedActions tx={expectedTx} base={base} accounts={b.accounts} onClose={() => setExpectedTx(null)} onDone={() => { setExpectedTx(null); void load(); }} />
 
       <ActionSheet
@@ -627,6 +673,8 @@ export default function BookScreen() {
         <DateField label="Date" value={date} onChange={setDate} max={state === "settled" ? toDateParam(new Date()) : undefined} />
         <TextField label={kind === "transfer" ? "Why it moved" : "What for?"} value={what} onChangeText={setWhat} />
         {kind !== "transfer" ? <TextField label={kind === "income" ? "From whom (optional)" : "Paid to (optional)"} value={who} onChangeText={setWho} /> : null}
+        {kind !== "transfer" ? <MarksField places={marks.places} pick={marks.pick} onChange={marks.setPick} total={amount} currency={spots.find((a) => a.id === accountId)?.currency || b.primary_currency} /> : null}
+        {kind !== "income" ? <ChargeLine c={charge} /> : null}
         {kind === "income" ? (
           <>
             <Segmented label="Has it arrived" value={state} onChange={setState} options={[{ id: "settled", label: "It arrived" }, { id: "expected", label: "Expected" }]} />
@@ -677,6 +725,7 @@ export default function BookScreen() {
       <ActionSheet
         open={Boolean(paymentMenu)}
         title={paymentMenu ? `${money(paymentMenu.amount, paymentMenu.currency)} to ${paymentMenu.payee}` : ""}
+        note={outcome(paymentMenu?.dispute)}
         onClose={() => setPaymentMenu(null)}
         actions={paymentMenu ? (() => {
           const pm = paymentMenu;
@@ -687,14 +736,13 @@ export default function BookScreen() {
               setConfirmStep({ title: `Approve ${money(pm.amount, pm.currency)} to ${pm.payee}?`, label: "Approve", hint: "The account's keeper sends it after approval.",
                 run: () => go("approve", "Payment approved") });
             } }] : []),
-            ...(can.send ? [{ label: "Mark as sent", hint: "Sent isn't paid yet.", onPress: () => go("initiate", "Marked as sent") }] : []),
-            ...(can.paid ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => {
-              setConfirmStep({ title: `${money(pm.amount, pm.currency)} to ${pm.payee} has been paid?`, label: "Paid", hint: "It is taken out of the account's money now.",
-                run: () => go("settle", "Payment recorded") });
-            } }] : []),
+            ...(can.paid && pm.waits_for_keeper ? [{ label: "Release it", hint: pm.to_you ? "This one is yours. It's recorded as paid to yourself." : "The money leaves your account now.", onPress: () => setSettling(pm) }] : []),
+            ...(can.send && !pm.waits_for_keeper ? [{ label: "Mark as sent", hint: "Sent isn't paid yet.", onPress: () => go("initiate", "Marked as sent") }] : []),
+            ...(can.paid && !pm.waits_for_keeper ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => setSettling(pm) }] : []),
             ...(can.failed ? [{ label: "It failed", destructive: true, onPress: () => setRejecting({ pay: pm, action: "fail" }) }] : []),
             ...(can.reject ? [{ label: "Reject", destructive: true, onPress: () => setRejecting({ pay: pm, action: "reject" }) }] : []),
             ...(can.cancel ? [{ label: "Cancel this payment", destructive: true, onPress: () => setRejecting({ pay: pm, action: "cancel" }) }] : []),
+            ...dispute.actions({ type: "payment", id: pm.id, dispute: pm.dispute }),
           ];
         })() : []}
       />
@@ -716,12 +764,13 @@ export default function BookScreen() {
       <ActionSheet
         open={Boolean(claimMenu)}
         title={claimMenu ? `${money(claimMenu.amount, claimMenu.currency)}: ${claimMenu.description}` : ""}
+        note={outcome(claimMenu?.dispute)}
         onClose={() => setClaimMenu(null)}
-        actions={claimMenu ? [
-          { label: "Approve the claim", hint: payFromName ? `Paid from ${payFromName}` : undefined, onPress: () => {
+        actions={claimMenu && !["submitted", "disputed"].includes(claimMenu.status) ? dispute.actions({ type: "claim", id: claimMenu.id, dispute: claimMenu.dispute }) : claimMenu ? [
+          { label: "Approve the claim", hint: "A keeper then releases the money.", onPress: () => {
             const cm = claimMenu;
-            setConfirmStep({ title: `Approve ${money(cm.amount, cm.currency)} for ${nameOf(cm.claimant)}?`, label: "Approve", hint: payFromName ? `Paid from ${payFromName}` : undefined,
-              run: () => void act(`/finance/claims/${cm.id}/`, { action: "approve", pay_from_account_id: payFrom }, "Claim approved") });
+            setConfirmStep({ title: `Approve ${money(cm.amount, cm.currency)} for ${nameOf(cm.claimant)}?`, label: "Approve", hint: "A keeper then releases the money.",
+              run: () => void act(`/finance/claims/${cm.id}/`, { action: "approve" }, "Claim approved") });
           } },
           { label: "Reject", destructive: true, onPress: () => setRejectingClaim(claimMenu) },
         ] : []}
@@ -735,11 +784,19 @@ export default function BookScreen() {
         onClose={() => setRejectingClaim(null)}
         onSubmit={async (reason) => {
           if (!rejectingClaim) return;
-          await call(`/finance/claims/${rejectingClaim.id}/`, { method: "POST", body: JSON.stringify({ action: "reject", pay_from_account_id: payFrom, reason }) });
+          await call(`/finance/claims/${rejectingClaim.id}/`, { method: "POST", body: JSON.stringify({ action: "reject", reason }) });
           toast("Claim rejected");
           await load();
         }}
       />
+      {dispute.sheet}
+      <SettleSheet payment={settling} accountId={settling?.from_account_id || spots.find((a) => a.name === settling?.from_account)?.id || ""} onClose={() => setSettling(null)}
+        onSettle={async (fee) => {
+          if (!settling) return;
+          await call(`${base}/payments/${settling.id}/`, { method: "POST", body: JSON.stringify({ action: "settle", ...fee }) });
+          toast(settling.waits_for_keeper ? "Released" : "Payment recorded");
+          await load();
+        }} />
       <ActionSheet open={Boolean(confirmStep)} title={confirmStep?.title || ""} onClose={() => setConfirmStep(null)}
         actions={confirmStep ? [{ label: confirmStep.label, hint: confirmStep.hint, onPress: confirmStep.run }] : []} />
     </Screen>

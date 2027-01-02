@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog } from "@/components/ui/Dialog";
 import { ErrorText } from "@/components/ui/ErrorText";
 import { TextArea } from "@/components/ui/TextArea";
+import { waitingNote } from "@/lib/appWaiting";
 import { ABIS, loadBuilds, loadRoom, makeLink, newestFile, publishBuild, type Abi, type AppBuild, type AppRow, type Room } from "@/lib/appBuilds";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { NOTES_LIMIT, readReleaseText } from "@/lib/releaseText";
@@ -62,6 +63,7 @@ export function PhoneApps() {
             <div>
               <strong>{row.name}</strong>
               <p className="muted">{row.summary}</p>
+              {waitingNote(row) ? <p className="notice" role="status">{waitingNote(row)}</p> : null}
               {ABIS.map(({ abi, label }) => {
                 const out = row.live[abi];
                 const waiting = row.waiting[abi];

@@ -74,6 +74,8 @@ INSTALLED_APPS = [
     "apps.departments.social",
     "apps.departments.properties",
     "apps.departments.businesses",
+    "apps.departments.deals",
+    "apps.departments.places",
     "apps.departments.finance",
     "apps.platform.workflows",
     "apps.platform.assistant",
@@ -413,6 +415,14 @@ CELERY_BEAT_SCHEDULE = {
     "property-daily": {
         "task": "apps.departments.properties.tasks.property_daily_task",
         "schedule": crontab(hour="1,7,13,19", minute=15),
+    },
+    "places-daily": {
+        "task": "apps.departments.places.tasks.places_daily_task",
+        "schedule": crontab(hour=3, minute=40),
+    },
+    "deals-daily": {
+        "task": "apps.departments.deals.tasks.deals_daily_task",
+        "schedule": crontab(hour=8, minute=10),
     },
     "business-daily": {
         "task": "apps.departments.businesses.tasks.business_daily_task",

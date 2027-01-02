@@ -85,6 +85,11 @@ def moved(qs, start, end):
     return qs
 
 
+def deal_shares_q(person) -> Q:
+    """This person's share of a deal, paid out to them."""
+    return Q(source_type="deal", kind=T.Kind.DISTRIBUTION, deal_move__partner__person=person) if person is not None else Q(pk__in=[])
+
+
 def to_or_from_q(account, family_group) -> Q:
     """Money paid to this person or by them (the same rule as their own money history): payments to them
     or that they asked for, their contributions, and their loans. Not what they only recorded or released."""
@@ -96,7 +101,7 @@ def to_or_from_q(account, family_group) -> Q:
     dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group).values_list("id", flat=True)]
     loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group).values_list("id", flat=True)]
     return Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues) | Q(
-        source_type="loan", source_id__in=loans)
+        source_type="loan", source_id__in=loans) | deal_shares_q(person)
 
 
 def in_accounts(qs, account_ids):

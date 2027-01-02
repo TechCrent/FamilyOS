@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { errorText } from "@/lib/api";
 import { Body, CheckRow, Chips, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
@@ -7,15 +7,28 @@ import type { FormField } from "./forms";
 import { DateField } from "./DateField";
 import { MoneyField } from "./MoneyField";
 import { ISO_DATE } from "@/lib/dates";
+import { ChargeLine, useCharge } from "./ChargeLine";
 
 export type ChoiceField = FormField & {
-  kind?: "text" | "date" | "choice" | "people";
+  kind?: "text" | "date" | "choice" | "people" | "charge";
   options?: { id: string; label: string }[];
   /** For "people": the ones already there. They stay in the list, greyed, and cannot be chosen. The value is the chosen ids joined by commas. */
   taken?: string[];
   /** Show the field only while the other answers call for it; a hidden field isn't sent. */
   when?: (values: Record<string, string>) => boolean;
+  /** For "charge": which answers say where the money leaves from, where it goes and how much. Hands back `<name>` and `<name>_movement` (see chargeFrom in lib/charges). */
+  charge?: { account: (v: Record<string, string>) => string; to?: (v: Record<string, string>) => string; amount: (v: Record<string, string>) => string; currency?: string };
 };
+
+type ChargeSend = { charge?: string; charge_movement?: string };
+type ChargeEntry = { body: ChargeSend; ready: () => Promise<ChargeSend> };
+
+/** The charge line inside a sheet: it sees the other answers and tells the sheet what to send. */
+function ChargeFieldRow({ spec, values, open, onBody }: { spec: NonNullable<ChoiceField["charge"]>; values: Record<string, string>; open: boolean; onBody: (e: ChargeEntry) => void }) {
+  const c = useCharge({ accountId: spec.account(values), toAccountId: spec.to?.(values), amount: spec.amount(values), currency: spec.currency, open });
+  useEffect(() => { onBody({ body: c.body, ready: c.ready }); }); // the latest, every render
+  return <ChargeLine c={c} />;
+}
 
 export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel, destructive, extra, onSubmit, onClose }: {
   open: boolean;
@@ -34,6 +47,7 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
   // `at` is the field that is wrong; a problem from the server belongs to none.
   const [error, setProblem] = useState<{ text: string; at?: string } | null>(null);
   const setError = (text: string | null, at?: string) => setProblem(text ? { text, at } : null);
+  const charges = useRef<Record<string, ChargeEntry>>({});
   const fields = allFields.filter((f) => !f.when || f.when(values));
   const key = allFields.map((f) => `${f.name}=${f.initial ?? ""}`).join("|");
 
@@ -54,7 +68,12 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(Object.fromEntries(fields.map((f) => [f.name, (values[f.name] ?? "").trim()])));
+      // A charge still being worked out is waited for (briefly), so a quick tap never leaves it out.
+      const waited: Record<string, ChargeSend> = {};
+      for (const f of fields) if (f.kind === "charge" && charges.current[f.name]) waited[f.name] = await charges.current[f.name].ready();
+      await onSubmit(Object.fromEntries(fields.flatMap((f) => f.kind === "charge"
+        ? [[f.name, waited[f.name]?.charge ?? ""], [`${f.name}_movement`, waited[f.name]?.charge_movement ?? ""]]
+        : [[f.name, (values[f.name] ?? "").trim()]])));
       onClose();
     } catch (err) {
       // After a partly done add, only the people who failed stay chosen.
@@ -72,7 +91,9 @@ export function ChoiceSheet({ open, title, intro, fields: allFields, submitLabel
     <Sheet open={open} title={title} onClose={onClose}>
       {intro ? <Body tone="secondary" style={{ marginBottom: 12 }}>{intro}</Body> : null}
       {fields.map((f, i) =>
-        f.kind === "people" ? (
+        f.kind === "charge" && f.charge ? (
+          <ChargeFieldRow key={f.name} spec={f.charge} values={values} open={open} onBody={(e) => { charges.current[f.name] = e; }} />
+        ) : f.kind === "people" ? (
           <View key={f.name} style={{ marginBottom: 12 }}>
             <Body tone="secondary" style={{ marginBottom: 6 }}>{f.label}</Body>
             {(f.options || []).map((o) => {

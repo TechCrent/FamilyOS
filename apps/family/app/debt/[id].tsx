@@ -15,6 +15,7 @@ import { formatDate, formatDateTime, toDateParam } from "@/lib/format";
 import { errorText } from "@/lib/api";
 import { isAmount } from "@/lib/finance";
 import { useSession } from "@/lib/session";
+import { chargeFrom } from "@/lib/charges";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
 
@@ -147,8 +148,13 @@ export default function DebtScreen() {
             onSubmit={(v) => step({ action: d.status === "agreed" ? "propose_change" : "edit", ...v, clear_pay_back_by: !v.pay_back_by }, d.outside ? "Changed" : "Asked")} />
           <ChoiceSheet open={sheet?.kind === "book" || false} title="Add to my book" submitLabel="Add" onClose={() => setSheet(null)}
             intro={`This goes in your own book only. It is not income or spending.${d.book_shared ? " People you share this book with will see it." : ""}`}
-            fields={[{ name: "account_id", label: "From which account", kind: "choice", required: true, options: d.places.filter((p) => p.currency === d.currency).map((p) => ({ id: p.id, label: p.name })) }]}
-            onSubmit={(v) => step({ action: "add_to_book", account_id: v.account_id, repayment_id: sheet?.kind === "book" ? sheet.repayment : undefined }, "Added to your book")} />
+            fields={[
+              { name: "account_id", label: "From which account", kind: "choice", required: true, options: d.places.filter((p) => p.currency === d.currency).map((p) => ({ id: p.id, label: p.name })) },
+              // A charge only where the money left your account: when you were the one who paid.
+              { name: "charge", label: "Charge", kind: "charge", when: () => d.side === "borrower",
+                charge: { account: (v) => v.account_id, amount: () => (sheet?.kind === "book" ? d.repayments.find((r) => r.id === sheet.repayment)?.amount : undefined) || "", currency: d.currency } },
+            ]}
+            onSubmit={(v) => step({ action: "add_to_book", account_id: v.account_id, repayment_id: sheet?.kind === "book" ? sheet.repayment : undefined, ...(d.side === "borrower" ? chargeFrom(v) : {}) }, "Added to your book")} />
           <ReasonSheet open={sheet?.kind === "decline"} title="Say no" prompt="Why?" submitLabel="Say no" onClose={() => setSheet(null)}
             intro="They can change it and ask again." onSubmit={(reason) => step({ action: "answer", accept: false, reason })} />
           <ReasonSheet open={sheet?.kind === "dispute"} title="Something is wrong" prompt="What is wrong?" submitLabel="Raise it" onClose={() => setSheet(null)}

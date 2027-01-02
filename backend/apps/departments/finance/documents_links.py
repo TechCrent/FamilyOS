@@ -13,6 +13,7 @@ from apps.departments.documents.models import Document
 from apps.platform.common.exceptions import PermissionDeniedError
 
 from .models import ExpenseClaim, FinancialEntity, Investment, Loan, PaymentRequest
+from .models_submissions import MoneySubmission
 
 
 def _uuid(value) -> bool:
@@ -235,4 +236,30 @@ register_attachable(Attachable(
         not _child(account) and (_access(account, c.entity).approve or _manages(account, c.entity)))),
     can_attach_existing=lambda account, c, doc: _existing_ok(account, c, doc, c.entity),
     can_remove=lambda account, c: _personal_owner(account, c.entity) if c.entity.owner_person_id else _manages(account, c.entity),
+))
+
+
+def _sent_sees(account, sub) -> bool:
+    """The sender, and whoever could confirm it: never anyone else, so nobody learns of the book through it."""
+    from .submissions import _is_sender, may_answer
+
+    return not _child(account) and (_is_sender(account, sub) or may_answer(account, sub))
+
+
+register_attachable(Attachable(
+    record_type="MoneySubmission",
+    area="Finance",
+    kinds=[
+        Kind("receipt", "Receipt", "finance-accounting"),
+        Kind("invoice", "Invoice", "finance-accounting"),
+        Kind("other", "Other", "other"),
+    ],
+    load=_loader(MoneySubmission, "entity"),
+    label=lambda s: f"Money sent to be recorded: {s.description}",
+    owner=lambda s: (Document.OwnerType.FAMILY, None, ""),
+    owner_for=lambda s, account: _owner_for(s.entity, account),
+    can_add=lambda account, s: _adds(account, s.entity, s.sender_id),
+    can_see=_seeing(MoneySubmission, "entity", _sent_sees),
+    can_attach_existing=lambda account, s, doc: _existing_ok(account, s, doc, s.entity),
+    can_remove=lambda account, s: _personal_owner(account, s.entity) if s.entity.owner_person_id else _manages(account, s.entity),
 ))

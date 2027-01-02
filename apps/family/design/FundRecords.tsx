@@ -15,9 +15,11 @@ import { DateField } from "./DateField";
 import { SearchSelect } from "./SearchSelect";
 import { ISO_DATE, isoToDisplay } from "@/lib/dates";
 import { formatDate, labelFor, statusTone } from "@/lib/format";
-import { signedMoney, txTone, type Book, type Tx } from "@/lib/finance";
+import { maskFigures, signedMoney, txTone, type Book, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
+import { accountChoices } from "@/lib/accountChoices";
 import { usePaged } from "@/lib/usePaged";
+import { chargeNote } from "@/lib/charges";
 
 export const TX_ICON = { in: ArrowDownLeft, out: ArrowUpRight, move: ArrowLeftRight } as const;
 
@@ -43,7 +45,7 @@ export function TxRow({ t, onPress }: { t: Tx; onPress: () => void }) {
       icon={TX_ICON[t.direction] || ArrowLeftRight}
       strong={false}
       title={t.description || t.kind_label}
-      meta={[formatDate(t.date), t.category, t.counterparty || null, t.account].filter(Boolean).join(" · ")}
+      meta={[formatDate(t.date), t.category, t.counterparty || null, t.account, t.charge ? maskFigures(chargeNote(t.charge.amount, t.currency), mask) : null].filter(Boolean).join(" · ")}
       aside={t.amount === null ? undefined : mask(signedMoney(t))}
       asideTone={shown ? txTone(t) : "move"}
       status={t.status !== "settled" && (t.status !== "expected" || t.amount === null || !shown) ? { label: t.status === "awaiting" ? "Waiting for the keeper" : labelFor(t.status), tone: t.status === "awaiting" ? "warning" : statusTone(t.status) } : null}
@@ -82,11 +84,12 @@ export function FundRecords({ book, base, onChanged, refreshKey }: { book: Book;
   }, [refreshKey, reload]);
 
   const people = (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
+  const choices = accountChoices(book.accounts);
   const count = Object.values(filters).filter(Boolean).length;
   const summary = [
     filters.direction ? (filters.direction === "in" ? "Money in" : "Money out") : null,
     filters.status ? STATUSES.find((s) => s.id === filters.status)?.label : null,
-    filters.account ? book.accounts.find((a) => a.id === filters.account)?.name : null,
+    filters.account ? choices.find((a) => a.id === filters.account)?.label : null,
     filters.person ? people.find((p) => p.id === filters.person)?.label : null,
     filters.from && filters.to ? `${isoToDisplay(filters.from)} to ${isoToDisplay(filters.to)}` : filters.from ? `From ${isoToDisplay(filters.from)}` : filters.to ? `Up to ${isoToDisplay(filters.to)}` : null,
   ].filter(Boolean).join(" · ");
@@ -110,7 +113,7 @@ export function FundRecords({ book, base, onChanged, refreshKey }: { book: Book;
         )}
       </PagedList>
 
-      <RecordSheet tx={open} base={base} onClose={() => setOpen(null)} onAct={(t) => { setOpen(null); setActing(t); }} />
+      <RecordSheet tx={open} base={base} onClose={() => setOpen(null)} onChanged={() => { void records.reload(); onChanged(); }} onAct={(t) => { setOpen(null); setActing(t); }} />
       <ExpectedActions tx={acting} base={base} accounts={book.accounts} onClose={() => setActing(null)} onDone={() => { setActing(null); void records.reload(); onChanged(); }} />
 
       <Sheet open={choosing} title="Filters" onClose={() => setChoosing(false)}>
@@ -125,8 +128,8 @@ export function FundRecords({ book, base, onChanged, refreshKey }: { book: Book;
         <Meta style={{ marginTop: 14, marginBottom: 8 }}>Dates</Meta>
         <DateField label="From" value={draft.from} onChange={(v) => setDraft((d) => ({ ...d, from: v }))} max={ISO_DATE.test(draft.to) ? draft.to : undefined} />
         <DateField label="To" value={draft.to} onChange={(v) => setDraft((d) => ({ ...d, to: v }))} min={ISO_DATE.test(draft.from) ? draft.from : undefined} error={rangeError} />
-        {book.accounts.length > 1 ? (
-          <SearchSelect label="Account" value={draft.account} anyLabel="Any account" placeholder="Type an account name" onChange={(v) => setDraft((d) => ({ ...d, account: v }))} options={book.accounts.map((a) => ({ id: a.id, label: a.name, meta: [a.institution_name, a.currency].filter(Boolean).join(" · ") }))} />
+        {choices.length > 1 ? (
+          <SearchSelect label="Account" value={draft.account} anyLabel="Any account" placeholder="Type an account name" onChange={(v) => setDraft((d) => ({ ...d, account: v }))} options={choices} />
         ) : null}
         {people.length ? (
           <>

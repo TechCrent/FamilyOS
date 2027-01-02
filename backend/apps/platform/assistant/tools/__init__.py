@@ -111,7 +111,7 @@ PRIVATE_TYPES = frozenset({"FinancialEntity", "LedgerAccount", "FinancialAccount
                            "JournalLine", "Transaction", "TransactionRevision", "Reconciliation", "Budget",
                            "BudgetLine", "ContributionPlan", "ContributionDue", "DuePaymentNotice",
                            "RegularPayment", "PaymentDue", "PaymentRequest", "PaymentApproval", "ExpenseClaim",
-                           "Loan", "LoanPayment", "RepaymentReport", "CostSplit", "PersonDebt", "DebtRepayment", "DebtChange", "DebtEvent",
+                           "Loan", "LoanPayment", "RepaymentReport", "MoneySubmission", "MoneyMark", "CostSplit", "PersonDebt", "DebtRepayment", "DebtChange", "DebtEvent",
                            "FinanceEvent", "Investment", "InvestmentInvestor",
                            "InvestmentActivity", "LargePaymentAlert", "Document", "DocumentTag", "DocumentShare",
                            "DocumentVersion", "DocumentEvent", "DocumentLink"})

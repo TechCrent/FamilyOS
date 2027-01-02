@@ -59,6 +59,7 @@ PAGES: dict[str, Page] = {
     "properties": Page("Properties", "properties/", "properties/{id}/", "Property"),
     "contractors": Page("Properties", "properties/contractors/"),
     "businesses": Page("Businesses", "businesses/", "businesses/{id}/", "Business"),
+    "deals": Page("Deals", "deals/", "deals/{id}/", "Deal"),
     "business_contracts": Page("Businesses", one="businesses/{id}/contracts/"),
     "business_parties": Page("Businesses", one="businesses/{id}/parties/"),
     "business_projects": Page("Businesses", one="businesses/{id}/projects/"),
@@ -255,7 +256,7 @@ def send(deps, method: str, path: str, body: dict, *, area: str) -> dict:
 
 
 # The records a finished card can open, and the area it opens otherwise (the apps' own names for them).
-_OPENS = frozenset({"Task", "Event", "Document", "Property", "Business", "FinancialEntity", "Household", "Person", "ContactRecord"})
+_OPENS = frozenset({"Task", "Event", "Document", "Property", "Business", "FinancialEntity", "Household", "Person", "ContactRecord", "Deal"})
 _AREA_OF = {"family": "family", "contacts": "contacts", "calendar": "calendar", "tasks": "tasks", "messages": "messages",
             "households": "households", "property": "properties", "business": "businesses", "money": "finance",
             "documents": "documents", "education": "education"}

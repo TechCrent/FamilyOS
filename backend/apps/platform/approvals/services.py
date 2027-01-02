@@ -211,6 +211,10 @@ def submit_request(*, request: ApprovalRequest, actor) -> ApprovalRequest:
     metadata["submitted_at"] = timezone.now().isoformat()
     request.metadata = metadata
     request.save(update_fields=["status", "metadata", "updated_at"])
+    if request.source_object_type == "PlaceRequest":  # an older screen sent it again: the request follows
+        from apps.departments.places import requests as place_requests
+
+        place_requests.sync_after_submit(request)
     record_audit(
         department=request.department,
         action="approval.submitted",
@@ -235,6 +239,8 @@ def withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> Ap
 def _withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> ApprovalRequest:
     if request.requester_id != actor.id:
         raise PermissionDeniedError("Only the requester may withdraw this approval request.")
+    if (request.metadata or {}).get("family_vote") and request.source_object_type in {"DecisionDispute", "AdminEditDispute", "FullLogRequest"}:
+        raise ValidationPlatformError("A family vote on a dispute can't be called off.")
     if request.status in {
         ApprovalRequest.Status.APPROVED,
         ApprovalRequest.Status.REJECTED,
@@ -270,6 +276,14 @@ def _withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> A
     return request
 
 
+_ANSWER_WORDS = {"approve": "approve it", "reject": "turn it down", "return": "send it back"}
+
+
+def _words_for(allowed) -> str:
+    words = [_ANSWER_WORDS.get(a, a) for a in allowed]
+    return words[0] if len(words) == 1 else ", ".join(words[:-1]) + " or " + words[-1]
+
+
 def record_decision(**kwargs) -> ApprovalDecision:
     """The decision, its chain link, status change and conditions are saved together, or not at all."""
     with transaction.atomic():
@@ -301,12 +315,19 @@ def _record_decision(
     if request.status not in DECIDABLE_STATUSES:
         if request.status == ApprovalRequest.Status.DRAFT:
             raise ValidationPlatformError("This approval request has not been submitted.")
+        if request.source_object_type == "PlaceRequest":
+            raise ValidationPlatformError("It was sent back. It waits for the person who asked."
+                                          if request.status == ApprovalRequest.Status.RETURNED else "Already decided.")
         raise ValidationPlatformError("This approval request is not open for decisions.")
 
     try:
         decision_value = ApprovalDecision.Decision(decision)
     except ValueError as exc:
         raise ValidationPlatformError("Unsupported approval decision.") from exc
+    # A request may allow only some answers (businesses, properties, deals): the rest are refused, wherever they come from.
+    allowed = (request.metadata or {}).get("decisions")
+    if isinstance(allowed, list) and decision_value.value not in allowed:
+        raise ValidationPlatformError("That answer isn't available for this request. You can " + _words_for(allowed) + ".")
 
     reason = (reason or "").strip()
     if decision_value in _REASON_REQUIRED and not reason:

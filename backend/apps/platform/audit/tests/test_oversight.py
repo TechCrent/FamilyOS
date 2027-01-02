@@ -17,6 +17,7 @@ from apps.platform.audit.services import record_audit
 from apps.platform.authz import family_vote, private_access
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.identity.models import ConsoleOffice, Person, UserAccount
+from apps.platform.notifications.models import Notification
 
 PASSWORD = "CorrectHorseBattery1!"
 
@@ -140,6 +141,10 @@ def test_after_a_refusal_the_member_can_call_a_vote(family, family_group):
     row = oversight.call_full_log_vote(account=kofi, row=row)
     voters = set(ApprovalAssignment.objects.filter(request=row.approval_request).values_list("assignee__username", flat=True))
     assert voters == {"esi", "yaw"}  # the refusal was the steward's, so they sit out
+    told = Notification.objects.filter(title__startswith="Family vote")
+    assert "You run the console" in told.get(recipient=ada).body  # and are told why
+    assert not told.filter(recipient__in=[kofi, console]).exists()
+    assert not any("console" in n.body for n in told.filter(recipient__in=[esi, yaw]))
     _vote_all(row.approval_request, [esi, yaw], "approve")
     row.refresh_from_db()
     assert row.status == "granted" and oversight.has_full_log(account=kofi, family_group=family_group)

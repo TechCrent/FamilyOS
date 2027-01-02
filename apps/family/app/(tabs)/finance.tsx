@@ -1,4 +1,5 @@
 import { ChangeList } from "@/design/FinanceChanges";
+import { DeletedPlaces } from "@/design/PlaceLists";
 import { useEffect, useState } from "react";
 import { DocumentsSheet } from "@/design/DocumentsSheet";
 import { View } from "react-native";
@@ -9,16 +10,25 @@ import { FormSheet, ReasonSheet } from "@/design/forms";
 import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDue, labelFor, statusTone, toDateParam } from "@/lib/format";
-import { accessWords, isAmount, money, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
+import { accountChoices, type Choosable } from "@/lib/accountChoices";
+import { accessWords, isAmount, money, paymentStage, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
 import { AskForMoney, RequestList } from "@/design/MoneyRequests";
 import { DueList, type PaymentDue } from "@/design/RegularPayments";
 import { MyLoans } from "@/design/FamilyLoans";
 import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
+import { DealMovesToConfirm } from "@/design/DealMoney";
+import { SentList, SubmissionsToConfirm } from "@/design/SubmissionLists";
+import { SendToRecordSheet, usePlacesToSend } from "@/design/PlaceBookSetup";
+import { MarksField, useMarks } from "@/design/MarksPicker";
+import { sendablePlaces, submissionsOf } from "@/lib/submissions";
+import { marksProblem, withMarks } from "@/lib/marks";
+import { type WaitingMove } from "@/lib/deals";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
+import { SearchSelect } from "@/design/SearchSelect";
 import { GroupFilter, groupQuery, MultiPick, PeriodFilter, periodQuery, type PeriodValue } from "@/design/MoneyFilters";
 import { Segmented } from "@/design/ui";
 import { MoneyField } from "@/design/MoneyField";
@@ -55,6 +65,9 @@ function FinanceScreen() {
   const toPay = useApi<PaymentDue[]>("/finance/payments-due/");
   const books = useApi<Entity[]>("/finance/entities/");
   const totalsApi = useApi<Totals>("/finance/totals/");
+  const dealMoves = useApi<WaitingMove[]>(page === "requests" ? "/deals/waiting/" : null);
+  const sendTo = usePlacesToSend();
+  const [sending, setSending] = useState(false);
   // History: every movement in the books you may read, filtered.
   const [hPeriod, setHPeriod] = useState<PeriodValue>({ period: "all", from: "", to: "" });
   const [hBooks, setHBooks] = useState<string[]>([]);
@@ -65,7 +78,7 @@ function FinanceScreen() {
   const [hWhat, setHWhat] = useState<"all" | "investments">("all");
   const [hGroup, setHGroup] = useState("");
   const oneBook = hBooks.length === 1 ? hBooks[0] : null;
-  const oneBookDetail = useApi<{ accounts: { id: string; name: string }[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
+  const oneBookDetail = useApi<{ accounts: Choosable[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
   const historyQuery = [
     periodQuery(hPeriod),
     hBooks.length ? "" : groupQuery(hGroup),
@@ -118,16 +131,20 @@ function FinanceScreen() {
 
   // Claim an expense.
   const [claiming, setClaiming] = useState(false);
-  const [target, setTarget] = useState("");
+  const [fund, setFund] = useState("");
+  const [category, setCategory] = useState("");
   const [amount, setAmount] = useState("");
   const [spentOn, setSpentOn] = useState(toDateParam(new Date()));
   const [what, setWhat] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const targets = (m?.claimable || []).flatMap((c) => c.categories.map((cat) => ({ id: `${c.id}|${cat.id}`, label: `${c.name}: ${cat.name}` })));
+  const claimFunds = (m?.claimable || []).filter((c) => c.categories.length);
+  const claimFund = claimFunds.find((c) => c.id === fund);
 
+  const claimMarks = useMarks(claiming && fund ? `/finance/entities/${fund}` : null, claiming);
   function startClaim() {
-    setTarget(targets[0]?.id || "");
+    setFund(claimFunds.length === 1 ? claimFunds[0].id : "");
+    setCategory("");
     setAmount("");
     setSpentOn(toDateParam(new Date()));
     setWhat("");
@@ -136,16 +153,18 @@ function FinanceScreen() {
   }
 
   async function submitClaim() {
-    if (!target) return setFormError("Choose the fund and category.");
+    if (!claimFund) return setFormError("Choose the fund.");
+    if (!category) return setFormError("Choose what kind of expense it was.");
     if (!isAmount(amount)) return setFormError("Write the amount, e.g. 120 or 120.50.");
     if (!ISO_DATE.test(spentOn)) return setFormError("Write the date spent as day/month/year.");
     if (!what.trim()) return setFormError("Say what it was for.");
-    const [entity, category_id] = target.split("|");
+    const markProblem = marksProblem(claimMarks.pick, amount);
+    if (markProblem) return setFormError(markProblem);
     setBusy(true);
     setFormError(null);
     try {
       // Same payload as the console's "Claim an expense".
-      await call(`/finance/entities/${entity}/claims/`, { method: "POST", body: JSON.stringify({ entity, category_id, amount: amount.trim(), spent_on: spentOn.trim(), description: what.trim() }) });
+      await call(`/finance/entities/${claimFund.id}/claims/`, { method: "POST", body: JSON.stringify(withMarks({ category_id: category, amount: amount.trim(), spent_on: spentOn.trim(), description: what.trim() }, claimMarks.pick)) });
       setClaiming(false);
       toast("Claim submitted");
       void mine.reload();
@@ -195,7 +214,7 @@ function FinanceScreen() {
         aside={hidden.mask(money(d.outstanding, d.currency))}
         status={d.status === "disputed" ? { label: "Disputed", tone: "warning" } : waitingKeeper ? { label: `Waiting for ${d.notice!.keeper || "the keeper"}`, tone: "info" } : null}
         onPress={d.status === "disputed" ? undefined : () => setDueMenu(d)}
-        accessibilityLabel={`${d.plan}, ${money(d.outstanding, d.currency)} owed.${waitingKeeper ? " You said you paid; waiting for the keeper." : ""} Tap for options.`}
+        accessibilityLabel={`${d.plan}, ${hidden.shown ? `${money(d.outstanding, d.currency)} owed` : "amount hidden"}.${waitingKeeper ? " You said you paid; waiting for the keeper." : ""} Tap for options.`}
       />
     );
   };
@@ -205,7 +224,8 @@ function FinanceScreen() {
     void mine.reload();
     void books.reload();
   };
-  const waiting = (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
+  const { toConfirm: sentForMe, sent: iSent } = submissionsOf(m);
+  const waiting = sentForMe.length + (m?.requests_to_act?.length || 0) + dues.length + (m?.to_confirm?.length || 0) + (m?.payments_to_send?.length || 0) + (m?.handovers || []).filter((h) => h.can_confirm).length;
   const canAsk = Boolean(m?.requestable?.length);
   // "Ask for money" from a quick action opens the form once the funds you can ask are known (Batch 8.1).
   const { ask: askedFromQuick, page: askedPage } = useLocalSearchParams<{ ask?: string; page?: string }>();
@@ -251,7 +271,7 @@ function FinanceScreen() {
             { id: "investments", label: "Investments", icon: Sprout },
             { id: "history", label: "History", icon: History },
           ]}
-          action={canAsk || targets.length || canInvest ? { label: "New", icon: Plus, onPress: () => setNewMenu(true) } : undefined}
+          action={canAsk || claimFunds.length || canInvest ? { label: "New", icon: Plus, onPress: () => setNewMenu(true) } : undefined}
         />
       }
     >
@@ -275,9 +295,9 @@ function FinanceScreen() {
               <MultiPick label="Books" allLabel="All books" value={hBooks} onChange={(v) => { setHBooks(v); setHAccounts([]); }}
                 options={(books.data || []).map((b) => ({ id: b.id, label: b.name }))} />
             ) : null}
-            {oneBook && (oneBookDetail.data?.accounts || []).length > 1 ? (
+            {oneBook && accountChoices(oneBookDetail.data?.accounts).length > 1 ? (
               <MultiPick label="Accounts" allLabel="All accounts" value={hAccounts} onChange={setHAccounts}
-                options={(oneBookDetail.data?.accounts || []).map((a) => ({ id: a.id, label: a.name }))} />
+                options={accountChoices(oneBookDetail.data?.accounts)} />
             ) : null}
           </View>
           <PagedList load={history} empty={hMine === "mine" ? "No money has moved to or from you in this period." : "Nothing moved in this period."} emptyIcon={HandCoins}>
@@ -383,14 +403,23 @@ function FinanceScreen() {
           <>
             <Handovers rows={m.handovers || []} showFund onChanged={changed} />
             <MoneyToConfirm rows={m.to_confirm || []} showFund onChanged={changed} />
+            <DealMovesToConfirm rows={dealMoves.data || []} eye={hidden} onChanged={() => { changed(); void dealMoves.reload(); }} />
+            {sentForMe.length || iSent.length ? (
+              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
+                <Meta style={{ flex: 1 }}>Money sent to be recorded</Meta>
+                <EyeButton shown={hidden.shown} onToggle={hidden.toggle} />
+              </View>
+            ) : null}
+            <SubmissionsToConfirm rows={sentForMe} mask={hidden.mask} onChanged={changed} />
+            <SentList rows={iSent} mask={hidden.mask} onChanged={changed} />
             {m.payments_to_send?.length ? (
               <>
                 <SectionHead title="Payments to send" aside={m.payments_to_send.length} />
                 <Rows>
                   {m.payments_to_send.map((p) => (
                     <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`}
-                      meta={`${p.fund} · from ${p.from_account} · ${p.description}`}
-                      status={{ label: p.status === "initiated" ? "Sent, confirm it arrived" : "Ready to send", tone: "warning" }}
+                      meta={[p.fund, p.waits_for_keeper ? null : `from ${p.from_account}`, p.description, p.to_you ? "To you" : null].filter(Boolean).join(" · ")}
+                      status={{ label: paymentStage(p), tone: "warning" }}
                       onPress={() => openBook({ id: p.entity_id })} />
                   ))}
                 </Rows>
@@ -419,7 +448,7 @@ function FinanceScreen() {
               </Empty>
             )}
 
-            <SectionHead title="Your expense claims" aside={m.claims.length || undefined} action={targets.length ? { label: "Claim", onPress: startClaim } : undefined} />
+            <SectionHead title="Your expense claims" aside={m.claims.length || undefined} action={claimFunds.length ? { label: "Claim", onPress: startClaim } : undefined} />
             {m.claims.length ? (
               <LocalPages keepScroll rows={m.claims}>
                 {(rows) => (
@@ -443,7 +472,7 @@ function FinanceScreen() {
                 )}
               </LocalPages>
             ) : (
-              <Empty icon={Receipt}>{targets.length ? "You haven't claimed anything." : "You haven't claimed anything."}</Empty>
+              <Empty icon={Receipt}>{claimFunds.length ? "You haven't claimed anything." : "You haven't claimed anything."}</Empty>
             )}
           </>
         ) : null
@@ -455,20 +484,27 @@ function FinanceScreen() {
         onClose={() => setNewMenu(false)}
         actions={[
           ...(canAsk ? [{ label: "Ask for money", hint: "From a fund you're linked to", onPress: () => setAsking(true) }] : []),
-          ...(targets.length ? [{ label: "Claim an expense", hint: "Get back money you spent for a fund", onPress: startClaim }] : []),
-          ...(canInvest ? [{ label: "Add an investment", hint: "A T-bill, crypto, a business stake or anything else", onPress: () => router.push("/investment/new") }] : []),
+          ...(claimFunds.length ? [{ label: "Claim an expense", hint: "Get back money you spent for a fund", onPress: startClaim }] : []),
+          ...(sendablePlaces(sendTo.places).length ? [{ label: "Send to be recorded", hint: "Money in or out for a business, property or deal", onPress: () => setSending(true) }] : []),
+          ...(canInvest ? [{ label: "Add an investment", hint: "A T-bill, crypto, money in someone else's business or anything else", onPress: () => router.push("/investment/new") }] : []),
+          { label: "Start a deal", hint: "Money and partners for one piece of business", onPress: () => router.push("/deals?new=1") },
         ]}
       />
+      <SendToRecordSheet open={sending} places={sendTo.places} onClose={() => setSending(false)} onDone={() => { changed(); void sendTo.reload(); }} />
       <AskForMoney open={asking} funds={m?.requestable || []} onClose={() => setAsking(false)} onDone={() => void mine.reload()} />
 
       <Sheet open={claiming} title="Claim an expense" onClose={() => setClaiming(false)}>
-        <Meta style={{ marginBottom: 12 }}>Nothing is paid until the fund's managers approve.</Meta>
-        <Meta style={{ marginBottom: 2 }}>Fund and category</Meta>
-        <Chips label="Fund and category" value={target} onChange={setTarget} options={targets} />
-        <View style={{ height: 12 }} />
+        <Meta style={{ marginBottom: 12 }}>Nothing is paid until an approver says yes. A keeper then releases it.</Meta>
+        <SearchSelect label="Which fund?" value={fund} anyLabel="Choose the fund" placeholder="Type a fund's name"
+          onChange={(id) => { if (id !== fund) setCategory(""); setFund(id); }} options={claimFunds.map((c) => ({ id: c.id, label: c.name }))} />
+        {claimFund ? (
+          <SearchSelect label="What kind of expense?" value={category} anyLabel="Choose one" placeholder="Type a kind, e.g. transport" onChange={setCategory}
+            options={claimFund.categories.map((c) => ({ id: c.id, label: c.name }))} />
+        ) : null}
         <MoneyField label="Amount" value={amount} onChangeText={setAmount} error={formError} />
         <DateField label="Date spent" value={spentOn} onChange={setSpentOn} max={toDateParam(new Date())} />
         <TextField label="What was it for?" value={what} onChangeText={setWhat} />
+        <MarksField places={claimMarks.places} pick={claimMarks.pick} onChange={claimMarks.setPick} total={amount} />
         <PrimaryButton label="Submit claim" onPress={submitClaim} busy={busy} />
       </Sheet>
       <DocumentsSheet record={claimDocs ? { type: "ExpenseClaim", id: claimDocs.id, title: claimDocs.description } : null} onClose={() => setClaimDocs(null)} />
@@ -539,6 +575,7 @@ function FinanceScreen() {
       />
       <ChangeList />
       <ChangeList deleted onChanged={() => void mine.reload()} />
+      <DeletedPlaces />
     </Screen>
   );
 }

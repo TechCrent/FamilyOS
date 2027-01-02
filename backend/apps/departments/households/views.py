@@ -32,7 +32,17 @@ def _rule(r) -> dict:
     }
 
 
-def _household(h, view: services.View, detail=False) -> dict:
+def _property_name(prop, viewer) -> str:
+    """Living there doesn't open a private property: its name is only for people who may see it."""
+    from apps.departments.properties import services as ps
+    from apps.departments.properties.privacy import is_private
+
+    if is_private(prop) and (viewer is None or "basic" not in ps.actions_for(viewer, prop)):
+        return "A private property"
+    return prop.name
+
+
+def _household(h, view: services.View, detail=False, viewer=None) -> dict:
     data = {
         "id": str(h.id), "name": h.name, "category": h.category, "location": h.location, "status": h.status,
         "my_view": view.level, "my_powers": sorted(view.powers) if view.level != "admin" else ["all"],
@@ -57,7 +67,7 @@ def _household(h, view: services.View, detail=False) -> dict:
     ]
     # The property's name, so the screen can show it.
     data["properties"] = [
-        {"property_id": str(p.property_id), "name": p.property.name, "basis": p.basis, "is_primary": p.is_primary, "starts_on": p.starts_on}
+        {"property_id": str(p.property_id), "name": _property_name(p.property, viewer), "basis": p.basis, "is_primary": p.is_primary, "starts_on": p.starts_on}
         for p in h.properties.filter(ended_on__isnull=True).select_related("property")
     ]
     if view.can("manage_membership"):
@@ -106,18 +116,18 @@ class HouseholdListCreateView(APIView):
     def post(self, request):
         family = resolve_family_group(request)
         h = services.create_household(account=request.user, family_group=family, data=dict(request.data))
-        return Response(_household(h, services.View(level="admin"), True), status=status.HTTP_201_CREATED)
+        return Response(_household(h, services.View(level="admin"), True, request.user), status=status.HTTP_201_CREATED)
 
 
 class HouseholdDetailView(APIView):
     def get(self, request, household_id):
         h, view, _ = services.get_household(account=request.user, household_id=household_id, family_group=resolve_family_group(request))
-        return Response(_household(h, view, True))
+        return Response(_household(h, view, True, request.user))
 
     def patch(self, request, household_id):
         h, view, _ = services.get_household(account=request.user, household_id=household_id, family_group=resolve_family_group(request))
         h = services.update_household(account=request.user, household=h, view=view, data=dict(request.data))
-        return Response(_household(h, view, True))
+        return Response(_household(h, view, True, request.user))
 
 
 class PropertyLinkView(APIView):
@@ -126,7 +136,19 @@ class PropertyLinkView(APIView):
         services.link_property(account=request.user, household=h, view=view, property_id=request.data.get("property_id"),
                                basis=request.data.get("basis") or "", is_primary=bool(request.data.get("is_primary")),
                                starts_on=_d(request.data.get("starts_on"), "starts_on"))
-        return Response(_household(h, view, True), status=status.HTTP_201_CREATED)
+        return Response(_household(h, view, True, request.user), status=status.HTTP_201_CREATED)
+
+
+class PropertyMovedOutView(APIView):
+    def post(self, request, household_id, link_id):
+        from .models import HouseholdProperty
+
+        h, view, _ = services.get_household(account=request.user, household_id=household_id, family_group=resolve_family_group(request))
+        link = HouseholdProperty.objects.filter(id=link_id, household=h).first()
+        if link is None:
+            raise ValidationPlatformError("Property link not found.")
+        services.end_property_link(account=request.user, household=h, link=link, view=view, ended_on=_d(request.data.get("ended_on"), "ended_on"))
+        return Response(_household(h, view, True, request.user))
 
 
 class MemberView(APIView):

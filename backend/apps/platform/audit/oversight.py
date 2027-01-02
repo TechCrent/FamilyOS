@@ -15,6 +15,7 @@ Each step is written to the log and tells the people involved.
 from __future__ import annotations
 
 import datetime
+import logging
 
 from django.db import transaction
 from django.utils import timezone
@@ -27,6 +28,8 @@ from apps.surfaces.console import actor_label, is_console_office
 
 from .models import AdminEditDispute, AuditRecord, FullLogRequest
 from .services import record_audit
+
+log = logging.getLogger(__name__)
 
 FULL_LOG_HOURS = 24
 NO_ANSWER_HOURS = 24  # after this long without an answer, the member may call a vote
@@ -296,14 +299,18 @@ def expire_votes(*, family_group=None) -> int:
     """Close votes whose deadline passed. Run with the other periodic jobs."""
     from apps.platform.approvals.models import ApprovalRequest
 
-    qs = ApprovalRequest.objects.filter(source_object_type__in=["AdminEditDispute", "FullLogRequest"],
-                                        status=ApprovalRequest.Status.IN_REVIEW, deadline_at__lte=timezone.now())
+    qs = ApprovalRequest.objects.filter(source_object_type__in=["AdminEditDispute", "FullLogRequest", "DecisionDispute"],
+                                        status__in=[ApprovalRequest.Status.IN_REVIEW, ApprovalRequest.Status.CLARIFICATION],
+                                        metadata__family_vote=True, deadline_at__lte=timezone.now())
     if family_group is not None:
         qs = qs.filter(family_group=family_group)
     from apps.platform.approvals import hooks
 
     count = 0
     for approval in qs:
-        hooks.run(approval)
-        count += 1
+        try:
+            hooks.run(approval)
+            count += 1
+        except Exception:  # noqa: BLE001 - one vote that can't be closed never holds up the others
+            log.exception("could not close the vote %s", approval.pk)
     return count

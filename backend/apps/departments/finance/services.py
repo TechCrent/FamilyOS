@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import calendar
 import datetime
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
@@ -33,7 +33,8 @@ from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.common.text import money_text
 
-from . import ledger, payment_rules
+from . import charges, ledger, marks, payment_rules, periods
+from .private_names import scrub
 from .keepers import (
     answers_for,
     check_closing,
@@ -55,8 +56,8 @@ from .keepers import (
     people_of,
     place_label,
     places_of,
+    posted,
     require_move,
-    tell_of_money_out,
     tell_recorders,
     waiting_for,
 )
@@ -161,7 +162,42 @@ CONSOLE_FUND_TYPES = (FinancialEntity.EntityType.FAMILY_FUND, FinancialEntity.En
 def _console_fund(account, entity: FinancialEntity) -> bool:
     from apps.surfaces.console import manages_family
 
-    return entity.entity_type in CONSOLE_FUND_TYPES and manages_family(account, entity.family_group)
+    if not manages_family(account, entity.family_group):
+        return False
+    return entity.entity_type in CONSOLE_FUND_TYPES or _family_place_book(entity)
+
+
+def _family_place_book(entity: FinancialEntity) -> bool:
+    """The console also sees the money of every family business, property and deal, and records in it. Only a
+    book that places clearly chosen as the family's use: one private place, or one nobody has chosen for yet, keeps the book closed."""
+    if entity.is_personal or entity.entity_type not in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY):
+        return False
+    from apps.departments.places import registry
+    from apps.departments.properties.privacy import business_of
+
+    from .area_money import places_using
+
+    registry.load()
+    kinds, using = registry.kinds(), places_using([entity.id], deleted=True).get(entity.id, [])
+    live = places_using([entity.id]).get(entity.id, [])
+    for kind_name, place_id in using:
+        kind = kinds.get(kind_name)
+        place = _raw_place(kind_name, place_id)  # deleted ones too: their records are still in the book
+        if place is None or not getattr(place, "ownership", "") or kind.is_private(place):
+            return False
+        owner_business = business_of(place) if kind_name == "property" else None
+        if owner_business is not None and not owner_business.ownership:
+            return False
+    return bool(live)
+
+
+def _raw_place(kind_name, place_id):
+    from django.apps import apps
+
+    from .marks import PLACE_RAW, deal_model
+
+    model = deal_model() if kind_name == "deal" else apps.get_model(*PLACE_RAW[kind_name])
+    return model.objects.filter(id=place_id).first() if model is not None else None
 
 
 # Family-wide approvers cover these funds when the fund names no approvers of its own.
@@ -254,19 +290,24 @@ def no_longer_looked_after(account, family_group) -> set:
 
 def owner_side(entity) -> list:
     """Who hears about a personal book: its owner and, for a child's, whoever looks after their money."""
-    from .models import ChildMoneyGuardian
-
     if not entity.owner_person_id:
         return []
-    people = accounts_of(entity.owner_person)
-    people += [g.account for g in ChildMoneyGuardian.objects.filter(child_id=entity.owner_person_id, family_group=entity.family_group,
+    people = [*accounts_of(entity.owner_person), *guardians_of(entity.owner_person, entity.family_group)]
+    return list({a.id: a for a in people if a.is_active}.values())
+
+
+def guardians_of(child, family_group) -> list:
+    """The accounts that look after this child's money and private things."""
+    from .models import ChildMoneyGuardian
+
+    people = [g.account for g in ChildMoneyGuardian.objects.filter(child_id=child.id, family_group=family_group,
                                                                     ended_at__isnull=True).select_related("account__person")
-               if entity.owner_person_id in wards(g.account, entity.family_group)]
+               if child.id in wards(g.account, family_group)]
     from apps.platform.authz.models import DelegatedAuthority
 
-    for d in DelegatedAuthority.objects.filter(represented_id=entity.owner_person_id, family_group=entity.family_group,
+    for d in DelegatedAuthority.objects.filter(represented_id=child.id, family_group=family_group,
                                                status=DelegatedAuthority.Status.APPROVED).select_related("representative"):
-        people += [a for a in accounts_of(d.representative) if entity.owner_person_id in wards(a, entity.family_group)]
+        people += [a for a in accounts_of(d.representative) if child.id in wards(a, family_group)]
     return list({a.id: a for a in people if a.is_active}.values())
 
 
@@ -432,13 +473,33 @@ def _access_of_plain(person, entity):
     return Access()
 
 
+def _is_caretaker(account, entity) -> bool:
+    from apps.departments.places.handover import book_caretaker
+
+    c = book_caretaker(entity)
+    return c is not None and c.id == account.id
+
+
 def _access_of(account, entity: FinancialEntity) -> Access:
+    a = _access_unfrozen(account, entity)
+    if not (a.manage or a.approve or a.keeper) or not entity.owner_person_id:
+        return a
+    from apps.departments.places.handover import book_blocks
+
+    # While a private place is on hold (its owner died, left or is ill) its own book can be read but not changed. A caretaker may.
+    return replace(a, manage=False, approve=False, keeper=False) if book_blocks(entity, "record") else a
+
+
+def _access_unfrozen(account, entity: FinancialEntity) -> Access:
     if entity.owner_person_id and entity.owner_person_id == getattr(account, "person_id", None):
         return Access(True, True, True, True, owner=True)
     if entity.is_personal and entity.owner_person_id in wards(account, entity.family_group):
         # Whoever looks after a child's money does what the child's own book allows its owner, so approve-level steps are theirs
         # too; sharing it stays the child's own choice (grant_access).
         return Access(summary=True, view=True, manage=True, approve=True, guardian=True)
+    if entity.entity_type in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY) and _is_caretaker(account, entity):
+        # Looking after a private place for its owner who is seriously ill: day-to-day money only, never approving or deleting.
+        return Access(summary=True, view=True, manage=True)
     if _console_fund(account, entity):
         return Access(summary=True, view=True, manage=True, approve=False)
     levels = set(active_grants(entity).filter(account=account).values_list("access_level", flat=True))
@@ -595,6 +656,30 @@ def _need_other_approver(actor, entity, what: str) -> None:
         raise ValidationPlatformError(f"There's nobody else who can approve {what}. Another approver has to be added to this fund first.")
 
 
+def managers_to_tell(entity, *told) -> list:
+    """The managers of a family book who hear, for information only, that someone else was asked to approve:
+    not anyone already told, nor the person who asked. Someone who also holds the console hears it once, on their own account.
+    A private book has nobody to tell."""
+    if entity.is_personal:
+        return []
+    managers = [g.account for g in active_grants(entity).filter(access_level=G.MANAGE).select_related("account__person")]
+    out: list = []
+    for m in sorted(managers, key=lambda a: a.is_console_holder):
+        if m.is_active and access_of(m, entity).manage and not any(_same(m, x) for x in (*told, *out) if x is not None):
+            out.append(m)
+    return out
+
+
+def tell_managers(deciders, entity, what: str, note, obj, *told) -> None:
+    """`deciders` were asked to approve `what`. The book's other managers are told, with nothing for them to do."""
+    from apps.surfaces.console import name_of
+
+    if not deciders:
+        return
+    body = f"To decide: {', '.join(name_of(a) for a in deciders)}." + (f"\n{note}" if note else "")
+    _notify(managers_to_tell(entity, *deciders, *told), entity, f"Waiting for approval: {what}", body, obj)
+
+
 def approvers(entity, exclude=()):
     """The fund's own approvers, or else the family-wide ones (family and purpose funds). An excluded account also
     drops the same person's other account."""
@@ -681,7 +766,9 @@ def remove_family_approver(*, actor, family_group, row: FamilyFinanceApprover, r
 
 
 def create_financial_entity(*, account, family_group, name, entity_type, description="", primary_currency="",
-                            owner_person=None, purpose="", restricted=False) -> FinancialEntity:
+                            owner_person=None, purpose="", restricted=False, place_owner=None, for_place=False) -> FinancialEntity:
+    """`place_owner`: whose the private business or property is that this book is made for (area_money checks it is theirs to do).
+    `for_place`: a family place's own book, made by someone who runs the place (place_books checks that): no create-funds permission needed."""
     _member(account, family_group)
     name = (name or "").strip()
     if not name:
@@ -696,9 +783,12 @@ def create_financial_entity(*, account, family_group, name, entity_type, descrip
             owner_person = account.person
         elif owner_person.id not in wards(account, family_group):
             raise PermissionDeniedError("You can only set up a book for yourself, or for a child whose money you look after.")
+    elif place_owner is not None and kind in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY):
+        owner_person = place_owner
     else:
         owner_person = None
-        if not has_permission(account=account, family_group=family_group, permission_code=PERM_CREATE_COLLECTIVE):
+        if not (for_place and kind in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY)) and not has_permission(
+                account=account, family_group=family_group, permission_code=PERM_CREATE_COLLECTIVE):
             raise PermissionDeniedError("Only family finance administrators can set up collective funds and ledgers.")
     with transaction.atomic():
         entity = FinancialEntity.objects.create(
@@ -812,7 +902,7 @@ def mask_reference(value: str) -> str:
 
 def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountType.BANK, currency="",
                 institution_name="", masked_reference="", opening_balance=None, opened_on=None,
-                credit_limit=None, interest_rate=None, keeper=None, places=None, held_by=None, recorders=()) -> FinancialAccount:
+                credit_limit=None, interest_rate=None, keeper=None, places=None, held_by=None, recorders=(), provider_id=None) -> FinancialAccount:
     """`keeper` holds this money, or `held_by` does and the `recorders` write it down for them. A multi-account takes `places` instead of a balance of its own."""
     require(actor, entity, "manage")
     name = (name or "").strip()
@@ -842,6 +932,7 @@ def add_account(*, actor, entity, name, account_type=FinancialAccount.AccountTyp
             credit_limit=positive(credit_limit, "credit limit") if credit_limit not in (None, "") else None,
             interest_rate=Decimal(str(interest_rate)) if interest_rate not in (None, "") else None,
         )
+        set_provider(fa, provider_id, actor)
         if held_by is not None:
             fa.recorders.set(recorders)
         for place in places or []:
@@ -886,12 +977,25 @@ def set_opening_balance(*, actor, fin_account, amount, date, rate=None) -> Trans
     return tx
 
 
+def set_provider(fa, provider_id, actor) -> None:
+    """The bank or network an account is with. Its name is kept as text too, which is what older phones show."""
+    row = charges.for_account(fa, provider_id, actor)
+    if row is None:
+        return
+    fa.provider = row
+    if not (fa.institution_name or "").strip():
+        fa.institution_name = row.name
+    fa.save(update_fields=["provider", "institution_name", "updated_at"])
+
+
+@transaction.atomic
 def update_account(*, actor, fin_account, changes: dict) -> FinancialAccount:
     if fin_account.parent_id or not access_of(actor, fin_account.entity).manage:
         require_move(actor, fin_account, "change it")  # places are their keeper's to arrange
-    allowed = {"name", "status", "institution_name", "masked_reference", "notes", "closed_on", "credit_limit", "interest_rate"}
+    allowed = {"name", "status", "institution_name", "masked_reference", "notes", "closed_on", "credit_limit", "interest_rate",
+               "provider_id", "charge_rates"}
     if set(changes) - allowed:
-        raise ValidationPlatformError("Only name, status, institution, reference, notes and terms can change.")
+        raise ValidationPlatformError("Only name, status, institution, charges, reference, notes and terms can change.")
     if "status" in changes and changes["status"] not in FinancialAccount.Status.values:
         raise ValidationPlatformError("Unknown account status.")
     if "masked_reference" in changes:
@@ -899,6 +1003,17 @@ def update_account(*, actor, fin_account, changes: dict) -> FinancialAccount:
     closing = changes.get("status") == FinancialAccount.Status.CLOSED
     if closing:
         check_closing(fin_account)
+    changes = dict(changes)
+    if "provider_id" in changes:
+        provider = charges.for_account(fin_account, changes.pop("provider_id"), actor)
+        if provider != fin_account.provider:
+            fin_account.provider, fin_account.charge_rates = provider, None  # its own charges were for the other one
+            changes.setdefault("institution_name", provider.name if provider else "")
+    if "charge_rates" in changes:
+        kind = charges.kind_of(fin_account) or (fin_account.provider.kind if fin_account.provider else None)
+        if changes["charge_rates"] and kind is None:
+            raise ValidationPlatformError("Only a bank or mobile money account has charges.")
+        changes["charge_rates"] = charges.clean_rates(kind, changes["charge_rates"]) or None if changes["charge_rates"] else None
     for field, value in changes.items():
         setattr(fin_account, field, value)
     fin_account.is_active = fin_account.status not in (FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)
@@ -1002,7 +1117,7 @@ def accounts_of(person) -> list:
 
 def find_duplicate(*, entity, account, kind, amount, date, exclude_id=None):
     qs = Transaction.objects.filter(entity=entity, account=account, kind=kind, amount=amount, date=date).exclude(
-        status__in=[T.Status.REVERSED, T.Status.CANCELLED])
+        status__in=[T.Status.REVERSED, T.Status.CANCELLED]).exclude(source_type=charges.SOURCE)  # two equal charges in a day are ordinary
     if exclude_id:
         qs = qs.exclude(id=exclude_id)
     return qs.first()
@@ -1010,7 +1125,8 @@ def find_duplicate(*, entity, account, kind, amount, date, exclude_id=None):
 
 def record_transaction(*, actor, entity, kind, amount, date, description, account_id, category_id=None,
                        to_account_id=None, to_amount=None, counterparty="", external_reference="", status=T.Status.SETTLED,
-                       exchange_rate=None, to_exchange_rate=None, document_id=None, allow_duplicate=False) -> Transaction:
+                       exchange_rate=None, to_exchange_rate=None, document_id=None, allow_duplicate=False, marks_rows=None) -> Transaction:
+    """`marks_rows`: which places it belongs to (marks.set_marks), checked in the same step, so nothing is recorded if they are refused."""
     access = access_of(actor, entity)
     if not access.keeper:
         require(actor, entity, "manage")
@@ -1058,6 +1174,8 @@ def record_transaction(*, actor, entity, kind, amount, date, description, accoun
             category=category, counterparty=(counterparty or "")[:255], external_reference=(external_reference or "")[:128],
             document_id=document_id or None, created_by=actor,
         )
+        if marks_rows:
+            marks.set_marks(actor=actor, carrier=tx, rows=marks_rows)
         if status == T.Status.SETTLED:
             _post_tx(tx, actor)
         _event(entity, actor, "transaction_recorded", f"{tx.get_kind_display()} {money_text(tx.currency, tx.amount)} ({tx.get_status_display().lower()}): {tx.description}", tx)
@@ -1074,9 +1192,16 @@ def _locked_awaiting(tx) -> Transaction:
         "entity", "account__keeper", "account__parent", "to_account__keeper", "to_account__parent", "created_by").get(pk=tx.pk)
     if tx.status != T.Status.AWAITING:
         raise ValidationPlatformError("This isn't waiting to be confirmed any more.")
+    _not_a_charge(tx)
     return tx
 
 
+def _not_a_charge(tx) -> None:
+    if tx.charge_of_id:
+        raise ValidationPlatformError(f"This is the charge on {tx.charge_of.reference}. Open that record: the two go together.")
+
+
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def confirm_waiting(*, actor, tx) -> Transaction:
     """The keeper says the money really came, went or arrived. Only now does it count."""
     with transaction.atomic():
@@ -1089,6 +1214,7 @@ def confirm_waiting(*, actor, tx) -> Transaction:
         tx.status = T.Status.SETTLED
         tx.save(update_fields=["status", "updated_at"])
         _post_tx(tx, actor)
+        charges.follow_status(tx, actor)
         _event(tx.entity, actor, "transaction_confirmed", f"{tx.reference} confirmed: {money_text(tx.currency, tx.amount)}", tx)
     if tx.kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
@@ -1109,8 +1235,12 @@ def refuse_waiting(*, actor, tx, reason: str) -> Transaction:
                 raise ValidationPlatformError("Say why, so they know what to do.")
         tx.status, tx.status_reason = T.Status.CANCELLED, reason
         tx.save(update_fields=["status", "status_reason", "updated_at"])
+        charges.follow_status(tx, actor, reason)
         _event(tx.entity, actor, "transaction_cancel" if taking_back else "transaction_refused",
                f"{tx.reference} {'cancelled' if taking_back else 'not confirmed'}" + (f": {reason}" if reason else ""), tx)
+    from .submissions import not_confirmed
+
+    not_confirmed(tx, actor, reason)
     if taking_back:
         _notify([k for k in confirmers_of(tx) if k.id != actor.id], tx.entity,
                 f"No need to confirm {money_text(tx.currency, tx.amount)}: it was cancelled", reason, tx)
@@ -1123,7 +1253,7 @@ def _post_tx(tx: Transaction, actor, approved_by=None):
     tx.journal = ledger.post(entity=tx.entity, date=tx.date, description=tx.description, lines=_lines_for(tx), actor=actor,
                              source_type="transaction", source_id=tx.id, approved_by=approved_by)
     tx.save(update_fields=["journal", "updated_at"])
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     _check_large_payment(tx)  # every settled payment out, whenever it settles (D19 Phase 5)
 
 
@@ -1151,6 +1281,7 @@ def _check_reversal(actor, tx) -> None:
 
 def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=None) -> Transaction:
     """settle | cancel | reverse | dispute | resolve (§6.1). Expected money follows phase 3's rules."""
+    _not_a_charge(tx)
     if tx.status == T.Status.EXPECTED and action == "settle":
         return arrive_expected(actor=actor, tx=tx, date=date)
     if tx.status == T.Status.EXPECTED and action == "cancel":
@@ -1190,6 +1321,8 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
             if tx.source_type == "investment":
                 raise ValidationPlatformError(
                     "This was made by an investment. Undo it from the investment itself, so its capital stays right.")
+            if tx.source_type == "deal":
+                raise ValidationPlatformError("This was made by a deal. Undo it from the deal itself, so its money stays right.")
             if tx.source_type in ("payment", "loan") or hasattr(tx, "payment"):
                 raise ValidationPlatformError(
                     "This came from a payment or loan; correct it there, so the loan or payment stays in step.")
@@ -1207,11 +1340,13 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
                 raise ValidationPlatformError("Say what's wrong with it.")
             tx.status, tx.status_reason = T.Status.DISPUTED, reason
             tx.save(update_fields=["status", "status_reason", "updated_at"])
+            charges.follow_status(tx, actor, reason)
         elif action == "resolve":
             if tx.status != T.Status.DISPUTED:
                 raise ValidationPlatformError("Only a disputed transaction can be resolved.")
             tx.status, tx.status_reason = T.Status.SETTLED, reason
             tx.save(update_fields=["status", "status_reason", "updated_at"])
+            charges.follow_status(tx, actor, reason)
         else:
             raise ValidationPlatformError("Unknown action.")
         _event(tx.entity, actor, f"transaction_{action}", f"{tx.reference} {action}" + (f": {reason}" if reason else ""), tx)
@@ -1233,10 +1368,12 @@ def may_change_expected(account, tx) -> bool:
 
 
 # Money made by one of these is undone where it was made, so the payment, loan or investment stays in step with the books.
-WORKFLOW_SOURCES = ("payment", "loan", "investment")
+WORKFLOW_SOURCES = ("payment", "loan", "investment", "deal", "charge")
 
 
 def tx_actions(account, tx) -> dict:
+    if tx.charge_of_id:  # changed, confirmed and undone with the payment it belongs to
+        return dict.fromkeys(("arrive", "edit", "cancel", "confirm", "decline", "withdraw", "reverse", "dispute", "charge"), False)
     expected, waiting = tx.status == T.Status.EXPECTED, tx.status == T.Status.AWAITING
     incoming = tx.kind == T.Kind.INCOME
     posted = tx.status in (T.Status.SETTLED, T.Status.RECONCILED, T.Status.DISPUTED)
@@ -1255,6 +1392,7 @@ def tx_actions(account, tx) -> dict:
                     and may_move(account, tx.account) and (tx.to_account_id is None or may_move(account, tx.to_account))),
         "dispute": posted and tx.status != T.Status.DISPUTED and (a.manage or a.keeper) and may_alter_records(account, tx.entity)
                    and not a.minor and not a.via_emergency,
+        "charge": charges.may_change(account, tx),
     }
 
 
@@ -1372,9 +1510,11 @@ def arrive_expected(*, actor, tx, date=None, amount=None, rest="keep", reason=""
             status_reason=f"Part of {tx.reference}",
         )
         _post_tx(came, actor)
+        marks.carry(tx, came, amount=got)
         left = tx.amount - got
         _revise(came, actor, "arrived", reason, {"from_expected": [tx.reference, came.reference], "amount": [str(tx.amount), str(got)]})
         if rest == "keep":
+            marks.shrink(tx, left)
             _revise(tx, actor, "arrived", reason or "Part arrived; the rest is still expected",
                     {"amount": [str(tx.amount), str(left)], "arrived": [None, f"{got} as {came.reference}"]})
             tx.amount = left
@@ -1613,9 +1753,10 @@ def _check_large_payment(tx: Transaction):
     people = [g.account for g in active_grants(tx.entity).filter(access_level=G.MANAGE).select_related("account")]
     people += people_of(tx.account)
     shown = f"{money_text(tx.currency, tx.amount)}" + (f" ({money_text(tx.entity.primary_currency, base)})" if tx.currency != tx.entity.primary_currency else "")
-    _notify(people, tx.entity, f"Large payment from {tx.entity.name}: {shown}",
-            f"{tx.get_kind_display()}: {tx.description}. Over the {money_text(tx.entity.primary_currency, rule.threshold)} "
-            "you asked to be told about.", tx)
+    for who in {p.id: p for p in people if p is not None}.values():  # each reads only the names they may know
+        _notify([who], tx.entity, f"Large payment from {tx.entity.name}: {shown}",
+                f"{tx.get_kind_display()}: {scrub(tx.description, who, tx.entity.family_group)}. Over the {money_text(tx.entity.primary_currency, rule.threshold)} "
+                "you asked to be told about.", tx)
 
 
 def _check_budget_alert(tx: Transaction):
@@ -1720,6 +1861,7 @@ def pay_due(*, actor, due: ContributionDue, amount, account_id, date=None, exter
                                external_reference=external_reference)
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def _record_due_payment(*, actor, due: ContributionDue, amount, account_id, date=None, external_reference="") -> Transaction:
     """Records money received against a due. Callers check who may do it first."""
     entity = due.plan.entity
@@ -1741,6 +1883,7 @@ def _record_due_payment(*, actor, due: ContributionDue, amount, account_id, date
             external_reference=external_reference, created_by=actor, source_type="contribution_due", source_id=str(due.id),
         )
         _post_tx(tx, actor)
+        marks.carry(due, tx, amount=amount)
         due.amount_paid += amount
         due.status = ContributionDue.Status.PAID if due.amount_paid >= due.amount_due else ContributionDue.Status.PARTIALLY_PAID
         due.save(update_fields=["amount_paid", "status", "updated_at"])
@@ -1961,7 +2104,7 @@ def required_approvals(entity, amount) -> int:
 
 
 def prepare_payment(*, actor, entity, kind, amount, from_account_id, payee, description, category_id=None,
-                    payee_person=None, source_type="", source_id="") -> PaymentRequest:
+                    payee_person=None, source_type="", source_id="", marks_rows=None) -> PaymentRequest:
     require(actor, entity, "manage")
     if kind not in PAYMENT_CATEGORY_KINDS:
         raise ValidationPlatformError("Reimbursements and loan disbursements are paid from their own records.")
@@ -1971,8 +2114,12 @@ def prepare_payment(*, actor, entity, kind, amount, from_account_id, payee, desc
     category = _category(entity, category_id, [LedgerAccount.Kind.EXPENSE])
     if not (payee or "").strip() or not (description or "").strip():
         raise ValidationPlatformError("Say who is paid and what for.")
-    return _create_payment(actor=actor, entity=entity, kind=kind, amount=amount, fa=fa, category=category, payee=payee.strip(),
-                           payee_person=payee_person, description=description.strip(), source_type=source_type, source_id=source_id)
+    with transaction.atomic():
+        pay = _create_payment(actor=actor, entity=entity, kind=kind, amount=amount, fa=fa, category=category, payee=payee.strip(),
+                              payee_person=payee_person, description=description.strip(), source_type=source_type, source_id=source_id)
+        if marks_rows:
+            marks.set_marks(actor=actor, carrier=pay, rows=marks_rows)
+    return pay
 
 
 def _create_payment(*, actor, entity, kind, amount, fa, category, payee, description, payee_person=None,
@@ -1993,8 +2140,9 @@ def _create_payment(*, actor, entity, kind, amount, fa, category, payee, descrip
                 pay.save(update_fields=["status"])
         _event(entity, actor, "payment_prepared", f"Prepared {pay.reference}: {money_text(pay.currency, pay.amount)} to {pay.payee}", pay)
     if pay.status == P.PENDING_APPROVAL:
-        _notify(approvers(entity, exclude=[actor]), entity, f"Payment to approve: {money_text(pay.currency, pay.amount)} to {pay.payee}",
-                pay.description, pay)
+        deciders, what = approvers(entity, exclude=[actor]), f"{money_text(pay.currency, pay.amount)} to {pay.payee}"
+        _notify(deciders, entity, f"Payment to approve: {what}", pay.description, pay)
+        tell_managers(deciders, entity, what, pay.description, pay, actor)
     elif pay.status == P.APPROVED:
         payment_rules.tell_keeper_to_send(pay, actor)
     return pay
@@ -2033,12 +2181,19 @@ def _executor_check(actor, payment):
     payment_rules.executor_check(actor, payment)
 
 
-def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", provider_reference="", date=None) -> PaymentRequest:
+def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", provider_reference="", date=None, account_id=None) -> PaymentRequest:
     """initiate | settle | fail | cancel. Initiated means 'sent', not 'arrived':
-    only settle touches the books (§18.5)."""
+    only settle touches the books (§18.5). `account_id`: which of the keeper's own accounts an approved claim is released from."""
     entity = payment.entity
     with transaction.atomic():
-        payment = PaymentRequest.objects.select_for_update(of=("self",)).select_related("from_account__keeper", "entity").get(pk=payment.pk)
+        # Locked by itself: joined to its account, someone waiting for the lock would find no row once the release changed that account.
+        payment = PaymentRequest.objects.select_for_update().get(pk=payment.pk)
+        if action in ("initiate", "settle") and payment_rules.is_claim(payment):
+            payment_rules.check_not_released(payment)
+            if payment.status == P.APPROVED:
+                _executor_check(actor, payment)
+                payment.from_account = payment_rules.releasing_from(actor, payment, account_id)
+                payment.self_requested = payment_rules.to_themselves(actor, payment)
         if action == "initiate":
             _executor_check(actor, payment)
             if payment.status != P.APPROVED:
@@ -2048,7 +2203,8 @@ def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", pr
             _executor_check(actor, payment)
             if payment.status not in (P.APPROVED, P.INITIATED):
                 raise ValidationPlatformError("Only an approved or sent payment can be confirmed as settled.")
-            payment.executed_by = payment.executed_by or actor
+            # Whoever sent it. After a failed send it is whoever releases it now.
+            payment.executed_by = payment.executed_by if payment.status == P.INITIATED and payment.executed_by_id else actor
             payment.provider_reference = provider_reference or payment.provider_reference
             payment.status = P.SETTLED
             payment.transaction = _settle_payment_tx(actor, payment, _parse_date(date) if date else timezone.localdate())
@@ -2068,7 +2224,8 @@ def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", pr
         else:
             raise ValidationPlatformError("Unknown action.")
         payment.save()
-        _event(entity, actor, f"payment_{action}", f"{payment.reference} {action}" + (f": {reason}" if reason else ""), payment)
+        note = " (paid to themselves)" if payment.self_requested and action in ("initiate", "settle") else ""
+        _event(entity, actor, f"payment_{action}", f"{payment.reference} {action}{note}" + (f": {reason}" if reason else ""), payment)
     return payment
 
 
@@ -2096,10 +2253,11 @@ def _settle_payment_tx(actor, payment: PaymentRequest, date) -> Transaction:
                              actor=actor, source_type="payment", source_id=payment.id,
                              approved_by=last_approval.approver if last_approval else None)
     tx.save(update_fields=["journal"])
+    marks.carry(payment, tx)
     _complete_source(payment, date)
     if kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     _check_large_payment(tx)
     return tx
 
@@ -2110,7 +2268,7 @@ def _complete_source(payment, date):
     if payment.kind == PaymentRequest.Kind.REIMBURSEMENT:
         ExpenseClaim.objects.filter(payment=payment).update(status=C.REIMBURSED)
         claim = ExpenseClaim.objects.filter(payment=payment).select_related("claimant").first()
-        if claim:
+        if claim and not payment.self_requested:
             _notify([claim.claimant], payment.entity, f"Reimbursed: {money_text(claim.currency, payment.amount)}", claim.description, claim)
     elif payment.kind == PaymentRequest.Kind.LOAN_DISBURSEMENT:
         loan = Loan.objects.filter(id=payment.source_id).first()
@@ -2226,7 +2384,9 @@ def request_money(*, actor, entity, amount, description, needed_by=None, is_loan
             required_approvals=1, prepared_by=actor, requester=actor, needed_by=needed, is_loan=bool(is_loan), repay_by=repay,
         )
         _req_event(req, actor, "made", f"{actor.username} asked for {money_text(req.currency, amount)}" + (" as a loan" if req.is_loan else "") + f": {description}")
-    _notify(_request_people(req, actor), entity, f"Money request: {money_text(req.currency, amount)} for {req.payee}", description, req)
+    asked, what = _request_people(req, actor), f"{money_text(req.currency, amount)} for {req.payee}"
+    _notify(asked, entity, f"Money request: {what}", description, req)
+    tell_managers(_other_approvers(req), entity, what, description, req, actor, *asked)
     return req
 
 
@@ -2236,6 +2396,8 @@ def _other_approvers(req, *also):
 
 def request_actions(account, req) -> dict:
     """What this person may do with this request now. The services enforce the same rules."""
+    from . import disputes
+
     e = req.entity
     a = access_of(account, e)
     mine = req.requester_id == account.id
@@ -2244,7 +2406,7 @@ def request_actions(account, req) -> dict:
     requester_is_keeper = holds(req.requester, req.from_account)
     open_ = req.status in OPEN_REQUEST
     waiting_ack = req.status == R.RELEASED and req.released_early and req.acknowledged_at is None
-    can_release = keeper and open_ and (req.status == R.APPROVED or not requester_is_keeper)
+    can_release = keeper and open_ and (req.status == R.APPROVED or not requester_is_keeper) and not disputes.on_hold(req)
     return {
         "approve": approver and req.status == R.REQUESTED,
         "reject": approver and req.status == R.REQUESTED,
@@ -2321,8 +2483,11 @@ def _release_category(entity, category_id):
     return cats.filter(name="Distributions to beneficiaries").first() or cats.order_by("code").first()
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def release_request(*, actor, req, category_id=None, date=None, reference="", account_id=None) -> PaymentRequest:
     """`account_id`: which place it comes from, when a multi-account pays."""
+    from . import disputes
+
     with transaction.atomic():
         req = _locked(req)
         entity = req.entity
@@ -2334,6 +2499,7 @@ def release_request(*, actor, req, category_id=None, date=None, reference="", ac
             raise PermissionDeniedError("Only its keeper releases its money.")
         if req.status not in OPEN_REQUEST:
             raise ValidationPlatformError("This request can't be released now.")
+        disputes.check_not_on_hold(req)
         fa = _account(entity, account_id or payer.id, "account to pay from")
         if fa.id != payer.id and fa.parent_id != payer.id:
             raise ValidationPlatformError(f"Pay it from {payer.name}, or change the account first.")
@@ -2474,11 +2640,13 @@ def act_on_request(*, actor, req, action: str, d: dict) -> PaymentRequest:
 def request_dict(req, account) -> dict:
     from apps.surfaces.console import name_of
 
+    from . import disputes
+
     hide = access_of(account, req.entity).minor and req.requester_id != account.id
     return {
         "id": str(req.id), "reference": req.reference, "entity_id": str(req.entity_id), "entity": req.entity.name,
         "status": req.status, "status_label": req.get_status_display(),
-        "amount": None if hide else str(req.amount), "currency": req.currency, "description": req.description,
+        "amount": None if hide else str(req.amount), "currency": req.currency, "description": scrub(req.description, account, req.entity.family_group),
         "needed_by": str(req.needed_by) if req.needed_by else None,
         "requester": {"id": str(req.requester_id), "name": name_of(req.requester)} if req.requester_id else None,
         "mine": req.requester_id == account.id,
@@ -2500,6 +2668,7 @@ def request_dict(req, account) -> dict:
                       for x in req.approvals.select_related("approver__person")],
         "created_at": req.created_at,
         "actions": request_actions(account, req),
+        "dispute": disputes.shown(req, account),
     }
 
 
@@ -2534,11 +2703,11 @@ def requests_to_act(*, account, family_group) -> list:
 
 def claimable_entities(*, account, family_group):
     """Collective entities a member can claim from: names only, no figures."""
-    return FinancialEntity.objects.filter(family_group=family_group, is_archived=False, status=FinancialEntity.Status.ACTIVE).exclude(
-        entity_type=FinancialEntity.EntityType.PERSON)
+    return FinancialEntity.objects.filter(family_group=family_group, is_archived=False, status=FinancialEntity.Status.ACTIVE,
+                                          owner_person__isnull=True).exclude(entity_type=FinancialEntity.EntityType.PERSON)
 
 
-def submit_claim(*, actor, entity, category_id, amount, spent_on, description, receipt_document_id=None) -> ExpenseClaim:
+def submit_claim(*, actor, entity, category_id, amount, spent_on, description, receipt_document_id=None, marks_rows=None) -> ExpenseClaim:
     _member(actor, entity.family_group)
     if entity.is_personal:
         raise ValidationPlatformError("Claims are made against a collective fund or household, not a personal workspace.")
@@ -2552,13 +2721,28 @@ def submit_claim(*, actor, entity, category_id, amount, spent_on, description, r
         raise ValidationPlatformError("Describe what was bought.")
     dup = ExpenseClaim.objects.filter(entity=entity, claimant=actor, amount=amount, spent_on=spent_on).exclude(
         status__in=[C.CANCELLED, C.REJECTED]).first()
-    claim = ExpenseClaim.objects.create(entity=entity, claimant=actor, category=category, amount=amount, currency=entity.primary_currency,
-                                        spent_on=spent_on, description=description.strip()[:255],
-                                        receipt_document_id=receipt_document_id or None, possible_duplicate_of=dup)
+    with transaction.atomic():  # a claim whose marks are refused is not made at all
+        claim = ExpenseClaim.objects.create(entity=entity, claimant=actor, category=category, amount=amount, currency=entity.primary_currency,
+                                            spent_on=spent_on, description=description.strip()[:255],
+                                            receipt_document_id=receipt_document_id or None, possible_duplicate_of=dup)
+        if marks_rows:
+            marks.set_marks(actor=actor, carrier=claim, rows=marks_rows)
     _event(entity, actor, "claim_submitted", f"{actor.username} claimed {money_text(claim.currency, amount)}: {claim.description}"
            + (f" (possible duplicate of {dup.reference})" if dup else ""), claim)
-    _notify(approvers(entity, exclude=[actor]), entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
+    deciders = approvers(entity, exclude=[actor])
+    _notify(deciders, entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
+    tell_managers(deciders, entity, f"expense claim of {money_text(claim.currency, amount)}", claim.description, claim, actor)
     return claim
+
+
+def _usual_account(entity, currency) -> FinancialAccount:
+    """The fund's usual account in this currency, else its first open one."""
+    closed = (FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)
+    rows = [a for a in entity.accounts.filter(is_archived=False, currency=currency).exclude(status__in=closed).select_related("parent").order_by("created_at")
+            if not a.is_multi and not (a.parent_id and a.parent.status in closed)]
+    if not rows:
+        raise ValidationPlatformError(f"{entity.name} has no open {currency} account to pay it from. Add one first.")
+    return next((a for a in rows if entity.default_account_id in (a.id, a.parent_id)), rows[0])
 
 
 def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approved_amount=None, pay_from_account_id=None) -> ExpenseClaim:
@@ -2568,6 +2752,15 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
     require(actor, entity, "approve")
     if _same(claim.claimant, actor):
         raise PermissionDeniedError("You can't review your own claim.")
+    from . import disputes
+
+    disputes.check_review(claim, decision)
+    return book_review(actor=actor, claim=claim, decision=decision, reason=reason, approved_amount=approved_amount, pay_from_account_id=pay_from_account_id)
+
+
+def book_review(*, actor, claim: ExpenseClaim, decision: str, reason="", approved_amount=None, pay_from_account_id=None, tell=True) -> ExpenseClaim:
+    """The review itself. It doesn't check that `actor` may decide: only review_claim and an answered dispute (disputes.py) call it."""
+    entity = claim.entity
     reason = (reason or "").strip()
     with transaction.atomic():
         claim = ExpenseClaim.objects.select_for_update().get(pk=claim.pk)
@@ -2588,10 +2781,8 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                     raise ValidationPlatformError("A partial approval is less than the amount claimed.")
                 if not reason:
                     raise ValidationPlatformError("Say why only part is approved.")
-            fa = _account(entity, pay_from_account_id, "account to pay from")
-            if holds(actor, fa) or (fa.keeper_id and _same(actor, fa.keeper)):  # only its keeper can pay it, and whoever approves a claim never does
-                raise ValidationPlatformError(f"You {'record' if fa.held_by_id else 'keep'} that account, so you'd be paying a claim you approved. Choose an account "
-                                              "someone else keeps, or ask another approver.")
+            # Only where it's expected to come from. Any keeper releases it, from an account of their own.
+            fa = _account(entity, pay_from_account_id, "account to pay from") if pay_from_account_id else _usual_account(entity, claim.currency)
             if fa.currency != claim.currency:
                 raise ValidationPlatformError(f"Pay it from a {claim.currency} account.")
             today = timezone.localdate()
@@ -2609,14 +2800,19 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                 description=f"Reimburse {claim.reference}: {claim.description}", source_type="claim", source_id=claim.id,
                 approved_by=actor,
             )
+            marks.carry(claim, claim.payment, amount=amount)
         else:
             raise ValidationPlatformError("Approve, partly approve or reject.")
         claim.save()
         _event(entity, actor, f"claim_{decision}", f"{claim.reference} {decision}" + (f" ({money_text(claim.currency, claim.approved_amount)})" if claim.approved_amount else "")
                + (f": {reason}" if reason else ""), claim)
+    if not tell:
+        return claim
     _notify([claim.claimant], entity, f"Your claim {claim.reference} was {'rejected' if decision == 'reject' else 'approved'}",
             reason or (f"{money_text(claim.currency, claim.approved_amount)} will be paid." if claim.approved_amount else ""), claim)
-    _notify(approvers(entity, exclude=[actor, claim.claimant]), entity,
+    # A keeper hears that it's ready to release instead, not both.
+    told = keepers_of(entity) if claim.payment_id and claim.payment.status == P.APPROVED else []
+    _notify(approvers(entity, exclude=[actor, claim.claimant, *told]), entity,
             f"{actor.username} {'rejected' if decision == 'reject' else 'approved'} claim {claim.reference}", reason, claim)
     return claim
 
@@ -2632,6 +2828,10 @@ def change_claim(*, actor, claim: ExpenseClaim, action: str, reason="") -> Expen
     elif action == "dispute":
         if claim.status != C.REJECTED and not (claim.approved_amount and claim.approved_amount < claim.amount):
             raise ValidationPlatformError("You can dispute a rejection or a partial approval.")
+        from . import disputes
+
+        if disputes.changed(disputes.CLAIM, claim):
+            raise ValidationPlatformError(disputes.FINAL)
         if not (reason or "").strip():
             raise ValidationPlatformError("Say what you disagree with.")
         if claim.status == C.REJECTED:
@@ -2642,7 +2842,9 @@ def change_claim(*, actor, claim: ExpenseClaim, action: str, reason="") -> Expen
     claim.save()
     _event(claim.entity, actor, f"claim_{action}", f"{claim.reference} {action}" + (f": {reason}" if reason else ""), claim)
     if action == "dispute":
-        _notify(approvers(claim.entity, exclude=[actor]), claim.entity, f"Claim {claim.reference} disputed", reason, claim)
+        deciders = approvers(claim.entity, exclude=[actor])
+        _notify(deciders, claim.entity, f"Claim {claim.reference} disputed", reason, claim)
+        tell_managers(deciders, claim.entity, f"disputed claim {claim.reference}", reason, claim, actor)
     return claim
 
 
@@ -2673,7 +2875,9 @@ def create_loan(*, actor, entity, direction, counterparty, principal, term_month
     )
     _event(entity, actor, "loan_recorded", f"Loan {loan.reference} ({loan.get_direction_display().lower()}) {money_text(loan.currency, loan.principal)} with {loan.counterparty}", loan)
     if loan.status == Loan.Status.APPLICATION:
-        _notify(approvers(entity, exclude=[actor]), entity, f"Loan to approve: {money_text(loan.currency, loan.principal)} to {loan.counterparty}", loan.purpose, loan)
+        deciders, what = approvers(entity, exclude=[actor]), f"{money_text(loan.currency, loan.principal)} to {loan.counterparty}"
+        _notify(deciders, entity, f"Loan to approve: {what}", loan.purpose, loan)
+        tell_managers(deciders, entity, f"loan of {what}", loan.purpose, loan, actor)
     return loan
 
 
@@ -2738,6 +2942,7 @@ def keep_payment(loan, fa, tx, paid, principal, interest, when, actor) -> None:
                                recorded_by=actor)
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def change_loan(*, actor, loan: Loan, action: str, reason="", account_id=None, amount=None, date=None) -> Loan:
     """approve | reject | disburse (lent: prepares the payment) | receive
     (borrowed: money in) | repay | write_off."""
@@ -2914,6 +3119,7 @@ def report_repayment(*, actor, loan, amount, date, note="") -> RepaymentReport:
     return rep
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def confirm_repayment(*, actor, report, account_id) -> RepaymentReport:
     with transaction.atomic():
         report = RepaymentReport.objects.select_for_update(of=("self",)).select_related("loan__entity").get(pk=report.pk)
@@ -2961,7 +3167,7 @@ def _loan_tx(actor, loan, fa, date, kind, amount, lines):
                                     created_by=actor, source_type="loan", source_id=str(loan.id))
     tx.journal = ledger.post(entity=entity, date=date, description=tx.description, lines=lines, actor=actor, source_type="loan", source_id=loan.id)
     tx.save(update_fields=["journal"])
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     return tx
 
 
@@ -3022,29 +3228,42 @@ def my_finance(*, account, family_group) -> dict:
         "claimable": [{"id": str(e.id), "name": e.name,
                        "categories": [{"id": str(c.id), "name": c.name} for c in e.ledger_accounts.filter(kind=LedgerAccount.Kind.EXPENSE, is_archived=False)]}
                       for e in claimable_entities(account=account, family_group=family_group)],
-    }
+    } | _sent_money(account, family_group)
+
+
+def _sent_money(account, family_group) -> dict:
+    """New keys for my_finance: money sent to be recorded that waits for my yes (submissions_to_confirm), and what I sent that no one has answered
+    yet (submissions_sent)."""
+    from .submissions_view import for_my_finance
+
+    return for_my_finance(account, family_group)
 
 
 def waiting_dict(tx, account) -> dict:
     return {"id": str(tx.id), "reference": tx.reference, "entity_id": str(tx.entity_id), "fund": tx.entity.name, "kind": tx.kind,
             "kind_label": tx.get_kind_display(), "amount": str(tx.to_amount if tx.to_amount is not None else tx.amount),
-            "currency": tx.to_account.currency if tx.to_account_id else tx.currency, "date": str(tx.date), "description": tx.description,
-            "counterparty": tx.counterparty, "account": place_label(tx.account),
+            "currency": tx.to_account.currency if tx.to_account_id else tx.currency, "date": str(tx.date),
+            "description": scrub(tx.description, account, tx.entity.family_group),
+            "counterparty": scrub(tx.counterparty, account, tx.entity.family_group), "account": place_label(tx.account),
             "to_account": place_label(tx.to_account) if tx.to_account_id else None,
             "by": name_of_keeper(tx.created_by) if tx.created_by_id else None, "actions": tx_actions(account, tx)}
 
 
-def claim_dict(c: ExpenseClaim) -> dict:
+def claim_dict(c: ExpenseClaim, viewer=None) -> dict:
+    from . import disputes
+    from .private_names import scrub
+
+    fg = c.entity.family_group
     return {"id": str(c.id), "reference": c.reference, "entity": c.entity.name, "entity_id": str(c.entity_id),
             "claimant": c.claimant.username,
             # The name to show; the username stays for comparisons.
             "claimant_name": c.claimant.person.display_name if c.claimant.person_id else c.claimant.username,
             "category": c.category.name, "amount": str(c.amount), "currency": c.currency,
-            "spent_on": str(c.spent_on), "description": c.description, "status": c.status,
+            "spent_on": str(c.spent_on), "description": scrub(c.description, viewer, fg), "status": c.status,
             "approved_amount": str(c.approved_amount) if c.approved_amount is not None else None,
-            "decision_reason": c.decision_reason, "possible_duplicate_of": c.possible_duplicate_of.reference if c.possible_duplicate_of_id else None,
+            "decision_reason": scrub(c.decision_reason, viewer, fg), "possible_duplicate_of": c.possible_duplicate_of.reference if c.possible_duplicate_of_id else None,
             "receipt_document_id": str(c.receipt_document_id) if c.receipt_document_id else None,
-            "payment_status": c.payment.status if c.payment_id else None, "created_at": c.created_at}
+            "payment_status": c.payment.status if c.payment_id else None, "created_at": c.created_at, "dispute": disputes.shown(c, viewer)}
 
 
 def expected_out(entity, today) -> Decimal:
@@ -3182,7 +3401,7 @@ def person_q(account, family_group) -> Q:
         Q(payee_person=person) | Q(requester=account)).values_list("id", flat=True)]
     dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group, plan__entity__is_archived=False, plan__deleted_at__isnull=True).values_list("id", flat=True)]
     loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False).values_list("id", flat=True)]
-    return (Q(created_by=account) | Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
+    return (Q(created_by=account) | periods.deal_shares_q(person) | Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
             | Q(source_type="loan", source_id__in=loans))
 
 
@@ -3190,6 +3409,13 @@ def my_history(*, account, family_group, offset=0, limit=30) -> list[dict]:
     """Your money history: money paid to you and money you paid, across every fund (newest first)."""
     qs, row = my_history_query(account=account, family_group=family_group)
     return [row(t) for t in qs[offset:offset + limit]]
+
+
+def deal_names(ids) -> dict:
+    from .marks import deal_model
+
+    model = deal_model()
+    return {str(i): name for i, name in model.objects.filter(id__in=ids).values_list("id", "name")} if model is not None and ids else {}
 
 
 def my_history_query(*, account, family_group):
@@ -3202,8 +3428,12 @@ def my_history_query(*, account, family_group):
     loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False).values_list("id", flat=True)]
     qs = Transaction.objects.filter(entity__family_group=family_group, entity__is_archived=False).filter(
         Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
-        | Q(source_type="loan", source_id__in=loans)).exclude(status=T.Status.EXPECTED).select_related("entity").order_by("-date", "-created_at")
+        | Q(source_type="loan", source_id__in=loans) | periods.deal_shares_q(person)).exclude(status=T.Status.EXPECTED).select_related("entity").order_by("-date", "-created_at")
+    from .private_names import scrub
+
     child = is_child(account)
+    deal_ids = {t for t in qs.filter(source_type="deal").values_list("source_id", flat=True)}
+    deals = deal_names(deal_ids)
     borrowed = {str(i) for i in Loan.objects.filter(id__in=loans, direction=Loan.Direction.BORROWED).values_list("id", flat=True)}
 
     def row(t):
@@ -3211,13 +3441,16 @@ def my_history_query(*, account, family_group):
         # When the fund borrowed from you it's the other way round: your lending is out, its repayments in.
         if t.source_type == "loan" and t.source_id in borrowed:
             yours = "out" if t.kind == T.Kind.LOAN_RECEIVED else "in"
-        elif t.source_type == "payment" or t.kind == T.Kind.LOAN_DISBURSEMENT:
+        elif t.source_type in ("payment", "deal") or t.kind == T.Kind.LOAN_DISBURSEMENT:
             yours = "in"
         else:
             yours = "out"
+        # Someone's private book is never named to the person it paid.
+        closed = t.entity.is_personal and not access_of(account, t.entity).summary
+        fund = (deals.get(t.source_id, "A deal") if t.source_type == "deal" else "A private book") if closed else t.entity.name
         return {"id": str(t.id), "reference": t.reference, "date": str(t.date), "direction": yours,
-                "amount": None if child else str(t.amount), "currency": t.currency, "fund": t.entity.name,
-                "fund_id": str(t.entity_id), "kind_label": t.get_kind_display(), "status": t.status,
-                "description": t.description}
+                "amount": None if child else str(t.amount), "currency": t.currency, "fund": fund,
+                "fund_id": "" if closed else str(t.entity_id), "kind_label": t.get_kind_display(), "status": t.status,
+                "description": scrub(t.description, account, family_group)}
 
     return qs.order_by("-date", "-created_at", "-reference"), row

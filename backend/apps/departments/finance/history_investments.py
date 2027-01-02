@@ -24,6 +24,21 @@ OUT_OF_INVESTMENT = {A.PAYOUT, A.WITHDRAWAL, A.MATURED, A.SELL}
 OUTSIDE = "Outside the books"
 
 
+def deal_fields(t, viewer, family) -> dict:
+    """The deal a row belongs to, for whoever may open it; nobody else learns there is one to open."""
+    if t.source_type != "deal":
+        return {"deal_id": None}
+    from apps.departments.deals import access
+    from apps.departments.deals.models import Deal
+    from apps.platform.common.request_cache import remembered
+
+    def look():
+        deal = Deal.objects.filter(id=t.source_id, family_group=family, is_archived=False).first()
+        return deal is not None and access.can_see(viewer, deal)
+
+    return {"deal_id": t.source_id if remembered(("deal_open", viewer.pk, t.source_id), look) else None}
+
+
 def investment_fields(t) -> dict:
     """What a Transaction row says about its investment, so tapping it can open the investment."""
     mine = t.source_type == "investment"

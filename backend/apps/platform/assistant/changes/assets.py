@@ -60,7 +60,7 @@ CHANGES = {
         F("amount", "Amount", "money", required=True), F("date", "On", "date", required=True),
         F("description", "For", required=True, limit=255), F("account_id", "Account", "fund_account", required=True),
         F("to_account_id", "Into account", "fund_account"), F("category_id", "Category (not for a transfer)", "fund_category"),
-        F("counterparty", "From or to", limit=255)), on="fund", sensitive=True),
+        F("counterparty", "From or to", limit=255), F("charge", "Bank or mobile money charge (money out)", "money")), on="fund", sensitive=True),
     "ask_for_money": Change("money", "Send this request for money?", "Request sent", "finance/entities/{id}/requests/", (
         F("amount", "Amount", "money", required=True), F("description", "For", required=True, limit=500),
         F("needed_by", "Needed by", "date"), F("is_loan", "To be paid back", "yes"), F("repay_by", "Pay back by", "date")),
@@ -210,5 +210,5 @@ CHANGES = {
     "record_on_investment": Change("money", "Record this on the investment?", "Recorded", "finance/investments/{item}/records/", (
         F("kind", "What", "choice", required=True, choices=("payout", "withdrawal", "top_up", "valuation", "fee")),
         F("amount", "Amount", "money", required=True), F("date", "On", "date", required=True), F("account_id", "Account", "fund_account"),
-        F("note", "Note", limit=255)), on="fund", part="investment", sensitive=True),
+        F("note", "Note", limit=255), F("charge", "Bank or mobile money charge (money out)", "money")), on="fund", part="investment", sensitive=True),
 }

@@ -126,7 +126,7 @@ def test_money_moves_only_through_finance_and_shows_paid_once_settled(family_gro
     _grant_perm(officer, family_group, fin.PERM_CREATE_COLLECTIVE)
     entity = fin.create_financial_entity(account=officer, family_group=family_group, name="Welfare Fund", entity_type="family_fund")
     fin.grant_access(account=officer, entity=entity, grantee=team["approver2"], level=G.APPROVE)
-    bank = fin.add_account(actor=officer, entity=entity, name="Bank", currency="GHS", opening_balance="5000")
+    bank = fin.add_account(actor=officer, entity=entity, name="Bank", currency="GHS", opening_balance="5000", keeper=officer)
     case = _approved_case(team, family_group)
     a = rs.request_assistance(account=officer, case=case, kind="financial", description="Rent", amount="800")
     with pytest.raises(ValidationPlatformError, match="approved"):
@@ -149,7 +149,8 @@ def test_money_moves_only_through_finance_and_shows_paid_once_settled(family_gro
 
 
 def _manager(entity, officer, team):
-    """Someone other than the preparer with manage access sends the money."""
+    """Someone other than the preparer keeps the account, and sends the money."""
+    entity.accounts.update(keeper=team["kofi"])
     fin.grant_access(account=officer, entity=entity, grantee=team["kofi"], level=G.MANAGE)
     return team["kofi"]
 
@@ -162,7 +163,7 @@ def test_a_rejected_payment_returns_assistance_to_approved(family_group, team, d
     _grant_perm(officer, family_group, fin.PERM_CREATE_COLLECTIVE)
     entity = fin.create_financial_entity(account=officer, family_group=family_group, name="Fund", entity_type="family_fund")
     fin.grant_access(account=officer, entity=entity, grantee=team["approver2"], level=G.APPROVE)
-    bank = fin.add_account(actor=officer, entity=entity, name="Bank", opening_balance="5000")
+    bank = fin.add_account(actor=officer, entity=entity, name="Bank", opening_balance="5000", keeper=officer)
     case = _approved_case(team, family_group)
     a = rs.request_assistance(account=officer, case=case, kind="financial", description="Rent", amount="100")
     rs.decide_assistance(account=team["approver"], assistance=a, approve=True)

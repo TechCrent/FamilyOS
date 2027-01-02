@@ -9,6 +9,7 @@ from apps.platform.common.exceptions import PermissionDeniedError, ValidationPla
 from apps.platform.identity.models import Person, UserAccount
 
 from . import services as svc
+from .place_fields import place_fields
 from .models import (
     Appointment,
     Business,
@@ -45,12 +46,15 @@ def _name(person):
     return person.display_name if person else None
 
 
-def basic(b, acts) -> dict:
-    return {"id": str(b.id), "public_id": b.public_id, "name": b.name, "structure": b.structure, "structure_label": b.get_structure_display(),
+def basic(b, acts, account=None) -> dict:
+    d = {"id": str(b.id), "public_id": b.public_id, "name": b.name, "structure": b.structure, "structure_label": b.get_structure_display(),
             "industry": b.industry, "sector": b.sector, "status": b.status, "status_label": b.get_status_display(),
             "review_status": b.review_status, "country": b.country, "my_access": sorted(acts),
             # Whose it is, in lists.
             "registered_by": _person_of(b.proposed_by)}
+    if account is not None:
+        d.update(place_fields(b, acts, account))
+    return d
 
 
 def _person_of(account):
@@ -87,7 +91,7 @@ def _book_id_for(account, b):
 
 
 def detail(b, acts, account) -> dict:
-    d = basic(b, acts)
+    d = basic(b, acts, account)
     mine = svc.membership(account, b)
     # Your own place in the workspace, if you have one (Family Circle shows this).
     d["my_membership"] = ({"role": mine.role, "role_label": mine.get_role_display(), "modules": mine.modules,
@@ -134,7 +138,9 @@ def detail(b, acts, account) -> dict:
                           else "expiring" if x.expires_on and (x.expires_on - today).days <= 30 and not x.renewed_by_id else "ok"}
                          for x in b.licences.all()]
     if "manage" in acts:
-        d["services_received"] = [{"id": str(s.id), "provider": s.provider.name, "service": s.service, "modules": s.modules,
+        # A provider the viewer can't see is never named (it may be someone's private business).
+        d["services_received"] = [{"id": str(s.id), "provider": s.provider.name if "basic" in svc.actions_for(account, s.provider) else "A private business",
+                                   "service": s.service, "modules": s.modules,
                                    "review_on": s.review_on, "ended": bool(s.terminated_at)} for s in b.services_received.select_related("provider")]
     if can("contracts"):
         notes = svc.sees_commercial_notes(account, b)
@@ -147,8 +153,9 @@ def detail(b, acts, account) -> dict:
     return d
 
 
-def _get(request, business_id):
-    return svc.get_business(account=request.user, family_group=resolve_family_group(request), business_id=business_id)
+def _get(request, business_id, look=False):
+    load = svc.read_business if look else svc.get_business
+    return load(account=request.user, family_group=resolve_family_group(request), business_id=business_id)
 
 
 def _respond(request, b, code=status.HTTP_200_OK):
@@ -182,7 +189,7 @@ class BusinessListCreateView(APIView):
     def get(self, request):
         family = resolve_family_group(request)
         rows = _admin_filters(list(svc.visible_businesses(account=request.user, family_group=family)), request.query_params)
-        return Response([basic(b, a) for b, a in rows])
+        return Response([basic(b, a, request.user) for b, a in rows])
 
     def post(self, request):
         family = resolve_family_group(request)
@@ -190,7 +197,8 @@ class BusinessListCreateView(APIView):
         b = svc.propose_business(account=request.user, family_group=family, name=d.get("name") or "", description=d.get("description") or "",
                                  industry=d.get("industry") or "", country=d.get("country") or "",
                                  confirm_duplicate=bool(d.get("confirm_duplicate")),
-                                 run_by_person=_person(d.get("run_by_person_id")),
+                                 run_by_person=_person(d.get("run_by_person_id") or d.get("owner_person_id")),
+                                 ownership_choice=d.get("ownership_choice") or "", owner_person=_person(d.get("owner_person_id")),
                                  **{k: d.get(k) for k in ("structure", "registered_name", "sector", "registration_number", "tax_identifier",
                                                           "registered_address", "established_on", "trading_names") if k in d})
         return _respond(request, b, status.HTTP_201_CREATED)
@@ -198,7 +206,7 @@ class BusinessListCreateView(APIView):
 
 class BusinessDetailView(APIView):
     def get(self, request, business_id):
-        b, acts = _get(request, business_id)
+        b, acts = _get(request, business_id, look=True)
         return Response(detail(b, acts, request.user))
 
     def patch(self, request, business_id):

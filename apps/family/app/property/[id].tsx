@@ -2,7 +2,7 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert, Wallet } from "lucide-react-native";
+import { Ellipsis, FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert, Wallet } from "lucide-react-native";
 import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
@@ -17,12 +17,15 @@ import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, payme
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
-import { RecordTop } from "@/design/Trail";
+import { RecordTop, Step } from "@/design/Trail";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { useRefocus } from "@/lib/useRefocus";
 import { dateProblem } from "@/lib/households";
+import { allowedReview, claimLabel, foldPages, openPage, placeActionIds, placeCan } from "@/lib/place";
+import { MovedOutSheet, PlaceMore } from "@/design/PlaceActions";
+import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
 
-type Section = "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
+type Section = "more" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
 
 /** One property: its record, upkeep and tenancies, with only the actions the server allows this person. */
@@ -36,11 +39,13 @@ export default function PropertyScreen() {
   const [p, setP] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("property", ["about", "maintenance", "tenancies", "ownership", "parts", "documents", "money"]);
+  const [section, setSection] = useAreaPage<Section>("property", ["more", "about", "maintenance", "tenancies", "ownership", "parts", "documents", "money"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [reporting, setReporting] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [sub, setSub] = useState<Section | null>(null);
+  const [movedOut, setMovedOut] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -83,7 +88,13 @@ export default function PropertyScreen() {
     ...(["view", "finance", "owner"].some((a) => p.my_access.includes(a)) ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
   ];
-  const current = sections.some((s) => s.id === section) ? section : "about";
+  // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
+  const MORE: AreaPage<Section> = { id: "more", label: "More", icon: Ellipsis };
+  const actionIds = placeActionIds(p, { edit: true, movedOut: true });
+  const { bar, rest } = foldPages(sections, MORE, 4, actionIds.length > 0);
+  const { tab: onBar = "about", page: current = "about" } = openPage<Section>(section, sub, bar, rest);
+  const decisions = allowedReview(reviewDecisions(p), p.request);
+  const mayClaim = p.can ? placeCan(p, "claim") : p.my_access.includes("view");
   const resubmit = p.can_resubmit ?? (p.review_status === "needs_information" && p.my_access.includes("view") && !p.my_access.includes("review"));
   const review = (decision: "approve" | "needs_information" | "reject") => decision === "approve"
     ? void send("actions/review/", { decision }, "Registration approved.")
@@ -95,6 +106,25 @@ export default function PropertyScreen() {
     });
   const cur = p.currency || "";
   const hide = eye.mask;
+
+  function edit() {
+    setForm({
+      title: "Edit the property",
+      submitLabel: "Save",
+      fields: [
+        { name: "name", label: "Property name", required: true, initial: p!.name },
+        { name: "address_line", label: "Address", initial: p!.address_line || "" },
+        { name: "city", label: "Town or city", initial: p!.city || "" },
+        { name: "description", label: "Description", multiline: true, initial: p!.description || "" },
+      ],
+      run: async (v) => {
+        const out = await call<Property | null>(`/properties/${id}/`, { method: "PATCH", body: JSON.stringify({ name: v.name, address_line: v.address_line, city: v.city, description: v.description }) });
+        if (out && typeof out === "object" && "public_id" in out) setP(out);
+        else await load();
+        toast("Saved.");
+      },
+    });
+  }
 
   function workMenu(r: NonNullable<Property["maintenance"]>[number]) {
     const steps = workSteps(r, manager);
@@ -130,13 +160,13 @@ export default function PropertyScreen() {
               onPress: () =>
                 setForm({
                   title: "Mark the work complete",
-                  intro: p!.i_own_it_alone ? undefined : "Someone else verifies it afterwards.",
+                  intro: (p!.decides_alone ?? p!.i_own_it_alone) ? undefined : "Someone else verifies it afterwards.",
                   submitLabel: "Mark complete",
                   fields: [
                     { name: "note", label: "What was done?", required: true, multiline: true },
                     { name: "cost", label: `Actual cost${cur ? ` (${cur})` : ""}`, required: true, money: true, check: (v) => moneyProblem(v) },
                   ],
-                  run: (v) => send(`maintenance/${r.id}/complete/`, { note: v.note, actual_cost: v.cost }, p!.i_own_it_alone ? "Marked complete." : "Marked complete; someone else verifies it."),
+                  run: (v) => send(`maintenance/${r.id}/complete/`, { note: v.note, actual_cost: v.cost }, (p!.decides_alone ?? p!.i_own_it_alone) ? "Marked complete." : "Marked complete; someone else verifies it."),
                 }),
             },
     );
@@ -153,7 +183,7 @@ export default function PropertyScreen() {
         setRefreshing(false);
       }}
       refreshing={refreshing}
-      footer={<AreaBar pages={sections} value={current} onChange={setSection} action={approved ? { label: "Report", icon: TriangleAlert, onPress: () => setReporting(true) } : undefined} />}
+      footer={<AreaBar pages={bar} value={onBar} onChange={(id) => { setSub(null); setSection(id); }} action={approved ? { label: "Report", icon: TriangleAlert, onPress: () => setReporting(true) } : undefined} />}
     >
       <RecordTop>
       <Title size={25}>{p.name}</Title>
@@ -163,19 +193,21 @@ export default function PropertyScreen() {
         {!approved ? <StatusDot label={labelFor(p.review_status)} tone="warning" /> : null}
       </View>
       <Meta style={{ marginTop: 6 }}>{[labelFor(p.property_type), p.city || null, p.public_id].filter(Boolean).join(" · ")}</Meta>
+      <PlaceHeader x={p} />
       {error ? (
         <View style={{ marginTop: 12 }}>
           <ErrorNote message={error} />
         </View>
       ) : null}
-      {reviewDecisions(p).length ? (
+      {decisions.length ? (
         <Card style={{ padding: 16, marginTop: 16, gap: 10 }}>
           <Body>{p.review_status === "needs_information" ? "Waiting for the sender to add what you asked for." : "This registration is waiting for review."}</Body>
-          {reviewDecisions(p).includes("approve") ? <PrimaryButton label="Approve registration" onPress={() => review("approve")} /> : null}
-          {reviewDecisions(p).includes("needs_information") ? <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} /> : null}
-          {reviewDecisions(p).includes("reject") ? <SecondaryButton danger label="Reject" onPress={() => review("reject")} /> : null}
+          {decisions.includes("approve") ? <PrimaryButton label="Approve registration" onPress={() => review("approve")} /> : null}
+          {decisions.includes("needs_information") ? <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} /> : null}
+          {decisions.includes("reject") ? <SecondaryButton danger label="Reject" onPress={() => review("reject")} /> : null}
         </Card>
       ) : null}
+      <PlaceRequestPanel x={p} reload={load} />
       {resubmit ? (
         <View style={{ marginTop: 16 }}>
           <PrimaryButton
@@ -193,6 +225,14 @@ export default function PropertyScreen() {
         </View>
       ) : null}
       </RecordTop>
+
+      {onBar === "more" && current !== "more" ? <Step level={1} label={rest.find((r) => r.id === current)?.label || ""} close={() => { setSub(null); setSection("more"); }} /> : null}
+      {current === "more" ? (
+        <MorePage rest={rest} onOpen={setSub}>
+          {mayClaim ? <SecondaryButton label={claimLabel(p)} onPress={() => setClaiming(true)} /> : null}
+          <PlaceMore x={p} thing="property" id={p.id} name={p.name} onEdit={edit} onMovedOut={() => setMovedOut(true)} reload={() => void load()} />
+        </MorePage>
+      ) : null}
 
       {current === "about" ? (
         <>
@@ -274,7 +314,7 @@ export default function PropertyScreen() {
                         onPress={() =>
                           setForm({
                             title: `Payment from ${t.tenant_name}`,
-                            intro: p.i_own_it_alone ? "You can accept it yourself." : "Someone else verifies it before it counts as paid.",
+                            intro: (p.decides_alone ?? p.i_own_it_alone) ? "You can accept it yourself." : "Someone else verifies it before it counts as paid.",
                             submitLabel: "Record payment",
                             fields: [
                               { name: "amount", label: `Amount received (${t.currency})`, required: true, money: true, check: (v) => moneyProblem(v) },
@@ -299,7 +339,7 @@ export default function PropertyScreen() {
 
       {current === "ownership" && p.interests ? (
         <>
-          <SectionHead title="Ownership and other interests" action={p.my_access.includes("view") ? { label: "Record a claim", onPress: () => setClaiming(true) } : undefined} />
+          <SectionHead title="Ownership and other interests" action={mayClaim ? { label: claimLabel(p), onPress: () => setClaiming(true) } : undefined} />
           {p.interests.length ? (
             <Rows>
               {p.interests.map((i) => (
@@ -330,7 +370,7 @@ export default function PropertyScreen() {
         </>
       ) : null}
 
-      {current === "money" ? <AreaMoney kind="property" id={p.id} /> : null}
+      {current === "money" ? <AreaMoney kind="property" id={p.id} name={p.name} isPrivate={p.ownership_choice === "private"} /> : null}
 
       {current === "documents" ? <RecordDocuments recordType="Property" recordId={p.id} /> : null}
 
@@ -347,8 +387,9 @@ export default function PropertyScreen() {
         onClose={() => setForm(null)}
       />
       <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
+      <MovedOutSheet open={movedOut} id={p.id} households={p.households} onClose={() => setMovedOut(false)} onDone={() => void load()} />
       <ProblemSheet open={reporting} onClose={() => setReporting(false)} onSend={(body) => send("maintenance/", body, "Reported.")} />
-      <ClaimSheet open={claiming} onClose={() => setClaiming(false)} onSend={(body) => send("interests/", body, "Claim recorded; it needs independent verification.")} />
+      <ClaimSheet title={claimLabel(p)} open={claiming} onClose={() => setClaiming(false)} onSend={(body) => send("interests/", body, "Claim recorded; it needs independent verification.")} />
     </Screen>
   );
 }
@@ -426,7 +467,7 @@ function ProblemSheet({ open, onClose, onSend }: { open: boolean; onClose: () =>
 }
 
 /** Record an ownership claim or interest; it needs independent verification before it counts. */
-function ClaimSheet({ open, onClose, onSend }: { open: boolean; onClose: () => void; onSend: (body: object) => Promise<void> }) {
+function ClaimSheet({ title, open, onClose, onSend }: { title: string; open: boolean; onClose: () => void; onSend: (body: object) => Promise<void> }) {
   const [kind, setKind] = useState<string>("legal_ownership");
   const [holder, setHolder] = useState("");
   const [share, setShare] = useState("");
@@ -443,8 +484,8 @@ function ClaimSheet({ open, onClose, onSend }: { open: boolean; onClose: () => v
     }
   }, [open]);
   return (
-    <Sheet open={open} title="Record an ownership claim" onClose={onClose}>
-      <Body tone="secondary" style={{ marginBottom: 12 }}>A claim needs independent verification before it counts.</Body>
+    <Sheet open={open} title={title} onClose={onClose}>
+      <Body tone="secondary" style={{ marginBottom: 12 }}>It counts once it is confirmed.</Body>
       <Label>Interest</Label>
       <Chips label="Interest" value={kind} options={INTERESTS.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setKind} />
       <View style={{ height: 16 }} />
@@ -452,7 +493,7 @@ function ClaimSheet({ open, onClose, onSend }: { open: boolean; onClose: () => v
       <TextField label="Share (%)" hint="Optional." value={share} onChangeText={setShare} keyboardType="decimal-pad" />
       <TextField label="Notes or evidence" value={notes} onChangeText={setNotes} multiline style={{ minHeight: 72, textAlignVertical: "top" }} error={error} />
       <PrimaryButton
-        label="Record claim"
+        label="Add it"
         busy={busy}
         onPress={async () => {
           if (!holder.trim()) return setError("Say who holds it.");

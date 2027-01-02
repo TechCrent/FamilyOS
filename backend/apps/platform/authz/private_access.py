@@ -31,6 +31,8 @@ PRIVATE_RESOURCE_TYPES = {
     "financialentity": ("D07", "FinancialEntity"),
     # Private properties and contacts. Never the vault.
     "property": ("D05", "Property"),
+    "business": ("D06", "Business"),
+    "deal": ("D06", "Deal"),
     "contactrecord": ("D04", "ContactRecord"),
 }
 

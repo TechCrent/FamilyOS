@@ -7,6 +7,7 @@ urlpatterns = [
     path("", views.HouseholdListCreateView.as_view(), name="households"),
     path("<uuid:household_id>/", views.HouseholdDetailView.as_view(), name="household"),
     path("<uuid:household_id>/properties/", views.PropertyLinkView.as_view(), name="household-properties"),
+    path("<uuid:household_id>/properties/<uuid:link_id>/moved-out/", views.PropertyMovedOutView.as_view(), name="household-property-moved-out"),
     path("<uuid:household_id>/members/", views.MemberView.as_view(), name="household-members"),
     path("<uuid:household_id>/members/<uuid:member_id>/status/", views.MemberStatusView.as_view(), name="household-member-status"),
     path("<uuid:household_id>/roles/", views.RoleView.as_view(), name="household-roles"),

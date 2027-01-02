@@ -14,3 +14,5 @@ class FinanceConfig(AppConfig):
         from . import documents_links  # noqa: F401
         # Deleting and correcting with approval: answers on those requests come back here.
         from . import changes  # noqa: F401
+        # A family vote on a disputed decision comes back here.
+        from . import disputes  # noqa: F401

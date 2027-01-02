@@ -20,6 +20,7 @@ from django.db.models import Q
 from apps.platform.common.home import home_currency
 from apps.platform.common.models import SoftArchiveModel, TimeStampedModel, UUIDPrimaryKeyModel
 
+from . import charge_scope
 from .managers import NotArchivedManager, NotDeletedManager
 
 MONEY = {"max_digits": 18, "decimal_places": 2}
@@ -111,7 +112,8 @@ class FinancialEntity(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
 
     @property
     def is_personal(self) -> bool:
-        return self.entity_type == self.EntityType.PERSON
+        """Private money: someone's own book, or the book of a private business or property (place_ownership.py)."""
+        return self.entity_type == self.EntityType.PERSON or self.owner_person_id is not None
 
 
 class LedgerAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
@@ -192,6 +194,9 @@ class FinancialAccount(UUIDPrimaryKeyModel, TimeStampedModel, SoftArchiveModel):
     )
     currency = models.CharField(max_length=8, default=home_currency)
     institution_name = models.CharField(max_length=255, blank=True)
+    # Who runs it, and its own charges where they differ from that provider's (charges.py). `institution_name` keeps the name for older phones.
+    provider = models.ForeignKey("finance.ChargeProvider", null=True, blank=True, on_delete=models.SET_NULL, related_name="accounts")
+    charge_rates = models.JSONField(null=True, blank=True)
     masked_reference = models.CharField(
         max_length=64,
         blank=True,
@@ -503,14 +508,23 @@ class Transaction(UUIDPrimaryKeyModel, TimeStampedModel):
     reconciliation = models.ForeignKey("Reconciliation", null=True, blank=True, on_delete=models.SET_NULL, related_name="transactions")
     status_reason = models.TextField(blank=True)
     reminded_at = models.DateTimeField(null=True, blank=True)  # while it waits for a keeper
+    # The payment this is the bank's or network's charge on (charges.py). They are confirmed, undone and corrected together.
+    charge_of = models.ForeignKey("self", null=True, blank=True, on_delete=models.PROTECT, related_name="charges")
 
     class Meta:
         ordering = ["-date", "-created_at"]
+        constraints = [
+            models.UniqueConstraint(fields=["charge_of"], condition=Q(charge_of__isnull=False) & ~Q(status__in=["reversed", "cancelled"]),
+                                    name="one_live_charge_per_payment"),
+        ]
 
     def save(self, *args, **kwargs):
         if not self.reference:
             self.reference = _ref("TX")
+        new = self._state.adding
         super().save(*args, **kwargs)
+        if new:
+            charge_scope.note(self)
 
 
 class TransactionRevision(UUIDPrimaryKeyModel, TimeStampedModel):
@@ -1167,3 +1181,7 @@ from .models_changes import FinanceChange  # noqa: E402,F401  (kept in its own f
 
 from .models_debts import CostSplit, DebtChange, DebtEvent, DebtRepayment, PersonDebt  # noqa: E402,F401  (debts between people, in their own file)
 from .models_family_debt import LoanPayment  # noqa: E402,F401  (family debt, in its own file)
+from .models_charges import ChargeProvider  # noqa: E402,F401  (kept in its own file)
+from .models_disputes import DecisionDispute  # noqa: E402,F401  (kept in its own file)
+from .models_marks import MoneyMark  # noqa: E402,F401  (kept in its own file)
+from .models_submissions import MoneySubmission  # noqa: E402,F401  (kept in its own file)

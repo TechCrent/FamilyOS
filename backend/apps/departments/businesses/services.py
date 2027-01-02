@@ -60,6 +60,7 @@ B = Business.Status
 R = Business.Review
 ROLE = BusinessMember.Role
 FULL = set(MODULES)
+CARETAKER_EDITS = {"finance", "documents", "contracts", "compliance", "projects"}
 ROLE_MODULES = {
     ROLE.OWNER: FULL, ROLE.ADMIN: FULL, ROLE.AUDITOR: FULL,
     ROLE.FINANCE: {"registry", "finance", "documents", "contracts"},
@@ -108,22 +109,79 @@ def active_members_of(account):
     return BusinessMember.objects.filter(account=account, ended_at__isnull=True).filter(Q(expires_on__isnull=True) | Q(expires_on__gte=today))
 
 
+def _circle_actions(account, business) -> set[str]:
+    """Family Circle: their own membership's modules, nothing family-wide, never manage or own."""
+    if not _circle(account) or business.review_status != R.APPROVED:
+        return set()
+    m = membership(account, business)
+    if m is None:
+        return set()
+    mods = set(m.modules) & FULL if m.modules else set(ROLE_MODULES.get(m.role, set()))
+    active = set(business.modules or MODULES)
+    acts = {"basic", *{f"read:{x}" for x in mods}}
+    if m.role not in READ_ONLY_ROLES and (m.role != ROLE.PROFESSIONAL or m.can_edit):
+        acts |= {f"edit:{x}" for x in mods & active}
+    return acts
+
+
+def _member_actions(account, business, m) -> set[str]:
+    acts = {"basic"}
+    active = set(business.modules or MODULES)
+    mods = set(m.modules) & FULL if m.modules else set(ROLE_MODULES.get(m.role, set()))
+    acts |= {f"read:{x}" for x in mods}
+    if m.role not in READ_ONLY_ROLES and (m.role != ROLE.PROFESSIONAL or m.can_edit):
+        acts |= {f"edit:{x}" for x in mods & active}  # a disabled module stays readable (§2.3)
+    if m.role in (ROLE.OWNER, ROLE.ADMIN):
+        acts.add("manage")
+    if m.role == ROLE.OWNER:
+        acts.add("owner")
+    return acts
+
+
+def _service_actions(account, business) -> set[str]:
+    """Shared services: the provider's owners and administrators read the agreed modules (§6.3)."""
+    acts: set[str] = set()
+    today = timezone.localdate()
+    for s in business.services_received.filter(terminated_at__isnull=True).filter(Q(ends_on__isnull=True) | Q(ends_on__gte=today)):
+        pm = membership(account, s.provider)
+        if pm and pm.role in (ROLE.OWNER, ROLE.ADMIN):
+            acts |= {"basic", *{f"read:{x}" for x in set(s.modules) & FULL}}
+    return acts
+
+
+def _private_actions(account, business, who) -> set[str]:
+    """A private business is checked first and alone: its owner has everything; the people the owner added keep exactly what
+    they were given; nobody else, not the console and not any role, learns it exists. No review or claim rule applies."""
+    from .privacy import owner_authority
+
+    if not who["member"]:
+        return _circle_actions(account, business)
+    acts: set[str] = set()
+    m = membership(account, business)
+    if m is not None:
+        acts |= _member_actions(account, business, m)
+    standing = owner_authority(account, business.owner_person, business.family_group)
+    if standing in ("owner", "guardian"):
+        active = set(business.modules or MODULES)
+        acts |= {"basic", "manage", "owner", *{f"read:{x}" for x in FULL}, *{f"edit:{x}" for x in active}}
+    elif standing == "child":
+        acts |= {"basic", "read:registry"}  # the owner under 18 sees it; their guardian runs it
+    from apps.departments.places import handover
+
+    hold = handover.hold_of("business", business, account)
+    if hold == "caretaker":  # day to day only: never who owns it, its shares, its people or its rules
+        acts |= {"basic", *{f"read:{x}" for x in FULL}, *{f"edit:{x}" for x in CARETAKER_EDITS & set(business.modules or MODULES)}}
+    acts |= _service_actions(account, business)
+    return {a for a in acts if a == "basic" or a.startswith("read:")} if hold == "hold" else acts
+
+
 def actions_for(account, business: Business, who: dict | None = None) -> set[str]:
     """Tokens: basic, review, verify, manage, owner, read:<module>, edit:<module>."""
     who = who or _who(account, business.family_group)
+    if business.ownership == "private":
+        return _private_actions(account, business, who)
     if not who["member"]:
-        if not _circle(account) or business.review_status != R.APPROVED:
-            return set()
-        # Family Circle: their own membership's modules, nothing family-wide, never manage or own.
-        m = membership(account, business)
-        if m is None:
-            return set()
-        mods = set(m.modules) & FULL if m.modules else set(ROLE_MODULES.get(m.role, set()))
-        active = set(business.modules or MODULES)
-        acts = {"basic", *{f"read:{x}" for x in mods}}
-        if m.role not in READ_ONLY_ROLES and (m.role != ROLE.PROFESSIONAL or m.can_edit):
-            acts |= {f"edit:{x}" for x in mods & active}
-        return acts
+        return _circle_actions(account, business)
     acts: set[str] = set()
     pending = business.review_status in (R.PENDING, R.NEEDS_INFORMATION)
     if business.review_status == R.APPROVED:
@@ -135,24 +193,9 @@ def actions_for(account, business: Business, who: dict | None = None) -> set[str
     if who["verify"] and business.ownership_changes.filter(status="proposed").exists():
         acts |= {"basic", "verify"}
     m = membership(account, business)
-    active = set(business.modules or MODULES)
     if m is not None:
-        acts.add("basic")
-        mods = set(m.modules) & FULL if m.modules else set(ROLE_MODULES.get(m.role, set()))
-        acts |= {f"read:{x}" for x in mods}
-        if m.role not in READ_ONLY_ROLES and (m.role != ROLE.PROFESSIONAL or m.can_edit):
-            acts |= {f"edit:{x}" for x in mods & active}  # a disabled module stays readable (§2.3)
-        if m.role in (ROLE.OWNER, ROLE.ADMIN):
-            acts.add("manage")
-        if m.role == ROLE.OWNER:
-            acts.add("owner")
-    # Shared services: the provider's owners and administrators read the agreed modules (§6.3).
-    today = timezone.localdate()
-    for s in business.services_received.filter(terminated_at__isnull=True).filter(Q(ends_on__isnull=True) | Q(ends_on__gte=today)):
-        pm = membership(account, s.provider)
-        if pm and pm.role in (ROLE.OWNER, ROLE.ADMIN):
-            acts |= {"basic", *{f"read:{x}" for x in set(s.modules) & FULL}}
-    return acts
+        acts |= _member_actions(account, business, m)
+    return acts | _service_actions(account, business)
 
 
 def require(account, business, token: str) -> set[str]:
@@ -182,9 +225,22 @@ def get_business(*, account, family_group, business_id) -> tuple[Business, set[s
     if b is None:
         raise PermissionDeniedError("Business not found.")
     acts = actions_for(account, b)
-    if "basic" not in acts and not (b.proposed_by_id == account.id):
+    if "basic" not in acts and not (b.proposed_by_id == account.id and b.ownership != "private"):
         raise PermissionDeniedError("Business not found.")
     return b, acts
+
+
+def read_business(*, account, family_group, business_id) -> tuple[Business, set[str]]:
+    """The business to look at only: also opens for the console when the owner approved its private-access request.
+    Anything that changes a business uses get_business."""
+    try:
+        return get_business(account=account, family_group=family_group, business_id=business_id)
+    except PermissionDeniedError:
+        from apps.platform.authz.private_access import opened_for
+
+        if not _uuid(business_id) or not opened_for(account=account, family_group=family_group, object_type="Business", object_id=business_id):
+            raise
+        return Business.objects.get(id=business_id, family_group=family_group), {"basic", "read:registry"}
 
 
 def visible_businesses(*, account, family_group):
@@ -292,44 +348,86 @@ REGISTRY_FIELDS = ("description", "industry", "country", "registered_name", "sec
                    "registered_address")
 
 
+def _visible_duplicates(account, family_group, name, reg):
+    """Businesses with this name or registration number that this person may know about: a private one they can't see is
+    never counted, so a warning never says that someone else's private business exists."""
+    q = Q(name__iexact=name) | (Q(registration_number__iexact=reg) if reg else Q(pk__in=[]))
+    rows = Business.objects.filter(family_group=family_group, is_archived=False).exclude(status=B.REJECTED).filter(q)
+    return [b for b in rows if b.ownership != "private" or "basic" in actions_for(account, b)]
+
+
+def _own_or_child(account, family_group, person):
+    """The person a private business belongs to: yourself, or a child you look after (a guardian registers for them)."""
+    from apps.departments.finance.services import is_guardian_of
+    from apps.platform.authz.authority import is_minor
+
+    if person is None or person.id == account.person_id:
+        return account.person
+    if has_active_membership(person=person, family_group=family_group) and is_minor(person) and is_guardian_of(account, person, family_group):
+        return person
+    raise ValidationPlatformError("You can register a private business for yourself, or for a child you look after.")
+
+
 def propose_business(*, account, family_group, name: str, description: str = "", industry: str = "", country: str = "",
-                     confirm_duplicate=False, **fields) -> Business:
+                     confirm_duplicate=False, ownership_choice="", owner_person=None, **fields) -> Business:
     if not has_active_membership(person=account.person, family_group=family_group):
         raise PermissionDeniedError("You are not a member of this family group.")
     name = (name or "").strip()
     if not name:
         raise ValidationPlatformError("name is required.")
+    choice = (ownership_choice or "").strip()
+    if choice not in ("", "private", "family"):
+        raise ValidationPlatformError("Say whether it is a private business or a family business.")
     structure = fields.get("structure") or Business.Structure.OTHER
     if structure not in Business.Structure.values:
         raise ValidationPlatformError("Unknown legal structure.")
     reg = (fields.get("registration_number") or "").strip()
-    dup = Business.objects.filter(family_group=family_group, is_archived=False).exclude(status=B.REJECTED).filter(
-        Q(name__iexact=name) | (Q(registration_number__iexact=reg) if reg else Q(pk__in=[])))
-    if dup.exists() and not confirm_duplicate:
+    if choice == "private":
+        if getattr(account, "is_console_holder", False):
+            raise PermissionDeniedError("The console can't register a private business. A family member registers their own.")
+        owner = _own_or_child(account, family_group, owner_person)
+        from apps.platform.authz.authority import is_minor
+
+        if is_minor(account.person):
+            raise PermissionDeniedError("Someone under 18 can't register a business. A parent or guardian does it for them.")
+    if _visible_duplicates(account, family_group, name, reg) and not confirm_duplicate:
         err = ValidationPlatformError("A business with this name or registration number is already registered. Confirm to register it anyway.")
         err.code = "possible_duplicate"
         raise err
     runner = account
-    if getattr(account, "is_console_holder", False):
-        runner = _run_by_account(fields.get("run_by_person"), family_group)  # the console never owns or runs a workspace
+    if choice != "private" and getattr(account, "is_console_holder", False):
+        # the console never owns or runs a workspace; it names the family member who does
+        runner = _run_by_account(fields.get("run_by_person") or owner_person, family_group)
+    private = choice == "private"
     with transaction.atomic():
         b = Business.objects.create(family_group=family_group, name=name, description=description or "", industry=industry or "",
-                                    country=country or "", proposed_by=account, status=B.PROPOSED, structure=structure,
+                                    country=country or "", proposed_by=account, structure=structure,
+                                    status=B.ACTIVE if private else B.PROPOSED, review_status=R.APPROVED if private else R.PENDING,
+                                    ownership=choice, owner_person=owner if private else (runner.person if choice == "family" else None),
                                     modules=list(MODULES), established_on=_date(fields.get("established_on")),
                                     trading_names=[t.strip() for t in (fields.get("trading_names") or []) if str(t).strip()],
                                     **{f: (fields.get(f) or "").strip() for f in REGISTRY_FIELDS[3:] if f in fields})
         # Whoever sets it up runs the workspace until they hand it over; that is
         # not ownership of the business (§2.4).
         BusinessMember.objects.create(business=b, account=runner, role=ROLE.OWNER, appointed_by=account)
-        _event(b, account, "proposed", "Submitted for review. This does not establish ownership.", "", B.PROPOSED)
+        if private:
+            _event(b, account, "registered_private", "Registered as private. Nobody needs to approve it.", "", B.ACTIVE)
+        else:
+            _event(b, account, "proposed", "Submitted for review. This does not establish ownership.", "", B.PROPOSED)
+            from . import places_flow
+
+            who, mode = reviewing.reviewers(family_group, REVIEW_CODES, accounts=[account, runner])
+            if mode != reviewing.CONSOLE_ALONE:  # only the console left: it reviews directly (see places_flow.decide_registration)
+                places_flow.ask_register(b, account, reviewing.one_per_person(who))
     if runner.id != account.id:
         _notify([runner], b, f"You run {b.name}. It is waiting for review.")
-    _notify(reviewing.one_per_person(reviewing.reviewers(family_group, REVIEW_CODES, accounts=[account, runner])[0]), b,
-            f"Business registration to review: {b.name}")
     return b
 
 
 def review_registration(*, account, business, decision: str, note="") -> Business:
+    from . import places_flow
+
+    places_flow.sync_review(business)
     if business.review_status in (R.APPROVED, R.REJECTED):
         raise ValidationPlatformError("Already decided.")
     ok, mode = reviewing.may_review(account, business.family_group, REVIEW_CODES, accounts=_parties(business))
@@ -341,21 +439,10 @@ def review_registration(*, account, business, decision: str, note="") -> Busines
         raise ValidationPlatformError("This is waiting for the sender to add what you asked for. You can reject it, or wait until it is sent back.")
     if decision != "approve" and not (note or "").strip():
         raise ValidationPlatformError("Say why.")
-    if mode == reviewing.CONSOLE_ALONE:
-        note = f"{(note or '').strip()} {reviewing.NO_ONE_ELSE}".strip()
-    before = business.status
-    if decision == "approve":
-        business.review_status = R.APPROVED
-        if business.status == B.PROPOSED:
-            business.status = B.ACTIVE
-    elif decision == "reject":
-        business.review_status, business.status = R.REJECTED, B.REJECTED
-    else:
-        business.review_status = R.NEEDS_INFORMATION
-    business.reviewed_by, business.review_note = account, (note or "").strip()
-    business.save()
-    _event(business, account, f"registration_{decision}", note, before, business.status)
-    _notify([business.proposed_by, *_managers(business)], business, f"{business.name} registration: {decision.replace('_', ' ')}")
+    from . import places_flow
+
+    places_flow.decide_registration(business, account, decision, (note or "").strip())
+    business.refresh_from_db()
     return business
 
 
@@ -365,16 +452,27 @@ def resubmit(*, account, business, note) -> Business:
         raise ValidationPlatformError("Only a registration waiting for more information can be sent back, by whoever sent it or runs it.")
     if not (note or "").strip():
         raise ValidationPlatformError("Say what you added or changed.")
-    business.review_status = R.PENDING
-    business.save(update_fields=["review_status", "updated_at"])
+    from . import places_flow
+
+    places_flow.resubmit_registration(business, account, note)
     _event(business, account, "resubmitted", note)
-    _notify(reviewing.one_per_person(reviewing.reviewers(business.family_group, REVIEW_CODES, accounts=[*_parties(business), account])[0]),
-            business, f"Business registration sent back to review: {business.name}")
+    business.refresh_from_db()
     return business
+
+
+def _not_frozen(business, action):
+    """A business on hold while its owner's affairs are settled can only be looked at; a caretaker runs it day to day."""
+    from apps.departments.places import handover
+
+    said = handover.blocks("business", business, action)
+    if said:
+        raise PermissionDeniedError(said)
 
 
 def update_business(*, account, business, changes: dict) -> Business:
     require(account, business, "edit:registry")
+    _not_frozen(business, "edit")
+    before = {f: getattr(business, f) for f in (*REGISTRY_FIELDS, "name", "structure", "trading_names", "countries_of_operation")}
     for f in (*REGISTRY_FIELDS, "name"):
         if f in changes:
             setattr(business, f, str(changes[f] or "").strip())
@@ -389,12 +487,15 @@ def update_business(*, account, business, changes: dict) -> Business:
     if not business.name:
         raise ValidationPlatformError("name is required.")
     business.save()
-    _event(business, account, "updated", ", ".join(sorted(changes)))
+    # What changed, with the old and the new value, so nothing is lost (the event keeps both).
+    said = [f"{f}: {before[f]!r} -> {getattr(business, f)!r}" for f in before if before[f] != getattr(business, f)]
+    _event(business, account, "updated", "; ".join(said) or ", ".join(sorted(changes)))
     return business
 
 
 def set_status(*, account, business, status: str, note="") -> Business:
     acts = require(account, business, "manage")
+    _not_frozen(business, "edit")
     if status not in B.values or status in (B.PROPOSED, B.REJECTED):
         raise ValidationPlatformError("Choose a lifecycle status.")
     if business.review_status != R.APPROVED:
@@ -468,6 +569,7 @@ def end_relationship(*, account, relationship: EntityRelationship, ends_on=None,
 def add_member(*, account, business, member, role, modules=None, expires_on=None, profession="", organisation="", purpose="",
                can_edit=False) -> BusinessMember:
     acts = require(account, business, "manage")
+    _not_frozen(business, "share")
     if role == ROLE.OWNER and "owner" not in acts:
         raise PermissionDeniedError("Only the workspace owner names another owner.")
     return place_member(actor=account, business=business, member=member, role=role, modules=modules, expires_on=expires_on,
@@ -548,8 +650,9 @@ def add_reported_interest(*, account, business: Business, holder_person=None, ho
     """Anyone who can see the business may report a claim; it stays a claim
     until verified."""
     acts = actions_for(account, business)
-    if "basic" not in acts and business.proposed_by_id != account.id:
+    if "basic" not in acts and not (business.proposed_by_id == account.id and business.ownership != "private"):
         raise PermissionDeniedError("Business not found.")
+    _not_frozen(business, "claim")
     if holder_person is None and not (holder_name or "").strip():
         raise ValidationPlatformError("holder_person or holder_name is required.")
     if kind not in BusinessOwnershipInterest.Kind.values:
@@ -577,8 +680,13 @@ def add_reported_interest(*, account, business: Business, holder_person=None, ho
     _hist(i, account, "reported")
     i.save(update_fields=["history"])
     _event(business, account, "interest_reported", i.get_kind_display())
-    _notify(_registry_reviewers(business.family_group, accounts=[account], persons=[holder_person]), business,
-            f"Ownership claim to verify: {business.name}")
+    from . import places_flow
+
+    alone = business.ownership == "private" and places_flow.confirmers(business, account, holder_person)[1]
+    if alone:  # a private business with nobody else to confirm it: the owner's own word is enough
+        places_flow.apply_verification(i, account, "verified", "Recorded by the owner alone.")
+    else:
+        places_flow.ask_claim(i, account)
     return i
 
 
@@ -591,13 +699,24 @@ def _verified_totals(business, exclude=None) -> tuple[Decimal, Decimal]:
     return agg["e"] or Decimal(0), agg["v"] or Decimal(0)
 
 
+def _may_verify(account, interest) -> bool:
+    b = interest.business
+    if b.ownership == "private":
+        from . import places_flow
+
+        return places_flow.may_answer_claim(account, interest)
+    return bool(_who(account, b.family_group)["verify"])
+
+
 def verify_interest(*, account, interest: BusinessOwnershipInterest, decision: str, basis: str) -> BusinessOwnershipInterest:
     b = interest.business
-    if not _who(account, b.family_group)["verify"]:
-        raise PermissionDeniedError("Only designated business verifiers verify ownership.")
+    if not _may_verify(account, interest):
+        raise PermissionDeniedError("Only designated business verifiers verify ownership." if b.ownership != "private"
+                                    else "Only the owner and the person named confirm this, and not who recorded it.")
     if interest.verification_status in ("verified", "rejected") and decision != "disputed":
         raise ValidationPlatformError("Already decided; it can only be disputed now.")
-    if reviewing.is_party(account, accounts=[interest.recorded_by], persons=[interest.holder_person]):
+    # A private business is confirmed by the owner and the person named, each the other's check; only whoever recorded it is out.
+    if reviewing.is_party(account, accounts=[interest.recorded_by], persons=[] if b.ownership == "private" else [interest.holder_person]):
         raise PermissionDeniedError("Someone other than the person who reported it, or its holder, must verify it.")
     if decision not in ("verified", "disputed", "rejected", "under_review"):
         raise ValidationPlatformError("Verify, dispute, reject, or mark under review.")
@@ -607,16 +726,18 @@ def verify_interest(*, account, interest: BusinessOwnershipInterest, decision: s
         econ, vote = _verified_totals(b, exclude=interest)
         if econ + (interest.share_percentage or 0) > 100 or vote + (interest.voting_percentage or 0) > 100:
             raise ValidationPlatformError("Verified ownership would exceed 100%. Dispute the competing claim first, or record a change.")
-    interest.verification_status, interest.verified_by, interest.verification_basis = decision, account, basis.strip()
-    _hist(interest, account, decision, basis)
-    interest.save()
-    _event(b, account, f"interest_{decision}", basis)
+    from . import places_flow
+
+    if not places_flow.decide_claim(interest, account, decision, basis.strip()):
+        places_flow.apply_verification(interest, account, decision, basis)  # a claim from before requests: answered directly
+    interest.refresh_from_db()
     return interest
 
 
 def propose_change(*, account, business, from_interest, percentage, effective_on, reason, to_holder_person=None, to_holder_name="",
                    voting_percentage=None, value=None, currency="", evidence_document_id=None) -> OwnershipChange:
     require(account, business, "edit:ownership")
+    _not_frozen(business, "share_change")
     if from_interest.business_id != business.id or from_interest.verification_status != "verified" or from_interest.ended_on:
         raise ValidationPlatformError("Changes start from a current, verified interest.")
     pct = _pct(percentage)
@@ -636,49 +757,40 @@ def propose_change(*, account, business, from_interest, percentage, effective_on
         evidence_document_id=_doc(account, business.family_group, evidence_document_id), proposed_by=account,
     )
     _event(business, account, "ownership_change_proposed", f"{pct}% from {from_interest.holder_name or from_interest.holder_person}")
-    _notify(_registry_reviewers(business.family_group, accounts=[account], persons=[to_holder_person, from_interest.holder_person]),
-            business, f"Ownership change to approve: {business.name}")
+    from . import places_flow
+
+    if business.ownership == "private" and places_flow.confirmers(business, account, to_holder_person)[1]:
+        places_flow.apply_change(c, account, True, "Recorded by the owner alone.")  # nobody else is there to confirm it
+    else:
+        places_flow.ask_change(c, account)
     return c
 
 
 def decide_change(*, account, change: OwnershipChange, approve: bool, note: str) -> OwnershipChange:
+    from . import places_flow
+
     b = change.business
-    if not _who(account, b.family_group)["verify"]:
+    if b.ownership == "private":
+        req = places_flow.pr.open_for("business_change", change.id, "share_change")
+        allowed = places_flow.pr.may_answer(req, account) if req else []
+        if not allowed:
+            raise PermissionDeniedError("Only the owner and the person named confirm this, and not who proposed it.")
+    elif not _who(account, b.family_group)["verify"]:
         raise PermissionDeniedError("Only designated business verifiers approve ownership changes.")
     if change.status != OwnershipChange.Status.PROPOSED:
         raise ValidationPlatformError("Already decided.")
-    if reviewing.is_party(account, accounts=[change.proposed_by], persons=[change.to_holder_person, getattr(change.from_interest, "holder_person", None)]):
+    if reviewing.is_party(account, accounts=[change.proposed_by], persons=[] if b.ownership == "private" else [
+            change.to_holder_person, getattr(change.from_interest, "holder_person", None)]):
         raise PermissionDeniedError("Someone other than the proposer or the parties must decide it.")
     if not (note or "").strip():
         raise ValidationPlatformError("Record the basis for the decision.")
-    with transaction.atomic():
-        if approve:
-            src = BusinessOwnershipInterest.objects.select_for_update().get(pk=change.from_interest_id)
-            if src.ended_on or (src.share_percentage or 0) < change.percentage:
-                raise ValidationPlatformError("The holder no longer has that share.")
-            src.share_percentage = (src.share_percentage or 0) - change.percentage
-            if change.voting_percentage:
-                src.voting_percentage = (src.voting_percentage or 0) - change.voting_percentage
-            _hist(src, account, "reduced", f"-{change.percentage}% ({change.reason})")
-            if src.share_percentage == 0:
-                src.ended_on = change.effective_on
-            src.save()
-            new = BusinessOwnershipInterest.objects.create(
-                business=b, holder_person=change.to_holder_person, holder_name=change.to_holder_name, kind=src.kind,
-                share_class=src.share_class, share_percentage=change.percentage, voting_percentage=change.voting_percentage,
-                acquired_on=change.effective_on, acquisition_cost=change.value, currency=change.currency,
-                evidence_document_id=change.evidence_document_id, recorded_by=change.proposed_by, verified_by=account,
-                verification_status="verified", verification_basis=f"Ownership change approved: {note.strip()}",
-            )
-            _hist(new, account, "created_by_change", change.reason)
-            new.save(update_fields=["history"])
-            change.resulting_interest = new
-            change.status = OwnershipChange.Status.APPROVED
-        else:
-            change.status = OwnershipChange.Status.REJECTED
-        change.decided_by, change.decision_note = account, note.strip()
-        change.save()
-    _event(b, account, f"ownership_change_{change.status}", note)
+    if approve:
+        src = change.from_interest
+        if src is None or src.ended_on or (src.share_percentage or 0) < change.percentage:
+            raise ValidationPlatformError("The holder no longer has that share.")
+    if not places_flow.decide_ownership_change(change, account, approve, note.strip()):
+        places_flow.apply_change(change, account, approve, note)  # a change from before requests: answered directly
+    change.refresh_from_db()
     return change
 
 
@@ -1068,7 +1180,8 @@ def business_daily(today=None) -> dict:
 
 def arrange_service(*, account, client, provider, service, modules, review_on, responsibilities="", ends_on=None) -> SharedService:
     require(account, client, "manage")
-    if provider.family_group_id != client.family_group_id or provider.id == client.id:
+    # A provider the arranger can't see is never named, so the answer can't reveal a private business.
+    if provider.family_group_id != client.family_group_id or provider.id == client.id or (provider.ownership == "private" and "basic" not in actions_for(account, provider)):
         raise ValidationPlatformError("Choose another business of this family as the provider.")
     if provider.review_status != R.APPROVED:
         raise ValidationPlatformError("The provider's registration must be approved first.")
@@ -1079,7 +1192,8 @@ def arrange_service(*, account, client, provider, service, modules, review_on, r
     s = SharedService.objects.create(client=client, provider=provider, service=service.strip(), modules=mods, review_on=review,
                                      ends_on=_date(ends_on), responsibilities=responsibilities or "", authorised_by=account)
     _event(client, account, "shared_service_arranged", f"{provider.name}: {service} ({', '.join(mods)})")
-    _notify(_managers(provider), provider, f"{client.name} has arranged {service} from {provider.name}")
+    who = "A private business" if client.ownership == "private" else client.name
+    _notify(_managers(provider), provider, f"{who} has arranged {service} from {provider.name}")
     return s
 
 

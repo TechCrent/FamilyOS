@@ -133,6 +133,22 @@ def _finance_change(req, user):
     return changes.detail_for_approval(req, user)
 
 
+def _place(req, user) -> dict:
+    """Requests about businesses, properties and deals: the record they are about (only if this person may open it) and
+    which answers this person may give. Anyone can create an approval that names any record, so only the request that holds
+    this approval counts."""
+    if req.source_object_type != "PlaceRequest":
+        return {"record": None, "decisions": None}
+    from apps.departments.places import requests as place_requests
+    from apps.departments.places.models import PlaceRequest
+
+    pr = PlaceRequest.objects.filter(id=req.source_object_id if place_requests.is_uuid(req.source_object_id) else None,
+                                     approval=req).select_related("family_group").first()
+    if pr is None:
+        return {"record": None, "decisions": []}
+    return {"record": place_requests.record_of(pr, user), "decisions": place_requests.may_answer(pr, user)}
+
+
 def present_detail(req, user) -> dict:
     from .models import ApprovalAssignment
 
@@ -146,6 +162,7 @@ def present_detail(req, user) -> dict:
     ]
     open_now = req.status in {"submitted", "in_review", "clarification"}
     meta = req.metadata or {}
+    place = _place(req, user)
     already_decided = set(ApprovalDecision.objects.filter(request=req, decision="approve").values_list("actor_id", flat=True))
     already_decided |= set(ApprovalDecision.objects.filter(request=req, decision="approve", on_behalf_of__isnull=False)
                            .values_list("on_behalf_of_id", flat=True))
@@ -191,11 +208,16 @@ def present_detail(req, user) -> dict:
         ],
         "conditions": depth.conditions_of(req),
         "finance_change": _finance_change(req, user),
+        "record": place["record"],
         "watchers": depth.watchers_of(req),
         "discussions": [serialize_discussion(m) for m in discussions],
         "you": {
             "asked": req.requester_id == user.id,
             "decide": open_now and user.id in assignees and req.requester_id != user.id,
+            # Which answers this person may give now; screens show a button only for these.
+            "decisions": (place["decisions"] if place["decisions"] is not None else
+                          (["approve", "reject", "return", "conditional", "partial"] if open_now and user.id in assignees
+                           and req.requester_id != user.id else [])),
             "deciding_for": deciding_for if open_now else [],
             "watching": depth.is_watcher(request=req, actor=user),
             "can_change": req.requester_id == user.id and req.status in depth.REVISABLE and not req.source_object_type,
@@ -273,6 +295,13 @@ class ApprovalDiscussionListCreateView(APIView):
         )
 
 
+def _private_to_others(req, user) -> bool:
+    """A request about someone's private business or property is theirs and its answerers' alone, whoever holds the console."""
+    if not (req.metadata or {}).get("private") or req.source_object_type != "PlaceRequest":
+        return False
+    return req.requester_id != user.id and not req.assignments.filter(assignee=user).exists()
+
+
 class FamilyApprovalsView(APIView):
     """Every approval request in the family, for the console.
 
@@ -306,7 +335,7 @@ class FamilyApprovalsView(APIView):
             qs = qs.filter(department__in=params["department"].split(","))
         if params.get("status"):
             qs = qs.filter(status__in=params["status"].split(","))
-        rows = list(qs[:500])
+        rows = [r for r in qs[:500] if not _private_to_others(r, request.user)]
         people = person_ids(params)
         if people is not None:
             rows = [

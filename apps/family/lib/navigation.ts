@@ -10,7 +10,7 @@ export type PinRow = { pin_id: string; kind: "area" | "record" | "command"; type
 export type RecentRow = { type: string; id: string; title: string; kind_label: string; opened_at: string };
 
 export type RecordType =
-  | "ApprovalRequest" | "FinancialEntity" | "Business" | "WelfareCase" | "ContactRecord" | "Document"
+  | "ApprovalRequest" | "FinancialEntity" | "Business" | "Deal" | "WelfareCase" | "ContactRecord" | "Document"
   | "Event" | "Household" | "Investment" | "Person" | "Property" | "Task" | "Conversation";
 
 export const routeFor = (row: { kind?: string; type?: string; id: string }) => pathFor(row) as Href | null;

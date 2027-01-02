@@ -11,6 +11,7 @@ import { errorText } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import { money, type Handover, type WaitingTx } from "@/lib/finance";
 import { useSession } from "@/lib/session";
+import { chargeNote } from "@/lib/charges";
 
 export function MoneyToConfirm({ rows, showFund, onChanged }: { rows: WaitingTx[]; showFund?: boolean; onChanged: () => void }) {
   const { call } = useSession();
@@ -27,7 +28,7 @@ export function MoneyToConfirm({ rows, showFund, onChanged }: { rows: WaitingTx[
       <Rows>
         {rows.map((t) => (
           <Row key={t.id} icon={Banknote} title={`${money(t.amount, t.currency)}: ${t.description}`}
-            meta={[showFund ? t.fund : null, t.kind === "expense" ? `out of ${where(t)}` : `into ${where(t)}`, t.by ? `from ${t.by}` : null, formatDate(t.date)].filter(Boolean).join(" · ")}
+            meta={[showFund ? t.fund : null, t.kind === "expense" ? `out of ${where(t)}` : `into ${where(t)}`, t.by ? `from ${t.by}` : null, formatDate(t.date), t.charge ? chargeNote(t.charge.amount, t.currency) : null].filter(Boolean).join(" · ")}
             onPress={() => setMenu(t)} accessibilityLabel={`${money(t.amount, t.currency)}, ${t.description}. Tap to confirm or decline.`} />
         ))}
       </Rows>

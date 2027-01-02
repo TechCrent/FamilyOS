@@ -19,6 +19,9 @@ import { isAmount, money, type Account, type Category } from "@/lib/finance";
 import { ISO_DATE } from "@/lib/dates";
 import { movable } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
+import { marksProblem, withMarks } from "@/lib/marks";
+import { MarksField, useMarks } from "./MarksPicker";
+import { ChargeLine, useCharge } from "./ChargeLine";
 
 export type PaymentDue = {
   id: string; plan_id: string; name: string; payee: string; currency: string; entity_id: string; fund: string; account_id: string;
@@ -120,6 +123,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
   const [error, setError] = useState<string | null>(null);
   const less = isAmount(amount) && Number(amount) < Number(due.outstanding);
   const from = movable(accounts || []).filter((a) => a.currency === due.currency);
+  const charge = useCharge({ accountId: account, amount, currency: due.currency, itemKey: due.id });
   async function save() {
     if (!isAmount(amount)) return setError("Write the amount, e.g. 120 or 120.50.");
     if (!ISO_DATE.test(date)) return setError("Write the date as day/month/year.");
@@ -127,7 +131,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
     setBusy(true);
     setError(null);
     try {
-      await onSave({ amount: amount.trim(), date, account_id: account, reference: reference.trim(), reason: less ? reason.trim() : "" });
+      await onSave({ amount: amount.trim(), date, account_id: account, reference: reference.trim(), reason: less ? reason.trim() : "", ...(await charge.ready()) });
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -146,6 +150,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
           <View style={{ height: 12 }} />
         </>
       ) : null}
+      <ChargeLine c={charge} />
       <TextField label="Reference (optional)" value={reference} onChangeText={setReference} />
       <PrimaryButton label="Mark as paid" busy={busy} onPress={() => void save()} />
     </Sheet>
@@ -197,7 +202,7 @@ export function RegularPayments({ data, base, accounts, categories, defaultAccou
           toast("Stopped");
           onChanged();
         }} />
-      {form ? <PlanForm plan={form === "new" ? null : form} accounts={accounts} categories={categories} defaultAccount={defaultAccount} onClose={() => setForm(null)}
+      {form ? <PlanForm base={base} plan={form === "new" ? null : form} accounts={accounts} categories={categories} defaultAccount={defaultAccount} onClose={() => setForm(null)}
         onSave={async (body) => {
           await call(form === "new" ? `${base}/regular-payments/` : `${base}/regular-payments/${form.id}/`, { method: "POST", body: JSON.stringify(body) });
           toast(form === "new" ? "Added" : "Changed");
@@ -208,8 +213,8 @@ export function RegularPayments({ data, base, accounts, categories, defaultAccou
   );
 }
 
-function PlanForm({ plan, accounts, categories, defaultAccount, onClose, onSave }: {
-  plan: RegularPlan | null; accounts: Account[]; categories: Category[]; defaultAccount: string; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<void>;
+function PlanForm({ base, plan, accounts, categories, defaultAccount, onClose, onSave }: {
+  base: string; plan: RegularPlan | null; accounts: Account[]; categories: Category[]; defaultAccount: string; onClose: () => void; onSave: (body: Record<string, unknown>) => Promise<void>;
 }) {
   const spending = categories.filter((c) => c.kind === "expense");
   const [name, setName] = useState(plan?.name || "");
@@ -224,6 +229,8 @@ function PlanForm({ plan, accounts, categories, defaultAccount, onClose, onSave 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const currency = accounts.find((a) => a.id === account)?.currency || plan?.currency || "";
+  // Which place it is for: asked only for a new payment, and only when the server lists places.
+  const marks = useMarks(plan ? null : base, true);
   const choices = plan ? accounts.filter((a) => a.currency === plan.currency) : accounts;
   async function save() {
     if (!name.trim()) return setError("Name the payment.");
@@ -233,6 +240,8 @@ function PlanForm({ plan, accounts, categories, defaultAccount, onClose, onSave 
     if (ends && !ISO_DATE.test(ends)) return setError("Write the last date as day/month/year.");
     if (!category) return setError("Choose a category.");
     if (plan && !reason.trim()) return setError("Say why it's changing.");
+    const markProblem = plan ? null : marksProblem(marks.pick, amount);
+    if (markProblem) return setError(markProblem);
     const body: Record<string, string | null> = { name: name.trim(), payee: payee.trim(), amount: amount.trim(), account_id: account, category_id: category, ends_on: ends || null };
     // Only what really changed is sent, so the record of the change says what it was.
     const before: Record<string, string | null> | null = plan && { name: plan.name, payee: plan.payee, amount: plan.amount, account_id: plan.account_id, category_id: plan.category_id, ends_on: plan.ends_on };
@@ -241,7 +250,7 @@ function PlanForm({ plan, accounts, categories, defaultAccount, onClose, onSave 
     setBusy(true);
     setError(null);
     try {
-      await onSave(changed ? { ...changed, action: "change", reason: reason.trim() } : { ...body, frequency, starts_on: starts });
+      await onSave(changed ? { ...changed, action: "change", reason: reason.trim() } : withMarks({ ...body, frequency, starts_on: starts }, marks.pick));
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -271,7 +280,7 @@ function PlanForm({ plan, accounts, categories, defaultAccount, onClose, onSave 
       <Meta style={{ marginBottom: 2 }}>Category</Meta>
       <Chips label="Category" value={category} onChange={setCategory} options={spending.map((c) => ({ id: c.id, label: c.name }))} />
       <View style={{ height: 12 }} />
-      {plan ? <TextField label="Why it's changing" value={reason} onChangeText={setReason} /> : null}
+      {plan ? <TextField label="Why it's changing" value={reason} onChangeText={setReason} /> : <MarksField places={marks.places} pick={marks.pick} onChange={marks.setPick} total={amount} currency={currency} />}
       <PrimaryButton label="Save" busy={busy} onPress={() => void save()} />
     </Sheet>
   );

@@ -3,6 +3,7 @@ import { Pressable, View } from "react-native";
 import { ChevronDown, ChevronRight } from "lucide-react-native";
 import { Body } from "./ui";
 import { useTheme } from "./theme";
+import { TourTarget } from "./Tour";
 
 /**
  * "More options" (Batch 10.4): detailed filters, history and admin controls stay folded until asked for,
@@ -14,11 +15,13 @@ export function MoreOptions({ children, label = "More options" }: { children: Re
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <View style={{ marginTop: 18 }}>
-      <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
-        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, opacity: pressed ? 0.7 : 1 })}>
-        <Chevron size={18} color={colors["text-muted"]} />
-        <Body style={{ fontSize: 14 }}>{label}</Body>
-      </Pressable>
+      <TourTarget id={`tap:${label}`} press={() => setOpen(!open)}>
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}
+          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, opacity: pressed ? 0.7 : 1 })}>
+          <Chevron size={18} color={colors["text-muted"]} />
+          <Body style={{ fontSize: 14 }}>{label}</Body>
+        </Pressable>
+      </TourTarget>
       {open ? <View>{children}</View> : null}
     </View>
   );

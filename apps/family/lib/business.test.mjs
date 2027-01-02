@@ -5,6 +5,8 @@ const editor = { my_access: ["basic", "read:contracts", "edit:contracts", "read:
 const reader = { my_access: ["basic", "read:contracts", "read:projects"] };
 
 assert.equal(standingWords({ my_access: ["basic", "manage", "owner"] }), "You own it");
+assert.equal(standingWords({ my_access: ["owner"], mine: true, ownership_choice: "private" }), "You own it");
+assert.equal(standingWords({ my_access: ["owner"], mine: false, ownership_choice: "family" }), "You manage it");
 assert.equal(standingWords({ my_access: ["basic", "manage"] }), "You manage it");
 assert.equal(standingWords(reader), "You work in it");
 assert.equal(standingWords({ my_access: ["basic"] }), null, "the family registry only");

@@ -9,7 +9,8 @@ from rest_framework.views import APIView
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import recurring, services
+from .charges import charged
+from . import marks_api, recurring, services
 from .models import PaymentDue, RegularPayment
 from .views import _ctx, _data, _get, _name, _no_child, resolve_family_group
 
@@ -44,8 +45,10 @@ class RegularPaymentListView(APIView):
         rows = PaymentDue.objects.filter(plan__entity=entity).select_related(*RELATED)
         open_ = rows.filter(status__in=recurring.OPEN).order_by("due_on")[:200]
         marked = rows.filter(marked_at__isnull=False).exclude(status__in=recurring.OPEN).order_by("-marked_at")[:100]
+        plans = list(entity.regular_payments.select_related("account", "category").order_by("-is_active", "name"))
+        shown = marks_api.rows_by_id("regular_payment", [p.id for p in plans], request.user)
         return Response({
-            "plans": [plan_dict(p) for p in entity.regular_payments.select_related("account", "category").order_by("-is_active", "name")],
+            "plans": [{**plan_dict(p), "marks": shown[str(p.id)]} for p in plans],
             "dues": [due_dict(d, request.user) for d in open_],
             "marked": [due_dict(d, request.user) for d in marked],
             "may_manage": access.manage and not access.via_emergency,
@@ -57,8 +60,9 @@ class RegularPaymentListView(APIView):
         plan = recurring.create(
             actor=request.user, entity=entity, name=d.get("name"), payee=d.get("payee"), amount=d.get("amount"),
             frequency=d.get("frequency") or "", starts_on=d.get("starts_on"), ends_on=d.get("ends_on") or None,
-            account_id=d.get("account_id") or None, category_id=d.get("category_id") or None, note=d.get("note") or "")
-        return Response(plan_dict(plan), status=status.HTTP_201_CREATED)
+            account_id=d.get("account_id") or None, category_id=d.get("category_id") or None, note=d.get("note") or "",
+            marks_rows=marks_api.parse(d.get("marks")))
+        return Response(marks_api.add_marks(plan_dict(plan), plan, request.user), status=status.HTTP_201_CREATED)
 
 
 class RegularPaymentView(APIView):
@@ -75,7 +79,7 @@ class RegularPaymentView(APIView):
                                     changes={k: d[k] for k in recurring.CHANGEABLE if k in d})
         else:
             raise ValidationPlatformError("Unknown action.")
-        return Response(plan_dict(plan))
+        return Response(marks_api.add_marks(plan_dict(plan), plan, request.user))
 
 
 class PaymentsToActView(APIView):
@@ -89,6 +93,7 @@ class PaymentsToActView(APIView):
 class PaymentDueView(APIView):
     """{action: paid | not_paid | acknowledge | concern}"""
 
+    @charged
     def post(self, request, due_id):
         family = resolve_family_group(request)
         due = _get(PaymentDue.objects.select_related(*RELATED), id=due_id, plan__entity__family_group=family)

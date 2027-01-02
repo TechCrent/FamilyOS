@@ -26,6 +26,7 @@ from .models import (
     JournalEntry,
     JournalLine,
     Loan,
+    MoneySubmission,
     PaymentRequest,
     Reconciliation,
     RegularPayment,
@@ -205,18 +206,30 @@ def _account_blockers(target_type, obj) -> list[str]:
         out.append("Money is still waiting to arrive or be confirmed there.")
     if AccountHandover.objects.filter(account__in=[*ids, *([obj.id] if target_type == "account" else [])], status=AccountHandover.Status.WAITING).exists():
         out.append("It is still being handed over to a new keeper.")
-    if PaymentRequest.objects.filter(from_account_id__in=ids, status__in=OPEN_PAYMENTS).exists():
+    # An approved claim isn't tied to an account until a keeper releases it.
+    if PaymentRequest.objects.filter(from_account_id__in=ids, status__in=OPEN_PAYMENTS).exclude(
+            kind=PaymentRequest.Kind.REIMBURSEMENT, status__in=(PaymentRequest.Status.PENDING_APPROVAL, PaymentRequest.Status.APPROVED)).exists():
         out.append("A payment from it hasn't been finished.")
     if RegularPayment.objects.filter(account_id__in=ids, is_active=True).exists():
         out.append("A regular payment still comes out of it. Stop it first.")
     if DuePaymentNotice.objects.filter(account_id__in=ids, status=DuePaymentNotice.Status.WAITING).exists():
         out.append("A payment someone reported into it is waiting to be answered.")
+    out += _deal_blockers(ids)
     if target_type == "account":
         if obj.entity.default_account_id in {obj.id, *ids}:
             out.append("It is where money requests are paid from. Choose another account for that first.")
         if obj.parent_id and not obj.parent.places.exclude(pk=obj.pk).exclude(status=FinancialAccount.Status.CLOSED).exists():
             out.append(f"It is the last place in {obj.parent.name}. Delete {obj.parent.name} instead.")
     return out
+
+
+def _deal_blockers(account_ids) -> list[str]:
+    """A deal still running through one of these accounts, or waiting for its keeper."""
+    from apps.departments.deals.models import Deal, DealMove
+
+    running = Deal.objects.filter(is_archived=False, status__in=(Deal.Status.OPEN, Deal.Status.CLOSING)).filter(
+        Q(account_id__in=account_ids) | Q(moves__account_id__in=account_ids, moves__status=DealMove.Status.WAITING)).distinct().count()
+    return [f"{running} {'deal still uses' if running == 1 else 'deals still use'} it. Close {'it' if running == 1 else 'them'} first."] if running else []
 
 
 def _book_blockers(entity) -> list[str]:
@@ -238,6 +251,8 @@ def _book_blockers(entity) -> list[str]:
         out.append("Contributions are still owed. Collect or waive them first.")
     if RegularPayment.objects.filter(entity=entity, is_active=True).exists():
         out.append("A regular payment is still running. Stop it first.")
+    if MoneySubmission.objects.filter(entity=entity, status=MoneySubmission.Status.WAITING).exists():
+        out.append("Money that was sent to be recorded is waiting for an answer. Confirm it or turn it down first.")
     if T.objects.filter(entity=entity, status__in=WAITING_TX).exists() and not any("waiting" in o for o in out):
         out.append("Money is still waiting to arrive or be confirmed.")
     return out

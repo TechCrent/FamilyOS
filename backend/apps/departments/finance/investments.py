@@ -31,7 +31,7 @@ from apps.platform.common.text import money_text
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
 from . import investment_math as im
-from . import ledger
+from . import ledger, marks
 from .ledger import Line, positive
 from .models import (
     ZERO,
@@ -41,7 +41,7 @@ from .models import (
     InvestmentInvestor,
     Transaction,
 )
-from .keepers import keepers_of, may_move, require_move, tell_of_money_out
+from .keepers import keepers_of, may_move, posted, require_move
 from .services import (
     child_sees_amounts,
     owner_side,
@@ -97,7 +97,7 @@ def _console(actor) -> bool:
 
 def is_shared_book(entity: FinancialEntity) -> bool:
     """Family investments live in any book that isn't one person's own (§5)."""
-    return entity.entity_type != FinancialEntity.EntityType.PERSON
+    return not entity.is_personal
 
 
 # --- who sees what ----------------------------------------------------------------------------
@@ -152,7 +152,7 @@ def tagged_investments(account, family_group):
     pid = getattr(account, "person_id", None)
     if not pid:
         return Investment.objects.none()
-    mine = Q(entity__owner_person_id=pid) | ~Q(entity__entity_type=FinancialEntity.EntityType.PERSON)
+    mine = Q(entity__owner_person_id=pid) | (~Q(entity__entity_type=FinancialEntity.EntityType.PERSON) & Q(entity__owner_person__isnull=True))
     return Investment.objects.filter(mine, investors__person_id=pid, entity__family_group=family_group, entity__is_archived=False) \
         .select_related("entity").distinct().order_by("-invested_on", "-created_at", "id")
 
@@ -542,7 +542,7 @@ def _investors(entity, rows, principal: Decimal | None = None, check: bool = Tru
         person = Person.objects.filter(id=pid).first()
         if person is None or not has_active_membership(person=person, family_group=entity.family_group):
             raise ValidationPlatformError("Tag family members only.")
-        if entity.entity_type == FinancialEntity.EntityType.PERSON and person.id != entity.owner_person_id:
+        if entity.is_personal and person.id != entity.owner_person_id:
             raise ValidationPlatformError("A personal book's investments are its owner's; record shared ones in a family fund.")
         seen.add(pid)
         amount = _decimal(row.get("amount"), "their amount", low=Decimal("0"), high=Decimal("1e14"))
@@ -620,7 +620,8 @@ def _cash_tx(actor, inv, *, kind, fa, amount, date, description, lines, approved
     tx.journal = ledger.post(entity=entity, date=date, description=tx.description, lines=lines, actor=actor,
                              source_type="investment", source_id=inv.id, approved_by=approved_by)
     tx.save(update_fields=["journal"])
-    tell_of_money_out(tx, actor)
+    marks.carry(inv, tx, amount=amount)  # what the investment was marked for follows its payments (they never count as income or cost)
+    posted(tx, actor)
     return tx
 
 
@@ -1124,10 +1125,9 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
             raise ValidationPlatformError("Reverse the later records first: money records are undone newest first.")
     if target.transaction_id and target.account_id:
         require_move(actor, target.account, "undo this")
-    if target.journal_id:
-        ledger.reverse(target.journal, actor=actor, reason=reason)
+    undone = ledger.reverse(target.journal, actor=actor, reason=reason) if target.journal_id else None
     if target.transaction_id:
-        Transaction.objects.filter(id=target.transaction_id).update(status=T.Status.REVERSED, status_reason=reason)
+        Transaction.objects.filter(id=target.transaction_id).update(status=T.Status.REVERSED, status_reason=reason, reversal_journal=undone)
     if target.kind in (A.TOP_UP, A.BUY):
         if inv.capital < (target.amount or ZERO):
             raise ValidationPlatformError("Some of that money has already been taken out; reverse those records first.")
@@ -1150,6 +1150,45 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
     inv.save()
     _event(inv.entity, actor, "investment_reversal", f"Investment {inv.reference}: {target.get_kind_display().lower()} of {target.date} reversed ({reason})", inv)
     return act
+
+
+# --- money a partner holds in a deal (deals/moves.py, deals/closing.py) -------------------------
+
+
+def open_for_deal(inv) -> None:
+    """All its money being back doesn't end it while its deal is open: more may still come."""
+    INV.objects.filter(pk=inv.pk, status=INV.Status.CLOSED).update(status=INV.Status.ACTIVE, status_reason="")
+
+
+def end_with_deal(inv) -> None:
+    INV.objects.filter(pk=inv.pk, status=INV.Status.ACTIVE).update(status=INV.Status.CLOSED)
+
+
+@transaction.atomic
+def undo_start(*, actor, inv, reason: str):
+    """The first money of an investment its deal made was recorded by mistake: the books are put back and it ends, with nothing in it."""
+    inv = INV.objects.select_for_update(of=("self",)).select_related("entity").get(pk=inv.pk)
+    first = next((a for a in _live(inv) if a.kind == A.INVESTED), None)
+    if first is None or any(a.kind not in (A.INVESTED, A.VALUATION, A.MOVE) for a in _live(inv)):
+        raise ValidationPlatformError("Reverse the later records first: money records are undone newest first.")
+    if inv.entity.is_personal and not may_alter_records(actor, inv.entity):
+        raise PermissionDeniedError("Only the owner of a personal book, or whoever looks after a child's money, can reverse its records.")
+    if not rights(actor, inv)["manage"] and not (first.account_id and may_move(actor, first.account)):
+        raise PermissionDeniedError("You need manage access on this book to reverse its records.")
+    tx = T.objects.select_for_update(of=("self",)).filter(id=first.transaction_id).first() if first.transaction_id else None
+    if tx is not None:
+        require_move(actor, first.account, "undo this")
+        if tx.status == T.Status.RECONCILED:
+            raise ValidationPlatformError("It was checked against a bank statement. Mark it as disputed in Finance first, then undo it.")
+    undone = ledger.reverse(first.journal, actor=actor, reason=reason) if first.journal_id else None
+    if tx is not None:
+        T.objects.filter(pk=tx.pk).update(status=T.Status.REVERSED, status_reason=reason, reversal_journal=undone)
+    InvestmentActivity.objects.create(investment=inv, kind=A.REVERSAL, date=timezone.localdate(), amount=first.amount, note=reason, reverses=first, recorded_by=actor)
+    inv.amount_invested = inv.capital = inv.capital_base = ZERO
+    inv.status, inv.status_reason = INV.Status.CLOSED, reason
+    inv.save()
+    _event(inv.entity, actor, "investment_reversal", f"Investment {inv.reference}: its first money reversed ({reason})", inv)
+    return undone
 
 
 # --- reading ----------------------------------------------------------------------------------

@@ -3,7 +3,7 @@ import { RecordDocuments } from "@/design/RecordDocuments";
 import { Files } from "lucide-react-native";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { BadgeCheck, FileSignature, Flag, Landmark, Scale, UserRound, Wallet } from "lucide-react-native";
+import { BadgeCheck, Ellipsis, FileSignature, Flag, Landmark, Scale, UserRound, Wallet } from "lucide-react-native";
 import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
@@ -16,9 +16,12 @@ import { dateProblem } from "@/lib/households";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
-import { RecordTop } from "@/design/Trail";
+import { RecordTop, Step } from "@/design/Trail";
+import { allowedReview, claimLabel, foldPages, openPage, placeActionIds, placeCan } from "@/lib/place";
+import { PlaceMore } from "@/design/PlaceActions";
+import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
 
-type Section = "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents" | "money";
+type Section = "more" | "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; destructive?: boolean; run: (v: Record<string, string>) => Promise<void> };
 
 /** One business workspace, showing only the sections this person's role opens. */
@@ -31,9 +34,10 @@ export default function BusinessScreen() {
   const [b, setB] = useState<Business | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("business", ["projects", "contracts", "ownership", "people", "governance", "compliance", "documents", "money"]);
+  const [section, setSection] = useAreaPage<Section>("business", ["more", "projects", "contracts", "ownership", "people", "governance", "compliance", "documents", "money"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
+  const [sub, setSub] = useState<Section | null>(null);
 
   const base = `/businesses/${id}`;
   const load = useCallback(async () => {
@@ -83,12 +87,31 @@ export default function BusinessScreen() {
     // Registration, licences, contracts, accounts.
     ...(b.my_access?.includes("read:documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
   ];
-  const current = sections.some((s) => s.id === section) ? section : sections[0]?.id;
+  // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
+  const MORE: AreaPage<Section> = { id: "more", label: "More", icon: Ellipsis };
+  const actionIds = placeActionIds(b, { edit: true });
+  const { bar, rest } = foldPages(sections, MORE, 4, actionIds.length > 0);
+  const { tab: onBar, page: current } = openPage<Section>(section, sub, bar, rest);
+  const decisions = allowedReview(reviewDecisions(b), b.request);
+  const mayClaim = b.can ? placeCan(b, "claim") : Boolean(b.interests && has(b, "basic"));
+
+  function edit() {
+    setForm({
+      title: "Edit the business",
+      submitLabel: "Save",
+      fields: [
+        { name: "name", label: "Business name", required: true, initial: b!.name },
+        { name: "industry", label: "Industry", initial: b!.industry || "" },
+        { name: "description", label: "Description", multiline: true, initial: b!.description || "" },
+      ],
+      run: (v) => send("", "PATCH", { name: v.name, industry: v.industry, description: v.description }, "Saved."),
+    });
+  }
 
   function reportClaim() {
     setForm({
-      title: "Report an ownership claim",
-      intro: "A claim counts once a verifier checks it.",
+      title: claimLabel(b),
+      intro: "It counts once it is confirmed.",
       submitLabel: "Report claim",
       fields: [
         { name: "holder", label: "Holder", required: true },
@@ -109,7 +132,7 @@ export default function BusinessScreen() {
         setRefreshing(false);
       }}
       refreshing={refreshing}
-      footer={sections.length ? <AreaBar pages={sections} value={current || sections[0].id} onChange={setSection} action={b.interests && has(b, "basic") ? { label: "Claim", icon: Scale, onPress: reportClaim } : undefined} /> : undefined}
+      footer={bar.length ? <AreaBar pages={bar} value={onBar || bar[0].id} onChange={(id) => { setSub(null); setSection(id); }} action={mayClaim ? { label: claimLabel(b), icon: Scale, onPress: reportClaim } : undefined} /> : undefined}
     >
       <RecordTop>
       <Title size={25}>{b.name}</Title>
@@ -118,6 +141,7 @@ export default function BusinessScreen() {
         {b.review_status !== "approved" ? <StatusDot label={labelFor(b.review_status)} tone="warning" /> : null}
       </View>
       <Meta style={{ marginTop: 6 }}>{[b.structure_label, b.industry || null, b.registration_number ? `Reg. ${b.registration_number}` : null, standingWords(b)].filter(Boolean).join(" · ")}</Meta>
+      <PlaceHeader x={b} />
       {b.review_status !== "approved" ? (
         <Meta style={{ marginTop: 6 }}>
           {`Registration: ${labelFor(b.review_status)}${b.review_note ? ` (${b.review_note})` : ""}${b.proposed_by ? `, registered by ${nameOf(b.proposed_by)}` : ""}.`}
@@ -128,14 +152,15 @@ export default function BusinessScreen() {
           <ErrorNote message={error} />
         </View>
       ) : null}
-      {reviewDecisions(b).length ? (
+      {decisions.length ? (
         <Card style={{ padding: 16, marginTop: 16, gap: 10 }}>
           <Body>{b.review_status === "needs_information" ? "Waiting for the sender to add what you asked for." : "This registration is waiting for review."}</Body>
-          {reviewDecisions(b).includes("approve") ? <PrimaryButton label="Approve registration" onPress={() => review("approve")} /> : null}
-          {reviewDecisions(b).includes("needs_information") ? <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} /> : null}
-          {reviewDecisions(b).includes("reject") ? <SecondaryButton danger label="Reject" onPress={() => review("reject")} /> : null}
+          {decisions.includes("approve") ? <PrimaryButton label="Approve registration" onPress={() => review("approve")} /> : null}
+          {decisions.includes("needs_information") ? <SecondaryButton label="Ask for more information" onPress={() => review("needs_information")} /> : null}
+          {decisions.includes("reject") ? <SecondaryButton danger label="Reject" onPress={() => review("reject")} /> : null}
         </Card>
       ) : null}
+      <PlaceRequestPanel x={b} reload={load} />
       {b.can_resubmit ? (
         <View style={{ marginTop: 16 }}>
           <PrimaryButton
@@ -155,6 +180,13 @@ export default function BusinessScreen() {
       </RecordTop>
 
       {!sections.length ? <View style={{ marginTop: 16 }}><Empty>Only people its owners add can open this workspace.</Empty></View> : null}
+
+      {current === "more" ? (
+        <MorePage rest={rest} onOpen={setSub}>
+          <PlaceMore x={b} thing="business" id={b.id} name={b.name} onEdit={edit} reload={() => void load()} />
+        </MorePage>
+      ) : null}
+      {onBar === "more" && current !== "more" ? <Step level={1} label={rest.find((r) => r.id === current)?.label || ""} close={() => { setSub(null); setSection("more"); }} /> : null}
 
       {current === "projects" && b.projects ? (
         <>
@@ -268,7 +300,7 @@ export default function BusinessScreen() {
 
       {current === "ownership" && b.interests ? (
         <>
-          <SectionHead title="Ownership" action={has(b, "basic") ? { label: "Report a claim", onPress: reportClaim } : undefined} />
+          <SectionHead title="Ownership" action={mayClaim ? { label: claimLabel(b), onPress: reportClaim } : undefined} />
           {b.interests.length ? (
             <Rows>
               {b.interests.map((i) => (
@@ -355,7 +387,7 @@ export default function BusinessScreen() {
         }}
         onClose={() => setForm(null)}
       />
-      {current === "money" ? <AreaMoney kind="business" id={b.id} /> : null}
+      {current === "money" ? <AreaMoney kind="business" id={b.id} name={b.name} isPrivate={b.ownership_choice === "private"} /> : null}
       <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
     </Screen>
   );

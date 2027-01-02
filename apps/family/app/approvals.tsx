@@ -6,6 +6,7 @@ import { ActionSheet, Body, Empty, ErrorNote, LinkButton, Meta, Row, Rows, Scree
 import { errorText } from "@/lib/api";
 import { useSession } from "@/lib/session";
 import { LocalPages } from "@/design/PagedList";
+import { HandoversOffered, SuccessorsAsked } from "@/design/PlaceLists";
 import { departmentIcon } from "@/design/departments";
 import { ExportSheet } from "@/design/ExportSheet";
 import { INBOX_VIEWS, owner, type InboxRow, type InboxView } from "@/lib/approvals";
@@ -73,6 +74,7 @@ export default function ApprovalsScreen() {
         <LinkButton label={standIn ? "Change who stands in for you" : "Away? Choose someone to stand in"} onPress={() => router.push("/approvals-away")} />
       </View>
       {voteError ? <ErrorNote message={voteError} /> : null}
+      {view === "waiting" ? <><HandoversOffered /><SuccessorsAsked /></> : null}
       {view === "waiting" && (votes.data || []).length ? (
         <>
           <SectionHead title="Votes" aside={(votes.data || []).length} />

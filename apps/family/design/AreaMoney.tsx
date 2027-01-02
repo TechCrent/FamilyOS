@@ -3,6 +3,7 @@
  * kept: this shows what the person may see of the one book it uses, and lets them put its rent, deposits and repairs in
  * that book when they choose. Nothing here is recorded by itself, and what the server doesn't allow is never shown.
  */
+import { HOME_CURRENCY } from "@/lib/choices";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { router } from "expo-router";
@@ -13,9 +14,13 @@ import { PeriodFilter, periodQuery, type PeriodValue } from "./MoneyFilters";
 import { ActionSheet, Body, Card, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, SecondaryButton, SectionHead, Skeleton, useToast, type SheetAction } from "./ui";
 import { FONT } from "./fonts";
 import { useTheme } from "./theme";
+import { PlaceBookActions, usePlacesToSend } from "./PlaceBookSetup";
+import { mayOfferSetUp } from "@/lib/submissions";
+import { bookChoiceLabel, booksToUseQuery, SHARED_BOOK_LINE } from "@/lib/placeBooks";
 import { financeWords, notInFinance, paymentWords, depositProblem, type AreaKind, type AreaMoneyData, type HeldDeposit, type RentItem, type RepairItem } from "@/lib/areaMoney";
 import { formatDate, labelFor } from "@/lib/format";
 import { money } from "@/lib/finance";
+import { chargeFrom } from "@/lib/charges";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
 import { useSession } from "@/lib/session";
@@ -25,7 +30,7 @@ type Form = { title: string; intro?: string; fields: ChoiceField[]; submitLabel:
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Nothing at all for someone who couldn't know it has money in Finance (the server refuses them). */
-export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
+export function AreaMoney({ kind, id, name = "", isPrivate = false }: { kind: AreaKind; id: string; name?: string; isPrivate?: boolean }) {
   const { call } = useSession();
   const toast = useToast();
   const { colors } = useTheme();
@@ -33,6 +38,7 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
   const [period, setPeriod] = useState<PeriodValue>({ period: "this_month", from: "", to: "" });
   const load = useApi<AreaMoneyData>(`/finance/area-money/${kind}/${id}/?${periodQuery(period)}`);
   const [form, setForm] = useState<Form | null>(null);
+  const sendable = usePlacesToSend();
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
 
   useRefocus(() => void load.reload());
@@ -57,14 +63,14 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
   });
 
   function chooseBook() {
-    void call<{ books: { id: string; name: string; currency: string; type: string }[] }>("/finance/area-money/books-to-use/").then(({ books }) => {
+    void call<{ books: { id: string; name: string; currency: string; type: string; used_by_places?: number }[] }>(`/finance/area-money/books-to-use/${booksToUseQuery(kind, id)}`).then(({ books }) => {
       const changing = Boolean(book);
       setForm({
         title: changing ? "Use another book" : "Use one of my books",
-        intro: changing ? "Everything already recorded stays in the book it was recorded in." : "Only books you manage that no business or property uses are listed.",
+        intro: changing ? "Everything already recorded stays in the book it was recorded in." : "Pick one of the books you manage.",
         submitLabel: "Use this book",
         fields: [
-          { name: "entity_id", label: "Book", kind: "choice", required: true, options: books.map((b) => ({ id: b.id, label: `${b.name} (${b.currency})` })), initial: books[0]?.id || "" },
+          { name: "entity_id", label: "Book", kind: "choice", required: true, options: books.map((b) => ({ id: b.id, label: bookChoiceLabel(b) })), initial: books[0]?.id || "" },
           ...(changing ? [{ name: "reason", label: "Why are you changing it?", required: true, multiline: true } as ChoiceField] : []),
         ],
         run: (v) => post("/book/", { action: "use", entity_id: v.entity_id, reason: v.reason }, "Its book is set."),
@@ -82,14 +88,19 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
     ],
   });
 
+  /** The bank or mobile money charge, for money that leaves the chosen account. */
+  const chargeField = (amount: (v: Record<string, string>) => string, currency: string, when?: (v: Record<string, string>) => boolean): ChoiceField => (
+    { name: "charge", label: "Charge", kind: "charge", when, charge: { account: (v) => v.account_id, amount, currency } });
+
   function putInFinance(item: RentItem | RepairItem, isRepair: boolean) {
     const what = isRepair ? "repair" : paymentWords(item as RentItem).toLowerCase();
     setForm({
       title: isRepair ? "Put this repair in Finance" : `Put this ${what} in Finance`,
       intro: isRepair ? "It is recorded once, as Property and maintenance." : (item as RentItem).kind === "deposit" ? "A deposit is money you owe back. It is kept as held for the tenant, never as income." : "It is recorded once, as Rental income.",
       submitLabel: "Put it in Finance",
-      fields: [accountField(item.currency), { name: "date", label: "Date", kind: "date", required: true, initial: isRepair ? today() : (item as RentItem).paid_on }],
-      run: (v) => post(isRepair ? `/repairs/${item.id}/record/` : `/payments/${item.id}/record/`, { account_id: v.account_id, date: v.date }, "It is in Finance."),
+      fields: [accountField(item.currency), { name: "date", label: "Date", kind: "date", required: true, initial: isRepair ? today() : (item as RentItem).paid_on },
+        ...(isRepair ? [chargeField(() => item.amount, item.currency)] : [])],
+      run: (v) => post(isRepair ? `/repairs/${item.id}/record/` : `/payments/${item.id}/record/`, { account_id: v.account_id, date: v.date, ...(isRepair ? chargeFrom(v) : {}) }, "It is in Finance."),
     });
   }
 
@@ -102,12 +113,13 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
         { name: "returned", label: `Paid back (${h.currency})`, money: true, initial: h.held, hint: "Write 0 to keep all of it." },
         { ...accountField(h.currency), when: (v) => Number(v.returned || 0) > 0 },
         { name: "kept", label: `Kept (${h.currency})`, money: true, hint: "Optional." },
+        chargeField((v) => v.returned || "", h.currency, (v) => Number(v.returned || 0) > 0),
         { name: "reason", label: "Why part is kept", multiline: true, when: (v) => Number(v.kept || 0) > 0 },
       ],
       run: async (v) => {
         const problem = depositProblem(v.returned, v.kept, h.held, v.reason || "");
         if (problem) throw new Error(problem);
-        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason }, "Recorded.");
+        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason, ...chargeFrom(v) }, "Recorded.");
       },
     });
   }
@@ -135,12 +147,14 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
         {d.figures ? <EyeButton shown={hidden.shown} onToggle={hidden.toggle} /> : null}
       </View>
 
+      <PlaceBookActions kind={kind} id={id} name={name} currency={book?.currency || HOME_CURRENCY} isPrivate={isPrivate} canRecord={Boolean(book?.can_record)} hasBook={Boolean(book)} onDone={() => load.reload()} from={sendable} />
+
       {!book ? (
         <Card style={{ padding: 16, gap: 10 }}>
           <Body>{d.can_link ? "Its money is not in Finance yet." : "Nobody has set up its money in Finance yet."}</Body>
           {d.can_link ? (
             <>
-              {d.can_create ? (
+              {mayOfferSetUp(sendable.places, kind, id) ? null : d.can_create ? (
                 <PrimaryButton label="Create a book" onPress={() => setForm({ title: "Create a book", submitLabel: "Create", fields: [{ name: "name", label: "Name", hint: "Leave empty to use its own name." }], run: (v) => post("/book/", { action: "create", name: v.name }, "Book created.") })} />
               ) : <Meta>A family finance administrator can create one.</Meta>}
               <SecondaryButton label="Use one of my books" onPress={chooseBook} />
@@ -166,13 +180,13 @@ export function AreaMoney({ kind, id }: { kind: AreaKind; id: string }) {
                     <View style={{ flexDirection: "row" }}>{figure(period.period === "this_month" ? "Left now" : "Left at the end", money(c.ended_with, c.currency))}</View>
                   </Card>
                 )) : <Meta>Nothing moved in this period.</Meta>}
-                {d.shared ? <Meta>Only this property's own rent, repairs and deposits, from its business's book.</Meta> : null}
+                {d.shared ? <Meta>{SHARED_BOOK_LINE}</Meta> : null}
                 {d.figures.deposits_held.map((h) => <Meta key={h.currency}>{`${hidden.mask(money(h.amount, h.currency))} is held for tenants now. That is not yours.`}</Meta>)}
               </>
             ) : <Meta>Its totals are not shown to you.</Meta>}
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-              {book.can_record ? <SecondaryButton label="Money in" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "income" } })} /> : null}
-              {book.can_record ? <SecondaryButton label="Money out" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "expense" } })} /> : null}
+              {book.can_record ? <SecondaryButton label="Money in" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "income", place: `${kind}:${id}` } })} /> : null}
+              {book.can_record ? <SecondaryButton label="Money out" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id!, record: "expense", place: `${kind}:${id}` } })} /> : null}
               <SecondaryButton label="Open in Finance" onPress={() => router.push({ pathname: "/book/[id]", params: { id: book.id! } })} />
               {d.can_link ? <SecondaryButton label="Change book" onPress={optionsMenu} /> : null}
             </View>

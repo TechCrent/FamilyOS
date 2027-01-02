@@ -16,7 +16,7 @@ import json
 import re
 import secrets
 
-from apps.platform.common.exceptions import PasskeyNeededError, PermissionDeniedError, StepUpRequiredError
+from apps.platform.common.exceptions import PasskeyNeededError, PermissionDeniedError, StepUpRequiredError, ValidationPlatformError
 
 from . import passkeys
 
@@ -26,6 +26,7 @@ LONGEST_ANSWER = 8000
 WRITES = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 EXACT = tuple((re.compile(pattern, re.DOTALL), words) for pattern, words in (
+    (r"finance/entities/[^/]+/transactions/[^/]+/charge", "Change a charge"),
     (r"finance/.+", "Change money records"),
     (r"approvals/requests/[^/]+/decide", "Decide an approval"),
     (r"approvals/requests/[^/]+/(change|emergency-review)", "Change an approval"),
@@ -41,6 +42,8 @@ EXACT = tuple((re.compile(pattern, re.DOTALL), words) for pattern, words in (
     (r"properties/[^/]+/[^/]+/[^/]+/[^/]+", "Change a property"),
     (r"properties/jobs/.+", "Update a job"),
     (r"businesses/[^/]+/(interests|actions|contracts|parties)(/.+)?", "Change a business"),
+    (r"places/.+", "Change a business, property or deal"),
+    (r"deals/.+", "Change a deal"),
     (r"workflows/runs/[^/]+/steps/.+", "Answer a workflow step"),
     # FamilyAI does what this confirms, whatever it is, without asking again.
     (r"assistant/(actions/[^/]+/(confirm|undo|agent-step|phone-result)|tasks/[^/]+/start)", "Let FamilyAI do this"),
@@ -60,6 +63,7 @@ FRESH = tuple(re.compile(p, re.DOTALL) for p in (
     r"calendar/calendars/[^/]+/access(/.+)?",
     r"welfare/(safeguarding|cases/[^/]+/(consent|participants|bereavement))(/.+)?",
     r"households/[^/]+/roles(/.+)?",
+    r"households/[^/]+/properties/[^/]+/moved-out",
     r"directory/(.+/)?(share|archive|restore|status|verify|moderate)",
 ))
 EXPORT = re.compile(r"(^|/)export(\.\w+)?(/|$)|\.(csv|ics)$")
@@ -126,16 +130,34 @@ def _read_answer(raw: str) -> dict:
     return answer
 
 
+def _charge_in(value) -> str:
+    """The charge exactly as it will be recorded (finance/charges.py reads it the same way)."""
+    from apps.departments.finance.charges import typed
+
+    try:
+        charge = typed(value)
+    except ValidationPlatformError:
+        return ""  # refused when it is recorded
+    return f"{charge} charge" if charge else ""
+
+
+CHARGE = re.compile(r"finance/entities/[^/]+/transactions/[^/]+/charge")
+
+
 def _shown(request) -> str:
     """The amount in the request, so the person sees what they are agreeing to."""
     try:
         body = json.loads(request.body or b"{}")
     except ValueError:
         return ""
-    amount = body.get("amount") if isinstance(body, dict) else None
-    if not isinstance(amount, (str, int, float)) or isinstance(amount, bool) or not str(amount).strip():
+    if not isinstance(body, dict):
         return ""
-    return f"{str(body.get('currency') or '')[:3]} {str(amount)[:24]}".strip()
+    if CHARGE.fullmatch(_inner(request.path)):  # here the amount is the charge itself; empty or 0 takes it off
+        return _charge_in(body.get("amount")) or "No charge"
+    amount, extra = body.get("amount"), _charge_in(body.get("charge"))
+    if not isinstance(amount, (str, int, float)) or isinstance(amount, bool) or not str(amount).strip():
+        return extra
+    return f"{str(body.get('currency') or '')[:3]} {str(amount)[:24]}".strip() + (f" + {extra}" if extra else "")
 
 
 def check(request, session) -> None:

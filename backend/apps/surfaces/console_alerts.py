@@ -25,7 +25,8 @@ from apps.platform.notifications.models import Notification
 
 # Calls whose own flow already tells the people concerned, or that change no family record. "apps" is app updates: a file
 # goes up in many pieces, and publishing it sends the update notice itself.
-NO_ALERT_SEGMENTS = {"auth", "authz", "notifications", "audit", "activity", "search", "commands", "ops", "navigation", "apps",
+# places: its requests tell the people they concern themselves, and some are private.
+NO_ALERT_SEGMENTS = {"places", "auth", "authz", "notifications", "audit", "activity", "search", "commands", "ops", "navigation", "apps",
                      # One person's way of signing in, like "auth" (ADR 0007).
                      "family-web"}
 # Calls that change no family record: opening something, marking it read, typing, muting, exporting.
@@ -46,7 +47,7 @@ NO_ALERT_ROUTES = {"recent", "conversation-read", "notification-read-all", "conv
 # Each area in the members' own words, for the notice's title.
 AREA = {
     "families": "the family list", "identity": "the family list", "social": "the family tree", "contacts": "Contacts",
-    "properties": "Properties", "businesses": "Businesses", "finance": "Finance", "calendar": "the calendar",
+    "properties": "Properties", "businesses": "Businesses", "deals": "Deals", "finance": "Finance", "calendar": "the calendar",
     "tasks": "Tasks", "messages": "Messages", "documents": "Documents", "files": "Documents", "vault": "the vault",
     "governance": "Family decisions", "welfare": "Welfare", "education": "Education", "households": "Households",
     "directory": "the directory", "analytics": "Reports", "approvals": "Approvals", "workflows": "Workflows",

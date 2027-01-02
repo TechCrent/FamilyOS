@@ -19,21 +19,25 @@ import { type Entity, fmt, send } from "./lib";
 import { groupOfBook } from "./areaMoney";
 import { ALL_TIME, PeriodPicker, periodQuery, type Period } from "./PeriodPicker";
 import { hide } from "./totals";
+import { accountChoices, type Choosable } from "@/lib/accountChoices";
 
 type Row = {
   id: string; reference: string; date: string; direction: "in" | "out" | "move"; amount: string | null; currency: string;
   fund: string; fund_id: string; account: string; to_account: string | null; kind_label: string; status: string; description: string;
-  category: string | null; investment_id?: string | null; outside_books?: boolean;
+  category: string | null; investment_id?: string | null; deal_id?: string | null; outside_books?: boolean;
+  /** The charge paid with it, or on a charge's own row what it belongs to (when the server says). */
+  charge?: { amount: string } | null; charge_of?: { reference: string } | null;
 };
 
 const GROUPS = [["", "All kinds of book"], ["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
 const DIRECTIONS = [["", "In, out and moves"], ["in", "Money in"], ["out", "Money out"], ["move", "Moves between accounts"]] as const;
 const SEARCH_DELAY_MS = 350;
 
-function meta(r: Row): string {
+function meta(r: Row, show: (v: string) => string): string {
   const where = r.investment_id ? [r.kind_label, r.account].filter(Boolean).join(" · ")
     : r.direction === "move" ? `${r.account} → ${r.to_account || ""}` : r.account;
-  return [r.fund, where, r.category, formatDate(r.date)].filter(Boolean).join(" · ");
+  const charge = r.charge ? `+ ${show(fmt(r.charge.amount, r.currency))} charge` : r.charge_of ? `Charge on ${r.charge_of.reference}` : null;
+  return [r.fund, where, r.category, formatDate(r.date), charge].filter(Boolean).join(" · ");
 }
 
 export function MoneyHistory({ books }: { books: Entity[] }) {
@@ -48,7 +52,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
   const [onlyInvestments, setOnlyInvestments] = useState(false);
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
-  const [accounts, setAccounts] = useState<{ bookId: string; list: { id: string; name: string }[] } | null>(null);
+  const [accounts, setAccounts] = useState<{ bookId: string; list: { id: string; label: string }[] } | null>(null);
   const [got, setGot] = useState<{ key: string; page: Page<Row> } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -68,8 +72,8 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
   useEffect(() => {
     if (!chosenBook) return;
     let live = true;
-    void send<{ accounts?: { id: string; name: string }[] }>(`/entities/${chosenBook}/`, "GET")
-      .then((b) => { if (live) setAccounts({ bookId: chosenBook, list: b.accounts || [] }); })
+    void send<{ accounts?: Choosable[] }>(`/entities/${chosenBook}/`, "GET")
+      .then((b) => { if (live) setAccounts({ bookId: chosenBook, list: accountChoices(b.accounts) }); })
       .catch(() => { if (live) setAccounts({ bookId: chosenBook, list: [] }); });
     return () => { live = false; };
   }, [chosenBook]);
@@ -97,7 +101,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
   const current = got && got.key === key ? got.page : null;
   const reload = () => setVersion((v) => v + 1);
   const open = useCallback((r: Row) => {
-    router.push(r.investment_id ? `${pathname}?view=investments&investment=${encodeURIComponent(r.investment_id)}` : `${pathname}?id=${encodeURIComponent(r.fund_id)}`, { scroll: false });
+    router.push(r.deal_id ? `/command-centre/deals?id=${encodeURIComponent(r.deal_id)}` : r.investment_id ? `${pathname}?view=investments&investment=${encodeURIComponent(r.investment_id)}` : `${pathname}?id=${encodeURIComponent(r.fund_id)}`, { scroll: false });
   }, [router, pathname]);
   const I = shown ? Eye : EyeOff;
   const show = (v: string) => (shown ? v : hide(v));
@@ -126,7 +130,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
         {chosenBook && bookAccounts.length > 1 ? (
           <SearchSelect className="ui-input" aria-label="Account" value={chosenAccount} onChange={(e) => setAccount(e.target.value)}>
             <option value="">Every account</option>
-            {bookAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {bookAccounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </SearchSelect>
         ) : null}
         <SearchSelect className="ui-input" aria-label="In or out" value={direction} onChange={(e) => setDirection(e.target.value)}>
@@ -149,10 +153,10 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
                 const tone = r.status === "reversed" || r.status === "cancelled" || r.direction === "move" ? "" : r.direction === "in" ? "money-in" : "money-out";
                 return (
                   <li key={r.id}>
-                    <button type="button" className="ledger-main" onClick={() => open(r)} aria-label={`Open ${r.investment_id ? "the investment" : r.fund}: ${r.description || r.kind_label}`}
+                    <button type="button" className="ledger-main" onClick={() => open(r)} aria-label={`Open ${r.deal_id ? "the deal" : r.investment_id ? "the investment" : r.fund}: ${r.description || r.kind_label}`}
                       style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" }}>
                       <span className="ledger-title">{r.description || r.kind_label}</span>
-                      <span className="ledger-meta">{meta(r)}</span>
+                      <span className="ledger-meta">{meta(r, show)}</span>
                     </button>
                     <span>{r.status === "settled" || r.status === "reconciled" ? null : <Status tone={statusTone(r.status)}>{labelFor(r.status)}</Status>}</span>
                     <span className={`ledger-amount num ${shown ? tone : ""}`}>{r.amount === null ? "" : show(`${sign}${fmt(r.amount, r.currency)}`)}</span>

@@ -30,6 +30,10 @@ const sent = draftBody({ ...draft, type: "multi", opening: "50", places: [{ type
 assert.deepEqual(sent.places, [{ account_type: "other", name: "Pocket App", institution_name: "Pocket App", opening_balance: "5" }]);
 assert.ok(!("opening_balance" in sent), "a multi-account holds nothing itself");
 
+const bankPlace = draftBody({ ...draft, type: "multi", places: [{ type: "bank", name: "", opening: "", institution: " GCB " }] }, "GHS");
+assert.equal(bankPlace.places[0].institution_name, "GCB", "a place's bank is kept, not only an Other place's name");
+assert.equal(draftBody({ ...draft, type: "multi", places: [{ type: "cash", name: "", opening: "" }] }, "GHS").places[0].institution_name, "");
+
 const rows = [{ account_id: "1", recorded: "100.00" }];
 assert.deepEqual(countCheck(rows, {}), { differs: false, problem: null });
 assert.deepEqual(countCheck(rows, { 1: "100" }), { differs: false, problem: null });

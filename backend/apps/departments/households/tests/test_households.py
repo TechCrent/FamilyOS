@@ -231,3 +231,21 @@ def test_api_flow(family_group, admin):
     rule = k.post(f"/api/v1/households/{hid}/rules/", {"category": "waste", "title": "Bins out Tuesday", "text": "Tuesday night"}, format="json").json()
     assert k.post(f"/api/v1/households/{hid}/rules/{rule['id']}/", {"action": "publish"}, format="json").json()["status"] == "in_effect"
     assert [e["action"] for e in k.get(f"/api/v1/households/{hid}/history/").json()][-2:] == ["rule_drafted", "rule_published"]
+
+
+@pytest.mark.django_db
+def test_only_the_owner_says_a_household_lives_in_a_private_property(family_group, admin, home):
+    """Someone allowed to look at a private property can't tie it to their own household, which would stop its owner deleting it."""
+    from apps.departments.properties import services as ps
+    from apps.departments.properties.models import Property
+
+    resident = _member("flatowner", family_group)
+    flat = Property.objects.create(family_group=family_group, name="Flat", ownership="individual", owner_person=resident.person,
+                                   review_status="approved", status="active")
+    ps.grant_access(account=resident, prop=flat, grantee=admin, actions=["view"], purpose="To look")
+    v = _v(admin, family_group, home)
+    with pytest.raises(PermissionDeniedError, match="Only the owner"):
+        hh.link_property(account=admin, household=home, view=v, property_id=flat.id, basis="rented")
+    mine = Property.objects.create(family_group=family_group, name="Mine", ownership="individual", owner_person=admin.person,
+                                   review_status="approved", status="active")
+    assert hh.link_property(account=admin, household=home, view=v, property_id=mine.id, basis="individually_owned")

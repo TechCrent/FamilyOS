@@ -4,8 +4,8 @@ from __future__ import annotations
 
 AREAS = frozenset({
     "activity", "analytics", "approvals", "assistant", "audit", "authz", "businesses", "calendar", "circle", "contacts",
-    "dashboards", "directory", "documents", "education", "families", "family-web", "finance", "governance", "households", "messages",
-    "navigation", "notifications", "properties", "search", "social", "tasks", "welfare", "workflows",
+    "dashboards", "deals", "directory", "documents", "education", "families", "family-web", "finance", "governance", "households", "messages",
+    "navigation", "notifications", "places", "properties", "search", "social", "tasks", "welfare", "workflows",
 })
 # Signing in, passwords and authenticators work differently here, so only these from the sign-in area.
 AUTH_PATHS = frozenset({

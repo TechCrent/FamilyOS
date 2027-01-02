@@ -2,12 +2,13 @@
 
 /**
  * The totals above the workspaces:
- * what the funds hold now and how it splits, then a line each for what is invested and owed. The server
+ * what the funds hold now and how it splits, then a line each for what is invested, owed and in deals. The server
  * counts only what this person may already see. Money in investments is not in the funds' figure, and different
  * currencies are listed, never added. Amounts stay hidden until the eye is pressed (one eye for every money page).
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronRight, Eye, EyeOff, Landmark, Sprout, type LucideIcon } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, HandCoins, Handshake, Landmark, Sprout, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { fundShares, hideFigures, perCurrency as joinCurrencies } from "@/lib/fundsTotals";
@@ -22,6 +23,9 @@ type Totals = {
   invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
   /** Money the family has borrowed, per currency; absent from an older server. */
   debts?: { count: number; currencies: { currency: string; owed: string }[] };
+  /** Deals: what is in them now, and what we hold for partners. Absent from an older server. */
+  in_deals?: { currency: string; amount: string }[];
+  held_for_partners?: { currency: string; amount: string }[];
 };
 
 const NONE = "None";
@@ -34,8 +38,8 @@ export function hide(v: string) {
 }
 
 /** One figure: icon, label and note on the left, the amount on the right, a chevron when it opens something. Money we owe is red with a minus once shown. */
-function FigureLine({ icon: Icon, label, note, value, owed, shown, onOpen }: {
-  icon: LucideIcon; label: string; note: string; value: string; owed?: boolean; shown: boolean; onOpen?: () => void;
+function FigureLine({ icon: Icon, label, note, value, owed, shown, onOpen, href }: {
+  icon: LucideIcon; label: string; note: string; value: string; owed?: boolean; shown: boolean; onOpen?: () => void; href?: string;
 }) {
   const none = value === NONE;
   const hidden = !none && !shown;
@@ -47,10 +51,11 @@ function FigureLine({ icon: Icon, label, note, value, owed, shown, onOpen }: {
       <span className={`ft-amount num${none ? " is-none" : owed && !hidden ? " is-owed" : ""}`}>
         {parts.map((part) => <span key={part}>{owed && !none && !hidden ? `\u2212${part}` : part}</span>)}
       </span>
-      {onOpen ? <ChevronRight size={16} className="ft-chevron" aria-hidden /> : null}
+      {onOpen || href ? <ChevronRight size={16} className="ft-chevron" aria-hidden /> : null}
     </>
   );
   const said = `${label}: ${hidden ? "hidden" : `${value}${owed && !none ? " owed" : ""}`}. ${note}`;
+  if (href) return <Link href={href} className="ft-line" aria-label={said}>{body}</Link>;
   if (onOpen) return <button type="button" className="ft-line" onClick={onOpen} aria-label={said}>{body}</button>;
   return <div className="ft-line" aria-label={said}>{body}</div>;
 }
@@ -70,6 +75,8 @@ export function FinanceTotals({ onOpenInvestments, onOpenDebt, onOpenHistory }: 
   const groups = (t.funds.groups || []).length > 1 ? t.funds.groups || [] : [];
   const shares = fundShares(groups);
   const I = shown ? Eye : EyeOff;
+  const dealLines = ([["In deals", t.in_deals, "Partners' money included", Handshake, false, "/command-centre/deals"], ["Held for partners", t.held_for_partners, "What we owe partners from deals", HandCoins, true, "/command-centre/deals"]] as const)
+    .filter(([, rows]) => rows?.some((r) => Number(r.amount) !== 0));
   return (
     <section aria-label="Totals" className="finance-totals">
       <div className="section-head">
@@ -113,6 +120,9 @@ export function FinanceTotals({ onOpenInvestments, onOpenDebt, onOpenHistory }: 
               value={t.debts.count ? per(t.debts.currencies.map((c) => ({ currency: c.currency, amount: c.owed }))) : NONE}
               note={t.debts.count ? `Still owed on ${some(t.debts.count, "debt", "debts")}` : "The family owes nothing right now"} />
           ) : null}
+          {dealLines.map(([label, rows, note, icon, owed, href]) => (
+            <FigureLine key={label} icon={icon} label={label} note={note} owed={owed} shown={shown} href={href} value={per([...(rows || [])])} />
+          ))}
         </div>
       </div>
     </section>

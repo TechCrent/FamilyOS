@@ -4,10 +4,13 @@
  */
 import type { Account } from "./finance";
 
-export type PlaceDraft = { type: string; name: string; opening: string };
+/** `institution` is the bank or network named for a place that isn't "Other"; `provider` is the chosen one from the list (charges plan). */
+export type PlaceDraft = { type: string; name: string; opening: string; institution?: string; provider?: string };
 export type AccountDraft = { name: string; type: string; currency: string; institution: string; opening: string; keeper: string;
   /** Set when a relative who doesn't use the app has the money: who they are, and who records it. */
-  how?: "app" | "relative"; heldBy?: string; recorders?: string[]; places: PlaceDraft[] };
+  how?: "app" | "relative"; heldBy?: string; recorders?: string[];
+  /** The chosen bank or mobile money network (an id from the list, or the "another one" marker). */
+  provider?: string; places: PlaceDraft[] };
 
 export const PLACE_KINDS = [
   { id: "cash", label: "Cash" },
@@ -75,7 +78,8 @@ export function draftBody(d: AccountDraft, currency: string): Record<string, unk
 }
 
 export function placeBody(p: PlaceDraft): Record<string, unknown> {
-  return { account_type: p.type, name: placeName(p), institution_name: p.type === "other" ? p.name.trim() : "", opening_balance: p.opening.trim() };
+  // A bank or network named for the place is kept too, not only the name of an "Other" place.
+  return { account_type: p.type, name: placeName(p), institution_name: p.type === "other" ? p.name.trim() : (p.institution || "").trim(), opening_balance: p.opening.trim() };
 }
 
 /** The amounts typed in a handover, against what's recorded: whether any differs, and what's wrong with them. */
