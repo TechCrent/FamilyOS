@@ -5,6 +5,22 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.87.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server. Nothing else changes.
+
+- **Money recorded in a family fund is no longer silent.** Keepers, managers and approvers hear who recorded how much, what for and in which
+  account. Every other member of the fund hears only that something was recorded. Corrected, undone and changed charges are told too.
+- Under-18s always get the general notice. A personal book tells nobody, and neither is anyone in Family Circle told.
+- **Managers hear that something waits for an approver**: a payment, a money request, a claim, a loan or a change to a record. There is nothing
+  for them to do, and the notice says who decides.
+
+### Changed
+
+- Nobody hears twice about the same money, and someone with two accounts hears once.
+
 ## [0.86.0] - 2027-01-01
 
 ### Added

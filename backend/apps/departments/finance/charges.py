@@ -432,6 +432,8 @@ def may_change(actor, tx) -> bool:
 
 def change(*, actor, tx, amount, movement="") -> Transaction | None:
     """Add, change or remove (nothing, or zero) the charge on a payment, also on one that can't be corrected itself."""
+    from . import money_notices
+
     new = typed(amount)
     with transaction.atomic():
         tx = Transaction.objects.select_for_update(of=("self",)).select_related("entity", "account").get(pk=tx.pk)
@@ -448,10 +450,13 @@ def change(*, actor, tx, amount, movement="") -> Transaction | None:
         if old is not None:
             _undo(old, actor, "Charge changed" if new else "Charge removed", old.date)
         if new is None:
+            if old is not None:
+                money_notices.tell(tx, actor, what="charge")
             return None
         child = attach(tx, new, actor, movement or (old.source_id if old is not None else ""))
         if tx.status == T.Status.DISPUTED:
             follow_status(tx, actor, tx.status_reason)
+        money_notices.tell(tx, actor, what="charge")
     return child
 
 

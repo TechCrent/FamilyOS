@@ -183,6 +183,7 @@ def _marked(due, actor, status, reason) -> list:
     return tell
 
 
+@transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def mark_paid(*, actor, due: PaymentDue, amount=None, date=None, account_id=None, reference="", reason="") -> PaymentDue:
     """Records the money out. Less than what's owed needs a reason, and the rest stays payable."""
     reason = (reason or "").strip()

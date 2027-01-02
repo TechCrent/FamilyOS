@@ -262,9 +262,18 @@ def _open_approval(change, actor, approvers, name) -> ApprovalRequest:
         create_notification(recipient=a, department="D07", family_group=change.family_group, title=title, body=short,
                             locked_preview="An approval is waiting", source_object_type="ApprovalRequest",
                             source_object_id=str(req.id), tag=Notification.Tag.APPROVALS)
+    _tell_managers(change, actor, approvers, title, short)
     record_audit(department="D07", action=f"finance.change_{change.kind}_asked", summary=title, actor=actor,
                  family_group=change.family_group, object_type="FinanceChange", object_id=str(change.id))
     return req
+
+
+def _tell_managers(change, actor, approvers, title, short) -> None:
+    """The book's other managers hear that a change waits for someone else. Opening it shows the book: the request itself is only
+    for those who decide it."""
+    book = None if change.private_book else FinancialEntity.objects.filter(id=change.entity_ref).first()
+    if book is not None:
+        fin.tell_managers(approvers, book, title, short, book, actor)
 
 
 def _details(change) -> str:
