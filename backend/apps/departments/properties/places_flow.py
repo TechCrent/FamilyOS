@@ -255,6 +255,9 @@ def _to_private(request, outcome, decided_by, note):
     stop = others_in(p, owner)
     if stop:
         raise ValidationPlatformError(" ".join(stop))
+    from . import building
+
+    building.call_off(p, "The property was made private.")
     p.ownership, p.owner_person = Property.Ownership.INDIVIDUAL, owner
     p.save(update_fields=["ownership", "owner_person", "updated_at"])
     place_ownership.make_private(p, owner, decided_by)

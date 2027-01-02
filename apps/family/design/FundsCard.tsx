@@ -1,6 +1,6 @@
 /** "Funds and investments" on the Finance overview: what the funds hold and how it is split, then invested, owed and in deals, a line each. */
 import { Text, View } from "react-native";
-import { Handshake, HandCoins, Landmark, Sprout } from "lucide-react-native";
+import { Handshake, HandCoins, HardHat, Landmark, Sprout } from "lucide-react-native";
 import { EyeButton } from "./HiddenAmounts";
 import { BRIGHT, FigureLine, LINE, MoneyCard, QUIET, SOFT } from "./MoneyCard";
 import { FONT } from "./fonts";
@@ -24,12 +24,13 @@ const SHADE: Record<BookGroup, string> = { funds: BRAND, businesses: "#E6CF9C", 
 const DEAL_LINE = {
   in_deals: { icon: Handshake, note: "Partners' money included", owed: false, path: "/deals", hint: "Opens Deals" },
   held_for_partners: { icon: HandCoins, note: "What we owe partners from deals", owed: true, path: "/deals", hint: "Opens Deals" },
+  building: { icon: HardHat, note: "Paid for building work", owed: false, path: "/properties", hint: "Opens Property" },
 } as const;
 
 const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function FundsCard({ totals, shown, onToggle, onInvestments, onOpen }: {
-  totals: Totals; shown: boolean; onToggle: () => void; onInvestments: () => void; onOpen: (path: "/family-debt" | "/deals") => void;
+  totals: Totals; shown: boolean; onToggle: () => void; onInvestments: () => void; onOpen: (path: "/family-debt" | "/deals" | "/properties") => void;
 }) {
   const { funds, invested, debts } = totals;
   const say = (value: string) => (shown || value === "None" ? value : hideAmount(value));

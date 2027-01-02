@@ -221,6 +221,14 @@ def _place_of(pr):
 
         row = PropertyInterest.objects.filter(id=pr.target_id).select_related("property").first()
         return "property", row.property if row else None
+    if pr.target_type in ("property_cost", "property_build"):  # a building cost or limit belongs to its property
+        from apps.departments.properties.models_building import BuildCost, BuildProject
+
+        if pr.target_type == "property_cost":
+            row = BuildCost.objects.filter(id=pr.target_id).select_related("stage__project__property").first()
+            return "property", row.stage.project.property if row else None
+        row = BuildProject.objects.filter(id=pr.target_id).select_related("property").first()
+        return "property", row.property if row else None
     kind = registry.kinds().get(pr.target_type)
     return pr.target_type, kind.find(pr.family_group, pr.target_id) if kind is not None else None
 

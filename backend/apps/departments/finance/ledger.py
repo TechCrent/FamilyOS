@@ -45,6 +45,7 @@ DEFAULT_CHART = [
     ("1300", "Loans given", K.ASSET, "loans_receivable"),
     ("1400", "Investments", K.ASSET, "investments"),
     ("1500", "Deals in progress", K.ASSET, "deals_in_progress"),
+    ("1600", "Property and building", K.ASSET, "property_building"),
     ("2100", "Reimbursements owed", K.LIABILITY, "reimbursements_payable"),
     ("2150", "Deposits held", K.LIABILITY, "deposits_held"),
     ("2160", "Held for partners", K.LIABILITY, "held_for_partners"),

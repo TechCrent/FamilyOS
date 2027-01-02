@@ -119,6 +119,14 @@ def _deal_money(books) -> dict:
     return {"in_deals": rows(in_deals), "held_for_partners": rows(held)}
 
 
+def _building(account, books) -> list[dict]:
+    """What stands in the books as spent on building ("Property and building", an asset), per currency: apart from the funds and never
+    added to them or to a running cost. A project linked to an investment or a loan is counted there, not here."""
+    from apps.departments.properties import building_money
+
+    return _main_first(building_money.totals_for(account, books), books)
+
+
 def _main_first(rows: list[dict], books) -> list[dict]:
     """The currency most of the books use comes first (the server's own when nothing says otherwise)."""
     used = Counter(e.primary_currency for e in books)
@@ -139,7 +147,7 @@ def totals_for(account, family) -> dict:
     for key in deals:
         deals[key] = _main_first([{**r} for r in deals[key]], counted)
     return {"funds": {"books": len(counted), "currencies": funds, "groups": groups}, "invested": invested, "debts": debts,
-            **deals, "note": "Money in investments is not in the funds' balances: the two are never added together."}
+            **deals, "building": _building(account, counted), "note": "Money in investments is not in the funds' balances: the two are never added together."}
 
 
 class TotalsView(APIView):

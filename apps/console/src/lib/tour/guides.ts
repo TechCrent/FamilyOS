@@ -83,6 +83,7 @@ export const GUIDES: Record<string, Guide[]> = {
   [`${C}/property`]: [
     { id: "add", title: "Register a property", words: "house land plot", steps: [...at("/property", "Property", tap("Register a property")), end("Next", "Read the i, then click Next. A form follows.")] },
     { id: "repair", title: "Report a repair or record rent", words: "maintenance tenant upkeep", steps: [...at("/property", "Property", row("Click the property.", "There are no properties yet.")), tap("Upkeep", "Repairs are under Upkeep."), see("tap:Occupancy", "Tenants and rent are under Occupancy.")] },
+    { id: "building", title: "Follow building work", words: "construction contractor stage budget cost limit", steps: [...at("/property", "Property", row("Click the property.", "There are no properties yet.")), tap("Upkeep", "Building work is under Upkeep."), see("main", "Add a project with a limit, then its stages, costs and papers.")] },
     { id: "send", title: "Send money to be recorded", words: "record money in out book family keeper", steps: [...at("/property", "Property", row("Click the property.", "There are no properties yet.")), tap("Money", "Its money is under Money."), see("main", "If you can't record here, use Send to be recorded. You can take it back.")] },
   ],
   [`${C}/business`]: [

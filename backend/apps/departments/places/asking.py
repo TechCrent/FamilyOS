@@ -14,6 +14,14 @@ NOT_FOUND = "Not found, or you don't have access to it."
 S = PlaceRequest.Status
 
 
+def _limit_note(kobj, record) -> str:
+    if kobj.name != "property":
+        return ""
+    from apps.departments.properties import building
+
+    return building.family_note(record)
+
+
 def _context(actor, family_group, kind, target_type, target_id):
     """(registry kind, record, private?) for someone who may ask, else a plain refusal that gives nothing away."""
     if kind not in ASKABLE:
@@ -145,7 +153,7 @@ def ask(*, actor, family_group, kind, target_type, target_id, reason="", approve
         who = _answerers_to_family(actor, family_group, kobj, record)
         return pr_.open_request(
             kind="to_family", approvers=who, title=f"Make {name} a family {label}"[:255],
-            summary=f"{people.who(actor)} asks to make their private {label} '{name}' a family one, so the family can see it.\nReason: {reason}", **common)
+            summary=f"{people.who(actor)} asks to make their private {label} '{name}' a family one, so the family can see it.\nReason: {reason}{_limit_note(kobj, record)}", **common)
     blocks = _stops(kobj, record, kind, actor)
     if blocks:
         raise ValidationPlatformError(lifecycle.blockers_sentence(blocks))

@@ -8,7 +8,7 @@
  */
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ChevronRight, Eye, EyeOff, HandCoins, Handshake, Landmark, Sprout, type LucideIcon } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, HandCoins, Handshake, HardHat, Landmark, Sprout, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { fundShares, hideFigures, perCurrency as joinCurrencies } from "@/lib/fundsTotals";
@@ -26,6 +26,7 @@ type Totals = {
   /** Deals: what is in them now, and what we hold for partners. Absent from an older server. */
   in_deals?: { currency: string; amount: string }[];
   held_for_partners?: { currency: string; amount: string }[];
+  building?: { currency: string; amount: string }[];
 };
 
 const NONE = "None";
@@ -75,7 +76,7 @@ export function FinanceTotals({ onOpenInvestments, onOpenDebt, onOpenHistory }: 
   const groups = (t.funds.groups || []).length > 1 ? t.funds.groups || [] : [];
   const shares = fundShares(groups);
   const I = shown ? Eye : EyeOff;
-  const dealLines = ([["In deals", t.in_deals, "Partners' money included", Handshake, false, "/command-centre/deals"], ["Held for partners", t.held_for_partners, "What we owe partners from deals", HandCoins, true, "/command-centre/deals"]] as const)
+  const dealLines = ([["In deals", t.in_deals, "Partners' money included", Handshake, false, "/command-centre/deals"], ["Held for partners", t.held_for_partners, "What we owe partners from deals", HandCoins, true, "/command-centre/deals"], ["Spent on building", t.building, "Paid for building work, not a running cost", HardHat, false, "/command-centre/property"]] as const)
     .filter(([, rows]) => rows?.some((r) => Number(r.amount) !== 0));
   return (
     <section aria-label="Totals" className="finance-totals">

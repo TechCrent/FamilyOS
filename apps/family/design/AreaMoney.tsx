@@ -7,7 +7,7 @@ import { HOME_CURRENCY } from "@/lib/choices";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { router } from "expo-router";
-import { ArrowDownLeft, ArrowUpRight, Hammer, KeyRound, Sprout, Wallet } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, Hammer, HardHat, KeyRound, Sprout, Wallet } from "lucide-react-native";
 import { ChoiceSheet, type ChoiceField } from "./ChoiceSheet";
 import { EyeButton, useHiddenAmounts } from "./HiddenAmounts";
 import { PeriodFilter, periodQuery, type PeriodValue } from "./MoneyFilters";
@@ -208,6 +208,14 @@ export function AreaMoney({ kind, id, name = "", isPrivate = false }: { kind: Ar
           ) : null}
         </>
       )}
+
+      {d.rent?.building?.length ? (
+        <View style={{ marginTop: 12 }}>
+          <Rows>
+            {d.rent.building.map((x) => <Row key={x.currency} icon={HardHat} title="Spent on building so far" meta="Not a running cost" arrow={false} aside={hidden.mask(`\u2212${money(x.amount, x.currency)}`)} asideTone={hidden.shown ? "out" : "move"} />)}
+          </Rows>
+        </View>
+      ) : null}
 
       {d.rent && (d.rent.payments.length || d.rent.repairs.length || d.rent.deposits_held.length) ? (
         <>

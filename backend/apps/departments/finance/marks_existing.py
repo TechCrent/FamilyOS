@@ -25,7 +25,7 @@ ZERO = Decimal("0.00")
 ALL_TIME = {"period": "all"}
 # Written out here (not imported) so a migration that runs this never depends on code that may change later.
 COUNTED_KINDS = ("income", "expense", "reimbursement", "distribution", "contribution")
-NOT_COUNTED_ROLES = ("deposits_held", "held_for_partners", "deals_in_progress")
+NOT_COUNTED_ROLES = ("deposits_held", "held_for_partners", "deals_in_progress", "property_building")
 PLACE_TYPES = ("business", "property")
 
 Models = namedtuple("Models", "Transaction MoneyMark FinancialEntity JournalEntry Business Property RentPayment MaintenanceRequest DepositReturn")

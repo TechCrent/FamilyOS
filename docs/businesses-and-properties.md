@@ -64,6 +64,24 @@ household or a person. Move some or all of it to another room, or write down tha
 - What something is worth is only a note. It isn't part of Finance, and only the owner's side, the people with the money and whoever it belongs
   to can see it.
 
+## Building work
+
+Under **Building work**, a project has stages, and each stage has costs. Every payment is made against a cost that was agreed first.
+
+| | Family property | Private property |
+|---|---|---|
+| A cost inside the project's limit | Agreed at once | The owner decides alone |
+| A cost that takes the whole project past its limit | Waits for one other adult | The owner decides alone |
+| Raising the limit | Waits for one other adult | The owner decides alone |
+| Lowering the limit | Free | Free |
+
+- The limit counts the whole project, so splitting a job over stages or contractors changes nothing.
+- A payment is never more than what is left of its cost. Someone who can't record the property's money asks for it instead.
+- A payment is undone from the project, not from Finance, so what is left to pay stays right.
+- Finance keeps it as **Property and building**, on its own line. It isn't a running cost. A project linked to an investment or a loan is
+  counted there.
+- Quotes and receipts show only to people who may see the project's money.
+
 ## Changing your mind
 
 These are under **More** on its page, and in the actions menu in the console.
