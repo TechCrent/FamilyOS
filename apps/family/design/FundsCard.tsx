@@ -1,12 +1,13 @@
-/** "Funds and investments" on the Finance overview: what the funds hold and how it is split, then invested and owed, a line each. */
+/** "Funds and investments" on the Finance overview: what the funds hold and how it is split, then invested, owed and in deals, a line each. */
 import { Text, View } from "react-native";
-import { Landmark, Sprout } from "lucide-react-native";
+import { Handshake, HandCoins, Landmark, Sprout } from "lucide-react-native";
 import { EyeButton } from "./HiddenAmounts";
 import { BRIGHT, FigureLine, LINE, MoneyCard, QUIET, SOFT } from "./MoneyCard";
 import { FONT } from "./fonts";
 import { BRAND } from "./ui";
 import { fundShares, hideAmount, perCurrency } from "@/lib/finance";
 import type { BookGroup } from "@/lib/bookGroups";
+import { dealTotalRows, type DealTotals } from "@/lib/deals";
 
 export type Totals = {
   funds: {
@@ -17,14 +18,18 @@ export type Totals = {
   /** What the family still owes on money it borrowed. Missing from an older server. */
   debts?: { count: number; currencies: { currency: string; owed: string }[] };
   invested: { count: number; hidden_count: number; currencies: { currency: string; principal: string }[] };
-};
+} & DealTotals;
 
 const SHADE: Record<BookGroup, string> = { funds: BRAND, businesses: "#E6CF9C", properties: "#8F6F36", personal: "#6E6E6E" };
+const DEAL_LINE = {
+  in_deals: { icon: Handshake, note: "Partners' money included", owed: false, path: "/deals", hint: "Opens Deals" },
+  held_for_partners: { icon: HandCoins, note: "What we owe partners from deals", owed: true, path: "/deals", hint: "Opens Deals" },
+} as const;
 
 const some = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 export function FundsCard({ totals, shown, onToggle, onInvestments, onOpen }: {
-  totals: Totals; shown: boolean; onToggle: () => void; onInvestments: () => void; onOpen: (path: "/family-debt") => void;
+  totals: Totals; shown: boolean; onToggle: () => void; onInvestments: () => void; onOpen: (path: "/family-debt" | "/deals") => void;
 }) {
   const { funds, invested, debts } = totals;
   const say = (value: string) => (shown || value === "None" ? value : hideAmount(value));
@@ -73,6 +78,10 @@ export function FundsCard({ totals, shown, onToggle, onInvestments, onOpen }: {
           note={debts.count ? `Still owed on ${some(debts.count, "debt", "debts")}` : "Nothing borrowed right now"}
           onPress={() => onOpen("/family-debt")} hint="Opens Family debt" />
       ) : null}
+      {dealTotalRows(totals).map((t) => {
+        const about = DEAL_LINE[t.key];
+        return <FigureLine key={t.key} icon={about.icon} label={t.label} owed={about.owed} value={perCurrency(t.rows)} say={say} note={about.note} onPress={() => onOpen(about.path)} hint={about.hint} />;
+      })}
     </MoneyCard>
   );
 }

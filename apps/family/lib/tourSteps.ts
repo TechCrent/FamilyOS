@@ -6,7 +6,7 @@ import type { Tour } from "./tour";
 
 const ICONS: Record<string, Icon> = {
   home: House, tasks: ListTodo, messages: MessageSquare, finance: Landmark, approvals: Stamp, family: Users, calendar: Calendar,
-  documents: FileText, contacts: Contact, circle: UserRoundPlus, property: Building2, households: HousePlus, education: GraduationCap,
+  documents: FileText, contacts: Contact, circle: UserRoundPlus, property: Building2, deals: Handshake, households: HousePlus, education: GraduationCap,
   welfare: HandHeart, history: BookOpen, governance: Gavel, services: AppWindow, relationships: Handshake, reports: BarChart3, vault: Lock, me: CircleUser, assistant: Bot, officer: ShieldCheck,
 };
 

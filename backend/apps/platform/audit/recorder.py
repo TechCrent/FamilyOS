@@ -63,7 +63,7 @@ NO_BODY_ROUTES = {"auth-login", "auth-reauthenticate", "auth-password-change", "
 RECORD_OF = {
     ("*", "task_id"): "Task", ("*", "event_id"): "Event", ("*", "calendar_id"): "Calendar",
     ("*", "conversation_id"): "Conversation", ("*", "document_id"): "Document",
-    ("*", "household_id"): "Household", ("*", "business_id"): "Business", ("*", "property_id"): "Property",
+    ("*", "household_id"): "Household", ("*", "business_id"): "Business", ("*", "deal_id"): "Deal", ("*", "property_id"): "Property",
     ("*", "case_id"): "WelfareCase", ("*", "enrolment_id"): "Enrolment", ("*", "body_id"): "GovernanceBody",
     ("*", "instrument_id"): "Instrument", ("*", "office_id"): "Office", ("*", "relationship_id"): "SocialRelationship",
     ("*", "entity_id"): "FinancialEntity", ("*", "listing_id"): "DirectoryApplication",
@@ -74,7 +74,7 @@ RECORD_OF = {
 CREATED_AT = {
     "tasks/": "Task", "calendar/events/": "Event", "calendar/calendars/": "Calendar",
     "messages/conversations/": "Conversation", "documents/": "Document", "households/": "Household",
-    "businesses/": "Business", "properties/": "Property", "welfare/cases/": "WelfareCase",
+    "businesses/": "Business", "deals/": "Deal", "properties/": "Property", "welfare/cases/": "WelfareCase",
     "contacts/": "ContactRecord", "social/": "SocialRelationship", "finance/entities/": "FinancialEntity",
 }
 

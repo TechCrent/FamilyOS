@@ -384,6 +384,18 @@ def _move_book(record, family_group, old, new) -> None:
         entity.save(update_fields=["owner_person", "updated_at"])
         if old_account is not None and new_account is not None:
             FinancialAccessGrant.objects.filter(entity=entity, account=old_account, is_archived=False).update(is_archived=True)
+        _let_go(entity, new)
+
+
+def _let_go(entity, new) -> None:
+    """Private deals of the old owner that ran from this book no longer use it: they choose a book again (deals/services.needs_book)."""
+    from apps.departments.deals.models import Deal, DealMove
+
+    deals = Deal.objects.filter(entity=entity, ownership="private").exclude(owner_person=new)
+    DealMove.objects.filter(deal__in=deals, status=DealMove.Status.WAITING).update(status=DealMove.Status.WITHDRAWN)
+    for deal in deals:
+        deal.entity = deal.account = None
+        deal.save(update_fields=["entity", "account", "updated_at"])
 
 
 # --- the person answering ---------------------------------------------------------------------------------------------

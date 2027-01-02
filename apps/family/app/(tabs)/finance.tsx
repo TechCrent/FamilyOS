@@ -18,11 +18,13 @@ import { AskForMoney, RequestList } from "@/design/MoneyRequests";
 import { DueList, type PaymentDue } from "@/design/RegularPayments";
 import { MyLoans } from "@/design/FamilyLoans";
 import { Handovers, MoneyToConfirm } from "@/design/AccountWaiting";
+import { DealMovesToConfirm } from "@/design/DealMoney";
 import { SentList, SubmissionsToConfirm } from "@/design/SubmissionLists";
 import { SendToRecordSheet, usePlacesToSend } from "@/design/PlaceBookSetup";
 import { MarksField, useMarks } from "@/design/MarksPicker";
 import { sendablePlaces, submissionsOf } from "@/lib/submissions";
 import { marksProblem, withMarks } from "@/lib/marks";
+import { type WaitingMove } from "@/lib/deals";
 import { useRefocus } from "@/lib/useRefocus";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { BookMoneyRows, type BookMoney } from "@/design/MoneyHistory";
@@ -63,6 +65,7 @@ function FinanceScreen() {
   const toPay = useApi<PaymentDue[]>("/finance/payments-due/");
   const books = useApi<Entity[]>("/finance/entities/");
   const totalsApi = useApi<Totals>("/finance/totals/");
+  const dealMoves = useApi<WaitingMove[]>(page === "requests" ? "/deals/waiting/" : null);
   const sendTo = usePlacesToSend();
   const [sending, setSending] = useState(false);
   // History: every movement in the books you may read, filtered.
@@ -400,6 +403,7 @@ function FinanceScreen() {
           <>
             <Handovers rows={m.handovers || []} showFund onChanged={changed} />
             <MoneyToConfirm rows={m.to_confirm || []} showFund onChanged={changed} />
+            <DealMovesToConfirm rows={dealMoves.data || []} eye={hidden} onChanged={() => { changed(); void dealMoves.reload(); }} />
             {sentForMe.length || iSent.length ? (
               <View style={{ flexDirection: "row", alignItems: "center", marginTop: 2 }}>
                 <Meta style={{ flex: 1 }}>Money sent to be recorded</Meta>
@@ -481,8 +485,9 @@ function FinanceScreen() {
         actions={[
           ...(canAsk ? [{ label: "Ask for money", hint: "From a fund you're linked to", onPress: () => setAsking(true) }] : []),
           ...(claimFunds.length ? [{ label: "Claim an expense", hint: "Get back money you spent for a fund", onPress: startClaim }] : []),
-          ...(sendablePlaces(sendTo.places).length ? [{ label: "Send to be recorded", hint: "Money in or out for a business or property", onPress: () => setSending(true) }] : []),
-          ...(canInvest ? [{ label: "Add an investment", hint: "A T-bill, crypto, a business stake or anything else", onPress: () => router.push("/investment/new") }] : []),
+          ...(sendablePlaces(sendTo.places).length ? [{ label: "Send to be recorded", hint: "Money in or out for a business, property or deal", onPress: () => setSending(true) }] : []),
+          ...(canInvest ? [{ label: "Add an investment", hint: "A T-bill, crypto, money in someone else's business or anything else", onPress: () => router.push("/investment/new") }] : []),
+          { label: "Start a deal", hint: "Money and partners for one piece of business", onPress: () => router.push("/deals?new=1") },
         ]}
       />
       <SendToRecordSheet open={sending} places={sendTo.places} onClose={() => setSending(false)} onDone={() => { changed(); void sendTo.reload(); }} />

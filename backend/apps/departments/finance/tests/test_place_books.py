@@ -3,6 +3,7 @@
 import pytest
 
 from apps.departments.businesses import services as bs
+from apps.departments.deals.tests.helpers import new_deal
 from apps.departments.finance import place_books
 from apps.departments.finance import services as fin
 from apps.departments.finance.models import FinancialAccessGrant, FinancialEntity
@@ -118,6 +119,18 @@ def test_a_place_on_hold_is_refused(w, monkeypatch):
     monkeypatch.setattr(handover, "blocks", lambda kind, record, action: "This business is on hold while things are settled. Nothing can be changed for now.")
     with pytest.raises(ValidationPlatformError, match="on hold"):
         _up(w, "nana", "business", w["shop"])
+
+
+@pytest.mark.django_db
+def test_a_deal_gets_its_book_and_account_through_the_deals_services(w, family_group):
+    deal = new_deal(w["p"]["nana"], family_group, name="Cement", currency="GHS", run_by_person_id=str(w["p"]["nana"].person_id))
+    with pytest.raises(ValidationPlatformError, match="in GHS"):
+        place_books.set_up(actor=w["p"]["nana"], family=family_group, kind_name="deal", place_id=deal.id, d={**BODY, "currency": "USD"})
+    out = place_books.set_up(actor=w["p"]["nana"], family=family_group, kind_name="deal", place_id=deal.id, d=BODY)
+    deal.refresh_from_db()
+    assert str(deal.entity_id) == out["book"]["id"] and str(deal.account_id) == out["account"]["id"]
+    with pytest.raises(ValidationPlatformError, match="already has a book"):
+        place_books.set_up(actor=w["p"]["nana"], family=family_group, kind_name="deal", place_id=deal.id, d=BODY)
 
 
 @pytest.mark.django_db

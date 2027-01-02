@@ -1152,6 +1152,45 @@ def _reverse(actor, inv, data, r) -> InvestmentActivity:
     return act
 
 
+# --- money a partner holds in a deal (deals/moves.py, deals/closing.py) -------------------------
+
+
+def open_for_deal(inv) -> None:
+    """All its money being back doesn't end it while its deal is open: more may still come."""
+    INV.objects.filter(pk=inv.pk, status=INV.Status.CLOSED).update(status=INV.Status.ACTIVE, status_reason="")
+
+
+def end_with_deal(inv) -> None:
+    INV.objects.filter(pk=inv.pk, status=INV.Status.ACTIVE).update(status=INV.Status.CLOSED)
+
+
+@transaction.atomic
+def undo_start(*, actor, inv, reason: str):
+    """The first money of an investment its deal made was recorded by mistake: the books are put back and it ends, with nothing in it."""
+    inv = INV.objects.select_for_update(of=("self",)).select_related("entity").get(pk=inv.pk)
+    first = next((a for a in _live(inv) if a.kind == A.INVESTED), None)
+    if first is None or any(a.kind not in (A.INVESTED, A.VALUATION, A.MOVE) for a in _live(inv)):
+        raise ValidationPlatformError("Reverse the later records first: money records are undone newest first.")
+    if inv.entity.is_personal and not may_alter_records(actor, inv.entity):
+        raise PermissionDeniedError("Only the owner of a personal book, or whoever looks after a child's money, can reverse its records.")
+    if not rights(actor, inv)["manage"] and not (first.account_id and may_move(actor, first.account)):
+        raise PermissionDeniedError("You need manage access on this book to reverse its records.")
+    tx = T.objects.select_for_update(of=("self",)).filter(id=first.transaction_id).first() if first.transaction_id else None
+    if tx is not None:
+        require_move(actor, first.account, "undo this")
+        if tx.status == T.Status.RECONCILED:
+            raise ValidationPlatformError("It was checked against a bank statement. Mark it as disputed in Finance first, then undo it.")
+    undone = ledger.reverse(first.journal, actor=actor, reason=reason) if first.journal_id else None
+    if tx is not None:
+        T.objects.filter(pk=tx.pk).update(status=T.Status.REVERSED, status_reason=reason, reversal_journal=undone)
+    InvestmentActivity.objects.create(investment=inv, kind=A.REVERSAL, date=timezone.localdate(), amount=first.amount, note=reason, reverses=first, recorded_by=actor)
+    inv.amount_invested = inv.capital = inv.capital_base = ZERO
+    inv.status, inv.status_reason = INV.Status.CLOSED, reason
+    inv.save()
+    _event(inv.entity, actor, "investment_reversal", f"Investment {inv.reference}: its first money reversed ({reason})", inv)
+    return undone
+
+
 # --- reading ----------------------------------------------------------------------------------
 
 

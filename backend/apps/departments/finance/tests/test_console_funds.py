@@ -54,7 +54,7 @@ def test_console_never_sees_personal_household_branch_or_trust_books(console, ac
 @pytest.mark.django_db
 @pytest.mark.parametrize("ownership,open_to_console", [("family", True), ("private", False), ("", False)])
 def test_console_sees_and_records_in_a_family_business_book_only(console, account, family_group, membership, ownership, open_to_console):
-    """All family businesses and properties; never a private one, nor one nobody has chosen for."""
+    """All family businesses, properties and deals; never a private one, nor one nobody has chosen for."""
     from apps.departments.businesses.models import Business
 
     book = _entity(family_group, FinancialEntity.EntityType.BUSINESS)

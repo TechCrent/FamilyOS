@@ -5,6 +5,7 @@ from decimal import Decimal
 import pytest
 from django.utils import timezone
 
+from apps.departments.deals.tests.helpers import new_deal
 from apps.departments.finance import charges, keepers, ledger, marks
 from apps.departments.finance import services as fin
 from apps.departments.finance.charge_defaults import STARTING, band
@@ -441,3 +442,54 @@ def test_confirming_the_same_sent_money_twice_with_a_charge_is_one_charge(w):  #
         r = kofi.post(f"{FIN}/submissions/{sub.id}/confirm/", body, format="json")
         assert r.status_code == 200, r.content
     assert T.objects.filter(source_type="charge").count() == 1
+
+
+@pytest.mark.django_db
+def test_a_deals_waiting_cost_keeps_its_charge_until_the_keeper_confirms(family_group):
+    from apps.departments.deals.tests.helpers import cash, family_book, member
+
+    ama, kofi = member("ama", family_group), member("kofi", family_group)
+    book, bank = family_book(family_group, ama, keeper=kofi)
+    deal = new_deal(ama, family_group, entity_id=str(book.id), account_id=str(bank.id))
+    c, k = client("ama", family_group), client("kofi", family_group)
+    r = c.post(f"/api/v1/deals/{deal.id}/moves/", {"kind": "cost", "amount": "400", "date": str(TODAY), "charge": "4.00", "account_id": str(bank.id)}, format="json")
+    assert r.status_code == 201, r.content
+    assert r.json()["status"] == "waiting" and cash(bank) == D("100000.00")
+    done = k.post(f"/api/v1/deals/{deal.id}/moves/{r.json()['id']}/confirm/", {}, format="json")
+    assert done.status_code == 200, done.content
+    child = T.objects.get(source_type="charge")
+    assert cash(bank) == D("99596.00") and [(m.target_type, m.target_id) for m in marks.marks_of(child)] == [("deal", deal.id)]
+    _assert_books_balance(book)
+
+
+@pytest.mark.django_db
+def test_undoing_a_deals_cost_undoes_its_charge(family_group):
+    from apps.departments.deals import money
+    from apps.departments.deals.tests.helpers import cash, family_book, member
+
+    ama = member("ama", family_group)
+    book, bank = family_book(family_group, ama)
+    deal = new_deal(ama, family_group, entity_id=str(book.id), account_id=str(bank.id))
+    c = client("ama", family_group)
+    before = money.position(deal)
+    r = c.post(f"/api/v1/deals/{deal.id}/moves/", {"kind": "cost", "amount": "400", "date": str(TODAY), "charge": "4.00", "account_id": str(bank.id)}, format="json")
+    assert r.status_code == 201 and cash(bank) == D("99596.00")
+    undone = c.post(f"/api/v1/deals/{deal.id}/undo/", {"reason": "mistake"}, format="json")
+    assert undone.status_code in (200, 201), undone.content
+    assert cash(bank) == D("100000.00") and money.position(deal) == before
+    _assert_books_balance(book)
+
+
+@pytest.mark.django_db
+def test_the_keeper_of_a_deals_account_sees_the_charge_before_confirming(family_group):
+    from apps.departments.deals.tests.helpers import family_book, member
+
+    ama, kofi = member("ama", family_group), member("kofi", family_group)
+    book, bank = family_book(family_group, ama, keeper=kofi)
+    cash = fin.add_account(actor=ama, entity=book, name="Purse", account_type="cash", currency="GHS", opening_balance="900", keeper=kofi)
+    deal = new_deal(ama, family_group, entity_id=str(book.id), account_id=str(bank.id))
+    c, k = client("ama", family_group), client("kofi", family_group)
+    body = {"kind": "cost", "amount": "400", "date": str(TODAY), "charge": "4.00"}
+    assert c.post(f"/api/v1/deals/{deal.id}/moves/", {**body, "account_id": str(cash.id)}, format="json").status_code == 400
+    r = c.post(f"/api/v1/deals/{deal.id}/moves/", {**body, "account_id": str(bank.id)}, format="json")
+    assert r.status_code == 201 and "4.00" in str(k.get("/api/v1/deals/waiting/").json())

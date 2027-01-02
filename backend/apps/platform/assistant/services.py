@@ -631,7 +631,7 @@ def suggested_questions(area: str, *, account=None, family_group=None) -> list[s
 
 
 # Records a console page can have open that have no button of their own (take_me_to), and what to call them.
-MORE_RECORDS = {"Person": "family member", "FinancialEntity": "fund", "Business": "business", "ContactRecord": "contact"}
+MORE_RECORDS = {"Person": "family member", "FinancialEntity": "fund", "Business": "business", "Deal": "deal", "ContactRecord": "contact"}
 _SCREEN = re.compile(r"[a-z][a-z0-9/-]{0,59}")
 
 

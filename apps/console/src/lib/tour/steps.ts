@@ -24,6 +24,7 @@ export const AREA_TOURS: Record<string, AreaSteps> = {
   "/command-centre/contacts": { label: "Contacts", summary: "Outside people and organisations the family deals with." },
   "/command-centre/property": { label: "Property", summary: "Land, houses and other property the family owns." },
   "/command-centre/business": { label: "Business", summary: "The family's businesses and who is involved." },
+  "/command-centre/deals": { label: "Deals", summary: "The family's one-off deals, their partners and their money." },
   [FINANCE]: {
     label: "Finance",
     summary: "Funds, accounts, investments and who may do what with money.",

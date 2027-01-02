@@ -67,6 +67,7 @@ export default function MoreScreen() {
       <Tiles>
         <Tile tour="more.property" icon={Building2} title="Property" meta="Land and houses, upkeep and tenancies" onPress={() => router.push("/properties")} />
         <Tile tour="more.business" icon={Briefcase} title="Business" meta="The family's businesses and your work in them" onPress={() => router.push("/businesses")} />
+        <Tile tour="more.deals" icon={Handshake} title="Deals" meta="One-off deals with partners, and money in someone else's business" onPress={() => router.push("/deals")} />
         <Tile tour="more.documents" icon={FileText} title="Documents" meta="Find, open and add documents" onPress={() => router.push("/documents")} />
       </Tiles>
       <SectionHead title="Care" />

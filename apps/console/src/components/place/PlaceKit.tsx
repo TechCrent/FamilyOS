@@ -38,9 +38,9 @@ export async function showPlaceInfo(key: string): Promise<void> {
  * The first step of registering. The console registers family records only: it never owns one, and a private one is
  * registered by its owner. The choice still shows, with its (i), so the console reads what it is choosing.
  */
-export async function chooseFamily(noun: "business" | "property"): Promise<boolean> {
+export async function chooseFamily(noun: "business" | "property" | "deal", title?: string): Promise<boolean> {
   const out = await askForm({
-    title: `Register a ${noun}`,
+    title: title || `Register a ${noun}`,
     intro: "The console registers family records. A private one is registered by its owner, on their phone.",
     submitLabel: "Next",
     fields: [{
@@ -49,7 +49,7 @@ export async function chooseFamily(noun: "business" | "property"): Promise<boole
         <div className="stack">
           <div className="cluster">
             <strong>Family</strong>
-            <span className="muted small">The family can see it. Someone approves it first.</span>
+            <span className="muted small">{noun === "deal" ? "The family can see it. An adult approves the figures when it closes." : "The family can see it. Someone approves it first."}</span>
             <button type="button" className="link small" aria-label="What is a family record?" onClick={() => void showPlaceInfo(`${noun}_family`)}><Info size={16} aria-hidden="true" /></button>
           </div>
           <div className="cluster">

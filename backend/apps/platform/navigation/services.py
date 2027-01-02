@@ -27,7 +27,7 @@ AREAS = {
 TYPE_LABELS = {
     "Property": "Property", "FinancialEntity": "Book", "Conversation": "Chat", "Document": "Document",
     "Business": "Business", "Household": "Household", "Task": "Task", "Event": "Event", "Person": "Person",
-    "Investment": "Investment", "ContactRecord": "Contact",
+    "Investment": "Investment", "ContactRecord": "Contact", "Deal": "Deal",
     "WelfareCase": "Support case", "ApprovalRequest": "Request",
 }
 
@@ -92,7 +92,7 @@ def title_of(family_group, object_type: str, object_id: str) -> str:
 OWN_TITLES = {
     "Property": ("properties", "Property", "name"), "Business": ("businesses", "Business", "name"),
     "Household": ("households", "Household", "name"), "Conversation": ("messaging", "Conversation", "title"),
-    "ContactRecord": ("contacts", "ContactRecord", "title"), "Investment": ("finance", "Investment", "name"),
+    "ContactRecord": ("contacts", "ContactRecord", "title"), "Investment": ("finance", "Investment", "name"), "Deal": ("deals", "Deal", "name"),
     "ApprovalRequest": ("approvals", "ApprovalRequest", "title"), "FinancialEntity": ("finance", "FinancialEntity", "name"),
 }
 

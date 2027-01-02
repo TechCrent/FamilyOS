@@ -5,6 +5,26 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.90.0] - 2027-01-01
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Deals**: one piece of business with partners, such as buying land together and selling it again. Write down what each one put in, what it cost
+  and what came back. Closing it works out what everyone gets.
+- **Private or family.** A private deal is known only to its owner and the partners they name, not even to the console. The family can see that a
+  family deal exists, but its money only if they are in it or run it.
+- Profit is shared by the money each put in, in equal parts, or by percentages you agree. A loss can be shared another way.
+- Partners from the family confirm the figures, and for a family deal an adult who isn't a partner approves them. Then each share is paid out.
+- Its money goes through a book you choose, and waits for the keeper like all other money. When a partner holds the money,
+  what you put in is kept as an investment.
+- **Finance** shows what is in deals and what is held for partners, apart from your funds.
+- Reminders a week before a deal ends, on the day, and every three days while it stays open.
+- A private deal passes on like a private business or property.
+- Two tutorials, and a guide: [docs/deals.md](docs/deals.md).
+
 ## [0.89.0] - 2027-01-01
 
 ### Added

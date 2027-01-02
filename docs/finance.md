@@ -69,7 +69,8 @@ A new fund opens on its own page. While only the console can use it, the page sa
 For any period and each currency: **started with + money in − money out = what is there now**. If something else changed the
 balance, such as an exchange difference, it has a line of its own.
 
-The money page shows two totals that never overlap: money in funds, and money invested. Different currencies are listed next to each
+The money page shows two totals that never overlap: money in funds, and money invested. Money [in deals](deals.md), and money held for the
+partners of a deal, have lines of their own. Different currencies are listed next to each
 other, never added together.
 
 ## Businesses and properties

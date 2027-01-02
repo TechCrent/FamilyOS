@@ -25,7 +25,8 @@ def ppl(family_group):
 def test_info_lists_every_text_with_an_example(family_group, ppl):
     rows = client("kofi", family_group).get("/api/v1/places/info/").json()
     assert [r["key"] for r in rows] == ["business_private", "business_family", "property_private", "property_family", "property_business",
-                                        "share", "role", "investment"]
+                                        "share", "role", "investment", "deal", "deal_private", "deal_family", "deal_split", "deal_money",
+                                        "deal_closing"]
     for r in rows:
         assert all(r[k].strip() for k in ("title", "what", "when", "when_not", "example"))
         assert "place" not in (r["what"] + r["when"] + r["when_not"] + r["example"]).lower().replace("property", "")
@@ -124,7 +125,7 @@ def test_a_private_request_is_left_out_of_the_console_lists_unless_it_must_answe
 
 @pytest.mark.django_db
 def test_places_writes_need_the_passkey_on_the_web():
-    assert actions.exact_words("POST", "/api/v1/places/requests/") == "Change a business or property"
+    assert actions.exact_words("POST", "/api/v1/places/requests/") == "Change a business, property or deal"
     assert actions.exact_words("POST", "/api/v1/places/deleted/3f2b8a52-0000-0000-0000-000000000000/restore/")
     assert actions.exact_words("GET", "/api/v1/places/info/") is None
 
