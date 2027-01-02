@@ -234,6 +234,8 @@ class Responsibility(UUIDPrimaryKeyModel, TimeStampedModel):
     description = models.TextField(blank=True)
     standard = models.TextField(blank=True, help_text="What 'done' looks like.")
     assignee = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    for_member = models.ForeignKey(HouseholdMember, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                   help_text="Someone who can't open the app; the assignee passes it on.")
     frequency = models.CharField(max_length=16, choices=Frequency.choices, default=Frequency.WEEKLY)
     next_due = models.DateField()
     needs_review = models.BooleanField(default=False, help_text="Someone else verifies it in D09.")
@@ -503,6 +505,8 @@ class CleaningOccurrence(UUIDPrimaryKeyModel, TimeStampedModel):
     checklist = models.ForeignKey(CleaningChecklist, on_delete=models.CASCADE, related_name="occurrences")
     due_on = models.DateField()
     assignee = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    for_member = models.ForeignKey(HouseholdMember, null=True, blank=True, on_delete=models.SET_NULL, related_name="+",
+                                   help_text="Someone who can't open the app; the assignee passes it on.")
     status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
     task_id = models.UUIDField(null=True, blank=True)
 

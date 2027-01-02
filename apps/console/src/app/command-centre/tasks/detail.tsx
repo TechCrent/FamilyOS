@@ -32,6 +32,8 @@ type Detail = {
   assignee: string | null;
   /** Everyone it's for: any one of them can do it. */
   assignees: string[];
+  household?: { id: string; name: string } | null;
+  for_name?: string | null;
   completed_by: string | null;
   due_date: string | null;
   due_time?: string | null;
@@ -159,7 +161,7 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
       title: "Who is it for?",
       intro: "Choose one or more. Any one of them can do it.",
       submitLabel: "Save",
-      fields: [{ name: "assignees", label: "People", type: "people", valueKey: "username", required: true, defaultValue: d!.assignees }],
+      fields: [{ name: "assignees", label: "People", type: "people", valueKey: "username", required: true, defaultValue: d!.assignees, help: d!.household ? `Someone who lives or works in ${d!.household.name}.` : undefined }],
       onSubmit: (v: FormValues) => write(() => apiPost(`${base}/assign/`, { assignees: list(v, "assignees") }), "Assigned."),
     });
   }
@@ -324,6 +326,8 @@ export function TaskDetail<A extends { action: string; label: string; destructiv
           ) : null}
           <Facts
             items={[
+              ["Household", d.household?.name || null],
+              ["Pass it on to", d.for_name || null],
               ["Accountable", d.accountable.map(nameOf).join(", ") || "Nobody named"],
               [d.assignees.length > 1 ? "For any of" : "For", d.assignees.map(nameOf).join(", ") || "Nobody yet"],
               ["Done by", nameOf(d.completed_by) || null],

@@ -35,16 +35,17 @@ def _tell_organisers(household, title, body="", *, skip=None):
     _notify_detail([a for a in organisers(household) if skip is None or a.id != skip.id], household, title, body)
 
 
-def make_task(account, household, assignee, title, description="", due=None, review=False, source=None):
+def make_task(account, household, assignee, title, description="", due=None, review=False, source=None, for_person=None):
     """The id of a new task for household work, or None. The task is made by `account`; if they can no longer make tasks
     here (they left the family, say), a coordinator makes it. If it can't be made at all, a coordinator is told, so the
     work isn't lost quietly. An archived household makes no tasks."""
+    from apps.departments.tasks import homes
     from apps.departments.tasks.services import create_task
 
     if household.status == Household.Status.ARCHIVED:
         return None
     fg = household.family_group
-    who = assignee if assignee is not None and has_active_membership(person=assignee.person, family_group=fg) else None
+    who = assignee if assignee is not None and homes.may_have(assignee, household) else None
     makers, seen = [], set()
     for a in [account, who, *organisers(household)]:
         if a is not None and a.id not in seen and has_active_membership(person=a.person, family_group=fg):
@@ -52,7 +53,7 @@ def make_task(account, household, assignee, title, description="", due=None, rev
             makers.append(a)
     for maker in makers:
         try:
-            task = create_task(account=maker, family_group=fg, title=title[:255], description=description, assignee=who, due_date=due,
+            task = create_task(owner_type=homes.HOUSEHOLD, owner_object_id=str(household.id), by_system=True, for_person=for_person, account=maker, family_group=fg, title=title[:255], description=description, assignee=who, due_date=due,
                                requires_verification=review, originating_department="D17",
                                source_object_type=type(source).__name__ if source else "Household",
                                source_object_id=str(source.id) if source else str(household.id))
@@ -60,11 +61,33 @@ def make_task(account, household, assignee, title, description="", due=None, rev
             continue
         if assignee is not None and who is None:
             _tell_organisers(household, f"Nobody can do this any more: {title}"[:255],
-                             f"{household.name}: the person it was for is not in the family now. It is waiting for someone to take it.")
+                             f"{household.name}: the person it was for is not in the household now. It is waiting for someone to take it.")
         return task.id
     _tell_organisers(household, f"A household task could not be made: {title}"[:255],
                      f"{household.name}: nobody who can make tasks was found. Please check the household's people and roles.")
     return None
+
+
+def helper_left(household, helper, actor) -> None:
+    """A household role ended. Someone who doesn't live there either has nothing more to do with its tasks."""
+    from apps.departments.tasks import homes
+
+    if homes.may_have(helper, household):
+        return
+    left = homes.leave(household, [helper], actor, "Their household role ended.")
+    if left:
+        from .operations import _notify_detail
+
+        _notify_detail(organisers(household), household, "Household tasks nobody has now", ", ".join(left)[:500])
+
+
+def roles_ran_out() -> dict:
+    """Daily: a helper's role that had an end date gives its tasks back, like one that was taken away."""
+    n = 0
+    for role in HouseholdRole.objects.filter(revoked_at__isnull=True, expires_at__lte=timezone.now()).select_related("household", "account__person"):
+        helper_left(role.household, role.account, None)
+        n += 1
+    return {"roles_ran_out": n}
 
 
 def finish(task_id, actor, note="") -> None:
@@ -93,11 +116,19 @@ def end_roles(household, person, reason, actor=None) -> int:
 def return_work(household, person, actor=None) -> list[str]:
     """Take back what this person was doing for the household: routines, cleaning, readings, shopping, meals and the
     tasks behind them. Returns short descriptions, for the note to the coordinators."""
+    from apps.departments.tasks import homes
     from apps.departments.tasks.system import release_task
 
     from .models import CleaningOccurrence, MealPlan, Responsibility, RoutineOccurrence, ShoppingItem, UtilityAccount
 
     accounts, said = _accounts_of(person), []
+    for r in Responsibility.objects.filter(household=household, for_member__person=person, active=True):
+        r.for_member = None  # whoever passed it on keeps it, and is told
+        r.save(update_fields=["for_member", "updated_at"])
+        said.append(r.name)
+    CleaningOccurrence.objects.filter(checklist__household=household, for_member__person=person,
+                                      status=CleaningOccurrence.Status.PENDING).update(for_member=None)
+    said += [t for t in homes.forget(household, person) if t not in said]
     if not accounts:
         return said
     for r in Responsibility.objects.filter(household=household, assignee__in=accounts):
@@ -122,6 +153,7 @@ def return_work(household, person, actor=None) -> list[str]:
         s.shopper = None
         s.save(update_fields=["shopper", "updated_at"])
         said.append(f"Buy {s.name}")
+    said += [t for t in homes.leave(household, accounts, actor, "They left the household.") if t not in said]
     MealPlan.objects.filter(household=household, cook__in=accounts, date__gte=timezone.localdate()).update(cook=None)
     return said
 

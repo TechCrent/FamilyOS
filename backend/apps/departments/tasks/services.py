@@ -30,6 +30,7 @@ from apps.platform.authz.record_visibility import can_view_record
 from apps.platform.authz.services import has_active_membership, has_permission
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
+from . import homes
 from .models import Task, TaskCategory, TaskChange
 
 PERM_VIEW_COLLECTIVE = "d09.tasks.view_collective"
@@ -79,6 +80,14 @@ class _Context:
         )
         self._delegated: dict = {}
         self._entities: dict = {}
+        self._homes: dict = {}
+
+    def home(self, household_id, household=None) -> str | None:
+        """What this person is in a household, for its tasks (homes.level)."""
+        key = str(household_id)
+        if key not in self._homes:
+            self._homes[key] = homes.level(self.account, household or homes.find(self.family_group, household_id)) if self.member else None
+        return self._homes[key]
 
     def delegated(self, person, action) -> bool:
         if person is None or person.id not in self.delegators:
@@ -143,6 +152,8 @@ def _open_to_family(task) -> bool:
 def _is_manager(ctx: _Context, task: Task, *, include_proposer=True) -> bool:
     if not ctx.member or task.family_group_id != ctx.family_group.id:
         return False
+    if homes.is_home(task):
+        return homes.may_manage(ctx, task)
     if task.owner_type == Task.OwnerType.PERSONAL:
         if task.owner_person_id == ctx.account.person_id or ctx.delegated(task.owner_person, "edit"):
             return True
@@ -166,6 +177,8 @@ def _concerns(ctx: _Context, task: Task) -> bool:
     """This person is on the task, manages it, or looks after tasks like it."""
     if not ctx.member or task.family_group_id != ctx.family_group.id:
         return False
+    if homes.is_home(task):
+        return homes.may_view(ctx, task)
     if _is_manager(ctx, task):
         return True
     if task.status == S.DRAFT:
@@ -206,6 +219,7 @@ def visible_tasks(*, account, family_group, include_archived=False, concerning=F
         q |= Q(owner_type=Task.OwnerType.PERSONAL, owner_person_id__in=list(ctx.delegators))
     if not concerning:
         q |= Q(owner_type=Task.OwnerType.FAMILY, source_object_type="") & ~Q(status=S.DRAFT)
+        q |= homes.list_filter(ctx)
     if ctx.view_collective:
         q |= ~Q(owner_type=Task.OwnerType.PERSONAL)
     q |= Q(participants__account=account) | Q(project__members=account) | Q(project__manager=account)
@@ -218,8 +232,9 @@ def visible_tasks(*, account, family_group, include_archived=False, concerning=F
     )
     if not include_archived:
         qs = qs.exclude(status=S.ARCHIVED)
-    allowed = _concerns if concerning else _can_view
-    return [t for t in qs if allowed(ctx, t)]
+    if concerning:
+        return [t for t in qs if (homes.own(ctx, t) if homes.is_home(t) else _concerns(ctx, t))]
+    return [t for t in qs if _can_view(ctx, t)]
 
 
 def get_task(*, account, task_id, family_group) -> Task:
@@ -361,13 +376,15 @@ def _check_assignee(assignee, family_group):
 MAX_DOERS = 12
 
 
-def _people(assignee, assignees, family_group) -> list:
+def _people(assignee, assignees, family_group, household=None) -> list:
     """Who a task is for, checked: `assignees`, or the one `assignee` older apps send. Each person once."""
     people = list({a.id: a for a in ([assignee] if assignees is None else assignees) if a is not None}.values())
     if len(people) > MAX_DOERS:
         raise ValidationPlatformError(f"A task can be for up to {MAX_DOERS} people.")
     for person in people:
         _check_assignee(person, family_group)
+    if household is not None:
+        homes.check_people(people, household)
     return people
 
 
@@ -415,7 +432,10 @@ def create_task(
     originating_department: str = "D09",
     source_object_type: str = "",
     source_object_id: str = "",
+    for_person=None,
+    by_system: bool = False,
 ) -> Task:
+    """`by_system`: a household's own lists make this one, so whether `account` still lives there doesn't matter."""
     ctx = _Context(account, family_group)
     if not ctx.member:
         raise PermissionDeniedError("You are not a member of this family group.")
@@ -429,8 +449,13 @@ def create_task(
     except ValueError as exc:
         raise ValidationPlatformError("Unknown owner type, kind or priority.") from exc
 
-    proposal = False
-    if owner_type == Task.OwnerType.PERSONAL:
+    proposal, household = False, None
+    if owner_type == Task.OwnerType.HOUSEHOLD:
+        household = homes.find(family_group, owner_object_id) if by_system else homes.may_create(ctx, owner_object_id)
+        if household is None:
+            raise ValidationPlatformError("Household not found.")
+        owner_person, owner_object_id = None, str(household.id)
+    elif owner_type == Task.OwnerType.PERSONAL:
         owner_person = owner_person or account.person
         if not has_active_membership(person=owner_person, family_group=family_group):
             raise ValidationPlatformError("The owner must be a member of this family group.")
@@ -455,7 +480,7 @@ def create_task(
             owner_object_id = ""
             # Any member may propose a family task; publishing it is for managers.
             proposal = not ctx.manage_collective
-    people = _people(assignee, assignees, family_group)
+    people = _people(assignee, assignees, family_group, household)
     if proposal and people:
         raise PermissionDeniedError("A proposed task cannot be assigned until it is accepted.")
     assignee = people[0] if people else None
@@ -500,6 +525,7 @@ def create_task(
             assigned_by=account if assignee is not None and status != S.DRAFT else None,
             assigned_at=timezone.now() if assignee is not None and status != S.DRAFT else None,
             requires_verification=bool(requires_verification),
+            for_person=for_person if household is not None else None,
             reminder_days=[1, 0],  # Phase 2 default: the day before, and the day itself
         )
         if task.assignee_id:
@@ -591,13 +617,22 @@ def update_task(*, account, task, changes: dict, reason: str = "") -> Task:
 
 def assign_task(*, account, task, assignee=None, assignees=None, reason: str = "") -> Task:
     """Assign, reassign or (nobody) unassign. Never changes the owner. With several `assignees`, any one of them can
-    do it."""
+    do it. On the locked row, so two people can't both take the same task."""
+    with transaction.atomic():
+        now = Task.objects.select_for_update().only("status", "assignee_id").get(pk=task.pk)
+        task.status = now.status
+        if task.assignee_id != now.assignee_id:
+            task.refresh_from_db(fields=["assignee"])
+        return _assign(account, task, _people(assignee, assignees, task.family_group, homes.of(task)), reason)
+
+
+def _assign(account, task, people, reason) -> Task:
     ctx = _Context(account, task.family_group)
-    if not _is_manager(ctx, task, include_proposer=False):
+    taking = [a.id for a in people] == [account.id] and homes.may_take(ctx, task)
+    if not (taking or _is_manager(ctx, task, include_proposer=False)):
         raise PermissionDeniedError("You are not allowed to assign this task.")
     if task.status not in ASSIGNABLE:
         raise ValidationPlatformError("This task can't be assigned in its current state.")
-    people = _people(assignee, assignees, task.family_group)
     assignee = people[0] if people else None
     before = doers(task)
     old = _names(before)
@@ -620,196 +655,5 @@ def assign_task(*, account, task, assignee=None, assignees=None, reason: str = "
     return task
 
 
-# ---- lifecycle ---------------------------------------------------------------------
-
-# action: (allowed from, who: "assignee" | "manager" | "assignee_or_manager", reason required)
-ACTIONS = {
-    "propose": ({S.DRAFT}, "manager", False),
-    "publish": ({S.DRAFT, S.PROPOSED}, "owner_manager", False),
-    "accept": ({S.ASSIGNED}, "assignee", False),
-    "decline": ({S.ASSIGNED}, "assignee", True),
-    "start": ({S.ASSIGNED, S.ACCEPTED, S.ON_HOLD, S.BLOCKED, S.REJECTED}, "assignee", False),
-    "hold": ({S.ACCEPTED, S.IN_PROGRESS, S.BLOCKED}, "assignee_or_manager", False),
-    "block": ({S.ACCEPTED, S.IN_PROGRESS, S.ON_HOLD}, "assignee_or_manager", True),
-    "submit": ({S.ACCEPTED, S.IN_PROGRESS}, "assignee", False),
-    "approve": ({S.UNDER_REVIEW}, "owner_manager", False),
-    "reject": ({S.UNDER_REVIEW}, "owner_manager", True),
-    "verify": ({S.COMPLETED}, "owner_manager", False),
-    "reopen": ({S.COMPLETED, S.VERIFIED}, "owner_manager", True),
-    "cancel": (CANCELLABLE, "manager", None),
-    "archive": ({S.COMPLETED, S.VERIFIED, S.CANCELLED}, "owner_manager", False),
-    "restore": ({S.ARCHIVED}, "owner_manager", False),
-}
-
-
-def _may(ctx: _Context, task: Task, action: str) -> bool:
-    """Whether this person holds the power for an action, whatever the task's status."""
-    who = ACTIONS[action][1]
-    account = ctx.account
-    is_assignee = is_doer(task, account)
-    if who == "assignee":
-        ok = is_assignee
-    elif who == "owner_manager":
-        ok = _is_manager(ctx, task, include_proposer=False)
-    elif who == "manager":
-        ok = _is_manager(ctx, task)
-    else:
-        ok = is_assignee or _is_manager(ctx, task, include_proposer=False)
-    if not ok and action in ("approve", "reject"):
-        from .work import designated
-
-        ok = designated(task, account, "reviewer")
-    if not ok and action == "verify":
-        from .work import designated
-
-        ok = designated(task, account, "verifier")
-    return ok
-
-
-def allowed_actions(*, account, task) -> dict:
-    """What this person may do to the task now: the apps show exactly these, the server still decides."""
-    ctx = _Context(account, task.family_group)
-    out = {}
-    for action, (allowed_from, _who, _reason) in ACTIONS.items():
-        ok = task.status in allowed_from and _may(ctx, task, action)
-        if ok and action in ("approve", "reject", "verify") and task.completion_claimed_by_id == account.id:
-            ok = False  # never review or verify your own claim
-        if ok and action == "verify" and task.completed_by_id == account.id and task.requires_verification:
-            ok = False  # nor verify what you approved
-        out[action] = ok
-    manager = _is_manager(ctx, task, include_proposer=False)
-    out["edit"] = _is_manager(ctx, task) and task.status in OPEN_FOR_EDIT
-    out["assign"] = manager and task.status in ASSIGNABLE and task.status not in {S.DRAFT, S.PROPOSED}
-    out["structure"] = manager  # people, subtasks, dependencies, repeat (work._require_manager)
-    out["comment"] = _concerns(ctx, task)
-    out["handover"] = is_doer(task, account) and task.status not in {S.COMPLETED, S.VERIFIED, S.CANCELLED, S.ARCHIVED}
-    return out
-
-
-@transaction.atomic
-def _act(account, task, action: str, reason: str) -> str:
-    """Check and make the change; the new status. The task is read again and held first, so when two people it is for
-    answer at once, the second is checked against what the first did."""
-    task.refresh_from_db(from_queryset=Task.objects.select_for_update())
-    allowed_from, who, needs_reason = ACTIONS[action]
-    ctx = _Context(account, task.family_group)
-    if not _may(ctx, task, action):
-        raise PermissionDeniedError("You are not allowed to do that to this task.")
-    if task.status not in allowed_from:
-        raise ValidationPlatformError(f"You can't {action} a task that is {task.get_status_display().lower()}.")
-    if action in ("start", "submit", "approve"):
-        from .work import check_can_progress
-
-        task._acting_account = account  # blocker messages respect what this person may see
-        check_can_progress(task, action)
-    if needs_reason is None:  # cancelling: a reason unless it never got going
-        needs_reason = task.status not in {S.DRAFT, S.PROPOSED}
-    if needs_reason and not reason:
-        raise ValidationPlatformError(f"Give a reason to {action} this task.")
-
-    now = timezone.now()
-    old = task.status
-    extra = {}
-    if action == "propose":
-        new = S.PROPOSED
-    elif action == "publish":
-        new = S.AWAITING_ASSIGNMENT if task.assignee_id is None else S.ASSIGNED
-    elif action == "accept":
-        new = S.ACCEPTED
-    elif action == "decline":
-        # Back to whoever arranges it, with the explanation (§6.2).
-        extra = {"declined_by": account.username}
-        left = [a for a in doers(task) if a.id != account.id]
-        if left:  # it's still for the others
-            new = task.status
-            task.assignee = left[0]
-        else:
-            new = S.AWAITING_ASSIGNMENT
-            task.assignee = None
-            task.assigned_at = None
-    elif action == "start":
-        new = S.IN_PROGRESS
-    elif action == "hold":
-        new = S.ON_HOLD
-    elif action == "block":
-        new = S.BLOCKED
-    elif action == "submit":
-        task.completion_claimed_by, task.completion_claimed_at = account, now
-        if task.requires_verification:
-            new = S.UNDER_REVIEW
-        else:
-            new = S.COMPLETED
-            task.completed_by, task.completed_at = account, now
-    elif action in {"approve", "reject", "verify"}:
-        # Separation of duties (§15.3): never review or verify your own claim.
-        if task.completion_claimed_by_id == account.id:
-            raise PermissionDeniedError("You can't review or verify your own completion claim.")
-        if action == "approve":
-            new = S.COMPLETED
-            task.completed_by, task.completed_at = account, now
-        elif action == "reject":
-            new = S.REJECTED
-        else:
-            if task.completed_by_id == account.id and task.requires_verification:
-                raise PermissionDeniedError("Verification must be independent of the reviewer.")
-            new = S.VERIFIED
-            task.verified_by, task.verified_at = account, now
-    elif action == "reopen":
-        # The earlier completion stays in the history (§4.3, §24 rule 6).
-        extra = {
-            "previous_completion": {
-                "claimed_by": getattr(task.completion_claimed_by, "username", None),
-                "completed_by": getattr(task.completed_by, "username", None),
-                "verified_by": getattr(task.verified_by, "username", None),
-            }
-        }
-        new = S.IN_PROGRESS if task.assignee_id else S.AWAITING_ASSIGNMENT
-        task.completion_claimed_by = task.completed_by = task.verified_by = None
-        task.completion_claimed_at = task.completed_at = task.verified_at = None
-    elif action == "cancel":
-        new = S.CANCELLED
-    elif action == "archive":
-        task.status_before_archive = old
-        new = S.ARCHIVED
-    else:  # restore
-        new = task.status_before_archive or S.COMPLETED
-        task.status_before_archive = ""
-
-    task.status = new
-    task.save()
-    if action == "decline":
-        _set_doers(task, left, account)
-    _record(task, account, action, {"status": [old, new], **extra}, reason)
-    return new
-
-
-def perform_action(*, account, task, action: str, reason: str = "") -> Task:
-    if action not in ACTIONS:
-        raise ValidationPlatformError(f"Unknown action '{action}'.")
-    reason = (reason or "").strip()
-    new = _act(account, task, action, reason)
-    if action in {"publish", "submit", "approve", "verify", "cancel", "reopen"}:
-        _activity(task, account, {"publish": "published", "submit": "submitted", "approve": "completed",
-                                  "verify": "verified", "cancel": "cancelled", "reopen": "reopened"}[action])
-    if action == "publish":
-        _notify_assignee(task, account)
-    if action == "propose":
-        from .system import tell_publishers
-
-        tell_publishers(task, account)
-    from . import work
-
-    if action == "decline":
-        work._notify(work.accountable_accounts(task) + [task.assigned_by], task,
-                     f"{account.username} declined the task: {task.title}", account, reason)
-    elif action == "submit" and new == S.UNDER_REVIEW:
-        work.notify_reviewers(task, account)
-    elif action == "block" and task.block_resolver_id:
-        work._notify([task.block_resolver], task, f"A task is blocked and needs you: {task.title}", account, reason)
-    if action == "submit" and new == S.COMPLETED:
-        others = [a for a in doers(task) if a.id != account.id]
-        if others:
-            work._notify(others, task, f"Done by {work.shown_name(account)}: {task.title}", account)
-    if new == S.COMPLETED:
-        work.on_completed(task, account)
-    return task
+# What may be done to a task from each state, and doing it. Kept in lifecycle.py, reached from here as before.
+from .lifecycle import ACTIONS, CHECKING, GIVE_BACK, _act, _from, _may, allowed_actions, perform_action  # noqa: E402,F401

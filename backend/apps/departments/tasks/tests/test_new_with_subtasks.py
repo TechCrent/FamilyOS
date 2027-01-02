@@ -68,3 +68,18 @@ def test_undoing_takes_its_subtasks_and_their_notices_too(family_group, people):
     assert Notification.objects.filter(recipient=people["kofi"]).exists()
     undo(account=people["ama"], token=r.json()["undo"])
     assert not Task.objects.exists() and not Notification.objects.filter(recipient=people["kofi"]).exists()
+
+
+def test_the_list_counts_subtasks_in_one_question(family_group, people):
+    app = _client("ama", family_group)
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    def questions():
+        with CaptureQueriesContext(connection) as seen:
+            assert app.get(URL).status_code == 200
+        return sum("parent_id" in q["sql"] and "COUNT" in q["sql"] for q in seen)
+
+    for n in range(3):
+        assert app.post(URL, {"title": f"Task {n}", "subtasks": [{"title": "A step"}]}, format="json").status_code == 201
+    assert questions() == 1

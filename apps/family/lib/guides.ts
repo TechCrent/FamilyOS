@@ -510,6 +510,12 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("tap:Report a repair", "Something broken."),
         see("tap:Plan a visit", "Someone coming to stay."),
       ] },
+      { id: "household-task", title: "Add a household task", words: "chore job home clean give", steps: [
+        ...more("households", "Households"),
+        { target: "household.first", text: "Tap your household.", press: true, none: "You aren't in a household yet." },
+        tap("New task"),
+        see("tap:Create task", "Say what it is and who it's for, then save it."),
+      ] },
       { id: "household-do", title: "See what to do at home", words: "chores routine meals", steps: [
         ...more("households", "Households"),
         { target: "household.first", text: "Tap your household.", press: true, none: "You aren't in a household yet." },

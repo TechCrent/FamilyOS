@@ -2,7 +2,7 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { Text, View } from "react-native";
-import { useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { Car, ChefHat, ClipboardCheck, Gauge, Hammer, Package, Plus, Repeat, ScrollText, ShoppingCart, UserPlus, UserRound, Users } from "lucide-react-native";
 import { AreaBar, useAreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
@@ -32,6 +32,7 @@ import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
 import { useRefocus } from "@/lib/useRefocus";
+import { HouseholdTasks } from "@/design/HouseholdTasks";
 
 type Section = "today" | "shopping" | "meals" | "repairs" | "visitors" | "people" | "upkeep";
 // The area's pages, each made of the sections above.
@@ -305,6 +306,7 @@ export default function HouseholdScreen() {
   // What the centre button offers: only what this person may do here.
   const canMembers = !limited && (hh.my_powers.includes("manage_membership") || hh.my_powers.includes("all"));
   const addActions: SheetAction[] = [
+    ...(!limited ? [{ label: "Add a task", onPress: () => router.navigate({ pathname: "/tasks", params: { new: "1", household: hh.id } }) }] : []),
     ...(canMembers ? [{ label: "Add people who live here", onPress: () => setAddingPeople(true) }] : []),
     ...(!limited ? [{ label: "Add to the shopping list", onPress: addToList }] : []),
     { label: "Report a repair", onPress: reportRepair },
@@ -330,6 +332,8 @@ export default function HouseholdScreen() {
         ) : (
           <Empty icon={ClipboardCheck}>Nothing on your list.</Empty>
         )}
+
+        <HouseholdTasks householdId={id} nameOf={nameOf} canAdd={!limited} />
 
         {limited && ops.readings_due.length ? (
           <>

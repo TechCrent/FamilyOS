@@ -55,7 +55,7 @@ class OperationsView(APIView):
         d, me = request.data, request.user
         if action == "responsibility":
             ops.add_responsibility(account=me, household=h, view=view, name=d.get("name"), frequency=d.get("frequency") or "",
-                                   next_due=d.get("next_due"), assignee=_user(d.get("assignee")), area=d.get("area") or "other",
+                                   next_due=d.get("next_due"), assignee=_user(d.get("assignee")), member_id=d.get("member_id") or None, area=d.get("area") or "other",
                                    standard=d.get("standard") or "", needs_review=bool(d.get("needs_review")))
         elif action == "missed-review":
             ops.review_missed(account=me, household=h, view=view,
@@ -117,7 +117,7 @@ class OperationsView(APIView):
         elif action == "checklist-occurrence":
             ops.generate_cleaning_occurrence(
                 account=me, household=h, view=view, checklist=_one(CleaningChecklist, d.get("id"), household=h),
-                due_on=d.get("due_on"), assignee=_user(d.get("assignee")),
+                due_on=d.get("due_on"), assignee=_user(d.get("assignee")), member_id=d.get("member_id") or None,
             )
         elif action == "checklist-done":
             ops.complete_cleaning(account=me, household=h, view=view,

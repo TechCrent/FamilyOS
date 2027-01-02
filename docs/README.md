@@ -14,6 +14,7 @@
 | [finance.md](finance.md) | The family's money: keepers, businesses and properties, debts, investments, approvals, deleting and correcting |
 | [deals.md](deals.md) | One-off deals with partners: money in and out, and sharing the result |
 | [businesses-and-properties.md](businesses-and-properties.md) | Private or family, shares and roles, asking to share or delete |
+| [households.md](households.md) | Household tasks, and who can do what |
 | [phone-permissions.md](phone-permissions.md) | What the phone apps ask for, why, and how to refuse |
 | [setup/web-app.md](setup/web-app.md) | Optional: the family app in a browser, for iPhones and computers |
 | [setup/app-updates.md](setup/app-updates.md) | Publishing a new version of the phone apps |

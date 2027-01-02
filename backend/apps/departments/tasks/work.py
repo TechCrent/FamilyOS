@@ -27,6 +27,7 @@ from apps.platform.authz.services import has_active_membership
 from apps.platform.common import repeats
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
+from . import homes
 from .models import ChecklistItem, Project, Task, TaskComment, TaskDependency, TaskParticipant, TaskReminderLog, TaskSeries
 from .services import S, _Context, _can_view, _is_manager, _names, _record, _set_doers, concerns, create_task, doers, is_doer
 
@@ -52,7 +53,9 @@ def _require_view(account, task):
         raise PermissionDeniedError("Task not found.")
 
 
-def _member(account, family_group):
+def _member(account, family_group, task=None):
+    if task is not None and homes.is_home(task):
+        return homes.check_people([account], homes.of(task))
     if account is None or not has_active_membership(person=account.person, family_group=family_group):
         raise ValidationPlatformError("Choose a member of this family group.")
 
@@ -62,7 +65,7 @@ def _notify(recipients, task, title, actor=None, body="", channels=None, metadat
 
     seen = set()
     for r in recipients:
-        if r is None or r.id in seen or (actor is not None and r.id == actor.id):
+        if r is None or r.id in seen or (actor is not None and r.id == actor.id) or not homes.still_there(task, r):
             continue
         seen.add(r.id)
         create_notification(recipient=r, department="D09", title=title[:255], body=body, family_group=task.family_group,
@@ -81,11 +84,26 @@ def accountable_accounts(task) -> list:
         account = getattr(task.owner_person, "account", None)
         if account is not None:
             return [account]
+    if homes.is_home(task):
+        return _answers_at_home(task)
     return [a for a in (task.assigned_by, task.created_by) if a is not None][:1]
 
 
+def _answers_at_home(task) -> list:
+    """Whoever gave it out, while they are still in the household; else the people who organise it."""
+    from apps.departments.households.handoff import organisers
+
+    household = homes.of(task)
+    if household is None:
+        return []
+    here = [a for a in (task.assigned_by, None if task.source_object_type else task.created_by)
+            if a is not None and a.is_active and homes.level(a, household) in (homes.ORGANISER, homes.RESIDENT)]
+    return here[:1] or organisers(household)
+
+
 def involved(task) -> list:
-    people = [task.assignee, task.created_by, *accountable_accounts(task)]
+    maker = [] if homes.is_home(task) else [task.created_by]  # someone who moved out hears nothing more
+    people = [task.assignee, *maker, *accountable_accounts(task)]
     people += [p.account for p in task.participants.select_related("account").exclude(response=TaskParticipant.Response.DECLINED)]
     return [p for p in people if p is not None]
 
@@ -97,7 +115,7 @@ def add_participant(*, account, task, user, role: str) -> TaskParticipant:
     _require_manager(account, task)
     if role not in TaskParticipant.Role.values or role == TaskParticipant.Role.ASSIGNEE:
         raise ValidationPlatformError("Choose supporting assignee, reviewer, verifier or kept informed.")
-    _member(user, task.family_group)
+    _member(user, task.family_group, task)
     if role == TaskParticipant.Role.SUPPORT and is_doer(task, user):
         raise ValidationPlatformError("The task is already for them.")
     if role in (TaskParticipant.Role.REVIEWER, TaskParticipant.Role.VERIFIER) and is_doer(task, user):
@@ -141,7 +159,9 @@ def handover(*, account, task, to, reason: str) -> Task:
         raise ValidationPlatformError("This task can't be handed over in its current state.")
     if not (reason or "").strip():
         raise ValidationPlatformError("Say why you're handing it over.")
-    _member(to, task.family_group)
+    if homes.is_home(task) and _ctx(account, task).home(task.owner_object_id) in (None, homes.LIMITED):
+        raise PermissionDeniedError("Give it back instead, and say why. Someone who lives there gives it out again.")
+    _member(to, task.family_group, task)
     if to.id == account.id:
         raise ValidationPlatformError("Choose someone else.")
     if is_doer(task, to):
@@ -349,6 +369,7 @@ def make_recurring(*, account, task, frequency: str, interval: int = 1, weekdays
                      "owner_person_id": str(task.owner_person_id) if task.owner_person_id else None,
                      "assignee_id": str(task.assignee_id) if task.assignee_id else None,
                      "assignee_ids": [str(a.id) for a in doers(task)],
+                     "for_person_id": str(task.for_person_id) if task.for_person_id else None,
                      "project_id": str(task.project_id) if task.project_id else None})
     with transaction.atomic():
         series = TaskSeries.objects.create(family_group=task.family_group, frequency=frequency, interval=rule["interval"],
@@ -377,6 +398,11 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
         return None
     if latest.status not in CLOSED and latest.due_date and latest.due_date >= today:
         return None
+    household = homes.of(latest)
+    if homes.is_home(latest) and (household is None or household.status == "archived"):
+        series.is_active = False
+        series.save(update_fields=["is_active", "updated_at"])
+        return None
     due = repeats.next_after(first=series.first_due, after=max(latest.due_date, series.first_due), frequency=series.frequency,
                              interval=series.interval, weekdays=series.weekdays, until=series.until)
     if due is None:
@@ -388,7 +414,8 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
     t = series.template
     ids = t.get("assignee_ids") or ([t["assignee_id"]] if t.get("assignee_id") else [])
     found = {str(a.id): a for a in UserAccount.objects.filter(id__in=ids).select_related("person")}
-    people = [found[i] for i in ids if i in found and has_active_membership(person=found[i].person, family_group=series.family_group)]
+    people = [found[i] for i in ids if i in found and has_active_membership(person=found[i].person, family_group=series.family_group)
+              and (household is None or homes.may_have(found[i], household))]
     assignee = people[0] if people else None
     owner_person = Person.objects.filter(id=t.get("owner_person_id")).first() if t.get("owner_person_id") else None
     status = S.AWAITING_ASSIGNMENT if assignee is None else (S.ACCEPTED if [a.id for a in people] == [series.created_by_id] else S.ASSIGNED)
@@ -399,6 +426,7 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
         owner_object_id=t.get("owner_object_id", ""), requires_verification=t.get("requires_verification", False),
         deadline_kind=t.get("deadline_kind", "target"), reminder_days=t.get("reminder_days") or DEFAULT_REMINDER_DAYS, reminder_minutes=t.get("reminder_minutes"),
         category_id=t.get("category_id"), project_id=t.get("project_id"), due_date=due, series=series, status=status,
+        for_person_id=t.get("for_person_id") if household is not None and people else None,
         created_by=series.created_by, assignee=assignee, assigned_by=series.created_by if assignee else None,
         assigned_at=timezone.now() if assignee else None,
     )
@@ -406,6 +434,8 @@ def ensure_next_occurrence(series: TaskSeries, today=None) -> Task | None:
         _set_doers(task, people, series.created_by)
     _record(task, series.created_by, "occurrence_created", {"due_date": str(due), "after": str(latest.due_date)})
     _notify(people, task, f"Repeating task due {due:%d %b}: {task.title}", series.created_by)
+    if household is not None and ids and not people:
+        _notify(_answers_at_home(task), task, f"Nobody has this task any more: {task.title}")
     return task
 
 
@@ -536,7 +566,7 @@ def send_reminders(today=None) -> int:
         if task.assignee_id:
             # One escalation, a day after the due date, to whoever assigned it (Batch 9.3-9.4), worded as a
             # fact (rule 16); never back to the person doing it.
-            told = [task.assigned_by] if task.assigned_by_id and task.assigned_by.is_active else accountable_accounts(task)
+            told = [task.assigned_by] if task.assigned_by_id and task.assigned_by.is_active and not homes.is_home(task) else accountable_accounts(task)
             told = [a for a in told if a.id not in {d.id for d in doing}]
             if told:
                 sent += _send_once(task, "escalation", f"escalation:{task.due_date}", told,
@@ -655,7 +685,7 @@ def workload(*, account, family_group) -> list[dict]:
     now = timezone.localtime()
     today = now.date()
     late = Q(due_date__lt=today) | Q(due_date=today, due_time__isnull=False, due_time__lte=now.time())
-    rows = (Task.objects.filter(family_group=family_group, assignee__isnull=False).exclude(owner_type=Task.OwnerType.PERSONAL)
+    rows = (Task.objects.filter(family_group=family_group, assignee__isnull=False).exclude(owner_type__in=[Task.OwnerType.PERSONAL, Task.OwnerType.HOUSEHOLD])
             .exclude(status__in=list(CLOSED) + [S.DRAFT, S.PROPOSED])
             .values("assignee__username", "assignee__person__preferred_name", "assignee__person__legal_name")
             .annotate(open=Count("id"), overdue=Count("id", filter=late),
@@ -667,6 +697,8 @@ def workload(*, account, family_group) -> list[dict]:
 
 def notify_reviewers(task, actor):
     reviewers = [p.account for p in task.participants.filter(role=TaskParticipant.Role.REVIEWER).select_related("account")]
+    if homes.is_home(task):
+        reviewers = homes.checkers(task)
     _notify(reviewers or accountable_accounts(task), task, f"Ready for review: {task.title}", actor)
 
 

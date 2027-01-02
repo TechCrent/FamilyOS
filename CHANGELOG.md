@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.98.0] - 2027-01-02
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Household tasks.** A task can belong to a household, and everyone who lives there sees it, in Tasks and on the household's page.
+  Anyone living there can add one, take one that nobody has, or give it to someone.
+- Staff and guests see only the tasks they were given, and can give one back.
+- A task can be for someone who doesn't use the app: an organiser gets it, and it says who to pass it on to.
+- Another person in the household can check a task when it is done. Nobody checks their own work.
+- When someone moves out, their open household tasks go back to the household.
+- The console's task list can show one household, or the family's and every household's together.
+
 ## [0.97.0] - 2027-01-02
 
 ### Changed

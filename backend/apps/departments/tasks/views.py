@@ -17,8 +17,13 @@ from django.utils import timezone
 
 from apps.platform.common.exceptions import PermissionDeniedError
 
-from . import services, work
+from . import homes, services, work
 from .models import ChecklistItem, Project, Task, TaskCategory, TaskDependency, TaskParticipant, TaskSeries
+
+
+def _household(task) -> dict | None:
+    home = homes.of(task)
+    return {"id": str(home.id), "name": home.name} if home is not None else None
 
 
 def _serialize(task: Task, account) -> dict:
@@ -38,6 +43,8 @@ def _serialize(task: Task, account) -> dict:
         "owner_type": task.owner_type,
         "owner_person_id": str(task.owner_person_id) if task.owner_person_id else None,
         "owner_object_id": task.owner_object_id or None,
+        "household": _household(task),
+        "for_name": task.for_person.display_name if task.for_person_id else None,
         "created_by": task.created_by.username,
         "originating_department": task.originating_department,
         "assignee": task.assignee.username if task.assignee_id else None,
@@ -183,6 +190,8 @@ def _admin_filters(tasks, params):
     if params.get("priority"):
         wanted = set(params["priority"].split(","))
         tasks = [t for t in tasks if t.priority in wanted]
+    if params.get("household"):
+        tasks = [t for t in tasks if homes.is_home(t) and t.owner_object_id == params["household"]]
     if params.get("owner_type"):
         wanted = set(params["owner_type"].split(","))
         tasks = [t for t in tasks if t.owner_type in wanted]
@@ -241,6 +250,11 @@ class TaskListCreateView(APIView):
             responsibility = services.get_task(
                 account=request.user, task_id=data["responsibility_id"], family_group=family
             )
+        assignee, assignees, for_person = _account(data.get("assignee")), _accounts(data.get("assignees")), None
+        if data.get("for_member_id") and data.get("owner_type") == homes.HOUSEHOLD:
+            assignees, for_person = homes.prepare(
+                account=request.user, family_group=family, household_id=data.get("owner_object_id"), member_id=data["for_member_id"],
+                people=assignees or [a for a in [assignee] if a is not None])
         task = work.create_repeating(
             account=request.user,
             repeat=data.get("repeat"),
@@ -259,14 +273,22 @@ class TaskListCreateView(APIView):
             due_date=parse_date(str(data.get("due_date") or "")) or None,
             due_time=work.parse_time_or_none(data.get("due_time")),
             requires_verification=_bool(data.get("requires_verification")),
-            assignee=_account(data.get("assignee")),
-            assignees=_accounts(data.get("assignees")),
+            assignee=assignee,
+            assignees=assignees,
+            for_person=for_person,
             responsibility=responsibility,
             draft=_bool(data.get("draft")),
         )
         from apps.platform.common.undo import token_for
 
         return Response({**_serialize(task, request.user), "undo": token_for(request.user, "task", task)}, status=status.HTTP_201_CREATED)
+
+
+class TaskHouseholdsView(APIView):
+    """GET: [{id, name, people: [{member_id, username, name, staff, can_open}]}]: the households this person can make tasks for."""
+
+    def get(self, request):
+        return Response(homes.choices(request.user, resolve_family_group(request)))
 
 
 class TaskDetailView(APIView):
