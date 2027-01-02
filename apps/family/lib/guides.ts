@@ -434,6 +434,13 @@ export const GUIDE_AREAS: GuideArea[] = [
         tap("Building work", "Tap Building work.", { none: "Building work isn't open to you on this property." }),
         see("tap:Add building work|tap:Add", "Start a project here with a limit, then add its stages, costs, photos and papers."),
       ] },
+      { id: "run-property", title: "Let a business run a property", words: "operator hotel lease rent manage", steps: [
+        ...more("property", "Property"),
+        { target: "property.first", text: "Tap the property.", press: true, none: "There are no properties yet." },
+        page("More"),
+        tap("Run by a business", "Tap Run by a business.", { none: "Only the owner's side can do this." }),
+        see("tap:Offer it to a business", "Offer it here. The business accepts on its own page."),
+      ] },
       { id: "add-business", title: "Register a business", words: "company new", steps: [
         ...more("business", "Business"),
         tap("Register a business", "Tap Register a business.", { none: "Only some people can register a business." }),

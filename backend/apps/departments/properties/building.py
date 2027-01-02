@@ -52,9 +52,10 @@ class Rights:
 
 
 def may_plan(account, prop, part=None) -> bool:
-    """May this person plan building work here? Someone given a part may there, if they can edit it."""
+    """May this person plan building work here? Someone whose only right is that their business runs the part may not: the work, its
+    budget and its costs are the owner's side's."""
     acts = svc.actions_for(account, prop)
-    return "edit" in acts or bool(part) and "parts" in acts and "edit" in pa.part_rights(account, prop).get(str(part), ())
+    return "edit" in acts or bool(part) and "parts" in acts and "edit" in pa.part_rights(account, prop, given_only=True).get(str(part), ())
 
 
 def _require_plan(account, prop, part=None) -> None:

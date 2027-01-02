@@ -59,6 +59,10 @@ def others_in(prop, person) -> list[str]:
     shares = prop.interests.filter(is_archived=False, effective_to__isnull=True).exclude(verification_status="rejected")
     held = len(grants | {i.holder_person_id or i.id for i in shares if pid is None or i.holder_person_id != pid})
     out = [f"{held} other {'person holds' if held == 1 else 'people hold'} a share or a role in it. Settle those first."] if held else []
+    from .operating import LIVE
+
+    if prop.operators.filter(status__in=LIVE).exists():
+        out.append("A business runs it, or has been offered to. End that first.")
     return out + stops_private(prop, person)
 
 
@@ -136,6 +140,9 @@ def set_owner(prop, person, actor) -> None:
     prop.owner_person = person
     prop.save(update_fields=["owner_person", "updated_at"])
     _event(prop, actor, "owner_changed", f"{getattr(before, 'display_name', '')} -> {person.display_name}")
+    from .operating import new_owner
+
+    new_owner(prop)
 
 
 register(Kind(name="property", label="property", source_type="Property", find=find, is_private=is_private, owner_person=owner_of,

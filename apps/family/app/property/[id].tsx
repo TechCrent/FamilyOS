@@ -2,7 +2,7 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Ellipsis, FileText, Files, Hammer, HardHat, KeyRound, Layers, Receipt, Scale, TriangleAlert, UsersRound, Wallet } from "lucide-react-native";
+import { Ellipsis, FileText, Files, Hammer, HardHat, KeyRound, Layers, Receipt, Scale, Store, TriangleAlert, UsersRound, Wallet } from "lucide-react-native";
 import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
@@ -25,11 +25,12 @@ import { allowedReview, claimLabel, foldPages, moneyInReach, openPage, placeActi
 import { MovedOutSheet, PlaceMore } from "@/design/PlaceActions";
 import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
 import { BuildingWork } from "@/design/BuildingWork";
+import { Operators } from "@/design/Operators";
 import { PropertyAccess } from "@/design/PropertyAccess";
 import { PropertyItems } from "@/design/PropertyItems";
 import { PropertyParts } from "@/design/PropertyParts";
 
-type Section = "more" | "building" | "access" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
+type Section = "more" | "operators" | "building" | "access" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
 
 /** One property: its record, upkeep and tenancies, with only the actions the server allows this person. */
@@ -43,7 +44,7 @@ export default function PropertyScreen() {
   const [p, setP] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("property", ["more", "about", "maintenance", "tenancies", "ownership", "parts", "documents", "money", "access", "building"]);
+  const [section, setSection] = useAreaPage<Section>("property", ["more", "about", "maintenance", "tenancies", "ownership", "parts", "documents", "money", "access", "building", "operators"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -98,6 +99,7 @@ export default function PropertyScreen() {
     ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
     ...(partsFirst ? [] : partsPage),
     ...(approved && p.my_access.includes("view") ? [{ id: "building" as const, label: "Building work", icon: HardHat }] : []),
+    ...(approved && (p.my_access.includes("owner") || p.my_access.includes("parts")) ? [{ id: "operators" as const, label: "Run by a business", icon: Store }] : []),
     ...(p.grants && approved ? [{ id: "access" as const, label: "Access", icon: UsersRound }] : []),
   ];
   // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
@@ -382,6 +384,8 @@ export default function PropertyScreen() {
         )} /> : null}
 
       {current === "building" ? <BuildingWork propertyId={p.id} parts={p.components || []} /> : null}
+
+      {current === "operators" ? <Operators propertyId={p.id} parts={p.components || []} /> : null}
 
       {current === "access" && p.grants ? <PropertyAccess grants={p.grants} parts={p.components || []} send={send} /> : null}
 

@@ -85,7 +85,13 @@ def _private_rights(account, prop) -> set[str]:
     acts: set[str] = {"basic"} if standing == "child" else set()  # under 18: that it exists, not its amounts
     for g in active_grants(prop, account):
         acts |= _granted(g)
-    return acts
+    return acts | ({"basic", "parts"} if _operates_part(account, prop) else set())
+
+
+def _operates_part(account, prop) -> bool:
+    from . import operating
+
+    return any(part for fn in pa.SOURCES for part, _acts in fn(account, prop)) or operating.operates_whole(account, prop)
 
 
 def _granted(g) -> set[str]:
@@ -120,6 +126,8 @@ def actions_for(account, prop: Property, who: dict | None = None) -> set[str]:
         acts.add("basic")
     for g in active_grants(prop, account):
         acts |= _granted(g)  # working on it means seeing it
+    if _operates_part(account, prop):
+        acts |= {"basic", "parts"}
     if who["verify"] and \
             prop.interests.filter(verification_status__in=["reported", "under_review"]).exists():
         acts |= {"basic", "verify_interests"}  # sees the claims it has to verify, not the rest
@@ -258,9 +266,11 @@ def _owners(prop) -> list:
 
 
 def _with_action(prop, action, part=None) -> list:
+    from . import operating
+
     whole = {g.grantee for g in active_grants(prop).select_related("grantee") if action in g.actions and not g.component_ids
              and has_active_membership(person=g.grantee.person, family_group=prop.family_group)}
-    return list(whole | set(pa.people_with(prop, action, part))) + _owners(prop)
+    return list(whole | set(pa.people_with(prop, action, part))) + operating.people_with(prop, action, part) + _owners(prop)
 
 
 def _notify(accounts, prop, title, obj=None, priority="normal"):
@@ -272,8 +282,9 @@ def _notify(accounts, prop, title, obj=None, priority="normal"):
                             source_object_id=str((obj or prop).id))
 
 
-def _event(prop, actor, action, note="", from_status="", to_status="", audit=True):
-    PropertyEvent.objects.create(property=prop, actor=actor, action=action, note=note[:5000], from_status=from_status, to_status=to_status)
+def _event(prop, actor, action, note="", from_status="", to_status="", audit=True, unnamed=False):
+    """`unnamed`: done by the business that runs the place. The property's history says what, not who; the family's log has who."""
+    PropertyEvent.objects.create(property=prop, actor=None if unnamed else actor, action=action, note=note[:5000], from_status=from_status, to_status=to_status)
     if audit:
         record_audit(department="D05", action=f"property.{action}", summary=f"{prop.public_id}: {action}"[:255], actor=actor,
                      family_group=prop.family_group, object_type="Property", object_id=str(prop.id))

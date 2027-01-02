@@ -410,6 +410,8 @@ class RentPayment(UUIDPrimaryKeyModel, TimeStampedModel):
     verify_note = models.TextField(blank=True)
     # The Finance record it became, when someone chose to put it there. Free again when that record is undone.
     finance_transaction_id = models.UUIDField(null=True, blank=True)
+    # A business renting it paid from its own book: that record, in the business's book. The owner's side never sees it.
+    payer_transaction_id = models.UUIDField(null=True, blank=True)
 
     class Meta:
         ordering = ["-paid_on"]
@@ -724,3 +726,4 @@ class LivestockMovement(UUIDPrimaryKeyModel, TimeStampedModel):
 
 from .models_building import BuildCost, BuildPayment, BuildProject, BuildStage  # noqa: E402, F401
 from .models_items import ItemMove, PropertyItem, RoomCheck, RoomTemplate  # noqa: E402, F401
+from .models_operating import OperatingAgreement  # noqa: E402, F401

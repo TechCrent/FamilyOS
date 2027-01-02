@@ -39,7 +39,10 @@ def report_maintenance(*, account, prop, category, description, priority="normal
     if only_parts and component_id and "view" not in actions_on(account, prop, component_id):
         raise PermissionDeniedError("Property not found.")  # a part they were not given
     if pv.is_private(prop) and only_parts and not component_id:
-        raise PermissionDeniedError("Choose the part of the property it is in.")
+        from . import operating
+
+        if not operating.operates_whole(account, prop):
+            raise PermissionDeniedError("Choose the part of the property it is in.")
     if category not in MaintenanceRequest.Category.values or priority not in MaintenanceRequest.Priority.values:
         raise ValidationPlatformError("Choose the category and priority.")
     if not (description or "").strip():
@@ -120,7 +123,22 @@ def within_approval(account, request, cost, acts) -> bool:
     """Would the cost be inside this person's limit? The same rule approve_maintenance enforces."""
     if "owner" in acts or is_caretaker(account, request.property):
         return True
+    operator = _operator_agreement(account, request, acts)
+    if operator is not None:
+        from . import operating
+
+        return operating.fits(request, cost, operator)
     return not _needs_owner(request, cost)
+
+
+def _operator_agreement(account, request, acts):
+    """The agreement someone approves under when that is all they hold for this repair: no owner's authority, not a caretaker, and no
+    maintenance right over the whole property of their own. Then the agreement's repair limit counts, not the property's."""
+    from . import operating
+
+    if "owner" in acts or is_caretaker(account, request.property) or "maintenance" in actions_for(account, request.property):
+        return None
+    return operating.agreement_for(account, request.property, request.component_id)
 
 
 def _held(request) -> None:
@@ -147,7 +165,7 @@ def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, a
         raise PermissionDeniedError("Someone other than the requester or the manager pricing it must approve it.")
     alone_note = f" ({own_property})" if own_property and own_item else ""
     if not approve:
-        if not ({"maintenance", "owner"} & acts) or not (note or "").strip():
+        if not (({"maintenance", "owner"} & acts) or _operator_agreement(account, request, acts)) or not (note or "").strip():
             raise ValidationPlatformError("Give the reason for rejecting.")
         request.status = M.REJECTED
         _hist(request, account, "rejected", (note or "") + alone_note)
@@ -155,7 +173,14 @@ def approve_maintenance(*, account, request: MaintenanceRequest, approve=True, a
         _notify([request.reported_by, request.manager], prop, f"Maintenance {request.reference} rejected", obj=prop)
         return request
     cost = _money(approved_cost if approved_cost not in (None, "") else request.estimated_cost, "approved cost", allow_zero=True)
-    if _needs_owner(request, cost):
+    operator = _operator_agreement(account, request, acts)
+    if operator is not None:  # all they hold here is a business's agreement: its own repair limit counts, not the property's
+        from . import operating
+
+        if not operating.fits(request, cost, operator):
+            raise PermissionDeniedError(operating.over_limit_sentence(request, cost, operator))
+        level = "operator"
+    elif _needs_owner(request, cost):
         if "owner" not in acts and not is_caretaker(account, prop):
             combined = _window_total(request, cost)
             why = (f"over the manager limit of {money_text(prop.currency, prop.maintenance_limit)}" if cost > prop.maintenance_limit
@@ -207,6 +232,12 @@ def emergency_start(*, account, request: MaintenanceRequest, reason: str, cost_l
     if not reason.strip():
         raise ValidationPlatformError("Say why it can't wait.")
     cap = _money(cost_limit, "spending cap", allow_zero=True)
+    operator = _operator_agreement(account, request, actions_for(account, prop))
+    if operator is not None:  # a business that runs the part has its own limit, in an emergency too
+        from . import operating
+
+        if not operating.fits(request, cap, operator):
+            raise PermissionDeniedError(operating.over_limit_sentence(request, cap, operator))
     request.status, request.approved_by, request.approval_level = M.APPROVED, account, "emergency"
     request.approved_cost = cap
     request.manager = request.manager or account
@@ -364,4 +395,7 @@ def property_daily(today=None) -> dict:
         s.save(update_fields=["overdue_notified_on", "updated_at"])
         overdue += 1
     reminded = remind_insurance(today)
-    return {"charges": charges, "overdue_schedules": overdue, "insurance_reminders": reminded}
+    from . import operating
+
+    ended = operating.end_expired(today)
+    return {"charges": charges, "overdue_schedules": overdue, "insurance_reminders": reminded, "operating_ended": ended}

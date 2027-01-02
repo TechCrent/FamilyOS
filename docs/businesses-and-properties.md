@@ -82,6 +82,27 @@ Under **Building work**, a project has stages, and each stage has costs. Every p
   counted there.
 - Quotes and receipts show only to people who may see the project's money.
 
+## A business that runs a property
+
+Under **Run by a business**, the owner's side offers a property, or part of it, to a business. The business answers under **Places it runs** on its
+own page.
+
+| Kind | What it means |
+|---|---|
+| Same owner | The owner's own business works from it |
+| Rents it | The business pays rent to the owner's side |
+| Manages it for the owner | The business looks after it |
+
+- The people who manage the business look after the rooms, furniture, tenants, repairs and inspections in that part. They never see the value,
+  the owner's money or papers, and can't sell or share it.
+- They may approve repairs up to the limit in the agreement. Similar work in the last 30 days counts together, emergencies included.
+- Rent is two linked records. The business pays from its own book, and the owner's side confirms it and then records it in its own. Once it is
+  confirmed, the business can't take it back.
+- A private business is shown as "A private business" to anyone who may not know about it.
+- Either side can end it, with a reason. Otherwise it ends on its date.
+- When the property gets a new owner, an offer nobody answered falls away. What is already running goes on, and the new owner is told and can
+  end it. A family property can't be made private while a business runs it.
+
 ## Changing your mind
 
 These are under **More** on its page, and in the actions menu in the console.

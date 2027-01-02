@@ -235,7 +235,7 @@ def listing(account, prop, acts, params, looking=False) -> tuple[dict, int]:
         page = 1
     whole = LOOKING if looking else b.rights(account, prop)
     show = rows[(page - 1) * PAGE: page * PAGE]
-    can_add = not looking and not _frozen(prop) and ("edit" in acts or any("edit" in a for a in pa.part_rights(account, prop).values()))
+    can_add = not looking and not _frozen(prop) and ("edit" in acts or any("edit" in a for a in pa.part_rights(account, prop, given_only=True).values()))
     return {
         "projects": [project_dict(account, prop, x, LOOKING if looking else None) for x in show], "page": page, "page_size": PAGE, "total": total,
         "currency": prop.currency, "default_limit": str(prop.maintenance_limit) if whole.plan else None,

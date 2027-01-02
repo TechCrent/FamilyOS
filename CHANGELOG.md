@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.96.0] - 2027-01-02
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **A business can run a property, or part of it, for its owner.** The owner's side offers it, and the business accepts on its own page, under
+  **Places it runs**. It can have the same owner, rent the place, or manage it for the owner.
+- The business handles the rooms, furniture, tenants and small repairs in its part, up to the repair limit you agree. It can't sell or share the
+  property, and it can't see its value, papers or money.
+- **Rent between the two**: the business pays from its own book, and the owner's side confirms it before recording it in theirs. Neither sees the
+  other's book.
+- The agreement ends when either side ends it, or on its date. Its rent ends with it.
+
 ## [0.95.0] - 2027-01-02
 
 ### Added
