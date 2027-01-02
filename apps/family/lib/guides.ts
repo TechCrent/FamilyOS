@@ -419,12 +419,13 @@ export const GUIDE_AREAS: GuideArea[] = [
         field("What's wrong", "Describe it."),
         end("Report"),
       ] },
-      { id: "property-parts", title: "Add floors or rooms", words: "hotel building room bed equipment parts wing", steps: [
+      { id: "property-parts", title: "Add floors, rooms or furniture", words: "hotel building room bed equipment parts wing", steps: [
         ...more("property", "Property"),
         { target: "property.first", text: "Tap the property.", press: true, none: "There are no properties yet." },
         { target: "page:Parts|page:More", text: "Tap Parts, at the bottom. It may be under More.", press: true },
         tap("Parts", "Tap Parts.", { maybe: true }),
         see("tap:Add", "Add a building, floor or room. Tap one to see what is inside."),
+        see("tap:Furniture and equipment", "What is in it is listed below the rooms."),
       ] },
       { id: "add-business", title: "Register a business", words: "company new", steps: [
         ...more("business", "Business"),

@@ -5,6 +5,20 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.94.0] - 2027-01-02
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Furniture and equipment**, room by room: what it is, how many, its condition, whose it is and where it was bought. Move some or all of it
+  to another room, and see where it has been.
+- **Room check**: go through a room and mark what is good, worn, broken or missing. The last checks stay in the room's history.
+- **Templates**: save what a room holds and use it for the next ones, so twenty hotel rooms don't have to be typed in one by one.
+- An appliance of a household can be placed in a room. It stays the household's, and leaves with it.
+- What a thing is worth shows only to the owner's side, the people with the money, and whoever it belongs to. It is never counted in Finance.
+
 ## [0.93.0] - 2027-01-02
 
 ### Added

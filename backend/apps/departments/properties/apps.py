@@ -12,3 +12,5 @@ class PropertiesConfig(AppConfig):
         from . import visibility  # noqa: F401
         # The documents a property takes.
         from . import documents_links  # noqa: F401
+        # Furniture: what holds a part.
+        from . import items  # noqa: F401

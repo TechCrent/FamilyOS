@@ -1,4 +1,4 @@
-from django.urls import path
+from django.urls import include, path
 
 from . import views, views_parts
 
@@ -25,6 +25,8 @@ urlpatterns = [
     path(P + "parts/", views_parts.PartsView.as_view(), name="property-parts"),
     path(P + "parts/<uuid:part_id>/", views_parts.PartView.as_view(), name="property-part"),
     path(P + "parts/<uuid:part_id>/<str:action>/", views_parts.PartView.as_view(), name="property-part-action"),
+    # Before the general <kind>/<id>/<action>/ path below, which would take theirs.
+    path("", include("apps.departments.properties.urls_items")),
     path(P + "actions/<str:action>/", views.PropertyActionView.as_view(), name="property-action"),
     path(P + "<str:kind>/<uuid:item_id>/<str:action>/", views.ItemActionView.as_view(), name="property-item-action"),
 ]
