@@ -56,8 +56,8 @@ from .keepers import (
     people_of,
     place_label,
     places_of,
+    posted,
     require_move,
-    tell_of_money_out,
     tell_recorders,
     waiting_for,
 )
@@ -656,6 +656,20 @@ def _need_other_approver(actor, entity, what: str) -> None:
         raise ValidationPlatformError(f"There's nobody else who can approve {what}. Another approver has to be added to this fund first.")
 
 
+def managers_to_tell(entity, *told) -> list:
+    """The managers of a family book who hear, for information only, that someone else was asked to approve:
+    not anyone already told, nor the person who asked. Someone who also holds the console hears it once, on their own account.
+    A private book has nobody to tell."""
+    if entity.is_personal:
+        return []
+    managers = [g.account for g in active_grants(entity).filter(access_level=G.MANAGE).select_related("account__person")]
+    out: list = []
+    for m in sorted(managers, key=lambda a: a.is_console_holder):
+        if m.is_active and access_of(m, entity).manage and not any(_same(m, x) for x in (*told, *out) if x is not None):
+            out.append(m)
+    return out
+
+
 def approvers(entity, exclude=()):
     """The fund's own approvers, or else the family-wide ones (family and purpose funds). An excluded account also
     drops the same person's other account."""
@@ -1228,7 +1242,7 @@ def _post_tx(tx: Transaction, actor, approved_by=None):
     tx.journal = ledger.post(entity=tx.entity, date=tx.date, description=tx.description, lines=_lines_for(tx), actor=actor,
                              source_type="transaction", source_id=tx.id, approved_by=approved_by)
     tx.save(update_fields=["journal", "updated_at"])
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     _check_large_payment(tx)  # every settled payment out, whenever it settles (D19 Phase 5)
 
 
@@ -2111,8 +2125,8 @@ def _create_payment(*, actor, entity, kind, amount, fa, category, payee, descrip
                 pay.save(update_fields=["status"])
         _event(entity, actor, "payment_prepared", f"Prepared {pay.reference}: {money_text(pay.currency, pay.amount)} to {pay.payee}", pay)
     if pay.status == P.PENDING_APPROVAL:
-        _notify(approvers(entity, exclude=[actor]), entity, f"Payment to approve: {money_text(pay.currency, pay.amount)} to {pay.payee}",
-                pay.description, pay)
+        deciders, what = approvers(entity, exclude=[actor]), f"{money_text(pay.currency, pay.amount)} to {pay.payee}"
+        _notify(deciders, entity, f"Payment to approve: {what}", pay.description, pay)
     elif pay.status == P.APPROVED:
         payment_rules.tell_keeper_to_send(pay, actor)
     return pay
@@ -2151,12 +2165,19 @@ def _executor_check(actor, payment):
     payment_rules.executor_check(actor, payment)
 
 
-def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", provider_reference="", date=None) -> PaymentRequest:
+def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", provider_reference="", date=None, account_id=None) -> PaymentRequest:
     """initiate | settle | fail | cancel. Initiated means 'sent', not 'arrived':
-    only settle touches the books (§18.5)."""
+    only settle touches the books (§18.5). `account_id`: which of the keeper's own accounts an approved claim is released from."""
     entity = payment.entity
     with transaction.atomic():
-        payment = PaymentRequest.objects.select_for_update(of=("self",)).select_related("from_account__keeper", "entity").get(pk=payment.pk)
+        # Locked by itself: joined to its account, someone waiting for the lock would find no row once the release changed that account.
+        payment = PaymentRequest.objects.select_for_update().get(pk=payment.pk)
+        if action in ("initiate", "settle") and payment_rules.is_claim(payment):
+            payment_rules.check_not_released(payment)
+            if payment.status == P.APPROVED:
+                _executor_check(actor, payment)
+                payment.from_account = payment_rules.releasing_from(actor, payment, account_id)
+                payment.self_requested = payment_rules.to_themselves(actor, payment)
         if action == "initiate":
             _executor_check(actor, payment)
             if payment.status != P.APPROVED:
@@ -2166,7 +2187,8 @@ def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", pr
             _executor_check(actor, payment)
             if payment.status not in (P.APPROVED, P.INITIATED):
                 raise ValidationPlatformError("Only an approved or sent payment can be confirmed as settled.")
-            payment.executed_by = payment.executed_by or actor
+            # Whoever sent it. After a failed send it is whoever releases it now.
+            payment.executed_by = payment.executed_by if payment.status == P.INITIATED and payment.executed_by_id else actor
             payment.provider_reference = provider_reference or payment.provider_reference
             payment.status = P.SETTLED
             payment.transaction = _settle_payment_tx(actor, payment, _parse_date(date) if date else timezone.localdate())
@@ -2186,7 +2208,8 @@ def change_payment(*, actor, payment: PaymentRequest, action: str, reason="", pr
         else:
             raise ValidationPlatformError("Unknown action.")
         payment.save()
-        _event(entity, actor, f"payment_{action}", f"{payment.reference} {action}" + (f": {reason}" if reason else ""), payment)
+        note = " (paid to themselves)" if payment.self_requested and action in ("initiate", "settle") else ""
+        _event(entity, actor, f"payment_{action}", f"{payment.reference} {action}{note}" + (f": {reason}" if reason else ""), payment)
     return payment
 
 
@@ -2218,7 +2241,7 @@ def _settle_payment_tx(actor, payment: PaymentRequest, date) -> Transaction:
     _complete_source(payment, date)
     if kind == T.Kind.EXPENSE:
         _check_budget_alert(tx)
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     _check_large_payment(tx)
     return tx
 
@@ -2229,7 +2252,7 @@ def _complete_source(payment, date):
     if payment.kind == PaymentRequest.Kind.REIMBURSEMENT:
         ExpenseClaim.objects.filter(payment=payment).update(status=C.REIMBURSED)
         claim = ExpenseClaim.objects.filter(payment=payment).select_related("claimant").first()
-        if claim:
+        if claim and not payment.self_requested:
             _notify([claim.claimant], payment.entity, f"Reimbursed: {money_text(claim.currency, payment.amount)}", claim.description, claim)
     elif payment.kind == PaymentRequest.Kind.LOAN_DISBURSEMENT:
         loan = Loan.objects.filter(id=payment.source_id).first()
@@ -2345,7 +2368,8 @@ def request_money(*, actor, entity, amount, description, needed_by=None, is_loan
             required_approvals=1, prepared_by=actor, requester=actor, needed_by=needed, is_loan=bool(is_loan), repay_by=repay,
         )
         _req_event(req, actor, "made", f"{actor.username} asked for {money_text(req.currency, amount)}" + (" as a loan" if req.is_loan else "") + f": {description}")
-    _notify(_request_people(req, actor), entity, f"Money request: {money_text(req.currency, amount)} for {req.payee}", description, req)
+    asked, what = _request_people(req, actor), f"{money_text(req.currency, amount)} for {req.payee}"
+    _notify(asked, entity, f"Money request: {what}", description, req)
     return req
 
 
@@ -2679,8 +2703,19 @@ def submit_claim(*, actor, entity, category_id, amount, spent_on, description, r
             marks.set_marks(actor=actor, carrier=claim, rows=marks_rows)
     _event(entity, actor, "claim_submitted", f"{actor.username} claimed {money_text(claim.currency, amount)}: {claim.description}"
            + (f" (possible duplicate of {dup.reference})" if dup else ""), claim)
-    _notify(approvers(entity, exclude=[actor]), entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
+    deciders = approvers(entity, exclude=[actor])
+    _notify(deciders, entity, f"Expense claim to review: {money_text(claim.currency, amount)}", claim.description, claim)
     return claim
+
+
+def _usual_account(entity, currency) -> FinancialAccount:
+    """The fund's usual account in this currency, else its first open one."""
+    closed = (FinancialAccount.Status.CLOSED, FinancialAccount.Status.FROZEN)
+    rows = [a for a in entity.accounts.filter(is_archived=False, currency=currency).exclude(status__in=closed).select_related("parent").order_by("created_at")
+            if not a.is_multi and not (a.parent_id and a.parent.status in closed)]
+    if not rows:
+        raise ValidationPlatformError(f"{entity.name} has no open {currency} account to pay it from. Add one first.")
+    return next((a for a in rows if entity.default_account_id in (a.id, a.parent_id)), rows[0])
 
 
 def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approved_amount=None, pay_from_account_id=None) -> ExpenseClaim:
@@ -2710,10 +2745,8 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                     raise ValidationPlatformError("A partial approval is less than the amount claimed.")
                 if not reason:
                     raise ValidationPlatformError("Say why only part is approved.")
-            fa = _account(entity, pay_from_account_id, "account to pay from")
-            if holds(actor, fa) or (fa.keeper_id and _same(actor, fa.keeper)):  # only its keeper can pay it, and whoever approves a claim never does
-                raise ValidationPlatformError(f"You {'record' if fa.held_by_id else 'keep'} that account, so you'd be paying a claim you approved. Choose an account "
-                                              "someone else keeps, or ask another approver.")
+            # Only where it's expected to come from. Any keeper releases it, from an account of their own.
+            fa = _account(entity, pay_from_account_id, "account to pay from") if pay_from_account_id else _usual_account(entity, claim.currency)
             if fa.currency != claim.currency:
                 raise ValidationPlatformError(f"Pay it from a {claim.currency} account.")
             today = timezone.localdate()
@@ -2739,7 +2772,9 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
                + (f": {reason}" if reason else ""), claim)
     _notify([claim.claimant], entity, f"Your claim {claim.reference} was {'rejected' if decision == 'reject' else 'approved'}",
             reason or (f"{money_text(claim.currency, claim.approved_amount)} will be paid." if claim.approved_amount else ""), claim)
-    _notify(approvers(entity, exclude=[actor, claim.claimant]), entity,
+    # A keeper hears that it's ready to release instead, not both.
+    told = keepers_of(entity) if claim.payment_id and claim.payment.status == P.APPROVED else []
+    _notify(approvers(entity, exclude=[actor, claim.claimant, *told]), entity,
             f"{actor.username} {'rejected' if decision == 'reject' else 'approved'} claim {claim.reference}", reason, claim)
     return claim
 
@@ -2765,7 +2800,8 @@ def change_claim(*, actor, claim: ExpenseClaim, action: str, reason="") -> Expen
     claim.save()
     _event(claim.entity, actor, f"claim_{action}", f"{claim.reference} {action}" + (f": {reason}" if reason else ""), claim)
     if action == "dispute":
-        _notify(approvers(claim.entity, exclude=[actor]), claim.entity, f"Claim {claim.reference} disputed", reason, claim)
+        deciders = approvers(claim.entity, exclude=[actor])
+        _notify(deciders, claim.entity, f"Claim {claim.reference} disputed", reason, claim)
     return claim
 
 
@@ -2796,7 +2832,8 @@ def create_loan(*, actor, entity, direction, counterparty, principal, term_month
     )
     _event(entity, actor, "loan_recorded", f"Loan {loan.reference} ({loan.get_direction_display().lower()}) {money_text(loan.currency, loan.principal)} with {loan.counterparty}", loan)
     if loan.status == Loan.Status.APPLICATION:
-        _notify(approvers(entity, exclude=[actor]), entity, f"Loan to approve: {money_text(loan.currency, loan.principal)} to {loan.counterparty}", loan.purpose, loan)
+        deciders, what = approvers(entity, exclude=[actor]), f"{money_text(loan.currency, loan.principal)} to {loan.counterparty}"
+        _notify(deciders, entity, f"Loan to approve: {what}", loan.purpose, loan)
     return loan
 
 
@@ -3084,7 +3121,7 @@ def _loan_tx(actor, loan, fa, date, kind, amount, lines):
                                     created_by=actor, source_type="loan", source_id=str(loan.id))
     tx.journal = ledger.post(entity=entity, date=date, description=tx.description, lines=lines, actor=actor, source_type="loan", source_id=loan.id)
     tx.save(update_fields=["journal"])
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     return tx
 
 

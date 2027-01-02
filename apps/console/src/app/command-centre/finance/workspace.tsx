@@ -36,6 +36,7 @@ import { marksLine } from "@/lib/moneyMarks";
 import { MarkPicker, markField, marksToSend, TxPlaces, usePlacesToMark } from "./marks";
 import { askChangeCharge, waitForCharges, chargeField, chargeToSend, ChargeLine, type TxCharge } from "./charges";
 import { chargeBody, chargeProblem, encodeCharge, NO_CHARGE } from "@/lib/charges";
+import { claimsNote, claimWaitingFor } from "@/lib/claims";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { hideAmount, maskFigures } from "@/lib/moneyPages";
 import { useClearInner } from "@/components/ui/ListDetail";
@@ -890,7 +891,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
 
 // --- payments ----------------------------------------------------------------------------------
 
-type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; from_account_id?: string | null; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[] };
+type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; from_account_id?: string | null; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[]; waits_for_keeper?: boolean; release_from?: { id: string; name: string }[]; to_you?: boolean; to_themselves?: boolean };
 
 function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [payments, reload] = useData<Payment[]>(`${base}/payments/`, []);
@@ -909,6 +910,14 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
         { name: "provider_reference", label: "Bank or mobile-money reference", type: "text", help: "Optional." },
       ], (v) => send(`${base}/payments/${p.id}/`, "POST", { action, provider_reference: text(v, "provider_reference") }), done,
       { intro: "Sent isn't paid. The books change only once it's confirmed as settled.", after: reload });
+    } else if (action === "settle" && p.waits_for_keeper) {
+      const mine = p.release_from || [];
+      writeDialog(act, "Release it", "Release", [
+        { name: "account", label: "From which of your accounts", type: "select", required: true, defaultValue: mine.length === 1 ? mine[0].id : "", placeholder: "Choose", options: mine.map((a) => ({ value: a.id, label: a.name })) },
+        { name: "date", label: "Date", type: "date", required: true, defaultValue: today() },
+        chargeField({ account: (v) => text(v, "account"), amount: () => p.amount, currency: p.currency }),
+      ], (v) => send(`${base}/payments/${p.id}/`, "POST", { action, account_id: text(v, "account"), date: text(v, "date"), ...chargeToSend(v, text(v, "account")) }), done,
+      { intro: `${fmt(p.amount, p.currency)} to ${p.payee}. The money leaves that account now.`, after: reload });
     } else if (action === "settle" && p.from_account_id) {
       // The payment's own account: the charge may be added as it is confirmed. Without its id it stays one tap, with no charge.
       const from = { id: p.from_account_id };
@@ -945,7 +954,7 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
         {d.access.manage && d.accounts.length ? <Button type="button" variant="secondary" size="small" onClick={prepare}>Prepare a payment</Button> : null}
       </Head>
       <p className="muted small">
-        Whoever prepares a payment can&apos;t approve it. The keeper of the account that pays sends it. One approval is enough, and the other approvers are told.
+        Whoever prepares a payment can&apos;t approve it. The keeper of the account that pays sends it, and any keeper can release an approved claim. One approval is enough, and the other approvers are told.
         &quot;Sent&quot; isn&apos;t &quot;paid&quot;: the books change only when it&apos;s confirmed as settled.
       </p>
       <table style={table}>
@@ -956,17 +965,17 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
               <tr key={p.id} style={{ borderTop: "1px solid var(--line)" }}>
                 <td>
                   <strong>{fmt(p.amount, p.currency)}</strong> to {p.payee} · {p.description}
-                  <div className="muted">{p.reference} · {label(p.kind)} · from {p.from_account} · prepared by {p.prepared_by}{p.executed_by ? ` · sent by ${p.executed_by}` : ""} · approvals {approved}/{p.required_approvals}{p.approvals.length ? ` (${p.approvals.map((x) => `${x.approver} ${x.decision}`).join(", ")})` : ""}{p.status_reason ? ` · ${p.status_reason}` : ""}</div>
+                  <div className="muted">{p.reference} · {label(p.kind)}{p.waits_for_keeper ? "" : ` · from ${p.from_account}`}{p.to_themselves ? " · paid to themselves" : ""} · prepared by {p.prepared_by}{p.executed_by ? ` · sent by ${p.executed_by}` : ""} · approvals {approved}/{p.required_approvals}{p.approvals.length ? ` (${p.approvals.map((x) => `${x.approver} ${x.decision}`).join(", ")})` : ""}{p.status_reason ? ` · ${p.status_reason}` : ""}</div>
                 </td>
-                <td><Status tone={statusTone(p.status)}>{label(p.status)}</Status></td>
+                <td>{p.waits_for_keeper ? <Status tone="warning">Waiting for a keeper to release</Status> : <Status tone={statusTone(p.status)}>{label(p.status)}</Status>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
                   {(() => {
                     // The server says what this person may do (the same checks it enforces), so a button is never offered in vain.
                     const may = (a: string) => (p.actions || []).includes(a);
                     const actions: MenuAction[] = [
                       { label: "Approve", hidden: !may("approve"), onSelect: () => payAction(p, "approve") },
-                      { label: "Mark sent", hidden: !may("initiate"), onSelect: () => payAction(p, "initiate") },
-                      { label: "Confirm paid", hidden: !may("settle"), onSelect: () => payAction(p, "settle") },
+                      { label: "Mark sent", hidden: !may("initiate") || p.waits_for_keeper, onSelect: () => payAction(p, "initiate") },
+                      { label: p.waits_for_keeper ? "Release it" : "Confirm paid", hidden: !may("settle"), onSelect: () => payAction(p, "settle") },
                       { label: "Mark failed", destructive: true, hidden: !may("fail"), onSelect: () => payAction(p, "fail") },
                       { label: "Reject", destructive: true, hidden: !may("reject"), onSelect: () => payAction(p, "reject") },
                       { label: "Cancel", destructive: true, hidden: !may("cancel"), onSelect: () => payAction(p, "cancel") },
@@ -991,47 +1000,42 @@ type ClaimRow = { id: string; reference: string; claimant: string; claimant_name
 
 function Claims({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [claims, reload] = useData<ClaimRow[]>(`${base}/claims/`, []);
-  const [payFrom, setPayFrom] = useState(d.accounts[0]?.id ?? "");
   const [personFilter, matches] = usePersonFilter();
   const claimPages = useLocalPages(claims.filter((c) => matches(c.claimant)));
 
   function review(c: ClaimRow, action: string) {
     const done = doneWords(c.reference, action);
     if (action === "approve") {
-      void act(() => send(`/claims/${c.id}/`, "POST", { action, pay_from_account_id: payFrom }), done).then(reload);
+      void act(() => send(`/claims/${c.id}/`, "POST", { action }), done).then(reload);
     } else if (action === "partial") {
       writeDialog(act, "Approve part of the claim", "Approve part", [
         { name: "approved_amount", label: `How much of ${formatMoney(c.amount, c.currency)} is approved?`, type: "money", currency: c.currency, required: true, min: 0, step: 0.01 },
         { name: "reason", label: "Why only part?", type: "textarea", required: true },
-      ], (v) => send(`/claims/${c.id}/`, "POST", { action, pay_from_account_id: payFrom, approved_amount: text(v, "approved_amount"), reason: text(v, "reason") }), done, { after: reload });
+      ], (v) => send(`/claims/${c.id}/`, "POST", { action, approved_amount: text(v, "approved_amount"), reason: text(v, "reason") }), done, { after: reload });
     } else {
       writeDialog(act, "Reject the claim", "Reject", [
         { name: "reason", label: "Why is it rejected?", type: "textarea", required: true },
-      ], (v) => send(`/claims/${c.id}/`, "POST", { action, pay_from_account_id: payFrom, reason: text(v, "reason") }), done, { destructive: true, after: reload });
+      ], (v) => send(`/claims/${c.id}/`, "POST", { action, reason: text(v, "reason") }), done, { destructive: true, after: reload });
     }
   }
 
   return (
     <div>
       {personFilter}
-      <p className="muted">You can&apos;t review your own claims. Approving books what&apos;s owed and prepares the payment; the keeper of the account that pays sends it.</p>
-      {d.access.approve ? (
-        <label className="filters">Pay approved claims from{" "}
-          <SearchSelect aria-label="Pay approved claims from" value={payFrom} onChange={(e) => setPayFrom(e.target.value)}>
-            {d.accounts.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-          </SearchSelect>
-        </label>
-      ) : null}
+      <p className="muted">{claimsNote(d.access.approve, d.approvers ?? [])}</p>
       <table style={table}>
         <tbody>
           {claimPages.results.map((c) => (
             <tr key={c.id} style={{ borderTop: "1px solid var(--line)" }}>
               <td>
                 <strong>{fmt(c.amount, c.currency)}</strong> · {c.claimant_name || c.claimant} · {c.description}
-                <div className="muted">{c.reference} · {c.category} · spent {c.spent_on}{c.approved_amount ? ` · approved ${fmt(c.approved_amount)}` : ""}{c.payment_status ? ` · payment ${label(c.payment_status)}` : ""}{c.decision_reason ? ` · ${c.decision_reason}` : ""}</div>
+                <div className="muted">{c.reference} · {c.category} · spent {c.spent_on}{c.approved_amount ? ` · approved ${fmt(c.approved_amount)}` : ""}{c.payment_status === "approved" ? " · waiting for a keeper to release" : c.payment_status ? ` · payment ${label(c.payment_status)}` : ""}{c.decision_reason ? ` · ${c.decision_reason}` : ""}</div>
                 {c.possible_duplicate_of ? <div><Status tone="danger">Possible duplicate of {c.possible_duplicate_of}</Status></div> : null}
               </td>
-              <td><Status tone={statusTone(c.status)}>{label(c.status)}</Status></td>
+              <td>
+                <Status tone={statusTone(c.status)}>{label(c.status)}</Status>
+                {claimWaitingFor(c, d.approvers ?? []) ? <div className="muted small">{claimWaitingFor(c, d.approvers ?? [])}</div> : null}
+              </td>
               <td style={{ whiteSpace: "nowrap" }}>
                 {d.access.approve && (c.status === "submitted" || c.status === "disputed") ? (
                   <ActionMenu label={`Review ${c.reference}`} align="end" actions={[

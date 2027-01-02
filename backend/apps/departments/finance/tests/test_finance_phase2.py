@@ -269,6 +269,7 @@ def test_corrections_reverse_never_edit(personal, people):
 def test_closed_months_are_locked_and_history_stays_reproducible(fund, people):
     entity, bank = fund
     ama, esi, yaw = people["ama"], people["esi"], people["yaw"]
+    entity.accounts.update(keeper=ama)
     last_month = (TODAY.replace(day=1) - datetime.timedelta(days=1)).replace(day=10)
     tx = fin.record_transaction(actor=ama, entity=entity, kind="expense", amount="300", date=last_month, description="Hall hire",
                                 account_id=bank.id, category_id=_cat(entity, "Family events").id)
@@ -333,6 +334,7 @@ def test_reconciliation_marks_only_when_the_statement_agrees(personal, people):
 def test_budget_against_actual_and_independent_approval(fund, people):
     entity, bank = fund
     ama, esi = people["ama"], people["esi"]
+    entity.accounts.update(keeper=ama)
     events = _cat(entity, "Family events")
     budget = fin.create_budget(actor=ama, entity=entity, name="2026 events", starts_on=TODAY.replace(month=1, day=1),
                                ends_on=TODAY.replace(month=12, day=31), lines=[{"category_id": events.id, "amount": "1000"}])
@@ -429,6 +431,7 @@ def test_no_reminder_while_a_payment_report_waits_for_the_keeper(fund, people):
 def test_maker_checker_cannot_be_bypassed(fund, people):
     entity, bank = fund
     ama, esi, yaw, kofi = people["ama"], people["esi"], people["yaw"], people["kofi"]
+    entity.accounts.update(keeper=kofi)
     fin.grant_access(account=ama, entity=entity, grantee=kofi, level=G.MANAGE)
     fin.grant_access(account=ama, entity=entity, grantee=esi, level=G.MANAGE)
     fin.grant_access(account=esi, entity=entity, grantee=ama, level=G.APPROVE)  # ama now both manages and approves
@@ -501,7 +504,10 @@ def test_expense_claim_full_cycle_with_independent_roles(family_group, fund, peo
     owed = ledger.system_account(entity, "reimbursements_payable")
     assert ledger.balances(entity)[owed.id] == Decimal("150.00")
     with pytest.raises(PermissionDeniedError):
-        fin.change_payment(actor=esi, payment=claim.payment, action="settle")  # the reviewer prepared the payment
+        fin.change_payment(actor=esi, payment=claim.payment, action="settle")  # an approver who keeps nothing
+    with pytest.raises(PermissionDeniedError, match="Choose a keeper first"):
+        fin.change_payment(actor=ama, payment=claim.payment, action="settle")
+    entity.accounts.filter(pk=bank.pk).update(keeper=ama)
     fin.change_payment(actor=ama, payment=claim.payment, action="settle")
     claim.refresh_from_db()
     assert claim.status == "reimbursed" and ledger.balances(entity)[owed.id] == 0
@@ -541,7 +547,10 @@ def test_family_loan_lifecycle(family_group, fund, people):
     fin.change_loan(actor=ama, loan=loan, action="disburse", account_id=bank.id)
     payout = PaymentRequest.objects.get(kind="loan_disbursement", source_id=str(loan.id))
     assert payout.status == "approved"
-    fin.change_payment(actor=yaw, payment=payout, action="settle", date=TODAY - datetime.timedelta(days=30))
+    with pytest.raises(PermissionDeniedError, match="Nobody keeps"):  # an approver, even one who manages the fund
+        fin.change_payment(actor=yaw, payment=payout, action="settle", date=TODAY - datetime.timedelta(days=30))
+    entity.accounts.filter(pk=bank.pk).update(keeper=ama)
+    fin.change_payment(actor=ama, payment=payout, action="settle", date=TODAY - datetime.timedelta(days=30))
     loan.refresh_from_db()
     assert loan.status == "active" and loan.principal_outstanding == Decimal("1200.00")
     sched = fin.schedule(loan)
@@ -590,6 +599,7 @@ def test_borrowing_is_a_liability(personal, people):
 @pytest.mark.django_db
 def test_api_flow(family_group, fund, people):
     entity, bank = fund
+    entity.accounts.update(keeper=people["ama"])
     ama = _client("ama", family_group)
     kofi = _client("kofi", family_group)
     base = f"/api/v1/finance/entities/{entity.id}/"

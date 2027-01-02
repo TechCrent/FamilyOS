@@ -77,6 +77,7 @@ def test_a_declined_ive_paid_tells_the_member_why(family_group, fund, people):
 def test_a_move_between_accounts_leaves_the_total_alone_and_needs_a_manager(family_group, fund, people):
     entity, bank = fund
     ama = people["ama"]
+    entity.accounts.update(keeper=ama)
     cash = fin.add_account(actor=ama, entity=entity, name="Cash box", account_type="cash", currency="GHS")
     before = fin.entity_balances(entity) if hasattr(fin, "entity_balances") else None
     ac = _client("ama", family_group)

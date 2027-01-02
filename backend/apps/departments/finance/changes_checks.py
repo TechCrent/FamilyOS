@@ -206,7 +206,9 @@ def _account_blockers(target_type, obj) -> list[str]:
         out.append("Money is still waiting to arrive or be confirmed there.")
     if AccountHandover.objects.filter(account__in=[*ids, *([obj.id] if target_type == "account" else [])], status=AccountHandover.Status.WAITING).exists():
         out.append("It is still being handed over to a new keeper.")
-    if PaymentRequest.objects.filter(from_account_id__in=ids, status__in=OPEN_PAYMENTS).exists():
+    # An approved claim isn't tied to an account until a keeper releases it.
+    if PaymentRequest.objects.filter(from_account_id__in=ids, status__in=OPEN_PAYMENTS).exclude(
+            kind=PaymentRequest.Kind.REIMBURSEMENT, status__in=(PaymentRequest.Status.PENDING_APPROVAL, PaymentRequest.Status.APPROVED)).exists():
         out.append("A payment from it hasn't been finished.")
     if RegularPayment.objects.filter(account_id__in=ids, is_active=True).exists():
         out.append("A regular payment still comes out of it. Stop it first.")

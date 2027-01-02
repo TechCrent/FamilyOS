@@ -44,7 +44,7 @@ def w(family_group):
 
 def _book(p, family_group, house, name="House book"):
     book = am.set_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, create=True, name=name)
-    bank = fin.add_account(actor=p["admin"], entity=book, name="Bank", currency="GHS", opening_balance="1000")
+    bank = fin.add_account(actor=p["admin"], entity=book, name="Bank", currency="GHS", opening_balance="1000", keeper=p["admin"])
     return book, bank
 
 
@@ -367,7 +367,7 @@ def test_a_book_holding_a_deposit_cannot_be_left_and_old_books_never_count(famil
         am.remove_book(actor=p["admin"], family=family_group, kind="property", area_id=house.id, reason="Not needed")
     back = rec.return_deposit(actor=p["admin"], prop=house, tenancy_id=t.id, account_id=bank.id, returned="1000")
     new = move()
-    bank2 = fin.add_account(actor=p["admin"], entity=new, name="Bank", currency="GHS", opening_balance="0")
+    bank2 = fin.add_account(actor=p["admin"], entity=new, name="Bank", currency="GHS", opening_balance="0", keeper=p["admin"])
     _, dep2 = _rent(p, house, kind="deposit", amount="1000")
     second = rec.record_payment(actor=p["admin"], prop=house, payment_id=dep2.id, account_id=bank2.id)
     assert [h["held"] for h in rec.items_for(house, new)["deposits_held"]] == ["1000.00"]  # what went back from the old book isn't taken off
@@ -438,7 +438,7 @@ def _shop_with_house(p, family_group, house):
     book = fin.create_financial_entity(account=p["admin"], family_group=family_group, name="Shop secret book", entity_type="business")
     fin.grant_access(account=p["admin"], entity=book, grantee=p["kofi"], level=G.MANAGE)
     am.set_book(actor=p["kofi"], family=family_group, kind="business", area_id=shop.id, entity_id=book.id)  # kofi runs the shop
-    bank = fin.add_account(actor=p["admin"], entity=book, name="Shop bank", currency="GHS", opening_balance="1000")
+    bank = fin.add_account(actor=p["admin"], entity=book, name="Shop bank", currency="GHS", opening_balance="1000", keeper=p["admin"])
     type(house).objects.filter(pk=house.pk).update(ownership="business", business_id=shop.id)
     house.refresh_from_db()
     return shop, book, bank
@@ -563,7 +563,7 @@ def test_the_endpoints_carry_the_same_rules(family_group, w, urls):
     created = admin.post(f"/api/v1/finance/area-money/property/{house.id}/book/", {"action": "create", "name": "Book"}, format="json")
     assert created.status_code == 200 and created.json()["book"]["name"] == "Book"
     book = FinancialEntity.objects.get(name="Book")
-    bank = fin.add_account(actor=p["admin"], entity=book, name="Bank", currency="GHS", opening_balance="100")
+    bank = fin.add_account(actor=p["admin"], entity=book, name="Bank", currency="GHS", opening_balance="100", keeper=p["admin"])
     assert esi.post(f"/api/v1/finance/area-money/property/{house.id}/book/", {"action": "remove", "reason": "x"}, format="json").status_code == 403
     _, pay = _rent(p, house)
     sec = admin.get(f"/api/v1/finance/area-money/property/{house.id}/").json()

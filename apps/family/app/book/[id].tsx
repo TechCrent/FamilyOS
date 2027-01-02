@@ -15,7 +15,7 @@ import { useTheme } from "@/design/theme";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, labelFor, statusTone, toDateParam } from "@/lib/format";
 import { movable, places, waitsFor } from "@/lib/accounts";
-import { accessWords, isAmount, money, paymentActions, paymentNeedsYou, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
+import { accessWords, isAmount, money, paymentActions, paymentNeedsYou, paymentStage, type Book, type ClaimRow, type Mine, type Payment, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { AskForMoney, RequestList, type MoneyRequest } from "@/design/MoneyRequests";
@@ -114,6 +114,7 @@ export default function BookScreen() {
   }, [load]);
   useRefocus(() => void load());
 
+
   // Record money in or out.
   const [recording, setRecording] = useState(false);
   const [kind, setKind] = useState<"expense" | "income" | "transfer">("expense");
@@ -187,12 +188,8 @@ export default function BookScreen() {
   const waitingPayments = payments.filter((p) => paymentNeedsYou(p, b.access));
   const otherPayments = payments.filter((p) => !paymentNeedsYou(p, b.access) && ["pending_approval", "approved", "initiated"].includes(p.status));
   // Nobody decides their own claim (the server refuses too), so yours are left out here.
-  const claimsToDecide = b.access.approve ? claims.filter((c) => c.status === "submitted" && c.claimant !== session?.username) : [];
-  // A claim is paid from an account someone else keeps: whoever approves it never pays it too.
-  const canPay = spots.filter((a) => !a.is_mine);
+  const claimsToDecide = b.access.approve ? claims.filter((c) => ["submitted", "disputed"].includes(c.status) && c.claimant !== session?.username) : [];
   const defaultSpot = spots.find((a) => a.id === b.default_account_id || a.parent_id === b.default_account_id);
-  const payFrom = (canPay.find((a) => a.id === defaultSpot?.id) || canPay[0])?.id || "";
-  const payFromName = spots.find((a) => a.id === payFrom)?.name;
 
   function startRecord(as: "expense" | "income" | "transfer" = "expense") {
     setKind(as);
@@ -503,7 +500,7 @@ export default function BookScreen() {
                         icon={ArrowUpRight}
                         title={`${money(p.amount, p.currency)} to ${p.payee}`}
                         meta={`${p.description} · prepared by ${nameOf(p.prepared_by)} · ${p.approvals.filter((x) => x.decision === "approved").length} of ${p.required_approvals} approvals`}
-                        status={{ label: paymentActions(p, b.access).approve ? "Needs your decision" : p.status === "initiated" ? "Sent, confirm it arrived" : "Ready to send", tone: "warning" }}
+                        status={{ label: paymentActions(p, b.access).approve ? "Needs your decision" : paymentStage(p), tone: "warning" }}
                         onPress={() => setPaymentMenu(p)}
                       />
                     ))}
@@ -525,7 +522,7 @@ export default function BookScreen() {
                         icon={Receipt}
                         title={`${money(c.amount, c.currency)}: ${c.description}`}
                         meta={`${nameOf(c.claimant)} · ${c.category} · spent ${formatDate(c.spent_on)}`}
-                        status={{ label: "Submitted", tone: "warning" }}
+                        status={{ label: labelFor(c.status), tone: "warning" }}
                         onPress={() => setClaimMenu(c)}
                       />
                     ))}
@@ -549,7 +546,7 @@ export default function BookScreen() {
                 {(rows) => (
                   <Rows>
                     {rows.map((p) => (
-                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={`${p.description} · ${p.reference}`} status={{ label: labelFor(p.status), tone: statusTone(p.status) }}
+                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={`${p.description} · ${p.reference}`} status={p.waits_for_keeper ? { label: paymentStage(p), tone: "warning" } : { label: labelFor(p.status), tone: statusTone(p.status) }}
                         onPress={paymentActions(p, b.access).cancel ? () => setPaymentMenu(p) : undefined} />
                     ))}
                   </Rows>
@@ -712,8 +709,9 @@ export default function BookScreen() {
               setConfirmStep({ title: `Approve ${money(pm.amount, pm.currency)} to ${pm.payee}?`, label: "Approve", hint: "The account's keeper sends it after approval.",
                 run: () => go("approve", "Payment approved") });
             } }] : []),
-            ...(can.send ? [{ label: "Mark as sent", hint: "Sent isn't paid yet.", onPress: () => go("initiate", "Marked as sent") }] : []),
-            ...(can.paid ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => setSettling(pm) }] : []),
+            ...(can.paid && pm.waits_for_keeper ? [{ label: "Release it", hint: pm.to_you ? "This one is yours. It's recorded as paid to yourself." : "The money leaves your account now.", onPress: () => setSettling(pm) }] : []),
+            ...(can.send && !pm.waits_for_keeper ? [{ label: "Mark as sent", hint: "Sent isn't paid yet.", onPress: () => go("initiate", "Marked as sent") }] : []),
+            ...(can.paid && !pm.waits_for_keeper ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => setSettling(pm) }] : []),
             ...(can.failed ? [{ label: "It failed", destructive: true, onPress: () => setRejecting({ pay: pm, action: "fail" }) }] : []),
             ...(can.reject ? [{ label: "Reject", destructive: true, onPress: () => setRejecting({ pay: pm, action: "reject" }) }] : []),
             ...(can.cancel ? [{ label: "Cancel this payment", destructive: true, onPress: () => setRejecting({ pay: pm, action: "cancel" }) }] : []),
@@ -740,10 +738,10 @@ export default function BookScreen() {
         title={claimMenu ? `${money(claimMenu.amount, claimMenu.currency)}: ${claimMenu.description}` : ""}
         onClose={() => setClaimMenu(null)}
         actions={claimMenu ? [
-          { label: "Approve the claim", hint: payFromName ? `Paid from ${payFromName}` : undefined, onPress: () => {
+          { label: "Approve the claim", hint: "A keeper then releases the money.", onPress: () => {
             const cm = claimMenu;
-            setConfirmStep({ title: `Approve ${money(cm.amount, cm.currency)} for ${nameOf(cm.claimant)}?`, label: "Approve", hint: payFromName ? `Paid from ${payFromName}` : undefined,
-              run: () => void act(`/finance/claims/${cm.id}/`, { action: "approve", pay_from_account_id: payFrom }, "Claim approved") });
+            setConfirmStep({ title: `Approve ${money(cm.amount, cm.currency)} for ${nameOf(cm.claimant)}?`, label: "Approve", hint: "A keeper then releases the money.",
+              run: () => void act(`/finance/claims/${cm.id}/`, { action: "approve" }, "Claim approved") });
           } },
           { label: "Reject", destructive: true, onPress: () => setRejectingClaim(claimMenu) },
         ] : []}
@@ -757,7 +755,7 @@ export default function BookScreen() {
         onClose={() => setRejectingClaim(null)}
         onSubmit={async (reason) => {
           if (!rejectingClaim) return;
-          await call(`/finance/claims/${rejectingClaim.id}/`, { method: "POST", body: JSON.stringify({ action: "reject", pay_from_account_id: payFrom, reason }) });
+          await call(`/finance/claims/${rejectingClaim.id}/`, { method: "POST", body: JSON.stringify({ action: "reject", reason }) });
           toast("Claim rejected");
           await load();
         }}
@@ -766,7 +764,7 @@ export default function BookScreen() {
         onSettle={async (fee) => {
           if (!settling) return;
           await call(`${base}/payments/${settling.id}/`, { method: "POST", body: JSON.stringify({ action: "settle", ...fee }) });
-          toast("Payment recorded");
+          toast(settling.waits_for_keeper ? "Released" : "Payment recorded");
           await load();
         }} />
       <ActionSheet open={Boolean(confirmStep)} title={confirmStep?.title || ""} onClose={() => setConfirmStep(null)}

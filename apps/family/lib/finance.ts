@@ -118,7 +118,18 @@ export type Payment = {
   prepared_by_me: boolean;
   /** What this person may do with it now, from the server: approve, reject, initiate, settle, fail, cancel. Older servers don't send it. */
   actions?: string[];
+  /** An approved claim: any keeper of the fund releases it, from one of these accounts of theirs (empty for anyone else). */
+  waits_for_keeper?: boolean;
+  release_from?: { id: string; name: string }[];
+  /** The keeper releasing it is the person it goes to. */
+  to_you?: boolean;
 };
+
+/** Words for a payment that's still open. */
+export function paymentStage(p: Pick<Payment, "status" | "waits_for_keeper"> & { release_from?: unknown[] }) {
+  if (p.waits_for_keeper) return p.release_from?.length ? "Ready to release" : "Waiting for a keeper";
+  return p.status === "initiated" ? "Sent, confirm it arrived" : "Ready to send";
+}
 
 export type ClaimRow = {
   id: string;
@@ -156,7 +167,7 @@ export type Mine = {
   /** Money others sent for this person to record, and what this person sent. Older servers send neither. */
   submissions_to_confirm?: import("./submissions").Submission[];
   submissions_sent?: import("./submissions").Submission[];
-  payments_to_send?: { id: string; entity_id: string; fund: string; reference: string; status: string; amount: string; currency: string; payee: string; description: string; from_account: string; actions: string[] }[];
+  payments_to_send?: { id: string; entity_id: string; fund: string; reference: string; status: string; amount: string; currency: string; payee: string; description: string; from_account: string; actions: string[]; waits_for_keeper?: boolean; release_from?: { id: string; name: string }[]; to_you?: boolean }[];
 };
 
 /** "GHS 1,250.00". Amounts arrive as decimal strings. */

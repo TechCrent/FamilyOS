@@ -40,7 +40,7 @@ def test_records_are_reversed_newest_first(fund):
 @pytest.mark.django_db
 def test_foreign_currency_capital_leaves_at_the_rate_it_came_in(fund, family_group):
     p, e, bank, _ = fund
-    usd = fin.add_account(actor=p["admin"], entity=e, name="Dollar account", currency="USD")
+    usd = fin.add_account(actor=p["admin"], entity=e, name="Dollar account", currency="USD", keeper=p["kofi"])
     ExchangeRate.objects.create(family_group=family_group, from_currency="USD", to_currency="GHS", rate=Decimal("10"), as_of=TODAY - D(days=30))
     fin.set_opening_balance(actor=p["admin"], fin_account=usd, amount="500", date=TODAY - D(days=30))
     inv = _tbill(p, e, usd, invested_on=str(TODAY - D(days=20)), amount="100")

@@ -418,6 +418,38 @@ def set_held(*, actor, fa, person, recorders, reason: str) -> FinancialAccount:
     return fa
 
 
+def payable_from(account, entity, currency: str) -> list:
+    """The open accounts (or places) this person keeps, or records for a relative, that a payment in this currency can come from."""
+    from apps.platform.common.request_cache import remembered
+
+    return list(remembered(("payable_from", account.pk, entity.pk, currency), lambda: _payable_from(account, entity, currency)))
+
+
+def _payable_from(account, entity, currency: str) -> list:
+    shut = (*GONE, FA.Status.FROZEN)
+    rows = entity.accounts.filter(is_archived=False, currency=currency).exclude(status__in=shut).select_related("entity", "keeper", "held_by", "parent")
+    return [a for a in rows.order_by("created_at") if not a.is_multi and holds(account, a) and not (a.parent_id and a.parent.status in shut)]
+
+
+def check_out(actor, fa: FinancialAccount) -> None:
+    """A family fund's money goes out only through a keeper: while nobody keeps the account, not an approver, a
+    manager or the console either."""
+    if actor is not None and not fa.entity.is_personal and not fa.is_kept:
+        raise PermissionDeniedError(f"Nobody keeps {fa.name} yet, so no money can leave it. Choose its keeper first.")
+
+
+def left(tx: Transaction) -> bool:
+    """Posted, and money went out of its account."""
+    return tx.journal_id is not None and tx.journal.lines.filter(ledger_account_id=tx.account.ledger_account_id, credit__gt=0).exists()
+
+
+def posted(tx: Transaction, actor=None) -> None:
+    """Every record that counts passes here once its journal is posted: who may release it, and who hears that it left."""
+    if left(tx):
+        check_out(actor, tx.account)
+    tell_of_money_out(tx, actor)
+
+
 def tell_of_money_out(tx: Transaction, actor=None) -> None:
     """Money left an account someone holds for the family: its other recorders and the approvers hear of it."""
     from .services import _notify, approvers
@@ -427,7 +459,7 @@ def tell_of_money_out(tx: Transaction, actor=None) -> None:
         return
     if tx.to_account_id and (tx.to_account.parent_id or tx.to_account_id) == (fa.parent_id or fa.id):
         return  # between its own places
-    if not tx.journal.lines.filter(ledger_account_id=fa.ledger_account_id, credit__gt=0).exists():
+    if not left(tx):
         return
     actor = actor or tx.created_by
     # Whoever decides on requests and payments has been told of those already.

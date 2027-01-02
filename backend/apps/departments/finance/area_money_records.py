@@ -234,7 +234,7 @@ def _make(actor, book, fa, *, kind, amount, date, description, category, source_
         tx.journal = ledger.post(entity=book, date=date, description=description, lines=lines, actor=actor, source_type="transaction",
                                  source_id=tx.id)
         tx.save(update_fields=["journal", "updated_at"])
-        keepers.tell_of_money_out(tx, actor)
+        keepers.posted(tx, actor)
         fin._check_large_payment(tx)
     fin._event(book, actor, "transaction_recorded", f"{tx.get_kind_display()} {money_text(tx.currency, tx.amount)}: {tx.description}", tx)
     if waiting:

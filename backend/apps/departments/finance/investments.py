@@ -41,7 +41,7 @@ from .models import (
     InvestmentInvestor,
     Transaction,
 )
-from .keepers import keepers_of, may_move, require_move, tell_of_money_out
+from .keepers import keepers_of, may_move, posted, require_move
 from .services import (
     child_sees_amounts,
     owner_side,
@@ -621,7 +621,7 @@ def _cash_tx(actor, inv, *, kind, fa, amount, date, description, lines, approved
                              source_type="investment", source_id=inv.id, approved_by=approved_by)
     tx.save(update_fields=["journal"])
     marks.carry(inv, tx, amount=amount)  # what the investment was marked for follows its payments (they never count as income or cost)
-    tell_of_money_out(tx, actor)
+    posted(tx, actor)
     return tx
 
 
