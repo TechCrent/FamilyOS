@@ -212,3 +212,54 @@ def test_disposed_documents_drop_off_and_bad_ids_are_refused(family_group, ppl):
     assert [m["record_id"] for m in missing] == [str(prop.id)]
     bad = admin.post(_url(prop) + "attach/", {"document_id": "not-an-id", "kind": "other"}, format="json")
     assert bad.status_code == 403
+
+
+def _photo(name="front.png", side=3000):
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (side, side // 2), (uuid.uuid4().int % 255, 90, 40)).save(buf, format="PNG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type="image/png")
+
+
+@pytest.mark.django_db
+def test_a_photo_is_made_smaller_but_a_paper_is_kept_as_it_was(family_group, ppl):
+    from PIL import Image
+
+    prop = _family_house(ppl, family_group)
+    admin = _client("admin", family_group)
+    r = admin.post(_url(prop), {"file": _photo(), "title": "Front", "kind": "photo"}, format="multipart")
+    assert r.status_code == 201, r.content
+    asset = Document.objects.get(id=r.json()["document"]["id"]).file
+    assert max(Image.open(asset.file).size) == 2048 and asset.original_filename == "front.jpg"
+    r = admin.post(_url(prop), {"file": _photo("deed.png"), "title": "Deed", "kind": "title_deed"}, format="multipart")
+    assert max(Image.open(Document.objects.get(id=r.json()["document"]["id"]).file.file).size) == 3000
+
+
+@pytest.mark.django_db
+def test_only_so_many_photos_go_on_one_property(family_group, ppl, monkeypatch):
+    monkeypatch.setattr(links.attachable("Property"), "photo_limit", 1)
+    prop = _family_house(ppl, family_group)
+    admin = _client("admin", family_group)
+    send = lambda kind, file: admin.post(_url(prop), {"file": file, "title": "One", "kind": kind}, format="multipart").status_code  # noqa: E731
+    assert send("photo", _photo(side=50)) == 201
+    assert send("photo", _photo(side=60)) == 400
+    assert send("receipt", _pdf()) == 201
+
+
+@pytest.mark.django_db
+def test_a_file_that_is_not_really_a_photo_is_refused(family_group, ppl):
+    prop = _family_house(ppl, family_group)
+    bad = SimpleUploadedFile("front.png", b"not a picture", content_type="image/png")
+    assert _client("admin", family_group).post(_url(prop), {"file": bad, "title": "x", "kind": "photo"}, format="multipart").status_code == 400
+
+
+@pytest.mark.django_db
+def test_a_picture_that_cannot_be_made_smaller_is_refused_as_a_photo(family_group, ppl):
+    """It would be kept with the place it was taken."""
+    prop = _family_house(ppl, family_group)
+    heic = SimpleUploadedFile("front.heic", b"\x00\x00\x00\x18ftypheic" + b"0" * 64, content_type="image/heic")
+    r = _client("admin", family_group).post(_url(prop), {"file": heic, "title": "x", "kind": "photo"}, format="multipart")
+    assert r.status_code == 400 and "JPEG, PNG or WebP" in str(r.json())

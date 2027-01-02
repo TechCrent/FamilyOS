@@ -5,7 +5,7 @@ import { errorText } from "@/lib/api";
 import { useTheme } from "./theme";
 import { FONT } from "./fonts";
 import { MoneyField } from "./MoneyField";
-import { Body, ErrorNote, Meta, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
+import { Body, Chips, Dropdown, ErrorNote, Meta, PrimaryButton, SecondaryButton, Sheet, TextField } from "./ui";
 import { DateField } from "./DateField";
 import { ISO_DATE } from "@/lib/dates";
 
@@ -127,6 +127,10 @@ export type FormField = {
   money?: boolean;
   /** A date: DD/MM/YYYY or a calendar; the value is YYYY-MM-DD (phase 5). */
   date?: boolean;
+  /** One of a few choices, tapped. */
+  options?: { id: string; label: string }[];
+  /** The choices are many: a list that opens, not chips. */
+  dropdown?: boolean;
   /** A password: hidden as it's typed, never trimmed or auto-corrected. */
   secure?: boolean;
   /** No capitals or corrections added while typing, such as a username. */
@@ -191,7 +195,16 @@ export function FormSheet({
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       {intro ? <Body tone="secondary" style={{ marginBottom: 12 }}>{intro}</Body> : null}
-      {fields.map((f, i) => f.date ? (
+      {fields.map((f, i) => f.options ? (
+        <View key={f.name} style={{ marginBottom: 14 }}>
+          <Meta style={{ marginBottom: 6 }}>{f.label}</Meta>
+          {f.dropdown
+            ? <Dropdown label={f.label} value={values[f.name] ?? ""} options={f.options} onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))} />
+            : <Chips label={f.label} value={values[f.name] ?? ""} options={f.options} onChange={(v) => setValues((cur) => ({ ...cur, [f.name]: v }))} />}
+          {f.hint ? <Meta style={{ marginTop: 6 }}>{f.hint}</Meta> : null}
+          {error?.at === f.name ? <View style={{ marginTop: 6 }}><ErrorNote message={error.text} /></View> : null}
+        </View>
+      ) : f.date ? (
         <DateField
           key={f.name}
           label={f.label}

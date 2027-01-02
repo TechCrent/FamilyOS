@@ -5,6 +5,24 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.92.0] - 2027-01-02
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Parts of a property**: buildings and small houses, their floors, and the rooms on them, opened one level at a time. Add one, or a whole row
+  such as Room 101 to Room 120 in one go. Rename, move or close a part later. Moving one keeps everything recorded on it.
+- A part can't be moved or closed while someone lives there, it has a tenant, or a repair or inspection there isn't finished. The page says why.
+- **Hotel or guest house** is a type of property, and the type can be changed later.
+- Report a problem straight from the room it is in.
+
+### Changed
+
+- Photos added to a property, a business or a household are made smaller and lose their location, and each takes up to 40. A photo must be a
+  JPEG, PNG or WebP picture. Papers and scans stay exactly as they were added.
+
 ## [0.91.0] - 2027-01-01
 
 ### Added

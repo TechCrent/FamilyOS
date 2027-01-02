@@ -13,7 +13,7 @@ import { FormSheet, type FormField } from "@/design/forms";
 import { RecordDocuments } from "@/design/RecordDocuments";
 import { errorText, loadError } from "@/lib/api";
 import { formatDate, formatMoney, formatPercent, labelFor, priorityLabel, statusTone, toDateParam } from "@/lib/format";
-import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, paymentSteps, PRIORITIES, PROBLEMS, reviewDecisions, shareProblem, workSteps, type Property } from "@/lib/property";
+import { canDo, canRecordPayment, ownershipWords, INTERESTS, moneyProblem, paymentSteps, PRIORITIES, PROBLEMS, PROPERTY_TYPES, reviewDecisions, shareProblem, workSteps, type Property } from "@/lib/property";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
@@ -21,9 +21,10 @@ import { RecordTop, Step } from "@/design/Trail";
 import { EyeButton, useHiddenAmounts } from "@/design/HiddenAmounts";
 import { useRefocus } from "@/lib/useRefocus";
 import { dateProblem } from "@/lib/households";
-import { allowedReview, claimLabel, foldPages, openPage, placeActionIds, placeCan } from "@/lib/place";
+import { allowedReview, claimLabel, foldPages, moneyInReach, openPage, placeActionIds, placeCan } from "@/lib/place";
 import { MovedOutSheet, PlaceMore } from "@/design/PlaceActions";
 import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
+import { PropertyParts } from "@/design/PropertyParts";
 
 type Section = "more" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
@@ -44,6 +45,7 @@ export default function PropertyScreen() {
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [reporting, setReporting] = useState(false);
   const [claiming, setClaiming] = useState(false);
+  const [where, setWhere] = useState<{ id: string; name: string } | null>(null);
   const [sub, setSub] = useState<Section | null>(null);
   const [movedOut, setMovedOut] = useState(false);
 
@@ -76,9 +78,13 @@ export default function PropertyScreen() {
 
   const approved = p.review_status === "approved";
   const manager = canDo(p, "maintenance");
-  // The area's pages; the parts sit on Record.
+  // Buildings, floors and rooms: near the front once there are any, else out of the way under More.
+  const partsPage: AreaPage<Section>[] = approved && (p.components?.length || p.my_access.includes("edit")) ? [{ id: "parts", label: "Parts", icon: Layers }] : [];
+  const partsFirst = Boolean(p.components?.length) || p.property_type === "hotel";
+  // The area's pages.
   const sections: AreaPage<Section>[] = [
     { id: "about", label: "Record", icon: FileText },
+    ...(partsFirst ? partsPage : []),
     { id: "maintenance", label: "Upkeep", icon: Hammer },
     ...(p.tenancies ? [{ id: "tenancies" as const, label: "Tenancies", icon: KeyRound }] : []),
     ...(p.interests ? [{ id: "ownership" as const, label: "Ownership", icon: Scale }] : []),
@@ -87,11 +93,12 @@ export default function PropertyScreen() {
     // Its money in Finance: the server shows nothing to people who couldn't know about it.
     ...(["view", "finance", "owner"].some((a) => p.my_access.includes(a)) ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
+    ...(partsFirst ? [] : partsPage),
   ];
   // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
   const MORE: AreaPage<Section> = { id: "more", label: "More", icon: Ellipsis };
   const actionIds = placeActionIds(p, { edit: true, movedOut: true });
-  const { bar, rest } = foldPages(sections, MORE, 4, actionIds.length > 0);
+  const { bar, rest } = foldPages(moneyInReach(sections), MORE, 4, actionIds.length > 0);
   const { tab: onBar = "about", page: current = "about" } = openPage<Section>(section, sub, bar, rest);
   const decisions = allowedReview(reviewDecisions(p), p.request);
   const mayClaim = p.can ? placeCan(p, "claim") : p.my_access.includes("view");
@@ -113,12 +120,13 @@ export default function PropertyScreen() {
       submitLabel: "Save",
       fields: [
         { name: "name", label: "Property name", required: true, initial: p!.name },
+        { name: "property_type", label: "Type", required: true, initial: p!.property_type, options: PROPERTY_TYPES.map((t) => ({ id: t, label: t === "hotel" ? "Hotel or guest house" : labelFor(t) })) },
         { name: "address_line", label: "Address", initial: p!.address_line || "" },
         { name: "city", label: "Town or city", initial: p!.city || "" },
         { name: "description", label: "Description", multiline: true, initial: p!.description || "" },
       ],
       run: async (v) => {
-        const out = await call<Property | null>(`/properties/${id}/`, { method: "PATCH", body: JSON.stringify({ name: v.name, address_line: v.address_line, city: v.city, description: v.description }) });
+        const out = await call<Property | null>(`/properties/${id}/`, { method: "PATCH", body: JSON.stringify({ name: v.name, property_type: v.property_type, address_line: v.address_line, city: v.city, description: v.description }) });
         if (out && typeof out === "object" && "public_id" in out) setP(out);
         else await load();
         toast("Saved.");
@@ -264,6 +272,7 @@ export default function PropertyScreen() {
                   icon={Hammer}
                   title={r.description}
                   meta={[
+                    r.component || null,
                     r.category_label || labelFor(r.category),
                     priorityLabel(r.priority),
                     r.estimated_cost ? `estimate ${hide(formatMoney(r.estimated_cost, r.currency || cur))}` : null,
@@ -359,16 +368,12 @@ export default function PropertyScreen() {
         </>
       ) : null}
 
-      {current === "about" && p.components?.length ? (
-        <>
-          <SectionHead title="Parts" aside={p.components.length} />
-          <Rows>
-            {p.components.map((c) => (
-              <Row key={c.id} icon={Layers} strong={false} title={c.name} meta={labelFor(c.component_type)} />
-            ))}
-          </Rows>
-        </>
-      ) : null}
+      {current === "parts" ? <PropertyParts propertyId={p.id} name={p.name} all={p.components || []} onChanged={() => void load()}
+        extra={(part) => (
+          <>
+            {part ? <View style={{ marginTop: 16 }}><SecondaryButton label="Report a problem here" onPress={() => { setWhere({ id: part.id, name: part.name }); setReporting(true); }} /></View> : null}
+          </>
+        )} /> : null}
 
       {current === "money" ? <AreaMoney kind="property" id={p.id} name={p.name} isPrivate={p.ownership_choice === "private"} /> : null}
 
@@ -388,7 +393,7 @@ export default function PropertyScreen() {
       />
       <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
       <MovedOutSheet open={movedOut} id={p.id} households={p.households} onClose={() => setMovedOut(false)} onDone={() => void load()} />
-      <ProblemSheet open={reporting} onClose={() => setReporting(false)} onSend={(body) => send("maintenance/", body, "Reported.")} />
+      <ProblemSheet open={reporting} where={where?.name} onClose={() => { setReporting(false); setWhere(null); }} onSend={(body) => send("maintenance/", { ...body, ...(where ? { component_id: where.id } : {}) }, "Reported.")} />
       <ClaimSheet title={claimLabel(p)} open={claiming} onClose={() => setClaiming(false)} onSend={(body) => send("interests/", body, "Claim recorded; it needs independent verification.")} />
     </Screen>
   );
@@ -422,7 +427,7 @@ function Label({ children }: { children: string }) {
 }
 
 /** Report a maintenance problem (same payload as the console). */
-function ProblemSheet({ open, onClose, onSend }: { open: boolean; onClose: () => void; onSend: (body: object) => Promise<void> }) {
+function ProblemSheet({ open, where, onClose, onSend }: { open: boolean; where?: string; onClose: () => void; onSend: (body: object) => Promise<void> }) {
   const [category, setCategory] = useState<string>("plumbing");
   const [priority, setPriority] = useState<string>("normal");
   const [what, setWhat] = useState("");
@@ -437,7 +442,7 @@ function ProblemSheet({ open, onClose, onSend }: { open: boolean; onClose: () =>
     }
   }, [open]);
   return (
-    <Sheet open={open} title="Report a problem" onClose={onClose}>
+    <Sheet open={open} title={where ? `Report a problem in ${where}` : "Report a problem"} onClose={onClose}>
       <Label>Problem</Label>
       <Chips label="Problem" value={category} options={PROBLEMS.map((c) => ({ id: c, label: labelFor(c) }))} onChange={setCategory} />
       <View style={{ height: 16 }} />

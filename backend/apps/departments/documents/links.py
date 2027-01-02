@@ -83,6 +83,8 @@ class Attachable:
     # (record, account) -> owner, when it depends on who is adding (e.g. a personal book's owner).
     # Overrides `owner`; may raise PermissionDeniedError.
     owner_for: Callable[[Any, Any], tuple[str, Any, str]] | None = None
+    # The most photos one record takes; each is made smaller as it is added. 0: no limit, and photos stay as they were.
+    photo_limit: int = 0
     kind_codes: set[str] = field(init=False)
 
     def __post_init__(self):
@@ -319,10 +321,15 @@ def attach_upload(*, account, family_group, record_type, record_id, upload, titl
     if not spec.can_add(account, record):
         raise PermissionDeniedError("You can't add documents to this record.")
     k = _kind(spec, kind)
+    from .record_photo_rules import check_room, check_room_again, smaller
+
+    check_room(spec, family_group, record_id, k.code)
+    upload = smaller(spec, upload, k.code)
     owner_type, owner_person, owner_object_id = spec.owner_for(record, account) if spec.owner_for else spec.owner(record)
     stored = None
     try:
         with transaction.atomic():
+            check_room_again(spec, record, family_group, record_id, k.code)
             doc = upload_document(
             account=account,
             family_group=family_group,
@@ -370,8 +377,12 @@ def attach_existing(*, account, family_group, record_type, record_id, document_i
         raise PermissionDeniedError("Only someone who can change that document can attach it here.")
     if spec.can_attach_existing and not spec.can_attach_existing(account, record, doc):
         raise PermissionDeniedError("That document can't be attached here; add it as a new document instead.")
-    link, made = DocumentLink.objects.get_or_create(document=doc, record_type=spec.record_type, record_id=str(record_id),
-                                                    defaults={"family_group": family_group, "kind": k.code, "added_by": account})
+    from .record_photo_rules import check_room_again
+
+    with transaction.atomic():
+        check_room_again(spec, record, family_group, record_id, k.code)
+        link, made = DocumentLink.objects.get_or_create(document=doc, record_type=spec.record_type, record_id=str(record_id),
+                                                        defaults={"family_group": family_group, "kind": k.code, "added_by": account})
     if not made:
         raise ValidationPlatformError("That document is already attached here.")
     _audit(account, family_group, "linked", doc, spec, record_id, k.code)

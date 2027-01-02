@@ -81,6 +81,10 @@ def blockers(prop, action) -> list[str]:
 
     if HouseholdProperty.objects.filter(property=prop, ended_on__isnull=True).exclude(household__status="archived").exists():
         out.append("A household lives there. Mark them as moved out first.")
+    from .parts import HOLDS
+
+    for fn in HOLDS:
+        out += fn(prop, None)
     if prop.finance_entity_id:
         from apps.departments.finance.keepers import balance
         from apps.departments.finance.models import FinancialEntity

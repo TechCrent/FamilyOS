@@ -29,7 +29,7 @@ export type Detail = Row & {
   maintenance_limit?: string; currency?: string;
   /** Households living there, for "Someone moved out". Older servers don't send it. */
   households?: { id: string; name: string }[];
-  components?: { id: string; name: string; component_type: string }[];
+  components?: { id: string; name: string; component_type: string; parent?: string | null }[];
   interests?: { id: string; interest_label: string; holder_name: string; share_percentage: string | null; verification_status: string;
     verified_by: string | null; verification_basis: string; recorded_by: string | null }[];
   encumbrances?: { id: string; kind_label: string; description: string; status: string; holder_name?: string; amount?: string | null; currency?: string; recorded_by?: string | null; review_note?: string }[];
@@ -58,7 +58,7 @@ export const msg = (e: unknown) => (e instanceof Error ? e.message : "Something 
 export const CATEGORIES = ["plumbing", "electrical", "roofing", "structural", "painting", "locks", "water", "air_conditioning", "cleaning",
   "landscaping", "pest_control", "waste", "security", "fire_safety", "power", "general"];
 
-export const PROPERTY_TYPES = ["residential", "commercial", "office", "shop", "warehouse", "agricultural", "farm", "plantation", "land", "other"];
+export const PROPERTY_TYPES = ["residential", "commercial", "hotel", "office", "shop", "warehouse", "agricultural", "farm", "plantation", "land", "other"];
 export const INTERESTS = ["legal_ownership", "beneficial", "joint", "co_ownership", "family_collective", "business_entity", "leasehold", "trusteeship", "customary", "tenancy", "other"];
 
 export const LIFECYCLE = ["under_acquisition", "pending_verification", "active", "under_development", "under_construction", "occupied", "vacant",

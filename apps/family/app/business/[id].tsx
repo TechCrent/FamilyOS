@@ -17,7 +17,7 @@ import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
 import { RecordTop, Step } from "@/design/Trail";
-import { allowedReview, claimLabel, foldPages, openPage, placeActionIds, placeCan } from "@/lib/place";
+import { allowedReview, claimLabel, foldPages, moneyInReach, openPage, placeActionIds, placeCan } from "@/lib/place";
 import { PlaceMore } from "@/design/PlaceActions";
 import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
 
@@ -90,7 +90,7 @@ export default function BusinessScreen() {
   // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
   const MORE: AreaPage<Section> = { id: "more", label: "More", icon: Ellipsis };
   const actionIds = placeActionIds(b, { edit: true });
-  const { bar, rest } = foldPages(sections, MORE, 4, actionIds.length > 0);
+  const { bar, rest } = foldPages(moneyInReach(sections), MORE, 4, actionIds.length > 0);
   const { tab: onBar, page: current } = openPage<Section>(section, sub, bar, rest);
   const decisions = allowedReview(reviewDecisions(b), b.request);
   const mayClaim = b.can ? placeCan(b, "claim") : Boolean(b.interests && has(b, "basic"));

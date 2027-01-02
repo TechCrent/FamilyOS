@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import views, views_parts
 
 P = "<uuid:property_id>/"
 
@@ -22,6 +22,9 @@ urlpatterns = [
     path(P + "utilities/", views.UtilityCreateView.as_view(), name="property-utilities"),
     path(P + "farms/", views.FarmCreateView.as_view(), name="property-farms"),
     path(P + "livestock/", views.LivestockCreateView.as_view(), name="property-livestock"),
+    path(P + "parts/", views_parts.PartsView.as_view(), name="property-parts"),
+    path(P + "parts/<uuid:part_id>/", views_parts.PartView.as_view(), name="property-part"),
+    path(P + "parts/<uuid:part_id>/<str:action>/", views_parts.PartView.as_view(), name="property-part-action"),
     path(P + "actions/<str:action>/", views.PropertyActionView.as_view(), name="property-action"),
     path(P + "<str:kind>/<uuid:item_id>/<str:action>/", views.ItemActionView.as_view(), name="property-item-action"),
 ]

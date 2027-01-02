@@ -36,6 +36,16 @@ Several businesses and properties can use the same book. Each shows only the mon
 - A private one that keeps its money in your own personal book needs a book of its own before it can become a family one.
 - One that shares its book with others needs its own book before it changes between private and family.
 
+## Parts: buildings, floors and rooms
+
+Open a property and choose **Parts**. You see one level at a time: the buildings, then the floors of one, then its rooms. Add one part, or
+several numbered ones in one go (Room 101 to Room 120). A bigger part never goes inside a smaller one.
+
+A part can't be moved or closed while it is in use: someone lives there, it has a tenant, or a repair or inspection there isn't finished.
+Closing a part closes what is inside it. What was recorded there stays in the history.
+
+Each property, business and household takes up to 40 photos (JPEG, PNG or WebP). They are made smaller and lose their location. Papers stay as they were added.
+
 ## Changing your mind
 
 These are under **More** on its page, and in the actions menu in the console.

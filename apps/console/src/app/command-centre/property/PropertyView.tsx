@@ -18,9 +18,10 @@ import { addEach, usePersonNames } from "@/lib/addMany";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 import { allowedReview, placeCan } from "@/lib/place";
+import { PropertyParts } from "./PropertyParts";
 import { PlaceNotes, placeMenu } from "@/components/place/PlaceKit";
 import { useMoneyEye } from "./propertyMoney";
-import { type Detail, call, GROUPS, INTERESTS, LIFECYCLE, NEEDS_OWNER, NEEDS_REASON, ENCUMBRANCE_KINDS, OCCUPANCY_KINDS, UPKEEP_KINDS } from "./types";
+import { type Detail, call, GROUPS, INTERESTS, PROPERTY_TYPES, LIFECYCLE, NEEDS_OWNER, NEEDS_REASON, ENCUMBRANCE_KINDS, OCCUPANCY_KINDS, UPKEEP_KINDS } from "./types";
 import { Tenancies, Maintenance, Inspections, Contractors, Valuations, Insurance, Utilities, Farm, Access } from "./modules";
 
 
@@ -34,7 +35,9 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
     const query = new URLSearchParams(params.toString());
     if (id === "record") query.delete("tab");
     else query.set("tab", id);
-    router.replace(`${pathname}?${query.toString()}`, { scroll: false });
+    INNER_PARAMS.forEach((x) => query.delete(x));
+    const next = query.toString();
+    router.replace(next ? `${pathname}?${next}` : pathname, { scroll: false });
   };
   const me = getUsername();
   const personName = usePersonNames("person_id");
@@ -42,7 +45,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
   const post = (path: string, body: object = {}) => call<Detail>(`/${p.id}/${path}`, "POST", body);
   const sections = [
     { id: "record", label: "Details" },
-    ...(p.components?.length || can("edit") ? [{ id: "parts", label: "Parts" }] : []),
+    ...(p.components?.length || (can("edit") && p.review_status === "approved") ? [{ id: "parts", label: "Parts" }] : []),
     ...(p.interests ? [{ id: "ownership", label: "Owners" }] : []),
     ...(p.encumbrances?.length || (can("view") && p.review_status === "approved") ? [{ id: "encumbrances", label: "Encumbrances" }] : []),
     ...(p.occupancies?.length || (can("tenants") && p.review_status === "approved") ? [{ id: "occupancy", label: "Occupants" }] : []),
@@ -103,6 +106,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
       submitLabel: "Save",
       fields: [
         { name: "name", label: "Property name", type: "text", required: true, defaultValue: p.name },
+        { name: "property_type", label: "Type", type: "select", required: true, defaultValue: p.property_type, options: PROPERTY_TYPES.map((t) => ({ value: t, label: labelFor(t) })) },
         { name: "address_line", label: "Address", type: "text", defaultValue: p.address_line || "" },
         { name: "locality", label: "Area", type: "text", defaultValue: p.locality || "" },
         { name: "city", label: "Town or city", type: "text", defaultValue: p.city || "" },
@@ -116,7 +120,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
       ],
       onSubmit: async (v) => {
         const changes: Record<string, string> = {};
-        for (const f of ["name", "address_line", "locality", "city", "district", "region", "title_reference", "parcel_reference", "condition", "description"]) changes[f] = text(v, f);
+        for (const f of ["name", "property_type", "address_line", "locality", "city", "district", "region", "title_reference", "parcel_reference", "condition", "description"]) changes[f] = text(v, f);
         if (can("owner")) changes.maintenance_limit = text(v, "maintenance_limit") || "0";
         await call<Detail>(`/${p.id}/`, "PATCH", changes);
         act(async () => undefined, "Details saved.");
@@ -221,18 +225,6 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
     });
   }
 
-  function addComponent() {
-    void askForm({
-      title: "Add a part",
-      submitLabel: "Add part",
-      fields: [
-        { name: "component_type", label: "Kind", type: "select", required: true, defaultValue: "unit", options: ["parcel", "building", "floor", "unit", "room", "facility"].map((t) => ({ value: t, label: labelFor(t) })) },
-        { name: "name", label: "Name", type: "text", required: true, placeholder: "For example, Flat 2" },
-      ],
-      onSubmit: async (v) => { await post("actions/component/", { component_type: text(v, "component_type"), name: text(v, "name") }); act(async () => undefined, "Part added."); },
-    });
-  }
-
   // Never the submitter or claimed owner; the submitter resubmits instead.
   const reviewing = p.can_review ?? p.my_access.includes("review");
   // While it waits for its sender, a reviewer can only reject it. Older servers send no list.
@@ -264,7 +256,6 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
               { label: "Record who occupies it", hidden: !(can("tenants") && p.review_status === "approved"), onSelect: recordOccupancy },
               { label: "Add an upkeep schedule", hidden: !(can("maintenance") && p.review_status === "approved"), onSelect: addSchedule },
               { label: "Add a share or role", hidden: !(p.can ? placeCan(p, "claim") : p.my_access.includes("view")), onSelect: reportInterest },
-              { label: "Add a part", hidden: !(can("edit") && p.review_status === "approved"), onSelect: addComponent },
             ]}
           />
         }
@@ -292,11 +283,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
         </>
       ) : null}
 
-      {current === "parts" ? (
-        <DetailSection title="Parts" isEmpty={!p.components?.length} empty="No parts recorded." action={can("edit") && p.review_status === "approved" ? <Button type="button" size="small" variant="quiet" onClick={addComponent}>Add</Button> : null}>
-          <ul className="plain-list">{(p.components || []).map((c) => <li key={c.id}><span>{c.name}</span><span className="muted small">{labelFor(c.component_type)}</span></li>)}</ul>
-        </DetailSection>
-      ) : null}
+      {current === "parts" ? <PropertyParts p={p} act={act} /> : null}
 
       {current === "ownership" && p.interests ? (
         <DetailSection title="Ownership and other interests" isEmpty={!p.interests.length} empty="No interests recorded." action={(p.can ? placeCan(p, "claim") : p.my_access.includes("view")) ? <Button type="button" size="small" variant="quiet" onClick={reportInterest}>Add a share or role</Button> : null}>

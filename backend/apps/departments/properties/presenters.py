@@ -158,7 +158,8 @@ def tenancy_dict(t, account=None, acts=()) -> dict:
             "deposit_returned": _s(t.deposit_returned), "starts_on": t.starts_on, "ends_on": t.ends_on, "status": t.status,
             "component": t.component.name if t.component_id else None, "statement": svc.statement(t),
             "charges": [{"id": str(c.id), "due_on": c.due_on, "amount": str(c.amount), "waived": c.waived,
-                         "status": c.status, "payment_id": _s(c.payment_id)} for c in t.charges.all()[:200]],
+                         "status": c.status, "payment_id": _s(c.payment_id)}
+                        for c in t.charges.all()[:200]],
             "payments": [{"id": str(p.id), "amount": str(p.amount), "paid_on": p.paid_on, "method": p.method, "reference": p.reference,
                           "kind": p.kind, "status": p.status, "recorded_by": p.recorded_by.username if p.recorded_by_id else None,
                           "verified_by": p.verified_by.username if p.verified_by_id else None,
@@ -172,15 +173,19 @@ def _user_name(account):
     return account.username if account else None
 
 
+def inspection_dict(i) -> dict:
+    return {
+        "id": str(i.id), "timing": i.timing, "purpose": i.purpose, "findings": i.findings, "status": i.status,
+        "scheduled_on": i.scheduled_on, "contractor": i.contractor.name if i.contractor_id else None,
+        "contractor_id": _s(i.contractor_id), "completed_by": _user_name(i.completed_by),
+        "created_by": _user_name(i.created_by), "history": i.history,
+    }
+
+
 def _stage2(p) -> dict:
     """Records that follow property visibility: only people who can see the property reach here."""
     out = {
-        "inspections": [{
-            "id": str(i.id), "timing": i.timing, "purpose": i.purpose, "findings": i.findings, "status": i.status,
-            "scheduled_on": i.scheduled_on, "contractor": i.contractor.name if i.contractor_id else None,
-            "contractor_id": _s(i.contractor_id), "completed_by": _user_name(i.completed_by),
-            "created_by": _user_name(i.created_by), "history": i.history,
-        } for i in p.inspections.select_related("contractor", "completed_by", "created_by")],
+        "inspections": [inspection_dict(i) for i in p.inspections.select_related("contractor", "completed_by", "created_by")],
         "engagements": [{
             "id": str(e.id), "contractor_id": str(e.contractor_id), "contractor": e.contractor.name,
             "trade": e.contractor.trade, "status": e.contractor.status, "scope": e.scope,
