@@ -6,7 +6,7 @@
  * - FundLoans: who owes a fund. The keeper records or confirms repayments; an approver can
  *   forgive (write off) a loan. The server says who may do what (`actions`).
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { DocumentsSheet } from "./DocumentsSheet";
 import { View } from "react-native";
 import { Landmark } from "lucide-react-native";
@@ -99,6 +99,13 @@ function PaidBackSheet({ loan, onClose, onDone }: { loan: LoanRow | null; onClos
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Each loan starts clean: nothing is kept from the last one opened.
+  useEffect(() => {
+    setAmount("");
+    setDate(toDateParam(new Date()));
+    setNote("");
+    setError(null);
+  }, [loan?.id]);
   if (!loan) return null;
   return (
     <Sheet open title="I've paid back" onClose={onClose}>
@@ -233,6 +240,14 @@ function RepaySheet({ value, base, accounts, onClose, onDone }: { value: { loan:
   const [date, setDate] = useState(toDateParam(new Date()));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Each loan or report starts clean: nothing is kept from the last one opened.
+  const openedFor = `${value?.loan.id || ""}/${value?.report?.id || ""}`;
+  useEffect(() => {
+    setAccount("");
+    setAmount("");
+    setDate(toDateParam(new Date()));
+    setError(null);
+  }, [openedFor]);
   if (!value) return null;
   const into = account || usable[0]?.id || "";
   const reported = value.report;

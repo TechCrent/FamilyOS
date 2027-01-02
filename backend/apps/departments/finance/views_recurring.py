@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
+from .charges import charged
 from . import marks_api, recurring, services
 from .models import PaymentDue, RegularPayment
 from .views import _ctx, _data, _get, _name, _no_child, resolve_family_group
@@ -92,6 +93,7 @@ class PaymentsToActView(APIView):
 class PaymentDueView(APIView):
     """{action: paid | not_paid | acknowledge | concern}"""
 
+    @charged
     def post(self, request, due_id):
         family = resolve_family_group(request)
         due = _get(PaymentDue.objects.select_related(*RELATED), id=due_id, plan__entity__family_group=family)

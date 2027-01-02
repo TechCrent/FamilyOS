@@ -20,6 +20,7 @@ import { bookChoiceLabel, booksToUseQuery, SHARED_BOOK_LINE } from "@/lib/placeB
 import { financeWords, notInFinance, paymentWords, depositProblem, type AreaKind, type AreaMoneyData, type HeldDeposit, type RentItem, type RepairItem } from "@/lib/areaMoney";
 import { formatDate, labelFor } from "@/lib/format";
 import { money } from "@/lib/finance";
+import { chargeFrom } from "@/lib/charges";
 import { useApi } from "@/lib/useApi";
 import { useRefocus } from "@/lib/useRefocus";
 import { useSession } from "@/lib/session";
@@ -87,14 +88,19 @@ export function AreaMoney({ kind, id, name = "", isPrivate = false }: { kind: Ar
     ],
   });
 
+  /** The bank or mobile money charge, for money that leaves the chosen account. */
+  const chargeField = (amount: (v: Record<string, string>) => string, currency: string, when?: (v: Record<string, string>) => boolean): ChoiceField => (
+    { name: "charge", label: "Charge", kind: "charge", when, charge: { account: (v) => v.account_id, amount, currency } });
+
   function putInFinance(item: RentItem | RepairItem, isRepair: boolean) {
     const what = isRepair ? "repair" : paymentWords(item as RentItem).toLowerCase();
     setForm({
       title: isRepair ? "Put this repair in Finance" : `Put this ${what} in Finance`,
       intro: isRepair ? "It is recorded once, as Property and maintenance." : (item as RentItem).kind === "deposit" ? "A deposit is money you owe back. It is kept as held for the tenant, never as income." : "It is recorded once, as Rental income.",
       submitLabel: "Put it in Finance",
-      fields: [accountField(item.currency), { name: "date", label: "Date", kind: "date", required: true, initial: isRepair ? today() : (item as RentItem).paid_on }],
-      run: (v) => post(isRepair ? `/repairs/${item.id}/record/` : `/payments/${item.id}/record/`, { account_id: v.account_id, date: v.date }, "It is in Finance."),
+      fields: [accountField(item.currency), { name: "date", label: "Date", kind: "date", required: true, initial: isRepair ? today() : (item as RentItem).paid_on },
+        ...(isRepair ? [chargeField(() => item.amount, item.currency)] : [])],
+      run: (v) => post(isRepair ? `/repairs/${item.id}/record/` : `/payments/${item.id}/record/`, { account_id: v.account_id, date: v.date, ...(isRepair ? chargeFrom(v) : {}) }, "It is in Finance."),
     });
   }
 
@@ -107,12 +113,13 @@ export function AreaMoney({ kind, id, name = "", isPrivate = false }: { kind: Ar
         { name: "returned", label: `Paid back (${h.currency})`, money: true, initial: h.held, hint: "Write 0 to keep all of it." },
         { ...accountField(h.currency), when: (v) => Number(v.returned || 0) > 0 },
         { name: "kept", label: `Kept (${h.currency})`, money: true, hint: "Optional." },
+        chargeField((v) => v.returned || "", h.currency, (v) => Number(v.returned || 0) > 0),
         { name: "reason", label: "Why part is kept", multiline: true, when: (v) => Number(v.kept || 0) > 0 },
       ],
       run: async (v) => {
         const problem = depositProblem(v.returned, v.kept, h.held, v.reason || "");
         if (problem) throw new Error(problem);
-        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason }, "Recorded.");
+        await post(`/tenancies/${h.tenancy_id}/deposit-return/`, { account_id: v.account_id, returned: v.returned || "0", kept: v.kept || "0", reason: v.reason, ...chargeFrom(v) }, "Recorded.");
       },
     });
   }

@@ -8,6 +8,7 @@ import { View } from "react-native";
 import { ArrowDownLeft, ArrowUpRight, Send } from "lucide-react-native";
 import { ActionSheet, Body, Chips, Dropdown, Meta, PrimaryButton, Row, Rows, SecondaryButton, SectionHead, Sheet, useToast } from "./ui";
 import { ReasonSheet } from "./forms";
+import { ChargeLine, useCharge } from "./ChargeLine";
 import { errorText } from "@/lib/api";
 import { formatDate } from "@/lib/format";
 import {
@@ -32,6 +33,8 @@ function ConfirmSheet({ sub, onClose, onDone }: { sub: Submission | null; onClos
   useEffect(() => {
     if (sub) { setV(confirmDefaults(sub)); setError(null); setDuplicate(null); }
   }, [sub]);
+  // A charge goes only with money going out, and only once an account is chosen.
+  const charge = useCharge({ accountId: v.account_id, amount: sub?.amount || "", currency: sub?.currency, open: Boolean(sub) && sub?.direction === "out", itemKey: sub?.id });
   if (!sub) return null;
   const accounts = sub.accounts || [];
   const categories = sub.categories || [];
@@ -44,7 +47,8 @@ function ConfirmSheet({ sub, onClose, onDone }: { sub: Submission | null; onClos
     setBusy(true);
     setError(null);
     try {
-      const out = await call<Submission>(`/finance/submissions/${sub.id}/confirm/`, { method: "POST", body: JSON.stringify(confirmPayload(v, allowDuplicate)) });
+      const fee = sub.direction === "out" ? await charge.ready() : {};
+      const out = await call<Submission>(`/finance/submissions/${sub.id}/confirm/`, { method: "POST", body: JSON.stringify({ ...confirmPayload(v, allowDuplicate), ...fee }) });
       toast(recordedWords(out || sub, waitsFor));
       onClose();
       onDone();
@@ -76,6 +80,7 @@ function ConfirmSheet({ sub, onClose, onDone }: { sub: Submission | null; onClos
             <View style={{ height: 12 }} />
           </>
         ) : null}
+        {sub.direction === "out" ? <ChargeLine c={charge} /> : null}
         {waitsFor ? <Meta style={{ marginBottom: 8 }}>{`It counts once ${waitsFor} confirms it.`}</Meta> : null}
         {duplicate ? (
           <View style={{ marginBottom: 12, gap: 10 }}>

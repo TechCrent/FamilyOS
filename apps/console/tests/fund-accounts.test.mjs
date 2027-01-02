@@ -32,3 +32,9 @@ test("places are checked before they are sent", () => {
   assert.equal(placesProblem([p("cash", "", "10"), p("other", "Fintech")]), null);
   assert.deepEqual(placeBody(p("other", "Fintech", "5")), { account_type: "other", name: "Fintech", institution_name: "Fintech", opening_balance: "5" });
 });
+
+test("a place carries its bank or network only when one is chosen", async () => {
+  const { placeBody } = await import("../src/lib/fundAccounts.ts");
+  assert.equal("provider_id" in placeBody({ type: "bank", name: "", opening: "" }), false);
+  assert.equal(placeBody({ type: "bank", name: "", opening: "", provider_id: "x1" }).provider_id, "x1");
+});

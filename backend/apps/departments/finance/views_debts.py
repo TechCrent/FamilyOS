@@ -11,6 +11,7 @@ from rest_framework.views import APIView
 from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import ValidationPlatformError
 
+from .charges import charged
 from . import debts as d
 from . import debts_book as book
 from . import debts_money as money
@@ -77,6 +78,7 @@ class DebtView(APIView):
     def get(self, request, debt_id):
         return Response(_fresh(request.user, resolve_family_group(request), debt_id))
 
+    @charged
     def post(self, request, debt_id):
         family, v, who = resolve_family_group(request), _data(request), request.user
         base = {"actor": who, "family_group": family, "debt_id": debt_id}

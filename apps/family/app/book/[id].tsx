@@ -41,6 +41,8 @@ import { MarksField, useMarks } from "@/design/MarksPicker";
 import { BookAccess } from "@/design/BookAccess";
 import { NO_MARKS, marksProblem, withMarks } from "@/lib/marks";
 import { useRefocus } from "@/lib/useRefocus";
+import { ChargeLine, useCharge } from "@/design/ChargeLine";
+import { SettleSheet } from "@/design/SettlePayment";
 
 const ALL_PAGES = ["overview", "waiting", "requests", "lending", "history", "reports"] as const;
 /** An "I've paid", waiting for the keeper of the account it went to (finance plan, Part C). */
@@ -127,6 +129,9 @@ export default function BookScreen() {
   const [state, setState] = useState<"settled" | "expected">("settled");
   // Which place it is for: asked only when the server lists places, and the place it came from is chosen already.
   const marks = useMarks(id ? `/finance/entities/${id}` : null, recording && kind !== "transfer", typeof wantedPlace === "string" ? wantedPlace : null);
+  // The bank or mobile money charge on money that leaves an account (not on money in).
+  const charge = useCharge({ accountId, toAccountId: kind === "transfer" ? toAccountId : undefined, amount, open: recording && kind !== "income" });
+  const [settling, setSettling] = useState<Payment | null>(null);
   const [expectedTx, setExpectedTx] = useState<Tx | null>(null);
   const [openTx, setOpenTx] = useState<Tx | null>(null);
   const hidden = useHiddenAmounts();
@@ -225,6 +230,7 @@ export default function BookScreen() {
     setBusy(true);
     setFormError(null);
     try {
+      const fee = kind === "income" ? {} : await charge.ready();
       // Same payload as the console's "Record money in or out".
       await call(`${base}/transactions/`, {
         method: "POST",
@@ -232,6 +238,7 @@ export default function BookScreen() {
           kind, account_id: accountId, to_account_id: moving ? toAccountId : "", category_id: moving ? "" : categoryId, amount: amount.trim(),
           to_amount: moving && from && to && from.currency !== to.currency ? toAmount.trim() : "", date: date.trim(),
           description: what.trim(), counterparty: moving ? "" : who.trim(), status: moving ? "settled" : state, exchange_rate: "", allow_duplicate: allowDuplicate,
+          ...fee,
         }, moving ? NO_MARKS : marks.pick)),
       });
       setRecording(false);
@@ -600,7 +607,7 @@ export default function BookScreen() {
         }} />
       <ChangeAsk open={removing !== null} kind="delete" targetType={removing?.type || "book"} targetId={removing?.id || ""} name={removing?.name || ""}
         onClose={() => setRemoving(null)} onDone={() => { setRemoving(null); void load(); }} />
-      <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
+      <RecordSheet tx={openTx} base={base} onClose={() => setOpenTx(null)} onChanged={() => void load()} onAct={(t) => { setOpenTx(null); setExpectedTx(t); }} />
       <ExpectedActions tx={expectedTx} base={base} accounts={b.accounts} onClose={() => setExpectedTx(null)} onDone={() => { setExpectedTx(null); void load(); }} />
 
       <ActionSheet
@@ -644,6 +651,7 @@ export default function BookScreen() {
         <TextField label={kind === "transfer" ? "Why it moved" : "What for?"} value={what} onChangeText={setWhat} />
         {kind !== "transfer" ? <TextField label={kind === "income" ? "From whom (optional)" : "Paid to (optional)"} value={who} onChangeText={setWho} /> : null}
         {kind !== "transfer" ? <MarksField places={marks.places} pick={marks.pick} onChange={marks.setPick} total={amount} currency={spots.find((a) => a.id === accountId)?.currency || b.primary_currency} /> : null}
+        {kind !== "income" ? <ChargeLine c={charge} /> : null}
         {kind === "income" ? (
           <>
             <Segmented label="Has it arrived" value={state} onChange={setState} options={[{ id: "settled", label: "It arrived" }, { id: "expected", label: "Expected" }]} />
@@ -705,10 +713,7 @@ export default function BookScreen() {
                 run: () => go("approve", "Payment approved") });
             } }] : []),
             ...(can.send ? [{ label: "Mark as sent", hint: "Sent isn't paid yet.", onPress: () => go("initiate", "Marked as sent") }] : []),
-            ...(can.paid ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => {
-              setConfirmStep({ title: `${money(pm.amount, pm.currency)} to ${pm.payee} has been paid?`, label: "Paid", hint: "It is taken out of the account's money now.",
-                run: () => go("settle", "Payment recorded") });
-            } }] : []),
+            ...(can.paid ? [{ label: "Mark as paid", hint: "The money has left the account.", onPress: () => setSettling(pm) }] : []),
             ...(can.failed ? [{ label: "It failed", destructive: true, onPress: () => setRejecting({ pay: pm, action: "fail" }) }] : []),
             ...(can.reject ? [{ label: "Reject", destructive: true, onPress: () => setRejecting({ pay: pm, action: "reject" }) }] : []),
             ...(can.cancel ? [{ label: "Cancel this payment", destructive: true, onPress: () => setRejecting({ pay: pm, action: "cancel" }) }] : []),
@@ -757,6 +762,13 @@ export default function BookScreen() {
           await load();
         }}
       />
+      <SettleSheet payment={settling} accountId={settling?.from_account_id || spots.find((a) => a.name === settling?.from_account)?.id || ""} onClose={() => setSettling(null)}
+        onSettle={async (fee) => {
+          if (!settling) return;
+          await call(`${base}/payments/${settling.id}/`, { method: "POST", body: JSON.stringify({ action: "settle", ...fee }) });
+          toast("Payment recorded");
+          await load();
+        }} />
       <ActionSheet open={Boolean(confirmStep)} title={confirmStep?.title || ""} onClose={() => setConfirmStep(null)}
         actions={confirmStep ? [{ label: confirmStep.label, hint: confirmStep.hint, onPress: confirmStep.run }] : []} />
     </Screen>

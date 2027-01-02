@@ -12,6 +12,8 @@ assert.deepEqual(setUpFields("deal", false), { keeper: true, approver: true, cur
 assert.deepEqual(setUpPayload(full, "business", false), { account_name: "Main", account_type: "bank", name: "Farm book", currency: "GHS", keeper_id: "k1", approver_id: "a1" });
 assert.deepEqual(setUpPayload(full, "business", true), { account_name: "Main", account_type: "bank", name: "Farm book", currency: "GHS" }, "never a keeper or approver for a private place");
 assert.equal("currency" in setUpPayload(full, "deal", false), false);
+assert.deepEqual(setUpPayload({ ...full, provider_id: "p1", provider_name: "GCB" }, "business", true), { account_name: "Main", account_type: "bank", name: "Farm book", currency: "GHS", provider_id: "p1", institution_name: "GCB" }, "the bank chosen from the list goes with the book");
+assert.equal("provider_id" in setUpPayload({ ...full, account_type: "cash", provider_id: "p1" }, "business", true), false, "cash has no bank");
 assert.deepEqual(setUpPayload({ ...emptySetUp(), account_name: "Cash box", account_type: "cash" }, "property", false), { account_name: "Cash box", account_type: "cash" }, "empty things are left out");
 assert.equal(setUpPayload({ ...full, account_type: "other", institution_name: "Hubtel" }, "business", false).institution_name, "Hubtel");
 assert.equal("institution_name" in setUpPayload({ ...full, institution_name: "Old" }, "business", false), false, "only for 'other'");

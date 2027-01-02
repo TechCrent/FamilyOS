@@ -20,6 +20,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { RecordList } from "@/components/ui/RecordList";
 import { getToken } from "@/lib/session";
 import { CURRENCIES, HOME_CURRENCY } from "@/lib/choices";
+import { BanksAndWallets } from "./banks";
 import { type Access, type Entity, send } from "./lib";
 import { EntityWorkspace } from "./workspace";
 import { InvestmentsOverview } from "./investments";
@@ -38,8 +39,8 @@ import { SectionNav } from "@/components/ui/SectionNav";
 type Run = (fn: () => Promise<unknown>, done?: string, fromDialog?: boolean) => Promise<void>;
 
 const GROUPS = [["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
-const VIEWS = ["workspaces", "investments", "history", "debt", "permissions"] as const;
-const VIEW_LABELS: Record<(typeof VIEWS)[number], string> = { workspaces: "Workspaces", investments: "Investments", history: "Money history", debt: "Family debt", permissions: "Permissions" };
+const VIEWS = ["workspaces", "investments", "history", "debt", "permissions", "banks"] as const;
+const VIEW_LABELS: Record<(typeof VIEWS)[number], string> = { workspaces: "Workspaces", investments: "Investments", history: "Money history", debt: "Family debt", permissions: "Permissions", banks: "Banks and mobile money" };
 
 const ENTITY_TYPES = [
   { value: "household", label: "Household" },
@@ -174,8 +175,9 @@ export default function FinancePage() {
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
 
       <SectionNav label="Finance views" value={view} onChange={(id) => setView(id as typeof view)}
-        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "history", label: "Money history" }, { id: "debt", label: "Family debt" }, { id: "permissions", label: "Permissions" }]} />
+        sections={[{ id: "workspaces", label: "Workspaces" }, { id: "investments", label: "Investments" }, { id: "history", label: "Money history" }, { id: "debt", label: "Family debt" }, { id: "permissions", label: "Permissions" }, { id: "banks", label: "Banks and mobile money" }]} />
       {view === "permissions" ? <PermissionsPage /> : null}
+      {view === "banks" ? <BanksAndWallets /> : null}
       {view === "debt" ? <FamilyDebtPage /> : null}
       {view === "history" ? (
         entities ? <MoneyHistory books={entities.filter((e) => e.access.view)} /> : <LoadState label="Loading money history" />

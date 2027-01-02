@@ -10,6 +10,7 @@ import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { Part, Split } from "@/components/ui/Split";
 import { Status } from "@/components/ui/Status";
 import { formatDate } from "@/lib/format";
+import { chargeField, chargeToSend } from "./charges";
 import { type Act, fmt, send, today } from "./lib";
 
 type Due = {
@@ -62,7 +63,9 @@ export function RegularPayments({ d, act, base }: { d: Detail; act: Act; base: s
       { name: "account_id", label: "Paid from", type: "select", required: true, defaultValue: x.account_id, options: accounts(x.currency) },
       { name: "reference", label: "Reference", type: "text" },
       { name: "reason", label: "If it isn't the full amount, why", type: "text" },
-    ], `/payments-due/${x.id}/`, (v) => ({ action: "paid", amount: text(v, "amount"), date: text(v, "date"), account_id: text(v, "account_id"), reference: text(v, "reference"), reason: text(v, "reason") }),
+      chargeField({ account: (v) => text(v, "account_id"), amount: (v) => text(v, "amount"), currency: x.currency }),
+    ], `/payments-due/${x.id}/`, (v) => ({ action: "paid", amount: text(v, "amount"), date: text(v, "date"), account_id: text(v, "account_id"), reference: text(v, "reference"), reason: text(v, "reason"),
+      ...chargeToSend(v, text(v, "account_id")) }),
     `${x.name} marked as paid`, { intro: `${x.name}, due ${formatDate(x.due_on)}. Saving records it as money out.` });
   }
   const notPaid = (x: Due) => ask(`${x.name} not paid`, "Save", why("Why wasn't it paid?"), `/payments-due/${x.id}/`, (v) => ({ action: "not_paid", reason: text(v, "reason") }), `${x.name} marked as not paid`);

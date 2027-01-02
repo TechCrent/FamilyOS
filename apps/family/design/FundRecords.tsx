@@ -15,9 +15,10 @@ import { DateField } from "./DateField";
 import { SearchSelect } from "./SearchSelect";
 import { ISO_DATE, isoToDisplay } from "@/lib/dates";
 import { formatDate, labelFor, statusTone } from "@/lib/format";
-import { signedMoney, txTone, type Book, type Tx } from "@/lib/finance";
+import { maskFigures, signedMoney, txTone, type Book, type Tx } from "@/lib/finance";
 import { useMemberNames } from "@/lib/members";
 import { usePaged } from "@/lib/usePaged";
+import { chargeNote } from "@/lib/charges";
 
 export const TX_ICON = { in: ArrowDownLeft, out: ArrowUpRight, move: ArrowLeftRight } as const;
 
@@ -43,7 +44,7 @@ export function TxRow({ t, onPress }: { t: Tx; onPress: () => void }) {
       icon={TX_ICON[t.direction] || ArrowLeftRight}
       strong={false}
       title={t.description || t.kind_label}
-      meta={[formatDate(t.date), t.category, t.counterparty || null, t.account].filter(Boolean).join(" · ")}
+      meta={[formatDate(t.date), t.category, t.counterparty || null, t.account, t.charge ? maskFigures(chargeNote(t.charge.amount, t.currency), mask) : null].filter(Boolean).join(" · ")}
       aside={t.amount === null ? undefined : mask(signedMoney(t))}
       asideTone={shown ? txTone(t) : "move"}
       status={t.status !== "settled" && (t.status !== "expected" || t.amount === null || !shown) ? { label: t.status === "awaiting" ? "Waiting for the keeper" : labelFor(t.status), tone: t.status === "awaiting" ? "warning" : statusTone(t.status) } : null}
@@ -110,7 +111,7 @@ export function FundRecords({ book, base, onChanged, refreshKey }: { book: Book;
         )}
       </PagedList>
 
-      <RecordSheet tx={open} base={base} onClose={() => setOpen(null)} onAct={(t) => { setOpen(null); setActing(t); }} />
+      <RecordSheet tx={open} base={base} onClose={() => setOpen(null)} onChanged={() => { void records.reload(); onChanged(); }} onAct={(t) => { setOpen(null); setActing(t); }} />
       <ExpectedActions tx={acting} base={base} accounts={book.accounts} onClose={() => setActing(null)} onDone={() => { setActing(null); void records.reload(); onChanged(); }} />
 
       <Sheet open={choosing} title="Filters" onClose={() => setChoosing(false)}>

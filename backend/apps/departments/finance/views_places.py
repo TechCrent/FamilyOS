@@ -10,6 +10,7 @@ from rest_framework.views import APIView
 
 from apps.platform.common.api.family_context import resolve_family_group
 
+from .charges import charged
 from . import marks_api, place_books, services, submissions, submissions_view
 from .models import Transaction
 from .views import _ctx, _data, _get, role_candidates, tx_dict
@@ -64,6 +65,7 @@ class SubmissionView(APIView):
 class SubmissionActionView(APIView):
     """POST confirm {account_id, category_id?, date?, allow_duplicate?} | decline {reason} | withdraw."""
 
+    @charged
     def post(self, request, sub_id, action):
         family, d = resolve_family_group(request), _data(request)
         if action == "confirm":

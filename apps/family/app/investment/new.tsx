@@ -10,7 +10,9 @@ import { FONT } from "@/design/fonts";
 import { useTheme } from "@/design/theme";
 import { errorText } from "@/lib/api";
 import { formatDate, toDateParam } from "@/lib/format";
-import type { Entity } from "@/lib/finance";
+import type { Account, Entity } from "@/lib/finance";
+import { places } from "@/lib/accounts";
+import { ChargeLine, useCharge } from "@/design/ChargeLine";
 import { MoneyField } from "@/design/MoneyField";
 import { InvestorParts } from "@/design/InvestorParts";
 import { money } from "@/lib/finance";
@@ -26,7 +28,7 @@ function addMonthsTo(date: string, months: number) { return addMonths(date, mont
 /** Someone's own book that doesn't exist yet: it's set up when the investment is saved. */
 const NEW = "new:";
 
-type Book = Entity & { accounts: { id: string; name: string; currency: string; status: string }[] };
+type Book = Entity & { accounts: Account[] };
 
 /**
  * Add an investment: what it is, where the money went,
@@ -131,7 +133,9 @@ export default function NewInvestmentScreen() {
   const partValues = investors.map((id) => parts[id] ?? "");
   const chosen = writable.find((b) => b.id === bookId);
   const personal = Boolean(chosen?.personal);
-  const accounts = (book.data?.accounts || []).filter((a) => a.status === "active");
+  // Places that hold money: a multi-account is offered by its places, never itself.
+  const accounts = places(book.data?.accounts || []);
+  const charge = useCharge({ accountId: paidFrom, amount: isBond ? amount || faceValue : amount, currency: cur });
   const people = (members.data || []).filter((m) => !m.is_deceased).map((m) => ({ username: m.person_id, name: m.display_name }));
   const nameOf = (id: string) => people.find((p) => p.username === id)?.name || "Someone";
   const suggestions = useMemo(() => {
@@ -166,11 +170,12 @@ export default function NewInvestmentScreen() {
         await books.reload();
         setBookId(into);
       }
+      const fee = paidFrom ? await charge.ready() : {};
       const made = await call<{ id: string }>(`/finance/entities/${into}/investments/`, {
         method: "POST",
         body: JSON.stringify({
           name: name.trim(), kind, kind_other: kindOther.trim(), platform: platform.trim(), amount: (isBond ? amount || faceValue : amount).trim(),
-          invested_on: investedOn, paid_from_id: paidFrom, lock_in_until: !timed && access === "lock_in" ? lockInUntil : "",
+          invested_on: investedOn, paid_from_id: paidFrom, ...fee, lock_in_until: !timed && access === "lock_in" ? lockInUntil : "",
           ...(timed ? {
             // Bills, bonds and deposits: the server works out what is left blank, the same way as the live result.
             return_kind: "percent_year", return_value: returnValue.trim(), start_on: startOn, maturity_on: maturity,
@@ -234,6 +239,7 @@ export default function NewInvestmentScreen() {
         hint="Leave blank if it starts on the purchase date." /> : null}
       <Meta style={{ marginBottom: 2 }}>Paid from</Meta>
       <Chips label="Paid from" value={paidFrom} onChange={setPaidFrom} options={[{ id: "", label: "Outside the books" }, ...accounts.map((a) => ({ id: a.id, label: `${a.name} (${a.currency})` }))]} />
+      <ChargeLine c={charge} />
 
       {!personal ? (
         <Appear key={bookId}>

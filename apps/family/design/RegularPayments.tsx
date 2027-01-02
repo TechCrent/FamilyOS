@@ -21,6 +21,7 @@ import { movable } from "@/lib/accounts";
 import { useSession } from "@/lib/session";
 import { marksProblem, withMarks } from "@/lib/marks";
 import { MarksField, useMarks } from "./MarksPicker";
+import { ChargeLine, useCharge } from "./ChargeLine";
 
 export type PaymentDue = {
   id: string; plan_id: string; name: string; payee: string; currency: string; entity_id: string; fund: string; account_id: string;
@@ -122,6 +123,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
   const [error, setError] = useState<string | null>(null);
   const less = isAmount(amount) && Number(amount) < Number(due.outstanding);
   const from = movable(accounts || []).filter((a) => a.currency === due.currency);
+  const charge = useCharge({ accountId: account, amount, currency: due.currency, itemKey: due.id });
   async function save() {
     if (!isAmount(amount)) return setError("Write the amount, e.g. 120 or 120.50.");
     if (!ISO_DATE.test(date)) return setError("Write the date as day/month/year.");
@@ -129,7 +131,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
     setBusy(true);
     setError(null);
     try {
-      await onSave({ amount: amount.trim(), date, account_id: account, reference: reference.trim(), reason: less ? reason.trim() : "" });
+      await onSave({ amount: amount.trim(), date, account_id: account, reference: reference.trim(), reason: less ? reason.trim() : "", ...(await charge.ready()) });
     } catch (e) {
       setError(errorText(e));
       setBusy(false);
@@ -148,6 +150,7 @@ function PaySheet({ due, accounts, onClose, onSave }: { due: PaymentDue; account
           <View style={{ height: 12 }} />
         </>
       ) : null}
+      <ChargeLine c={charge} />
       <TextField label="Reference (optional)" value={reference} onChangeText={setReference} />
       <PrimaryButton label="Mark as paid" busy={busy} onPress={() => void save()} />
     </Sheet>

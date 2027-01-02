@@ -206,7 +206,7 @@ function FinanceScreen() {
         aside={hidden.mask(money(d.outstanding, d.currency))}
         status={d.status === "disputed" ? { label: "Disputed", tone: "warning" } : waitingKeeper ? { label: `Waiting for ${d.notice!.keeper || "the keeper"}`, tone: "info" } : null}
         onPress={d.status === "disputed" ? undefined : () => setDueMenu(d)}
-        accessibilityLabel={`${d.plan}, ${money(d.outstanding, d.currency)} owed.${waitingKeeper ? " You said you paid; waiting for the keeper." : ""} Tap for options.`}
+        accessibilityLabel={`${d.plan}, ${hidden.shown ? `${money(d.outstanding, d.currency)} owed` : "amount hidden"}.${waitingKeeper ? " You said you paid; waiting for the keeper." : ""} Tap for options.`}
       />
     );
   };

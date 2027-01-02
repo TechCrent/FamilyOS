@@ -15,6 +15,8 @@ import { PLACE_KINDS, keptWords, placeBody, placesProblem, type FundAccount, typ
 import { isPlaceBook } from "@/lib/placeBooks";
 import { askChange, askEdit } from "./changes";
 import { type Act, type Entity, type Who, fmt, label, send } from "./lib";
+import { chargesUnchanged, accountChargeBody, accountRateFields, providerFields, providerOptions, providersFor, providerToSend } from "./providerFields";
+import type { ProviderList } from "@/lib/charges";
 
 type Book = Entity & { accounts: FundAccount[]; holders?: Holder[] };
 type Holder = { id: string | null; name: string | null; accounts: { id: string; name: string }[]; totals: { currency: string; amount: string }[] };
@@ -82,7 +84,7 @@ export async function changeKeeper(accountId: string, v: FormValues) {
 }
 
 /** The places of a new multi-account, one line each. */
-function PlacesField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function PlacesField({ value, onChange, providers }: { value: string; onChange: (value: string) => void; providers: { value: string; label: string }[] }) {
   const rows = readPlaces(value);
   const save = (next: PlaceDraft[]) => onChange(JSON.stringify(next));
   const set = (i: number, change: Partial<PlaceDraft>) => save(rows.map((r, n) => (n === i ? { ...r, ...change } : r)));
@@ -96,6 +98,12 @@ function PlacesField({ value, onChange }: { value: string; onChange: (value: str
           </select>
           <input aria-label={`Place ${i + 1}: name`} value={r.name} placeholder={r.type === "other" ? "Name, e.g. a fintech app" : "Name (optional)"}
             onChange={(e) => set(i, { name: e.target.value })} />
+          {providers.length ? (
+            <select aria-label={`Place ${i + 1}: bank or network`} value={r.provider_id || ""} onChange={(e) => set(i, { provider_id: e.target.value })}>
+              <option value="">Bank or network</option>
+              {providers.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          ) : null}
           <MoneyInput aria-label={`Place ${i + 1}: opening balance`} value={r.opening} placeholder="Opening balance" style={{ width: 130 }}
             onChange={(opening) => set(i, { opening })} />
           {rows.length > 1 ? <Button type="button" variant="quiet" size="small" onClick={() => save(rows.filter((_, n) => n !== i))}>Remove</Button> : null}
@@ -118,7 +126,9 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
   /** Opens a form that needs the family's adults; a failure is shown on the page. */
   const withPeople = (open: (rows: Adults) => void) => void act(async () => open(d.personal ? nobody : await send<Adults>(`${base}/roles/`, "GET")));
 
-  const add = () => withPeople((rows) => void askForm({
+  const add = () => withPeople(async (rows) => {
+    const list = await providersFor(d.id);
+    void askForm({
     title: "Add an account", submitLabel: "Add account",
     fields: [
       { name: "name", label: "Name", type: "text", required: true },
@@ -126,24 +136,29 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
       { name: "account_type", label: "Kind", type: "select", required: true, defaultValue: "bank", options: KINDS },
       { name: "currency", label: "Currency", type: "select", required: true, defaultValue: d.primary_currency, options: withCurrent(CURRENCIES, d.primary_currency) },
       { name: "places", label: "Where it's kept", type: "custom", defaultValue: JSON.stringify([{ type: "cash", name: "", opening: "" }, { type: "bank", name: "", opening: "" }]),
-        when: (v) => !single(v), render: (value, onChange) => <PlacesField value={value} onChange={onChange} /> },
+        when: (v) => !single(v), render: (value, onChange) => <PlacesField value={value} onChange={onChange} providers={providerOptions(list)} /> },
+      ...providerFields(list).map((f) => ({ ...f, when: (v: FormValues) => single(v) && (f.when ? f.when(v) : true) })),
       { name: "institution_name", label: "Bank, provider or app", type: "text", when: single, help: "Needed when the kind is Other." },
       { name: "masked_reference", label: "Last 4 digits", type: "text", maxLength: 8, help: "Never the full account number.", when: single },
-      { name: "opening_balance", label: "Opening balance", type: "money", currency: d.primary_currency, step: 0.01, when: single },
+      // Its currency follows the one chosen above, not the book's.
+      { name: "opening_balance", label: "Opening balance", type: "custom", when: single, render: (value, onChange, v) => (
+        <label className="ui-field">{`Opening balance (${text(v, "currency") || d.primary_currency})`}<MoneyInput value={value} onChange={onChange} /></label>) },
     ],
     onSubmit: async (v) => {
       const multi = !single(v);
       const drafts = multi ? readPlaces(String(v.places || "")) : [];
       const problem = multi ? placesProblem(drafts) : null;
       if (problem) throw new Error(problem);
+      const provider_id = multi ? null : await providerToSend(v, d.id);
       await send(`${base}/accounts/`, "POST", {
+        ...(provider_id ? { provider_id } : {}),
         name: text(v, "name"), account_type: text(v, "account_type"), currency: text(v, "currency").toUpperCase(), ...(d.personal ? {} : holdingBody(v)),
         ...(multi ? { places: drafts.map(placeBody) } : {
           institution_name: text(v, "institution_name"), masked_reference: text(v, "masked_reference"), opening_balance: text(v, "opening_balance") }),
       });
       refresh("Account added");
     },
-  }));
+  }); });
 
   const change = (a: FundAccount) => withPeople((rows) => void askForm({
     title: `Who has ${a.name}?`, submitLabel: "Save", fields: keeperFields(rows, a),
@@ -151,17 +166,39 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
     onSubmit: async (v) => { await changeKeeper(a.id, v); refresh("Saved"); },
   }));
 
-  const addPlace = (a: FundAccount) => void askForm({
+  const addPlace = (a: FundAccount) => void act(async () => {
+    const list = await providersFor(d.id);
+    void askForm({
     title: `Add a place to ${a.name}`, submitLabel: "Add place",
     fields: [
       { name: "account_type", label: "Kind", type: "select", required: true, defaultValue: "cash", options: PLACE_KINDS },
       { name: "name", label: "Name", type: "text", help: "Needed when the kind is Other." },
+      ...providerFields(list),
       { name: "opening_balance", label: "Opening balance", type: "money", currency: a.currency, step: 0.01 },
     ],
     onSubmit: async (v) => {
-      await send(`/accounts/${a.id}/places/`, "POST", placeBody({ type: text(v, "account_type"), name: text(v, "name"), opening: text(v, "opening_balance") }));
+      const provider_id = await providerToSend(v, d.id);
+      await send(`/accounts/${a.id}/places/`, "POST", placeBody({ type: text(v, "account_type"), name: text(v, "name"), opening: text(v, "opening_balance"), provider_id: provider_id || undefined }));
       refresh("Place added");
     },
+    });
+  });
+
+  /** Edit: its name and notes, and the bank or network it is kept with and what it charges. */
+  const chargeSave = (a: FundAccount, list: ProviderList) => async (v: FormValues) => {
+    if (chargesUnchanged(v, a, list)) return; // renaming never touches its charges, even when the list couldn't be read
+    const body = await accountChargeBody(v, list, d.id);
+    await send(`${base}/accounts/${a.id}/`, "PATCH", body);
+  };
+  const edit = (a: FundAccount) => void act(async () => {
+    const list: ProviderList = await providersFor(d.id);
+    void askEdit("account", a.id, { name: a.name }, act, { fields: [...providerFields(list, a.provider_id), ...accountRateFields(list, a)], save: chargeSave(a, list) });
+  });
+  /** A place inside a multi-account has no name to change here, only its bank or network and charges. */
+  const bankOf = (a: FundAccount) => void act(async () => {
+    const list: ProviderList = await providersFor(d.id);
+    void askForm({ title: `Bank and charges: ${a.name}`, submitLabel: "Save", fields: [...providerFields(list, a.provider_id), ...accountRateFields(list, a)],
+      onSubmit: async (v) => { await chargeSave(a, list)(v); refresh("Saved"); } });
   });
 
   const makeMulti = (a: FundAccount) => void askForm({
@@ -188,13 +225,15 @@ export function FundAccounts({ d, act, base, shown, hide }: { d: Book; act: Act;
       </td>
       <td className="muted">{parent || d.personal ? "" : keptWords(a)}{a.status !== "active" ? ` ${label(a.status)}` : ""}</td>
       <td style={{ textAlign: "right", whiteSpace: "nowrap" }}><strong aria-label={shown ? undefined : "Balance hidden"}>{hide(fmt(a.balance, a.currency))}</strong></td>
-      <td>{parent ? null : (
+      <td>{parent ? (a.status === "active" && (mayAssign || a.may_move) ? (
+        <ActionMenu label={`Actions for ${a.name}`} align="end" actions={[{ label: "Bank and charges", onSelect: () => bankOf(a) }]} />
+      ) : null) : (
         <ActionMenu label={`Actions for ${a.name}`} align="end" actions={[
           { label: a.held_by ? "Change who records it" : a.keeper ? "Change keeper" : "Choose a keeper", hidden: !mayAssign || a.status === "closed", onSelect: () => change(a) },
           { label: "Add a place", hidden: a.account_type !== "multi" || !a.may_move || a.status !== "active", onSelect: () => addPlace(a) },
           { label: "Keep it in more than one place", hidden: !a.may_move || a.status !== "active" || !PLACE_KINDS.some((k) => k.value === a.account_type), onSelect: () => makeMulti(a) },
           { label: "Who has kept it", hidden: d.personal, onSelect: () => history(a) },
-          { label: "Edit", hidden: !mayAssign && !a.may_move, onSelect: () => void askEdit("account", a.id, { name: a.name }, act) },
+          { label: "Edit", hidden: !mayAssign && !a.may_move, onSelect: () => edit(a) },
           { label: "Delete", destructive: true, hidden: !d.access.manage || a.status === "closed", onSelect: () => void askChange("delete", "account", a.id, a.name, act) },
         ]} />
       )}</td>

@@ -9,6 +9,7 @@ from rest_framework.views import APIView
 from apps.platform.common.api.family_context import resolve_family_group
 
 from . import family_debt as fd
+from .charges import charged
 from . import services
 
 
@@ -51,6 +52,7 @@ class FamilyDebtView(APIView):
 class FamilyDebtRepayView(APIView):
     """POST account_id, amount, date: a repayment, in parts. Sent again, it is refused rather than recorded twice."""
 
+    @charged
     def post(self, request, loan_id):
         loan = fd.find_debt(request.user, _member(request), loan_id)
         d = _data(request)

@@ -29,6 +29,8 @@ import { ctx, fmt as rawFmt, send, today, type Act } from "./lib";
 import { useOpenRecord } from "@/components/ui/ListDetail";
 import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL } from "@/lib/crumbs";
+import { chargeField, chargeToSend } from "./charges";
+import { placesOf, type FundAccount } from "@/lib/fundAccounts";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { Chart } from "@/components/charts/Chart";
 import { InvestorParts, readParts } from "./InvestorParts";
@@ -200,6 +202,7 @@ function detailFields(cur: string, platforms: string[], d?: InvDetail, book?: Bo
       { name: "amount_other", label: "Amount invested", type: "money", currency: cur, required: true, min: 0, step: 0.01, when: (v) => !timedNow(v) },
       { name: "invested_on", label: "Purchase date (when the money left)", type: "date", required: true, defaultValue: today(), max: today() },
       { name: "paid_from_id", label: "Paid from", type: "select", placeholder: "Outside the books", options: (book!.accounts || []).map((a) => ({ value: a.id, label: `${a.name} (${a.currency})` })) },
+      chargeField({ account: (v) => text(v, "paid_from_id"), amount: (v) => text(v, "amount") || text(v, "price_paid") || text(v, "face_value") || text(v, "amount_other"), currency: cur }),
       { name: "asset", label: "Coin or unit bought (digital assets, shares)", type: "text", placeholder: "BTC", when: (v) => !timedNow(v) },
       { name: "quantity", label: "Quantity bought", type: "number", min: 0, step: 0.00000001, when: (v) => !timedNow(v) },
     ] as FieldSpec[] : []),
@@ -462,11 +465,13 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
 
   if (!d) return error ? <p className="ui-error" role="alert">{error}</p> : <p className="muted" role="status">Loading the investment</p>;
   const cur = d.currency;
-  const sameCurrency = accounts.filter((a) => a.currency === cur);
+  const sameCurrency = accounts.filter((a) => a.currency === cur && (a as { status?: string }).status !== "closed");
   const accountField = (required: boolean, help?: string): FieldSpec => ({
     name: "account_id", label: "Account", type: "select", required, placeholder: required ? undefined : "Outside the books", help,
     defaultValue: required ? sameCurrency[0]?.id : undefined, options: sameCurrency.map((a) => ({ value: a.id, label: a.name })),
   });
+  /** A charge on money put in: from the account chosen in the form, on the amount typed in `name`. */
+  const onAccount = (name: string) => ({ account: (v: FormValues) => text(v, "account_id"), amount: (v: FormValues) => text(v, name), currency: cur });
   const done = async (message: string) => {
     setNotice(message);
     await load();
@@ -495,7 +500,8 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
     ], (v) => ({ kind: "withdrawal", amount: text(v, "amount"), capital: text(v, "capital"), account_id: text(v, "account_id"), date: text(v, "date"), note: text(v, "note") }), "Recorded") },
     { label: "Top-up", onSelect: () => write("Top-up", "Record top-up", [
       { name: "amount", label: "Amount added", type: "money", currency: cur, required: true, min: 0, step: 0.01 }, accountField(false), dateField, noteField,
-    ], (v) => ({ kind: "top_up", amount: text(v, "amount"), account_id: text(v, "account_id"), date: text(v, "date"), note: text(v, "note") }), "Top-up recorded") },
+      chargeField(onAccount("amount")),
+    ], (v) => ({ kind: "top_up", amount: text(v, "amount"), account_id: text(v, "account_id"), date: text(v, "date"), note: text(v, "note"), ...chargeToSend(v, text(v, "account_id")) }), "Top-up recorded") },
     { label: "Valuation", onSelect: () => write("What it's worth now", "Record value", [
       { name: "amount", label: "Worth", type: "money", currency: cur, required: true, min: 0, step: 0.01 }, dateField,
       { name: "note", label: "Source", type: "text", help: "Where the price or value came from." },
@@ -534,9 +540,9 @@ export function InvestmentPanel({ id, accounts, onChanged, onClose, level }: { i
       { name: "asset", label: "Coin or unit", type: "text", required: true, placeholder: "BTC" },
       { name: "quantity", label: "Quantity", type: "number", required: true, min: 0, step: 0.00000001 },
       { name: "amount", label: "Paid", type: "money", currency: cur, required: true, min: 0, step: 0.01 }, accountField(false), dateField,
-      { name: "tx_hash", label: "Transaction hash", type: "text" }, noteField,
+      { name: "tx_hash", label: "Transaction hash", type: "text" }, noteField, chargeField(onAccount("amount")),
     ], (v) => ({ kind: "buy", asset: text(v, "asset"), quantity: text(v, "quantity"), amount: text(v, "amount"), account_id: text(v, "account_id"),
-      date: text(v, "date"), tx_hash: text(v, "tx_hash"), note: text(v, "note") }), "Recorded") },
+      date: text(v, "date"), tx_hash: text(v, "tx_hash"), note: text(v, "note"), ...chargeToSend(v, text(v, "account_id")) }), "Recorded") },
     { label: "Sold", hidden: !coin, onSelect: () => write("Sold", "Record", [
       { name: "asset", label: "Coin or unit", type: "text", required: true, defaultValue: d.holdings[0]?.asset },
       { name: "quantity", label: "Quantity", type: "number", required: true, min: 0, step: 0.00000001 },
@@ -731,7 +737,7 @@ function addInvestment(book: Book, platforms: string[], after: (id: string) => v
       const timed = TIMED_KINDS.includes(text(v, "kind"));
       const made = await send<{ id: string }>(`/entities/${book.id}/investments/`, "POST", {
         ...detailBody(v), amount: bond ? text(v, "price_paid") || text(v, "face_value") : timed ? text(v, "amount") : text(v, "amount_other"),
-        invested_on: text(v, "invested_on"), paid_from_id: text(v, "paid_from_id"),
+        invested_on: text(v, "invested_on"), paid_from_id: text(v, "paid_from_id"), ...chargeToSend(v, text(v, "paid_from_id")),
         asset: timed ? "" : text(v, "asset"), quantity: timed ? "" : text(v, "quantity"),
       });
       after(made.id);
@@ -882,7 +888,9 @@ export function InvestmentsOverview({ books }: { books: Book[] }) {
   }, [taxBook, taxYear]);
   const needBook = useCallback(async (id: string) => {
     if (fullBooks[id]) return fullBooks[id];
-    const b = await send<Book>(`/entities/${id}/`, "GET");
+    const got = await send<Book>(`/entities/${id}/`, "GET");
+    // Money goes into a multi-account's places, never the multi-account itself, and never into a closed account.
+    const b = { ...got, accounts: placesOf((got.accounts || []) as unknown as FundAccount[]) as unknown as Book["accounts"] };
     setFullBooks((m) => ({ ...m, [id]: b }));
     return b;
   }, [fullBooks]);

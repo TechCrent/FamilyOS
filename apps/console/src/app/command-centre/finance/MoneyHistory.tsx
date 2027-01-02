@@ -24,16 +24,19 @@ type Row = {
   id: string; reference: string; date: string; direction: "in" | "out" | "move"; amount: string | null; currency: string;
   fund: string; fund_id: string; account: string; to_account: string | null; kind_label: string; status: string; description: string;
   category: string | null; investment_id?: string | null; outside_books?: boolean;
+  /** The charge paid with it, or on a charge's own row what it belongs to (when the server says). */
+  charge?: { amount: string } | null; charge_of?: { reference: string } | null;
 };
 
 const GROUPS = [["", "All kinds of book"], ["funds", "Funds"], ["businesses", "Businesses"], ["properties", "Properties"], ["personal", "Personal"]] as const;
 const DIRECTIONS = [["", "In, out and moves"], ["in", "Money in"], ["out", "Money out"], ["move", "Moves between accounts"]] as const;
 const SEARCH_DELAY_MS = 350;
 
-function meta(r: Row): string {
+function meta(r: Row, show: (v: string) => string): string {
   const where = r.investment_id ? [r.kind_label, r.account].filter(Boolean).join(" · ")
     : r.direction === "move" ? `${r.account} → ${r.to_account || ""}` : r.account;
-  return [r.fund, where, r.category, formatDate(r.date)].filter(Boolean).join(" · ");
+  const charge = r.charge ? `+ ${show(fmt(r.charge.amount, r.currency))} charge` : r.charge_of ? `Charge on ${r.charge_of.reference}` : null;
+  return [r.fund, where, r.category, formatDate(r.date), charge].filter(Boolean).join(" · ");
 }
 
 export function MoneyHistory({ books }: { books: Entity[] }) {
@@ -152,7 +155,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
                     <button type="button" className="ledger-main" onClick={() => open(r)} aria-label={`Open ${r.investment_id ? "the investment" : r.fund}: ${r.description || r.kind_label}`}
                       style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" }}>
                       <span className="ledger-title">{r.description || r.kind_label}</span>
-                      <span className="ledger-meta">{meta(r)}</span>
+                      <span className="ledger-meta">{meta(r, show)}</span>
                     </button>
                     <span>{r.status === "settled" || r.status === "reconciled" ? null : <Status tone={statusTone(r.status)}>{labelFor(r.status)}</Status>}</span>
                     <span className={`ledger-amount num ${shown ? tone : ""}`}>{r.amount === null ? "" : show(`${sign}${fmt(r.amount, r.currency)}`)}</span>

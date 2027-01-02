@@ -9,7 +9,7 @@ from django.apps import apps
 
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 
-from . import ledger, marks
+from . import charges, ledger, marks
 from . import services as fin
 from .models import FinancialEntity, Transaction
 from .models_marks import MoneyMark
@@ -98,5 +98,6 @@ def change(*, actor, tx: Transaction, rows) -> list:
     if parsed is None:
         raise ValidationPlatformError("Give the places it belongs to.")
     out = marks.set_marks(actor=actor, carrier=tx, rows=parsed)
+    charges.remark(tx)
     fin._event(tx.entity, actor, "marks_changed", f"Changed which places {tx.reference} belongs to.", tx)
     return out

@@ -7,6 +7,7 @@
  */
 import { useEffect, useState } from "react";
 import { DocumentsSheet } from "./DocumentsSheet";
+import { ChargeLine, useCharge } from "./ChargeLine";
 import { View } from "react-native";
 import { HandCoins } from "lucide-react-native";
 import { ActionSheet, Body as BodyText, Chips, ErrorNote, Meta, PrimaryButton, Row, Rows, Sheet, TextField, ToggleRow, useToast, type SheetAction } from "./ui";
@@ -174,10 +175,14 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
   const [inside, setInside] = useState<Account[]>([]);
   const [place, setPlace] = useState("");
   const [noPlace, setNoPlace] = useState(false);
+  // Each request starts clean: nothing is kept from the last one opened.
   useEffect(() => {
     setNoPlace(false);
     setInside([]);
     setPlace("");
+    setDate(toDateParam(new Date()));
+    setRef("");
+    setError(null);
     if (!request) return;
     let still = true;
     call<{ accounts: Account[] }>(`/finance/entities/${request.entity_id}/`).then((b) => {
@@ -191,6 +196,9 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
       still = false;
     };
   }, [call, request]);
+  const fromId = request?.from_account?.id || "";
+  const payFrom = place || (inside.length ? "" : fromId);
+  const charge = useCharge({ accountId: payFrom, amount: request?.amount || "", currency: request?.currency, open: Boolean(request), itemKey: request?.id });
   if (!request) return null;
   return (
     <Sheet open title="Release the money" onClose={onClose}>
@@ -207,6 +215,7 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
         </>
       ) : null}
       <DateField label="Date released" value={date} onChange={setDate} max={toDateParam(new Date())} error={error} />
+      <ChargeLine c={charge} />
       <TextField label="Reference (optional)" value={ref} onChangeText={setRef} placeholder="e.g. transaction ID" />
       <PrimaryButton
         label="Release"
@@ -217,7 +226,8 @@ function ReleaseSheet({ request, onClose, onDone }: { request: MoneyRequest | nu
           setBusy(true);
           setError(null);
           try {
-            await call(`/finance/requests/${request.id}/`, { method: "POST", body: JSON.stringify({ action: "release", date: date.trim(), reference: ref.trim(), account_id: place || undefined }) });
+            const fee = await charge.ready();
+            await call(`/finance/requests/${request.id}/`, { method: "POST", body: JSON.stringify({ action: "release", date: date.trim(), reference: ref.trim(), account_id: place || (fee.charge ? fromId : undefined), ...fee }) });
             toast("Released");
             onClose();
             onDone();
@@ -239,6 +249,12 @@ function MoveSheet({ value, onClose, onDone }: { value: { r: MoneyRequest; accou
   const [why, setWhy] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Each request starts clean: nothing is kept from the last one opened.
+  useEffect(() => {
+    setTo("");
+    setWhy("");
+    setError(null);
+  }, [value?.r.id]);
   if (!value) return null;
   return (
     <Sheet open title="Pay it from another account" onClose={onClose}>

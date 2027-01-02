@@ -80,6 +80,22 @@ place is it for?**
 - Rent, repairs and deposits are marked for their property by themselves.
 - A private place uses its own book or its owner's personal book, and a family place never uses someone's personal book.
 
+### Bank and mobile money charges
+
+When money leaves a bank or mobile money account, the form shows the charge and the total that leaves. It is worked out from a list your
+family keeps, and it is only a suggestion: change it, remove it or add one.
+
+**Setting the list up.** It starts empty. In the console open **Finance → Banks and mobile money** and add each bank or network with what it
+takes: a fixed amount, a percentage, or steps such as "up to 100: nothing; up to 1,000: 0.5%; above: 5". You can set a lowest and a highest
+charge, and different charges for each kind of payment (same bank, another bank, cash out). The console and finance administrators change the
+family's list. Whoever manages a book, or keeps its accounts, can add one for that book alone.
+
+**What it does to the figures.** The charge is its own cost under "Bank and mobile money charges", joined to the payment. A debt of 100 paid
+with a charge of 1 is 100 paid, and 101 leaves the account. Undo or correct the payment and its charge goes with it. Cash and investment
+accounts have none.
+
+Charges are worked out only for accounts in the server's own currency. In another currency, type the charge.
+
 ### When you can't open the book
 
 Running a shop doesn't give you its book. Use **Send to be recorded** instead: money in or out, the amount, the date and what it was

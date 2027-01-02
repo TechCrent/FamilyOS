@@ -16,6 +16,7 @@ from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import ValidationPlatformError
 from apps.platform.common.paging import paged
 
+from .charges import charged
 from . import investments as inv_s
 from . import services, totals
 from .models import Investment
@@ -136,6 +137,7 @@ class BookInvestmentsView(APIView):
             return _rows(request, mine)
         return _rows(request, _filtered(request, qs))
 
+    @charged
     def post(self, request, entity_id):
         family = resolve_family_group(request)
         entity, _ = services.get_entity(request.user, family, entity_id, "manage")
@@ -155,6 +157,7 @@ class InvestmentDetailView(APIView):
 
 
 class InvestmentRecordView(APIView):
+    @charged
     def post(self, request, investment_id):
         family = resolve_family_group(request)
         inv, _ = inv_s.get_investment(request.user, family, investment_id)
