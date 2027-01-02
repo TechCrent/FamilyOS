@@ -18,7 +18,7 @@ export type Maint = {
 };
 export type Tenancy = {
   id: string; tenant_name: string; rent_amount: string; currency: string; frequency: string; deposit_amount: string; starts_on: string;
-  ends_on: string | null; status: string;
+  ends_on: string | null; status: string; operated?: boolean;
   statement: { due_to_date: string; paid_verified: string; awaiting_verification: string; arrears: string; credit: string };
   charges?: { id: string; due_on: string; amount: string; waived: boolean; status: string }[];
   payments: { id: string; amount: string; paid_on: string; reference: string; kind: string; status: string; recorded_by: string | null; allowed?: string[] }[];
@@ -77,7 +77,7 @@ export const GROUPS = [
   { id: "occupancy", label: "Occupancy", has: ["occupancy", "tenancies"] },
   { id: "upkeep", label: "Upkeep", has: ["maintenance", "building", "upkeep", "inspections", "contractors", "utilities", "farm"] },
   { id: "money", label: "Money", has: ["money"] },
-  { id: "access", label: "Access", has: ["access"] },
+  { id: "access", label: "Access", has: ["access", "operators"] },
   { id: "documents", label: "Documents", has: ["documents"] },
 ];
 

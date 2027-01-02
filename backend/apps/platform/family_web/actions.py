@@ -40,6 +40,7 @@ EXACT = tuple((re.compile(pattern, re.DOTALL), words) for pattern, words in (
     (r"families/(actions|import)/.+", "Change the family tree"),
     (r"properties/[^/]+/(interests|valuations|tenancies|insurance|actions)(/.+)?", "Change a property"),
     (r"properties/[^/]+/building(/.+)?", "Change building work"),
+    (r"properties/[^/]+/operators(/.+)?", "Change who runs a property"),
     # Rooms, furniture and room checks hold no money and share nothing: no passkey for each chair that is moved.
     (r"properties/[^/]+/(?!parts/|items/|room-templates/|room-checks/)[^/]+/[^/]+/[^/]+", "Change a property"),
     (r"properties/jobs/.+", "Update a job"),

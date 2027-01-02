@@ -3,8 +3,9 @@ import { RecordDocuments } from "@/design/RecordDocuments";
 import { Files } from "lucide-react-native";
 import { View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { BadgeCheck, Ellipsis, FileSignature, Flag, Landmark, Scale, UserRound, Wallet } from "lucide-react-native";
+import { BadgeCheck, Building2, Ellipsis, FileSignature, Flag, Landmark, Scale, UserRound, Wallet } from "lucide-react-native";
 import { AreaMoney } from "@/design/AreaMoney";
+import { Operators } from "@/design/Operators";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
 import { ActionSheet, Body, Card, Chips, Empty, ErrorNote, Meta, PrimaryButton, Row, Rows, Screen, SecondaryButton, SectionHead, Skeleton, StatusDot, Title, useToast, type SheetAction } from "@/design/ui";
@@ -21,7 +22,7 @@ import { allowedReview, claimLabel, foldPages, moneyInReach, openPage, placeActi
 import { PlaceMore } from "@/design/PlaceActions";
 import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
 
-type Section = "more" | "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents" | "money";
+type Section = "more" | "runs" | "people" | "ownership" | "governance" | "compliance" | "contracts" | "projects" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; destructive?: boolean; run: (v: Record<string, string>) => Promise<void> };
 
 /** One business workspace, showing only the sections this person's role opens. */
@@ -34,7 +35,7 @@ export default function BusinessScreen() {
   const [b, setB] = useState<Business | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("business", ["more", "projects", "contracts", "ownership", "people", "governance", "compliance", "documents", "money"]);
+  const [section, setSection] = useAreaPage<Section>("business", ["more", "projects", "contracts", "ownership", "people", "governance", "compliance", "documents", "money", "runs"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [sub, setSub] = useState<Section | null>(null);
@@ -86,6 +87,7 @@ export default function BusinessScreen() {
     ...(b.my_access?.includes("manage") || b.my_access?.includes("read:finance") ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     // Registration, licences, contracts, accounts.
     ...(b.my_access?.includes("read:documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
+    ...(b.my_access?.includes("manage") && b.review_status === "approved" ? [{ id: "runs" as const, label: "Places it runs", icon: Building2 }] : []),
   ];
   // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
   const MORE: AreaPage<Section> = { id: "more", label: "More", icon: Ellipsis };
@@ -387,6 +389,7 @@ export default function BusinessScreen() {
         }}
         onClose={() => setForm(null)}
       />
+      {current === "runs" ? <Operators businessId={b.id} /> : null}
       {current === "money" ? <AreaMoney kind="business" id={b.id} name={b.name} isPrivate={b.ownership_choice === "private"} /> : null}
       <ActionSheet open={Boolean(menu)} title={menu?.title || ""} actions={menu?.actions || []} onClose={() => setMenu(null)} />
     </Screen>

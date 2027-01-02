@@ -12,7 +12,7 @@ class PropertiesConfig(AppConfig):
         from . import visibility  # noqa: F401
         # The documents a property takes.
         from . import documents_links  # noqa: F401
-        # Building work and furniture: what holds a part, and how requests are answered.
-        from . import building, items  # noqa: F401
+        # Building work, operators and furniture: what holds a part, who may act in one, and how requests are answered.
+        from . import building, items, operating  # noqa: F401
         # The photos and papers building work takes.
         from . import building_papers  # noqa: F401

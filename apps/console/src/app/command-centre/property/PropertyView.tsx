@@ -19,6 +19,7 @@ import { useCrumb } from "@/components/ui/Crumbs";
 import { CRUMB_LEVEL, INNER_PARAMS } from "@/lib/crumbs";
 import { allowedReview, placeCan } from "@/lib/place";
 import { BuildingWork } from "./BuildingWork";
+import { Operators } from "./Operators";
 import { PropertyParts } from "./PropertyParts";
 import { PlaceNotes, placeMenu } from "@/components/place/PlaceKit";
 import { useMoneyEye } from "./propertyMoney";
@@ -62,6 +63,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
     ...(p.farms || p.livestock ? [{ id: "farm", label: "Farm" }] : []),
     ...(can("view") || can("finance") ? [{ id: "money", label: "Money" }] : []),
     ...(p.grants ? [{ id: "access", label: "Access" }] : []),
+    ...(p.review_status === "approved" && can("owner") ? [{ id: "operators", label: "Run by a business" }] : []),
     // Titles, plans, permits and the rest.
     ...(can("view") || can("documents") ? [{ id: "documents", label: "Documents" }] : []),
     ...(p.events?.length ? [{ id: "history", label: "History" }] : []),
@@ -286,6 +288,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
       ) : null}
 
       {current === "building" ? <BuildingWork p={p} act={act} /> : null}
+      {current === "operators" ? <Operators where={{ propertyId: p.id, parts: p.components || [] }} act={act} /> : null}
       {current === "parts" ? <PropertyParts p={p} act={act} /> : null}
 
       {current === "ownership" && p.interests ? (

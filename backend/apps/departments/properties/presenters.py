@@ -11,6 +11,7 @@ from apps.departments.businesses import reviewing
 from . import services as svc  # noqa: F401
 from .allowed import payment_allowed
 from .place_fields import households_of, place_fields
+from .side_names import hidden, masked
 from .models import (  # noqa: F401
     Contractor,
     Encumbrance,
@@ -80,7 +81,7 @@ def maintenance_dict(r, acts, account) -> dict:
                  completion_note=r.completion_note, verified_by=r.verified_by.username if r.verified_by_id else None,
                  needs_emergency_review=r.approval_level == "emergency" and not r.emergency_reviewed_by_id,
                  emergency_review_note=r.emergency_review_note, task_id=_s(r.task_id), history=r.history)
-    return d
+    return masked(d, hidden(r.property, account))
 
 
 def detail(p, acts, account) -> dict:
@@ -123,8 +124,8 @@ def detail(p, acts, account) -> dict:
                       "occupant": _name(o.occupant_person) or o.occupant_name,
                       "occupant_person_id": str(o.occupant_person_id) if o.occupant_person_id else None, "component_id": str(o.component_id) if o.component_id else None, "starts_on": o.starts_on, "ends_on": o.ends_on,
                       "component": o.component.name if o.component_id else None} for o in p.occupancies.all()],
-        events=[{"at": e.created_at, "by": e.actor.username if e.actor_id else None, "action": e.action, "from": e.from_status,
-                 "to": e.to_status, "note": e.note} for e in p.events.select_related("actor").order_by("-created_at")[:100]],
+        events=[masked({"at": e.created_at, "by": e.actor.username if e.actor_id else None, "action": e.action, "from": e.from_status,
+                 "to": e.to_status, "note": e.note}, hidden(p, account)) for e in p.events.select_related("actor").order_by("-created_at")[:100]],
         schedules=[{"id": str(s.id), "name": s.name, "category": s.category, "every_months": s.every_months, "next_due": s.next_due,
                     "last_done": s.last_done, "responsible": s.responsible.username if s.responsible_id else None,
                     "overdue": s.active and s.next_due < timezone.localdate()} for s in p.schedules.filter(active=True)],
@@ -144,7 +145,7 @@ def detail(p, acts, account) -> dict:
                         "expires_on": g.expires_on, "revoked": bool(g.revoked_at), "revoke_reason": g.revoke_reason,
                         "granted_by": g.granted_by.username if g.granted_by_id else None, "component_ids": g.component_ids}
                        for g in p.grants.select_related("grantee", "granted_by")]
-    d.update(_stage2(p))
+    d.update(_stage2(p, account))
     return d
 
 
@@ -157,39 +158,56 @@ def interest_dict(i) -> dict:
 
 
 def tenancy_dict(t, account=None, acts=()) -> dict:
-    return {"id": str(t.id), "tenant_name": t.tenant_name, "tenant_contact": t.tenant_contact, "rent_amount": str(t.rent_amount),
+    from . import operating
+
+    # A tenancy made by a business's operating agreement: each side sees only its own book's state, and the other's people are
+    # named by their side, not by account.
+    side = operating.side_in_tenancy(account, t) if account is not None else ""
+    owner = side != "operator"
+
+    def who(p):
+        u = p.recorded_by.username if p.recorded_by_id else None
+        if not side:
+            return u
+        if side == "owner":
+            return "the operator" if p.payer_transaction_id else u
+        return u if p.payer_transaction_id else "the owner's side"
+
+    shown = {"id": str(t.id), "tenant_name": t.tenant_name, "tenant_contact": t.tenant_contact, "rent_amount": str(t.rent_amount),
             "currency": t.currency, "frequency": t.frequency, "deposit_amount": str(t.deposit_amount),
             "deposit_returned": _s(t.deposit_returned), "starts_on": t.starts_on, "ends_on": t.ends_on, "status": t.status,
-            "component": t.component.name if t.component_id else None, "statement": svc.statement(t),
+            "component": t.component.name if t.component_id else None, "statement": svc.statement(t), "operated": bool(side),
             "charges": [{"id": str(c.id), "due_on": c.due_on, "amount": str(c.amount), "waived": c.waived,
-                         "status": c.status, "payment_id": _s(c.payment_id)}
+                         "status": c.status if owner else "unpaid", "payment_id": _s(c.payment_id) if owner else None}
                         for c in t.charges.all()[:200]],
             "payments": [{"id": str(p.id), "amount": str(p.amount), "paid_on": p.paid_on, "method": p.method, "reference": p.reference,
-                          "kind": p.kind, "status": p.status, "recorded_by": p.recorded_by.username if p.recorded_by_id else None,
-                          "verified_by": p.verified_by.username if p.verified_by_id else None,
-                          "verify_note": p.verify_note, "in_finance": bool(p.finance_transaction_id),
+                          "kind": p.kind, "status": p.status, "recorded_by": who(p),
+                          "verified_by": (p.verified_by.username if owner else "the owner's side") if p.verified_by_id else None,
+                          "verify_note": p.verify_note, "in_finance": bool(p.finance_transaction_id) and owner,
                           "allowed": payment_allowed(account, p, acts) if account is not None else []}
                          for p in t.payments.select_related("recorded_by", "verified_by")],
             "move_out_note": t.move_out_note, "notice_note": t.notice_note}
+    return masked(shown, hidden(t.property, account)) if account is not None else shown
 
 
 def _user_name(account):
     return account.username if account else None
 
 
-def inspection_dict(i) -> dict:
-    return {
+def inspection_dict(i, account=None) -> dict:
+    shown = {
         "id": str(i.id), "timing": i.timing, "purpose": i.purpose, "findings": i.findings, "status": i.status,
         "scheduled_on": i.scheduled_on, "contractor": i.contractor.name if i.contractor_id else None,
         "contractor_id": _s(i.contractor_id), "completed_by": _user_name(i.completed_by),
         "created_by": _user_name(i.created_by), "history": i.history,
     }
+    return masked(shown, hidden(i.property, account)) if account is not None else shown
 
 
-def _stage2(p) -> dict:
+def _stage2(p, account=None) -> dict:
     """Records that follow property visibility: only people who can see the property reach here."""
     out = {
-        "inspections": [inspection_dict(i) for i in p.inspections.select_related("contractor", "completed_by", "created_by")],
+        "inspections": [inspection_dict(i, account) for i in p.inspections.select_related("contractor", "completed_by", "created_by")],
         "engagements": [{
             "id": str(e.id), "contractor_id": str(e.contractor_id), "contractor": e.contractor.name,
             "trade": e.contractor.trade, "status": e.contractor.status, "scope": e.scope,

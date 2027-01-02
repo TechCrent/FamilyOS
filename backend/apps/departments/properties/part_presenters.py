@@ -20,7 +20,7 @@ def part_detail(p, account) -> dict:
         "components": [part_dict(c) for c in p.components.filter(is_archived=False, id__in=ids)],
         "maintenance": [maintenance_dict(r, {"basic"} | rights.get(str(r.component_id), set()), account) for r in M
                         if str(r.component_id) in works or r.reported_by_id == account.id],
-        "inspections": [inspection_dict(i) for i in p.inspections.filter(component_id__in=checking).select_related("contractor", "completed_by", "created_by")],
+        "inspections": [inspection_dict(i, account) for i in p.inspections.filter(component_id__in=checking).select_related("contractor", "completed_by", "created_by")],
         "occupancies": [{"id": str(o.id), "category": o.category, "category_label": o.get_category_display(),
                          "occupant": _name(o.occupant_person) or o.occupant_name, "component_id": str(o.component_id),
                          "component": o.component.name, "starts_on": o.starts_on, "ends_on": o.ends_on}

@@ -16,6 +16,7 @@ from django.db.models import Q, Sum
 from django.utils import timezone
 
 from .models import Occupancy, PropertyDocumentLink, RentCharge, RentPayment, Tenancy
+from .models_operating import OperatingAgreement
 from .access import _date, _event, _hist, _money, _notify, _uuid, _with_action, decides_alone, require
 from .registration import _component
 
@@ -150,6 +151,8 @@ def change_tenancy(*, account, tenancy: Tenancy, action: str, note="", deposit_r
     prop = tenancy.property
     require(account, prop, "tenants", tenancy.component_id)
     T = Tenancy.Status
+    if action in ("notice", "end") and OperatingAgreement.objects.filter(tenancy=tenancy, status="active").exists():
+        raise ValidationPlatformError("This tenancy belongs to a business's operating agreement. End the agreement instead.")
     if action == "activate":
         if tenancy.status != T.DRAFT:
             raise ValidationPlatformError("Only a draft tenancy can start.")
@@ -201,6 +204,8 @@ def record_payment(*, account, tenancy: Tenancy, amount, paid_on, method="", ref
     acts = require(account, tenancy.property, "basic", tenancy.component_id)
     if not ({"tenants", "finance"} & acts):
         raise PermissionDeniedError("Only people managing tenants or the property's finances record payments.")
+    if not ({"finance", "owner"} & acts) and OperatingAgreement.objects.filter(tenancy=tenancy, status="active").exists():
+        raise PermissionDeniedError("The business pays this rent from its own book. Use Pay rent on the agreement.")
     if kind not in ("rent", "deposit"):
         raise ValidationPlatformError("Rent or deposit.")
     if tenancy.status == Tenancy.Status.DRAFT:
@@ -219,14 +224,16 @@ def record_payment(*, account, tenancy: Tenancy, amount, paid_on, method="", ref
 
 
 def verify_payment(*, account, payment: RentPayment, accept: bool, note="") -> RentPayment:
+    from . import operating_rent
+
     prop = payment.tenancy.property
     acts = require(account, prop, "basic")
     if not ({"finance", "owner"} & acts):
         raise PermissionDeniedError("Only people with the property's finance access verify payments.")
     with transaction.atomic():
-        # Read again under a lock, so two people answering at once decide it once.
+        # Read again under a lock, so the business taking its record back at the same moment can't be verified as well.
         fresh = RentPayment.objects.select_for_update(of=("self",)).get(pk=payment.pk)
-        payment.status, payment.finance_transaction_id = fresh.status, fresh.finance_transaction_id
+        payment.status, payment.finance_transaction_id, payment.payer_transaction_id = fresh.status, fresh.finance_transaction_id, fresh.payer_transaction_id
         if payment.status != RentPayment.Status.RECORDED:
             raise ValidationPlatformError("Already decided.")
         alone = decides_alone(account, prop) if payment.recorded_by_id == account.id else ""
@@ -236,10 +243,14 @@ def verify_payment(*, account, payment: RentPayment, accept: bool, note="") -> R
             raise ValidationPlatformError("This is already in Finance. Undo that record first.")
         if not accept and not (note or "").strip():
             raise ValidationPlatformError("Say why it's rejected.")
+        problem = operating_rent.payer_problem(payment) if accept else ""
+        if problem:
+            raise ValidationPlatformError(problem)
         payment.status = RentPayment.Status.VERIFIED if accept else RentPayment.Status.REJECTED
         payment.verified_by, payment.verify_note = account, ((note or "").strip() + (f" ({alone})" if alone else "")).strip()
         payment.save()
         _event(prop, account, "payment_verified" if accept else "payment_rejected", payment.verify_note)
+        operating_rent.tell_operator_of_answer(payment, account)
     return payment
 
 

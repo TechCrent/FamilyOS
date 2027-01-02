@@ -104,7 +104,7 @@ export function Tenancies({ p, act, post }: { p: Detail; act: Act; post: Post })
                       actions={[
                         { label: "Start tenancy", hidden: t.status !== "draft", onSelect: () => act(() => post(`tenancies/${t.id}/activate/`), "Tenancy started.") },
                         { label: "Record a payment", hidden: !["active", "notice"].includes(t.status), onSelect: () => recordPayment(t) },
-                        { label: "End tenancy", destructive: true, hidden: !["active", "notice"].includes(t.status), onSelect: () => endTenancy(t) },
+                        { label: "End tenancy", destructive: true, hidden: t.operated || !["active", "notice"].includes(t.status), onSelect: () => endTenancy(t) },
                       ]}
                     />
                   ) : null}

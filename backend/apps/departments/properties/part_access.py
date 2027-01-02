@@ -1,12 +1,22 @@
 """What someone may do in part of a property (a building, a floor, a room) when they were not given all of it.
 
 A right to a part covers everything inside it, and nothing else: whole-property money, papers and claims stay hidden. It comes
-from access given for chosen parts."""
+from access given for chosen parts, or from a business that operates the part (registered in SOURCES)."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 # What can be given for a part. Money and papers belong to the whole property.
 PART_ACTIONS = frozenset({"view", "edit", "tenants", "maintenance", "inspections"})
+
+# (account, prop) -> [(component id or None for the whole property, set of actions)]
+SOURCES: list[Callable] = []
+
+
+def source(fn):
+    SOURCES.append(fn)
+    return fn
 
 
 def children_of(prop) -> dict:
@@ -29,12 +39,14 @@ def with_inside(children: dict, ids) -> set[str]:
     return seen
 
 
-def part_rights(account, prop) -> dict[str, set[str]]:
-    """{component id: what this person may do there}. Empty for someone with no access to a part."""
+def part_rights(account, prop, *, given_only=False) -> dict[str, set[str]]:
+    """{component id: what this person may do there}. Empty for someone with no access to a part. `given_only` leaves out what comes from a
+    business that runs the part: what the owner's side plans and spends is not the business's to see or change."""
     from . import privacy as pv
     from .services import _who, active_grants
 
     given = [(g.component_ids, set(g.actions) & PART_ACTIONS) for g in active_grants(prop, account) if g.component_ids]
+    given += [([part], set(acts)) for fn in (() if given_only else SOURCES) for part, acts in fn(account, prop) if part]
     if not given or not _who(account, prop.family_group)["member"]:
         return {}
     children = children_of(prop)

@@ -1,7 +1,7 @@
 """The parts of a property: buildings and small houses, their floors, and the rooms on them. Opened one level at a time.
 
 Nothing is moved or closed while somebody uses it: who lives there, open repairs and inspections, and whatever other parts of the
-app register in HOLDS (furniture, building work). Moving a part keeps everything recorded on it."""
+app register in HOLDS (furniture, building work, a business that runs it). Moving a part keeps everything recorded on it."""
 
 from __future__ import annotations
 

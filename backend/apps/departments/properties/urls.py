@@ -27,6 +27,7 @@ urlpatterns = [
     path(P + "parts/<uuid:part_id>/<str:action>/", views_parts.PartView.as_view(), name="property-part-action"),
     # Before the general <kind>/<id>/<action>/ path below, which would take theirs.
     path("", include("apps.departments.properties.urls_building")),
+    path("", include("apps.departments.properties.urls_operating")),
     path("", include("apps.departments.properties.urls_items")),
     path(P + "actions/<str:action>/", views.PropertyActionView.as_view(), name="property-action"),
     path(P + "<str:kind>/<uuid:item_id>/<str:action>/", views.ItemActionView.as_view(), name="property-item-action"),

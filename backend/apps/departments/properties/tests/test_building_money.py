@@ -246,10 +246,23 @@ def test_a_building_record_cannot_be_corrected_marked_or_reversed_in_finance(w):
     p, prop, book, bank, c = w["p"], w["prop"], w["book"], w["bank"], w["c"]
     one = pay(p, prop, c, "esi", "300", bank)
     tx = Transaction.objects.get(id=one.finance_transaction_id)
-    assert "building" in fin.WORKFLOW_SOURCES
+    assert "building" in fin.WORKFLOW_SOURCES and "operator_rent" in fin.WORKFLOW_SOURCES
     assert fin.tx_actions(p["boss"], tx)["reverse"] is False
     r = client("boss", w["fg"]).post(f"/api/v1/finance/entities/{book.id}/transactions/{tx.id}/marks/", {"marks": []}, format="json")
     assert r.status_code == 400
+
+
+def test_rent_paid_by_an_operator_is_undone_from_the_property_not_from_finance(w):
+    p, book, bank = w["p"], w["book"], w["bank"]
+    from apps.departments.finance import ledger
+
+    tx = fin.record_transaction(actor=p["esi"], entity=book, kind="expense", amount="50", date=TODAY, description="Rent", account_id=bank.id,
+                                category_id=book.ledger_accounts.filter(code="5400").first().id)
+    tx.source_type = "operator_rent"
+    tx.save()
+    with pytest.raises(ValidationPlatformError, match="property"):
+        fin.change_transaction(actor=p["esi"], tx=tx, action="reverse", reason="oops")
+    assert ledger.balances(book)
 
 
 def test_the_property_book_balances_after_every_step(w):
