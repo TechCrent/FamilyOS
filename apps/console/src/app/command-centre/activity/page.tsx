@@ -6,10 +6,12 @@
  * - Feed: what happened, searchable, with corrections linked to their originals (Batch 15, G5).
  * - Log: everything recorded that the console may see, newest first. The console's own
  *   changes are flagged, with any dispute against them. Private records' entries stay sealed.
- * - Disputes: members who disagree with a change. Keep it with a reason, or undo it.
+ * - Disputes: members who disagree with a change, or with what an approver decided about money. Keep it with a reason, or
+ *   change it.
  * - Full-log requests: members asking to read the whole log for 24 hours.
  */
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { apiFetch } from "@/lib/api";
 import { asPage, withPage, type Page } from "@/lib/paging";
 import { Pager } from "@/components/ui/Pager";
@@ -24,6 +26,8 @@ import { Status } from "@/components/ui/Status";
 import { Tabs } from "@/components/ui/Tabs";
 import { ActivityFeed } from "@/components/ActivityFeed";
 import { askConfirm, askText } from "@/components/ui/ask";
+import { MoneyDisputes } from "@/components/MoneyDisputes";
+import { VoteLine, type Vote } from "@/components/VoteLine";
 import { useToast } from "@/components/ui/Toast";
 import { formatDate, formatRelative, formatTime, type StatusTone } from "@/lib/format";
 import { DATE_MIN, dateMax } from "@/lib/dates";
@@ -40,8 +44,6 @@ type Entry = {
   disputes: string[];
   created_at: string;
 };
-
-type Vote = { status: string; deadline_at: string | null; voters: number; approvals: number; rejections: number; not_voted: number } | null;
 
 type Dispute = {
   id: string;
@@ -92,16 +94,6 @@ function dayOf(iso: string) {
   return formatDate(d, { weekday: true });
 }
 
-function VoteLine({ vote }: { vote: Vote }) {
-  if (!vote) return null;
-  return (
-    <span className="muted small">
-      Family vote: {vote.approvals} for, {vote.rejections} against, {vote.not_voted} yet to vote of {vote.voters}
-      {vote.deadline_at && vote.status === "in_review" ? ` · closes ${formatRelative(vote.deadline_at)}` : ""}
-    </span>
-  );
-}
-
 const TABS = [
   { id: "feed", label: "Feed" },
   { id: "log", label: "Log" },
@@ -110,10 +102,19 @@ const TABS = [
 ];
 
 export default function ActivityPage() {
-  const [tab, setTab] = useState("feed");
-  const [counts, setCounts] = useState<{ disputes: number; fullLog: number }>({ disputes: 0, fullLog: 0 });
+  return <Suspense fallback={null}><Activity /></Suspense>;
+}
+
+function Activity() {
+  const wanted = useSearchParams().get("tab");  // a notice opens its own tab
+  const [tab, setTab] = useState(TABS.some((t) => t.id === wanted) ? String(wanted) : "feed");
+  const [counts, setCounts] = useState<{ disputes: number; money: number; fullLog: number }>({ disputes: 0, money: 0, fullLog: 0 });
+  const countDisputes = useCallback((n: number) => setCounts((c) => ({ ...c, disputes: n })), []);
+  const countMoney = useCallback((n: number) => setCounts((c) => ({ ...c, money: n })), []);
+  const countFullLog = useCallback((n: number) => setCounts((c) => ({ ...c, fullLog: n })), []);
+  const disputed = counts.disputes + counts.money;
   const tabs = TABS.map((t) =>
-    t.id === "disputes" && counts.disputes ? { ...t, label: `Disputes (${counts.disputes})` }
+    t.id === "disputes" && disputed ? { ...t, label: `Disputes (${disputed})` }
       : t.id === "full-log" && counts.fullLog ? { ...t, label: `Full-log requests (${counts.fullLog})` } : t,
   );
   return (
@@ -127,8 +128,9 @@ export default function ActivityPage() {
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === "feed" ? <ActivityFeed /> : null}
         {tab === "log" ? <Log /> : null}
-        {tab === "disputes" ? <Disputes onCount={(n) => setCounts((c) => ({ ...c, disputes: n }))} /> : null}
-        {tab === "full-log" ? <FullLogRequests onCount={(n) => setCounts((c) => ({ ...c, fullLog: n }))} /> : null}
+        {tab === "disputes" ? <MoneyDisputes onCount={countMoney} /> : null}
+        {tab === "disputes" ? <Disputes onCount={countDisputes} /> : null}
+        {tab === "full-log" ? <FullLogRequests onCount={countFullLog} /> : null}
       </div>
     </div>
   );
@@ -272,7 +274,7 @@ function Disputes({ onCount }: { onCount: (n: number) => void }) {
 
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!rows) return <LoadState label="Loading disputes" />;
-  if (!rows.length) return <p className="empty-line">No one has disputed a console change.</p>;
+  if (!rows.length) return <p className="empty-line">No one has disputed a change made here.</p>;
   return (
     <ul className="record-cards">
       {rows.map((d) => (

@@ -2393,6 +2393,8 @@ def _other_approvers(req, *also):
 
 def request_actions(account, req) -> dict:
     """What this person may do with this request now. The services enforce the same rules."""
+    from . import disputes
+
     e = req.entity
     a = access_of(account, e)
     mine = req.requester_id == account.id
@@ -2401,7 +2403,7 @@ def request_actions(account, req) -> dict:
     requester_is_keeper = holds(req.requester, req.from_account)
     open_ = req.status in OPEN_REQUEST
     waiting_ack = req.status == R.RELEASED and req.released_early and req.acknowledged_at is None
-    can_release = keeper and open_ and (req.status == R.APPROVED or not requester_is_keeper)
+    can_release = keeper and open_ and (req.status == R.APPROVED or not requester_is_keeper) and not disputes.on_hold(req)
     return {
         "approve": approver and req.status == R.REQUESTED,
         "reject": approver and req.status == R.REQUESTED,
@@ -2481,6 +2483,8 @@ def _release_category(entity, category_id):
 @transaction.atomic  # with its own notices, so nobody hears about the same money twice (money_notices)
 def release_request(*, actor, req, category_id=None, date=None, reference="", account_id=None) -> PaymentRequest:
     """`account_id`: which place it comes from, when a multi-account pays."""
+    from . import disputes
+
     with transaction.atomic():
         req = _locked(req)
         entity = req.entity
@@ -2492,6 +2496,7 @@ def release_request(*, actor, req, category_id=None, date=None, reference="", ac
             raise PermissionDeniedError("Only its keeper releases its money.")
         if req.status not in OPEN_REQUEST:
             raise ValidationPlatformError("This request can't be released now.")
+        disputes.check_not_on_hold(req)
         fa = _account(entity, account_id or payer.id, "account to pay from")
         if fa.id != payer.id and fa.parent_id != payer.id:
             raise ValidationPlatformError(f"Pay it from {payer.name}, or change the account first.")
@@ -2632,6 +2637,8 @@ def act_on_request(*, actor, req, action: str, d: dict) -> PaymentRequest:
 def request_dict(req, account) -> dict:
     from apps.surfaces.console import name_of
 
+    from . import disputes
+
     hide = access_of(account, req.entity).minor and req.requester_id != account.id
     return {
         "id": str(req.id), "reference": req.reference, "entity_id": str(req.entity_id), "entity": req.entity.name,
@@ -2658,6 +2665,7 @@ def request_dict(req, account) -> dict:
                       for x in req.approvals.select_related("approver__person")],
         "created_at": req.created_at,
         "actions": request_actions(account, req),
+        "dispute": disputes.shown(req, account),
     }
 
 
@@ -2741,6 +2749,15 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
     require(actor, entity, "approve")
     if _same(claim.claimant, actor):
         raise PermissionDeniedError("You can't review your own claim.")
+    from . import disputes
+
+    disputes.check_review(claim, decision)
+    return book_review(actor=actor, claim=claim, decision=decision, reason=reason, approved_amount=approved_amount, pay_from_account_id=pay_from_account_id)
+
+
+def book_review(*, actor, claim: ExpenseClaim, decision: str, reason="", approved_amount=None, pay_from_account_id=None, tell=True) -> ExpenseClaim:
+    """The review itself. It doesn't check that `actor` may decide: only review_claim and an answered dispute (disputes.py) call it."""
+    entity = claim.entity
     reason = (reason or "").strip()
     with transaction.atomic():
         claim = ExpenseClaim.objects.select_for_update().get(pk=claim.pk)
@@ -2786,6 +2803,8 @@ def review_claim(*, actor, claim: ExpenseClaim, decision: str, reason="", approv
         claim.save()
         _event(entity, actor, f"claim_{decision}", f"{claim.reference} {decision}" + (f" ({money_text(claim.currency, claim.approved_amount)})" if claim.approved_amount else "")
                + (f": {reason}" if reason else ""), claim)
+    if not tell:
+        return claim
     _notify([claim.claimant], entity, f"Your claim {claim.reference} was {'rejected' if decision == 'reject' else 'approved'}",
             reason or (f"{money_text(claim.currency, claim.approved_amount)} will be paid." if claim.approved_amount else ""), claim)
     # A keeper hears that it's ready to release instead, not both.
@@ -2806,6 +2825,10 @@ def change_claim(*, actor, claim: ExpenseClaim, action: str, reason="") -> Expen
     elif action == "dispute":
         if claim.status != C.REJECTED and not (claim.approved_amount and claim.approved_amount < claim.amount):
             raise ValidationPlatformError("You can dispute a rejection or a partial approval.")
+        from . import disputes
+
+        if disputes.changed(disputes.CLAIM, claim):
+            raise ValidationPlatformError(disputes.FINAL)
         if not (reason or "").strip():
             raise ValidationPlatformError("Say what you disagree with.")
         if claim.status == C.REJECTED:
@@ -3224,6 +3247,7 @@ def waiting_dict(tx, account) -> dict:
 
 
 def claim_dict(c: ExpenseClaim, viewer=None) -> dict:
+    from . import disputes
     from .private_names import scrub
 
     fg = c.entity.family_group
@@ -3236,7 +3260,7 @@ def claim_dict(c: ExpenseClaim, viewer=None) -> dict:
             "approved_amount": str(c.approved_amount) if c.approved_amount is not None else None,
             "decision_reason": scrub(c.decision_reason, viewer, fg), "possible_duplicate_of": c.possible_duplicate_of.reference if c.possible_duplicate_of_id else None,
             "receipt_document_id": str(c.receipt_document_id) if c.receipt_document_id else None,
-            "payment_status": c.payment.status if c.payment_id else None, "created_at": c.created_at}
+            "payment_status": c.payment.status if c.payment_id else None, "created_at": c.created_at, "dispute": disputes.shown(c, viewer)}
 
 
 def expected_out(entity, today) -> Decimal:

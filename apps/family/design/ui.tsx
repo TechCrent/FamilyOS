@@ -1145,12 +1145,14 @@ const SHEET_CLOSE_MS = 320;
 /**
  * A short list of actions in a bottom sheet: a thin line between each option, no box around them. Anything destructive comes last, after a little space.
  */
-export function ActionSheet({ open, title, actions, onClose }: { open: boolean; title: string; actions: SheetAction[]; onClose: () => void }) {
+/** `note`: what to know before choosing, in full, where the row had to cut it short. */
+export function ActionSheet({ open, title, note, actions, onClose }: { open: boolean; title: string; note?: string[]; actions: SheetAction[]; onClose: () => void }) {
   const { colors } = useTheme();
   const groups = [actions.filter((a) => !a.destructive), actions.filter((a) => a.destructive)].filter((g) => g.length);
   return (
     <Sheet open={open} title={title} onClose={onClose}>
       <View style={{ gap: 12, paddingBottom: 4 }}>
+        {note?.length ? <View style={{ gap: 4 }}>{note.map((line) => <Meta key={line}>{line}</Meta>)}</View> : null}
         {groups.map((group, gi) => (
           <View key={gi} style={{ borderTopWidth: gi ? 1 : 0, borderTopColor: colors.border }}>
             {group.map((a, i) => {

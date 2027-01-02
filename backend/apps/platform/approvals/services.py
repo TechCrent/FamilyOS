@@ -239,6 +239,8 @@ def withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> Ap
 def _withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> ApprovalRequest:
     if request.requester_id != actor.id:
         raise PermissionDeniedError("Only the requester may withdraw this approval request.")
+    if (request.metadata or {}).get("family_vote") and request.source_object_type in {"DecisionDispute", "AdminEditDispute", "FullLogRequest"}:
+        raise ValidationPlatformError("A family vote on a dispute can't be called off.")
     if request.status in {
         ApprovalRequest.Status.APPROVED,
         ApprovalRequest.Status.REJECTED,

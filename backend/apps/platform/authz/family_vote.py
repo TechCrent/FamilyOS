@@ -29,6 +29,8 @@ from apps.platform.approvals.models import ApprovalAssignment, ApprovalDecision,
 
 APPROVING = {"approve", "conditional", "partial"}
 
+STEWARD_SITS_OUT = "You run the console, so you don't vote on this one."
+
 APPROVED, REJECTED, EXPIRED = "approved", "rejected", "expired"
 
 
@@ -95,6 +97,14 @@ def open_vote(*, family_group, department: str, code: str, name: str, title: str
                             title=f"Family vote: {title}"[:255], body=f"{summary}\nVoting closes {deadline:%d %b %Y %H:%M}.",
                             locked_preview="A family vote is open", source_object_type="ApprovalRequest",
                             source_object_id=str(approval.id), tag=Notification.Tag.VOTES)
+    if exclude_steward:
+        # Whoever runs the console sits this one out: they are told why, or it looks as if they were missed.
+        told = {v.id for v in voters} | {requester.id}
+        for steward in eligible_voters(family_group, exclude_person_ids=exclude_person_ids):
+            if steward.id not in told:
+                create_notification(recipient=steward, department=department, family_group=family_group,
+                                    title=f"Family vote: {title}"[:255], body=f"{STEWARD_SITS_OUT}\nVoting closes {deadline:%d %b %Y %H:%M}.",
+                                    locked_preview="A family vote is open", tag=Notification.Tag.VOTES, metadata={"opens_nothing": True})
     return approval
 
 

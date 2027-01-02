@@ -19,7 +19,7 @@ from apps.platform.authz.authority import is_minor
 from apps.platform.identity.models import Person, UserAccount
 
 from .charges import charged
-from . import charges, history_investments, keepers, ledger, marks_api, payment_rules, services
+from . import charges, disputes, history_investments, keepers, ledger, marks_api, payment_rules, services
 from .models import (
     AccountHandover,
     AccountingPeriod,
@@ -231,7 +231,7 @@ def payment_dict(p, user) -> dict:
             "prepared_by": p.prepared_by.username, "executed_by": p.executed_by.username if p.executed_by_id else None,
             "provider_reference": p.provider_reference, "status_reason": p.status_reason,
             "prepared_by_me": p.prepared_by_id == user.id, "created_at": p.created_at,
-            "actions": payment_rules.allowed_actions(user, p), "to_themselves": p.self_requested, **payment_rules.release_facts(user, p)}
+            "actions": payment_rules.allowed_actions(user, p), "to_themselves": p.self_requested, **payment_rules.release_facts(user, p), "dispute": disputes.shown(p, user)}
 
 
 def loan_dict(ln, detail=False, account=None) -> dict:

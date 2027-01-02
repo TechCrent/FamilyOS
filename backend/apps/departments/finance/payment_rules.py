@@ -83,11 +83,15 @@ def check_not_released(payment) -> None:
 def executor_check(actor, payment) -> None:
     """Sending or settling: the keeper of the account it leaves (or whoever has the account while nobody keeps it). An approved claim: any
     keeper of the fund, until one of them sends it. Its approval came with the review, so whoever gave it may release it too."""
+    from . import disputes
+
     if waits_for_keeper(payment):
         _release_check(actor, payment)
+        disputes.check_not_on_hold(payment)
         return
     require_move(actor, payment.from_account, "send this")
     check_out(actor, payment.from_account)
+    disputes.check_not_on_hold(payment)
     if is_claim(payment):
         return
     if payment.entity.is_personal or not _same(payment.prepared_by, actor):
@@ -105,6 +109,9 @@ def fail_check(actor, payment) -> None:
 def cancel_check(actor, payment) -> None:
     s = _services()
     s.require(actor, payment.entity, "manage" if _same(payment.prepared_by, actor) else "approve")
+    from . import disputes
+
+    disputes.check_cancel(actor, payment)
 
 
 _STATES = {

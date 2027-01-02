@@ -13,7 +13,7 @@ const CC = "/command-centre";
 const BY_SOURCE: Record<string, string> = {
   AssistantBriefing: `${CC}/ask?view=briefing`, AssistantReminder: `${CC}/ask?view=briefing`,
   ApprovalDelegation: `${CC}/approvals`, PlaceRequest: `${CC}/approvals`, Handover: `${CC}/approvals`, PlaceSuccessor: `${CC}/approvals`, DecisionChainHead: `${CC}/approvals`, WorkflowInstance: `${CC}/approvals`,
-  AdminEditDispute: `${CC}/activity`, FullLogRequest: `${CC}/activity`, RegisteredDevice: `${CC}/security`, UserAccount: `${CC}/security`,
+  AdminEditDispute: `${CC}/activity?tab=disputes`, DecisionDispute: `${CC}/activity?tab=disputes`, FullLogRequest: `${CC}/activity?tab=full-log`, RegisteredDevice: `${CC}/security`, UserAccount: `${CC}/security`,
   AuthSession: `${CC}/security`, AppUpdate: `${CC}/operations`, HostingPlan: `${CC}/operations`,
   Dashboard: `${CC}/boards`, CircleRequest: `${CC}/circle`, Incident: `${CC}/welfare?section=emergencies`,
   GovernanceBody: `${CC}/governance?section=bodies`, Office: `${CC}/governance?section=offices`,

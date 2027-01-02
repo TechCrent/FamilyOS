@@ -180,6 +180,7 @@ RULES: dict[str, tuple[str, Callable]] = {
         "ContributionDue", "ContributionPlan", "DuePaymentNotice", "ExpenseClaim", "FinancialAccessGrant", "Loan", "PaymentDue",
         "PaymentRequest", "RegularPayment", "RepaymentReport", "Transaction")},
     "MoneySubmission": ("finance.MoneySubmission", _submission),
+    "DecisionDispute": ("finance.DecisionDispute", _console),  # everyone else hears about the payment or claim itself
     "FamilyDebt": ("finance.Loan", _family_debt),  # a notice kind of its own: a family debt has its own page, a lent loan doesn't
     "PersonDebt": ("finance.PersonDebt", _person_debt),
     **{name: (f"properties.{name}", _property) for name in ("InsurancePolicy", "MaintenanceRequest")},

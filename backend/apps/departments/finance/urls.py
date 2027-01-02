@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import totals, urls_area_money, urls_places, urls_debts, urls_family_debt, views, views_changes as vc, views_charges as vch, views_investments as vi, views_recurring as vr
+from . import totals, urls_area_money, urls_places, urls_debts, urls_family_debt, views, views_changes as vc, views_charges as vch, views_disputes as vd, views_investments as vi, views_recurring as vr
 
 E = "entities/<uuid:entity_id>/"
 
@@ -67,6 +67,9 @@ urlpatterns = [
     path("approvers/", views.FamilyApproversView.as_view()),
     path("permissions/", views.PermissionsView.as_view()),
     path("approvers/<uuid:row_id>/", views.FamilyApproverDetailView.as_view()),
+    # Disputing what one approver decided (finance/disputes.py)
+    path("disputes/", vd.DisputeListView.as_view()),
+    path("disputes/<uuid:dispute_id>/", vd.DisputeActionView.as_view()),
     # Deleting and correcting with approval (finance/changes.py)
     path("changes/", vc.ChangeListView.as_view()),
     path("changes/edit/", vc.ChangeEditView.as_view()),
