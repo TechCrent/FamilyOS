@@ -75,6 +75,12 @@ def _business(subject, fg):
     return Business.objects.filter(family_group=fg, owner_person=subject, ownership="private", is_archived=False), "name", "created_at"
 
 
+def _deal(subject, fg):
+    from apps.departments.deals.models import Deal
+
+    return Deal.objects.filter(family_group=fg, owner_person=subject, ownership="private", is_archived=False), "name", "created_at"
+
+
 def _contact(subject, fg):
     from django.db.models import Q
 
@@ -97,6 +103,7 @@ OWNED = {
     "FinancialEntity": _finance,
     "Property": _property,
     "Business": _business,
+    "Deal": _deal,
     "ContactRecord": _contact,
 }
 

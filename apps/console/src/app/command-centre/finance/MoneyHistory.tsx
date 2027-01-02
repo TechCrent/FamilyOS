@@ -24,7 +24,7 @@ import { accountChoices, type Choosable } from "@/lib/accountChoices";
 type Row = {
   id: string; reference: string; date: string; direction: "in" | "out" | "move"; amount: string | null; currency: string;
   fund: string; fund_id: string; account: string; to_account: string | null; kind_label: string; status: string; description: string;
-  category: string | null; investment_id?: string | null; outside_books?: boolean;
+  category: string | null; investment_id?: string | null; deal_id?: string | null; outside_books?: boolean;
   /** The charge paid with it, or on a charge's own row what it belongs to (when the server says). */
   charge?: { amount: string } | null; charge_of?: { reference: string } | null;
 };
@@ -101,7 +101,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
   const current = got && got.key === key ? got.page : null;
   const reload = () => setVersion((v) => v + 1);
   const open = useCallback((r: Row) => {
-    router.push(r.investment_id ? `${pathname}?view=investments&investment=${encodeURIComponent(r.investment_id)}` : `${pathname}?id=${encodeURIComponent(r.fund_id)}`, { scroll: false });
+    router.push(r.deal_id ? `/command-centre/deals?id=${encodeURIComponent(r.deal_id)}` : r.investment_id ? `${pathname}?view=investments&investment=${encodeURIComponent(r.investment_id)}` : `${pathname}?id=${encodeURIComponent(r.fund_id)}`, { scroll: false });
   }, [router, pathname]);
   const I = shown ? Eye : EyeOff;
   const show = (v: string) => (shown ? v : hide(v));
@@ -153,7 +153,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
                 const tone = r.status === "reversed" || r.status === "cancelled" || r.direction === "move" ? "" : r.direction === "in" ? "money-in" : "money-out";
                 return (
                   <li key={r.id}>
-                    <button type="button" className="ledger-main" onClick={() => open(r)} aria-label={`Open ${r.investment_id ? "the investment" : r.fund}: ${r.description || r.kind_label}`}
+                    <button type="button" className="ledger-main" onClick={() => open(r)} aria-label={`Open ${r.deal_id ? "the deal" : r.investment_id ? "the investment" : r.fund}: ${r.description || r.kind_label}`}
                       style={{ background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", textAlign: "left", cursor: "pointer" }}>
                       <span className="ledger-title">{r.description || r.kind_label}</span>
                       <span className="ledger-meta">{meta(r, show)}</span>

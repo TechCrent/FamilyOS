@@ -90,6 +90,10 @@ export const GUIDES: Record<string, Guide[]> = {
     { id: "open", title: "Add people to a business", words: "staff owner shares", steps: [...at("/business", "Business", row("Click the business.", "There are no businesses yet.")), see('main [role="tablist"]:last-of-type', "Its people, ownership and contracts are in these tabs.")] },
     { id: "send", title: "Send money to be recorded", words: "record money in out book family keeper", steps: [...at("/business", "Business", row("Click the business.", "There are no businesses yet.")), tap("Money", "Its money is under Money."), see("main", "If you can't record here, use Send to be recorded. You can take it back.")] },
   ],
+  [`${C}/deals`]: [
+    { id: "add", title: "Start a family deal", words: "partners land buy sell one-off", steps: [...at("/deals", "Deals", tap("Start a deal")), end("Next", "Read the i, then click Next. A form follows.")] },
+    { id: "money", title: "Add money to a deal", words: "put in cost money back", steps: [...at("/deals", "Deals", row("Click the deal.", "There are no deals yet.")), see("tap:Add money", "Record money put in, a cost, or money back here.")] },
+  ],
   [`${C}/finance`]: [
     { id: "fund", title: "Set up a fund", words: "workspace money new account", steps: [...at("/finance", "Finance", tap("New workspace")), field("Name", "Name the fund."), field("Kind", "Choose what it's for."), field("Currency", "Choose the money it uses."), end("Create workspace")] },
     { id: "pay", title: "Pay someone from a fund", words: "payment send money request", steps: [...at("/finance", "Finance", tap("Workspaces")), row("Click the fund.", "Set up a fund first."), tap("Paying out"), tap("Payments"), tap("Prepare a payment", "Click Prepare a payment.", "Add an account to this fund first."), see(".ui-dialog-panel", "Fill this in. Someone else approves it before money moves.")] },

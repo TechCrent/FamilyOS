@@ -291,6 +291,8 @@ def _plan_transaction(actor, tx, entity, ch) -> tuple[dict, dict]:
                                       "amount. Record any later repayment again after the loan's own record is put right by an approver.")
     if tx.charge_of_id:
         raise ValidationPlatformError(f"This is the charge on {tx.charge_of.reference}. Change it on that record, so the two stay together.")
+    if tx.source_type == "deal":
+        raise ValidationPlatformError("This came from a deal. Undo it there and record it again, so that stays in step.")
     if tx.kind not in OWN_KINDS and due is None:
         raise ValidationPlatformError(f"This came from {WHERE.get(tx.kind, 'where it was recorded')}. Correct it there, so that stays in step.")
     if due is None and (tx.source_type not in ("", "correction") or hasattr(tx, "payment")):

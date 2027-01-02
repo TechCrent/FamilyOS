@@ -93,7 +93,7 @@ _REGISTRY: dict[str, Attachable] = {}
 
 # What a record type is called in filters ("Attached to: Money requests").
 RECORD_LABELS = {
-    "Property": "Properties", "Business": "Businesses", "Investment": "Investments", "FinancialEntity": "Funds and books",
+    "Property": "Properties", "Business": "Businesses", "Deal": "Deals", "Investment": "Investments", "FinancialEntity": "Funds and books",
     "PaymentRequest": "Money requests", "Loan": "Loans", "ExpenseClaim": "Expense claims", "Enrolment": "Education",
     "MoneySubmission": "Money sent to be recorded", "Person": "People", "Household": "Households", "WelfareCase": "Welfare cases", "Event": "Events", "Task": "Tasks",
     "ContactRecord": "Contacts", "Conversation": "Chats",

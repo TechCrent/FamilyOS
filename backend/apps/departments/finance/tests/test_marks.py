@@ -380,3 +380,37 @@ def test_a_place_with_a_mark_is_never_erased(w):
     flat = PropertyComponent.objects.create(property=house, name="Flat", component_type="unit")
     _tx(w, "expense", "10", [_row("part", flat)])
     assert has_records(house)
+
+
+@pytest.mark.django_db
+def test_every_book_gets_the_two_deal_accounts_with_unused_codes(w):
+    book = w["fund"]
+    a, b = ledger.system_account(book, "deals_in_progress"), ledger.system_account(book, "held_for_partners")
+    assert (a.kind, a.code) == ("asset", "1500") and (b.kind, b.code) == ("liability", "2160")
+    codes = [c for c, *_ in ledger.DEFAULT_CHART]
+    assert len(codes) == len(set(codes)) and not any(c.startswith(("49", "59")) for c in ("1500", "2160"))
+
+
+@pytest.mark.django_db
+def test_a_private_deals_name_reads_a_private_deal_to_someone_let_into_the_owners_book(family_group):
+    from apps.departments.deals.tests.helpers import new_deal, personal_book
+    from apps.departments.finance import views as fv
+    from apps.departments.finance.private_names import scrub
+
+    owner, other, deal_partner = (_member(n, family_group) for n in ("dora", "eli", "fay"))
+    book, bank = personal_book(owner, family_group)
+    fin.grant_access(account=owner, entity=book, grantee=other, level=G.VIEW)  # an adult let into the owner's book
+    deal = new_deal(owner, family_group, ownership="private", name="Quiet Land Deal", entity_id=str(book.id), account_id=str(bank.id))
+    cat = book.ledger_accounts.filter(kind="expense").first()
+    tx = fin.record_transaction(actor=owner, entity=book, kind="expense", amount="5", date=TODAY, description="Put into a deal: Quiet Land Deal",
+                                account_id=bank.id, category_id=cat.id, counterparty="Quiet Land Deal")
+    tx = Transaction.objects.get(pk=tx.pk)
+    assert "Quiet Land Deal" in fv.tx_dict(tx, owner)["description"]
+    seen = fv.tx_dict(tx, other)
+    assert "Quiet" not in str(seen) and "a private deal" in seen["description"] and "a private deal" in seen["counterparty"]
+    assert scrub("Quiet Land Deal", other, family_group) == "a private deal"
+    from apps.departments.finance.private_names import search_filter
+
+    assert search_filter(Transaction.objects.filter(entity=book), "quiet land", other, family_group).count() == 0
+    assert search_filter(Transaction.objects.filter(entity=book), "quiet land", owner, family_group).count() == 1
+    assert deal.name == "Quiet Land Deal"

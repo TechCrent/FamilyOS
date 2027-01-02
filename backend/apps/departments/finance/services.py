@@ -168,7 +168,7 @@ def _console_fund(account, entity: FinancialEntity) -> bool:
 
 
 def _family_place_book(entity: FinancialEntity) -> bool:
-    """The console also sees the money of every family business and property, and records in it. Only a
+    """The console also sees the money of every family business, property and deal, and records in it. Only a
     book that places clearly chosen as the family's use: one private place, or one nobody has chosen for yet, keeps the book closed."""
     if entity.is_personal or entity.entity_type not in (FinancialEntity.EntityType.BUSINESS, FinancialEntity.EntityType.PROPERTY):
         return False
@@ -1321,6 +1321,8 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
             if tx.source_type == "investment":
                 raise ValidationPlatformError(
                     "This was made by an investment. Undo it from the investment itself, so its capital stays right.")
+            if tx.source_type == "deal":
+                raise ValidationPlatformError("This was made by a deal. Undo it from the deal itself, so its money stays right.")
             if tx.source_type in ("payment", "loan") or hasattr(tx, "payment"):
                 raise ValidationPlatformError(
                     "This came from a payment or loan; correct it there, so the loan or payment stays in step.")
@@ -1366,7 +1368,7 @@ def may_change_expected(account, tx) -> bool:
 
 
 # Money made by one of these is undone where it was made, so the payment, loan or investment stays in step with the books.
-WORKFLOW_SOURCES = ("payment", "loan", "investment", "charge")
+WORKFLOW_SOURCES = ("payment", "loan", "investment", "deal", "charge")
 
 
 def tx_actions(account, tx) -> dict:
@@ -1751,9 +1753,10 @@ def _check_large_payment(tx: Transaction):
     people = [g.account for g in active_grants(tx.entity).filter(access_level=G.MANAGE).select_related("account")]
     people += people_of(tx.account)
     shown = f"{money_text(tx.currency, tx.amount)}" + (f" ({money_text(tx.entity.primary_currency, base)})" if tx.currency != tx.entity.primary_currency else "")
-    _notify(people, tx.entity, f"Large payment from {tx.entity.name}: {shown}",
-            f"{tx.get_kind_display()}: {tx.description}. Over the {money_text(tx.entity.primary_currency, rule.threshold)} "
-            "you asked to be told about.", tx)
+    for who in {p.id: p for p in people if p is not None}.values():  # each reads only the names they may know
+        _notify([who], tx.entity, f"Large payment from {tx.entity.name}: {shown}",
+                f"{tx.get_kind_display()}: {scrub(tx.description, who, tx.entity.family_group)}. Over the {money_text(tx.entity.primary_currency, rule.threshold)} "
+                "you asked to be told about.", tx)
 
 
 def _check_budget_alert(tx: Transaction):
@@ -3398,7 +3401,7 @@ def person_q(account, family_group) -> Q:
         Q(payee_person=person) | Q(requester=account)).values_list("id", flat=True)]
     dues = [str(i) for i in ContributionDue.objects.filter(contributor=person, plan__entity__family_group=family_group, plan__entity__is_archived=False, plan__deleted_at__isnull=True).values_list("id", flat=True)]
     loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False).values_list("id", flat=True)]
-    return (Q(created_by=account) | Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
+    return (Q(created_by=account) | periods.deal_shares_q(person) | Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
             | Q(source_type="loan", source_id__in=loans))
 
 
@@ -3406,6 +3409,13 @@ def my_history(*, account, family_group, offset=0, limit=30) -> list[dict]:
     """Your money history: money paid to you and money you paid, across every fund (newest first)."""
     qs, row = my_history_query(account=account, family_group=family_group)
     return [row(t) for t in qs[offset:offset + limit]]
+
+
+def deal_names(ids) -> dict:
+    from .marks import deal_model
+
+    model = deal_model()
+    return {str(i): name for i, name in model.objects.filter(id__in=ids).values_list("id", "name")} if model is not None and ids else {}
 
 
 def my_history_query(*, account, family_group):
@@ -3418,10 +3428,12 @@ def my_history_query(*, account, family_group):
     loans = [str(i) for i in Loan.objects.filter(counterparty_person=person, entity__family_group=family_group, entity__is_archived=False).values_list("id", flat=True)]
     qs = Transaction.objects.filter(entity__family_group=family_group, entity__is_archived=False).filter(
         Q(source_type="payment", source_id__in=pays) | Q(source_type="contribution_due", source_id__in=dues)
-        | Q(source_type="loan", source_id__in=loans)).exclude(status=T.Status.EXPECTED).select_related("entity").order_by("-date", "-created_at")
+        | Q(source_type="loan", source_id__in=loans) | periods.deal_shares_q(person)).exclude(status=T.Status.EXPECTED).select_related("entity").order_by("-date", "-created_at")
     from .private_names import scrub
 
     child = is_child(account)
+    deal_ids = {t for t in qs.filter(source_type="deal").values_list("source_id", flat=True)}
+    deals = deal_names(deal_ids)
     borrowed = {str(i) for i in Loan.objects.filter(id__in=loans, direction=Loan.Direction.BORROWED).values_list("id", flat=True)}
 
     def row(t):
@@ -3429,13 +3441,13 @@ def my_history_query(*, account, family_group):
         # When the fund borrowed from you it's the other way round: your lending is out, its repayments in.
         if t.source_type == "loan" and t.source_id in borrowed:
             yours = "out" if t.kind == T.Kind.LOAN_RECEIVED else "in"
-        elif t.source_type == "payment" or t.kind == T.Kind.LOAN_DISBURSEMENT:
+        elif t.source_type in ("payment", "deal") or t.kind == T.Kind.LOAN_DISBURSEMENT:
             yours = "in"
         else:
             yours = "out"
         # Someone's private book is never named to the person it paid.
         closed = t.entity.is_personal and not access_of(account, t.entity).summary
-        fund = "A private book" if closed else t.entity.name
+        fund = (deals.get(t.source_id, "A deal") if t.source_type == "deal" else "A private book") if closed else t.entity.name
         return {"id": str(t.id), "reference": t.reference, "date": str(t.date), "direction": yours,
                 "amount": None if child else str(t.amount), "currency": t.currency, "fund": fund,
                 "fund_id": "" if closed else str(t.entity_id), "kind_label": t.get_kind_display(), "status": t.status,

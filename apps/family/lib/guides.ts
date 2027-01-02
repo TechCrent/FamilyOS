@@ -449,6 +449,35 @@ export const GUIDE_AREAS: GuideArea[] = [
     ],
   },
   {
+    id: "deals", label: "Deals", meta: "One-off deals with partners",
+    guides: [
+      { id: "start-deal", title: "Start a deal", words: "partners land buy sell invest one-off", steps: [
+        ...more("deals", "Deals"),
+        tap("Start a deal", "Tap Start a deal."),
+        see("tap:Private", "Private is only yours and your partners'. Family is seen by the family."),
+        tap("Family", "Tap Family."),
+        field("Deal name", "Name it."),
+        tap("More", "Dates, how profit is shared and the book are under More."),
+        end("Make the deal"),
+      ] },
+      { id: "deal-money", title: "Add money to a deal", words: "put in cost money back share paid", steps: [
+        ...more("deals", "Deals"),
+        { target: "deal.first", text: "Tap the deal.", press: true, none: "There are no deals yet." },
+        page("Money"),
+        see("tap:Add money", "Tap Add money to record money in, a cost, or money back."),
+        see("page:Partners", "Partners and what each one put in."),
+        see("page:More", "Closing, undoing, editing and deleting it."),
+      ] },
+      { id: "close-deal", title: "Close a deal", words: "finish figures confirm profit", steps: [
+        ...more("deals", "Deals"),
+        { target: "deal.first", text: "Tap the deal.", press: true, none: "There are no deals yet." },
+        page("More"),
+        tap("Close the deal", "Tap Close the deal.", { none: "Only the person who runs a deal can close it." }),
+        end("Send the figures", "Then tap Send the figures. Partners confirm them."),
+      ] },
+    ],
+  },
+  {
     id: "households", label: "Households", meta: "Shopping, repairs, visits and meals",
     guides: [
       { id: "household-add", title: "Add shopping, a repair or a visit", words: "list groceries broken guest home", steps: [

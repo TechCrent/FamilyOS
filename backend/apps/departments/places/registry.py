@@ -35,7 +35,7 @@ class Kind:
 
 
 # Modules that call register() when imported. Each belongs to its own department.
-MODULES = ("apps.departments.businesses.place", "apps.departments.properties.place")
+MODULES = ("apps.departments.businesses.place", "apps.departments.properties.place", "apps.departments.deals.place")
 _KINDS: dict[str, Kind] = {}
 
 

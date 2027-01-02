@@ -96,6 +96,29 @@ def _debts(account, books) -> dict:
     return {"count": len(loans), "currencies": fd.totals(loans)}
 
 
+def _deal_money(books) -> dict:
+    """What is still in deals we hold the money for ("in_deals"), and what we owe deal partners ("held_for_partners"), per currency.
+    Each deal stands alone: one that has brought back more than went in holds nothing, and never hides what is still in another.
+    Money a partner holds is an investment and is counted there, once."""
+    from apps.departments.deals import money
+    from apps.departments.deals.models import Deal
+
+    from .ledger import balances, system_account
+
+    in_deals: dict[str, Decimal] = {}
+    for deal in Deal.objects.filter(entity__in=[e.id for e in books], holder="us", is_archived=False, status__in=(Deal.Status.OPEN, Deal.Status.CLOSING)):
+        pos = money.position(deal)
+        if not pos.settled and pos.in_progress > 0:
+            in_deals[deal.currency] = in_deals.get(deal.currency, ZERO) + pos.in_progress
+    held: dict[str, Decimal] = {}
+    for e in books:
+        bal = balances(e)
+        hp = bal.get(system_account(e, "held_for_partners").id, ZERO)
+        held[e.primary_currency] = held.get(e.primary_currency, ZERO) + hp
+    rows = lambda d: [{"currency": c, "amount": str(v)} for c, v in sorted(d.items()) if v]  # noqa: E731
+    return {"in_deals": rows(in_deals), "held_for_partners": rows(held)}
+
+
 def _main_first(rows: list[dict], books) -> list[dict]:
     """The currency most of the books use comes first (the server's own when nothing says otherwise)."""
     used = Counter(e.primary_currency for e in books)
@@ -112,8 +135,11 @@ def totals_for(account, family) -> dict:
     debts = _debts(account, counted)
     debts["currencies"] = _main_first(debts["currencies"], counted)
     groups = [{**g, "currencies": _main_first(g["currencies"], counted)} for g in area_money.group_totals(counted)]
+    deals = _deal_money(counted)
+    for key in deals:
+        deals[key] = _main_first([{**r} for r in deals[key]], counted)
     return {"funds": {"books": len(counted), "currencies": funds, "groups": groups}, "invested": invested, "debts": debts,
-            "note": "Money in investments is not in the funds' balances: the two are never added together."}
+            **deals, "note": "Money in investments is not in the funds' balances: the two are never added together."}
 
 
 class TotalsView(APIView):

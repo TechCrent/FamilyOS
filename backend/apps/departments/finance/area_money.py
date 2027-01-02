@@ -22,6 +22,7 @@ from . import keepers, ledger, marks, periods
 from . import services as fin
 from .models import FinancialEntity, Transaction
 from .place_ownership import shared_with_others
+from .private_names import scrub
 
 KINDS = ("business", "property")
 GROUPS = ("funds", "businesses", "properties", "personal")
@@ -360,11 +361,11 @@ def area_of_book(actor, family, entity_id) -> dict:
 # --- the Money section ---------------------------------------------------------------------------------------------------------
 
 
-def _row(t) -> dict:
+def _row(t, viewer) -> dict:
     from .views import tx_direction
 
     return {"id": str(t.id), "reference": t.reference, "date": str(t.date), "direction": tx_direction(t), "amount": str(t.amount),
-            "currency": t.currency, "account": keepers.place_label(t.account), "description": t.description,
+            "currency": t.currency, "account": keepers.place_label(t.account), "description": scrub(t.description, viewer, t.entity.family_group),
             "category": t.category.name if t.category_id else None, "kind_label": t.get_kind_display(), "status": t.status,
             "source": t.source_type if t.source_type in ("rent", "deposit", "deposit_return", "repair") else ""}
 
@@ -383,10 +384,10 @@ def _figures(book, params) -> dict:
             "deposits_held": [{"currency": book.primary_currency, "amount": held}] if Decimal(held) > 0 else []}
 
 
-def _recent(book) -> list[dict]:
+def _recent(book, viewer) -> list[dict]:
     qs = periods.moved(Transaction.objects.filter(entity=book).exclude(kind=Transaction.Kind.OPENING_BALANCE), None, None)
     qs = qs.select_related("account__parent", "category", "journal").prefetch_related("journal__lines").order_by("-date", "-created_at")
-    return [_row(t) for t in qs[:RECENT]]
+    return [_row(t, viewer) for t in qs[:RECENT]]
 
 
 def _investments(actor, family, kind, area) -> list[dict]:
@@ -456,7 +457,7 @@ def section(*, actor, family, kind, area_id, params) -> dict:
         if access.summary and not access.minor and not (access.member and not access.view):
             out["figures"] = _figures(book, params) if whole else marks.figures(kind, area.id, actor, params)
         if access.summary and access.view and not access.minor:
-            out["recent"] = _recent(book) if whole else marks.recent_for(kind, area.id, actor, _row)
+            out["recent"] = _recent(book, actor) if whole else marks.recent_for(kind, area.id, actor, lambda t: _row(t, actor))
     if kind == "property" and rights["finance"]:
         out["rent"] = records.items_for(area, book)
     return out

@@ -6,9 +6,9 @@
  * accept it. Every field here is optional, because an older server doesn't send it: then the screen behaves as before.
  */
 
-export type PlaceThing = "business" | "property";
+export type PlaceThing = "business" | "property" | "deal";
 /** The word the places endpoints use for the record. */
-export const TARGET_TYPE: Record<PlaceThing, string> = { business: "business", property: "property" };
+export const TARGET_TYPE: Record<PlaceThing, string> = { business: "business", property: "property", deal: "deal" };
 
 export type PlaceBrief = {
   id: string; kind: string; status: string; status_label: string; note?: string | null; approval_id?: string | null;

@@ -11,6 +11,7 @@ test("a notice opens what it is about", () => {
   assert.equal(go("Project", { department: "D09" }), "/command-centre/tasks?section=projects&project=7");
   assert.equal(go("", { source_object_id: "", department: "D10", opens: { type: "Conversation", id: "9" } }), "/command-centre/messages?id=9");
   assert.equal(go("Property", { department: "D05" }), "/command-centre/property?id=7");
+  assert.equal(go("Deal", { department: "D06" }), "/command-centre/deals?id=7");
   assert.equal(go("MaintenanceRequest", { department: "D05", opens: { type: "Property", id: "9" } }), "/command-centre/property?id=9");
   assert.equal(go("Loan", { department: "D07" }), "/command-centre/finance");
 });

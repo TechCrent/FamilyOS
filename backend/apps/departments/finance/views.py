@@ -201,7 +201,7 @@ def tx_dict(t, viewer=None) -> dict:
             "category": t.category.name if t.category_id else None, "counterparty": scrub(t.counterparty, viewer, t.entity.family_group),
             "external_reference": t.external_reference, "journal": t.journal.reference if t.journal_id else None,
             "status_reason": t.status_reason, "created_by": t.created_by.username if t.created_by_id else None,
-            "workflow": t.source_type in ("payment", "loan"),
+            "workflow": t.source_type in ("payment", "loan", "deal"),
             **charges.charge_dicts(t),
             "waiting_for": keepers.waits_on(t) if t.status == Transaction.Status.AWAITING else None,
             # Every change to expected money (phase 3).
@@ -1502,7 +1502,8 @@ class AllHistoryView(APIView):
                  "currency": t.currency, "fund": t.entity.name, "fund_id": str(t.entity_id), "account": keepers.place_label(t.account),
                  "account_id": str(t.account_id), "to_account": keepers.place_label(t.to_account) if t.to_account_id else None,
                  "kind_label": t.get_kind_display(), "status": t.status, "description": _scrub(t.description, request.user, family),
-                 "category": t.category.name if t.category_id else None, **charges.charge_dicts(t), **history_investments.investment_fields(t)}
+                 "category": t.category.name if t.category_id else None, **charges.charge_dicts(t), **history_investments.investment_fields(t),
+                 **history_investments.deal_fields(t, request.user, family)}
             if t.entity_id in minors:
                 r["amount"] = r["charge"] = None
             return r

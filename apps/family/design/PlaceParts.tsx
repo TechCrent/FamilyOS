@@ -44,13 +44,13 @@ function Part({ title, text }: { title: string; text: string }) {
 }
 
 /** The first step of registering: Private or Family, each with one line and its (i). */
-export function PlaceChoice({ open, noun, onPick, onClose }: { open: boolean; noun: "business" | "property"; onPick: (choice: "private" | "family") => void; onClose: () => void }) {
+export function PlaceChoice({ open, noun, onPick, onClose, title }: { open: boolean; noun: "business" | "property" | "deal"; onPick: (choice: "private" | "family") => void; onClose: () => void; title?: string }) {
   return (
-    <Sheet open={open} title={`Register a ${noun}`} onClose={onClose}>
+    <Sheet open={open} title={title || `Register a ${noun}`} onClose={onClose}>
       <Body tone="secondary" style={{ marginBottom: 12 }}>Who is it for?</Body>
       <View style={{ gap: 10, paddingBottom: 8 }}>
-        <Choice title="Private" line="Only you see it. Nobody has to approve it." infoKey={`${noun}_private`} onPress={() => onPick("private")} />
-        <Choice title="Family" line="The family can see it. Someone approves it first." infoKey={`${noun}_family`} onPress={() => onPick("family")} />
+        <Choice title="Private" line={noun === "deal" ? "Only you and the partners you name see it." : "Only you see it. Nobody has to approve it."} infoKey={`${noun}_private`} onPress={() => onPick("private")} />
+        <Choice title="Family" line={noun === "deal" ? "The family can see it. An adult approves the figures when it closes." : "The family can see it. Someone approves it first."} infoKey={`${noun}_family`} onPress={() => onPick("family")} />
       </View>
     </Sheet>
   );
