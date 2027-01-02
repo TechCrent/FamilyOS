@@ -60,6 +60,8 @@ _RULES = [
     ("D14", r"^Nominations open|nominated", "There's news on an election"),
     ("D14", r"appoint|term as|membership of", "Your place in the family's governance changed"),
     ("D05", r"^Rent payment", "A rent payment needs checking"),
+    ("D05", r"^A building payment .* is asked for", "A building payment is waiting for you"),
+    ("D05", r"^A building|^The building limit", "There's news on some building work"),
     ("D05", r"^Emergency repair", "There's an emergency repair to look at"),
     ("D05", r"[Mm]aintenance", "There's news on a repair"),
     ("D05", r"^Insurance", "A property's insurance is ending"),

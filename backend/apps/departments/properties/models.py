@@ -722,4 +722,5 @@ class LivestockMovement(UUIDPrimaryKeyModel, TimeStampedModel):
         ordering = ["created_at"]
 
 
+from .models_building import BuildCost, BuildPayment, BuildProject, BuildStage  # noqa: E402, F401
 from .models_items import ItemMove, PropertyItem, RoomCheck, RoomTemplate  # noqa: E402, F401

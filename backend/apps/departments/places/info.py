@@ -72,6 +72,11 @@ INFO = [
      "when": "Close a deal when everything has been sold and the money is back.",
      "when_not": "Don't close it while money is still coming in. Add that money first.",
      "example": "The goods are sold. You write down the 24,000 that came back and ask your partner to confirm."},
+    {"key": "building_limit", "title": "The building limit",
+     "what": "What the whole project may cost before each new cost needs a yes from one other adult.",
+     "when": "Set it for the whole job when you start, so two people see it if the work costs more.",
+     "when_not": "Don't raise it just to get one cost through. Raising it needs a yes too.",
+     "example": "The limit is 20,000 and 18,000 is agreed. Paint at 1,500 goes through. A roof at 3,000 waits for another adult."},
 ]
 
 

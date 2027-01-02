@@ -5,6 +5,21 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.95.0] - 2027-01-02
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Building work** on a property: a project with its stages, the costs agreed for each, and the payments made.
+- **One limit for the whole project.** On a family property, each new cost past the limit waits for a yes from one other adult, and so does
+  raising the limit. Splitting a job into smaller ones changes nothing. On a private property its owner decides alone.
+- Every payment is made against an agreed cost, and never for more than is left of it. Someone who can't record the property's money asks for a
+  payment instead, and the person who keeps the money pays it or says why not.
+- Photos, plans, permits, quotes and receipts sit with the project. Quotes and receipts show only to people who may see its money.
+- **Finance** shows what was spent on building on its own line. It isn't counted as a running cost.
+
 ## [0.94.0] - 2027-01-02
 
 ### Added

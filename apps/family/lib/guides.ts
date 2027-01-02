@@ -427,6 +427,13 @@ export const GUIDE_AREAS: GuideArea[] = [
         see("tap:Add", "Add a building, floor or room. Tap one to see what is inside."),
         see("tap:Furniture and equipment", "What is in it is listed below the rooms."),
       ] },
+      { id: "building-work", title: "Follow building work", words: "construction contractor stage budget cost limit", steps: [
+        ...more("property", "Property"),
+        { target: "property.first", text: "Tap the property.", press: true, none: "There are no properties yet." },
+        page("More"),
+        tap("Building work", "Tap Building work.", { none: "Building work isn't open to you on this property." }),
+        see("tap:Add building work|tap:Add", "Start a project here with a limit, then add its stages, costs, photos and papers."),
+      ] },
       { id: "add-business", title: "Register a business", words: "company new", steps: [
         ...more("business", "Business"),
         tap("Register a business", "Tap Register a business.", { none: "Only some people can register a business." }),

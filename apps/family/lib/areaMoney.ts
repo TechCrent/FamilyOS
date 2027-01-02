@@ -39,7 +39,9 @@ export type AreaMoneyData = {
   figures: { period: string; currencies: AreaFigure[]; deposits_held: { currency: string; amount: string }[]; own?: boolean } | null;
   recent: AreaRecent[] | null;
   investments: { id: string; name: string; entity_id: string; currency: string; amount: string | null }[];
-  rent?: { payments: RentItem[]; repairs: RepairItem[]; deposits_held: HeldDeposit[]; deposit_keeps: { id: string; tenant_name: string; currency: string; kept: string; reason: string }[] };
+  rent?: { payments: RentItem[]; repairs: RepairItem[]; deposits_held: HeldDeposit[];
+    /** Paid for building work so far: its own line, never a running cost. */
+    building?: { currency: string; amount: string }[]; deposit_keeps: { id: string; tenant_name: string; currency: string; kept: string; reason: string }[] };
 };
 
 /** What still has to be put in Finance, so "Not in Finance yet" stays visible until someone chooses. */

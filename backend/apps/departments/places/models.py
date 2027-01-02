@@ -21,6 +21,8 @@ class PlaceRequest(UUIDPrimaryKeyModel, TimeStampedModel):
         CLAIM = "claim", "Confirm a share"
         SHARE_CHANGE = "share_change", "Change a share"
         CLOSE_DEAL = "close_deal", "Close a deal"
+        BUILD_COST = "build_cost", "Agree a building cost"
+        BUILD_LIMIT = "build_limit", "Raise a building limit"
 
     class Status(models.TextChoices):
         WAITING = "waiting", "Waiting for an answer"

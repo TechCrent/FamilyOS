@@ -26,7 +26,7 @@ def test_info_lists_every_text_with_an_example(family_group, ppl):
     rows = client("kofi", family_group).get("/api/v1/places/info/").json()
     assert [r["key"] for r in rows] == ["business_private", "business_family", "property_private", "property_family", "property_business",
                                         "share", "role", "investment", "deal", "deal_private", "deal_family", "deal_split", "deal_money",
-                                        "deal_closing"]
+                                        "deal_closing", "building_limit"]
     for r in rows:
         assert all(r[k].strip() for k in ("title", "what", "when", "when_not", "example"))
         assert "place" not in (r["what"] + r["when"] + r["when_not"] + r["example"]).lower().replace("property", "")

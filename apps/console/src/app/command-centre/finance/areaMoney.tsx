@@ -36,6 +36,7 @@ type Data = {
   rent?: {
     payments: (Item & { kind: "rent" | "deposit"; paid_on: string; tenant_name: string })[];
     repairs: (Item & { reference: string; description: string })[];
+    building?: { currency: string; amount: string }[];
     deposits_held: { tenancy_id: string; tenant_name: string; currency: string; held: string }[];
     deposit_keeps: { id: string; tenant_name: string; currency: string; kept: string; reason: string }[];
   };
@@ -95,7 +96,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
   const canCreate = d.can_create;
   /** A figure, or its currency and stars until the eye is pressed. */
   const money = (amount: string, currency: string, sign = "") => (shown ? `${sign}${fmt(amount, currency)}` : `${currency} *****`);
-  const hasAmounts = Boolean(d.figures || d.recent?.length || d.investments?.length || d.rent?.payments.length || d.rent?.repairs.length || d.rent?.deposits_held.length || d.rent?.deposit_keeps.length);
+  const hasAmounts = Boolean(d.figures || d.recent?.length || d.investments?.length || d.rent?.building?.length || d.rent?.payments.length || d.rent?.repairs.length || d.rent?.deposits_held.length || d.rent?.deposit_keeps.length);
   const notYet = (d.rent?.payments.filter((p) => p.state === "not_yet").length ?? 0) + (d.rent?.repairs.filter((r) => r.state === "not_yet").length ?? 0);
   const accountField = (currency?: string) => ({
     name: "account_id", label: "Which account", type: "select" as const, required: true,
@@ -225,6 +226,7 @@ export function AreaMoney({ kind, id }: { kind: Kind; id: string }) {
           ) : null}
         </>
       )}
+      {d.rent?.building?.map((x) => <p key={x.currency}>Spent on building so far: <strong className="num" style={{ color: shown ? "var(--danger, #c62828)" : undefined }}>{money(x.amount, x.currency, "\u2212")}</strong> <span className="muted small">Not a running cost.</span></p>)}
       {d.rent && (d.rent.payments.length || d.rent.repairs.length || d.rent.deposits_held.length || d.rent.deposit_keeps.length) ? (
         <>
           <h4>Rent, deposits and repairs</h4>

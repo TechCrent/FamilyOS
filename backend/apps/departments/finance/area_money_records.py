@@ -146,7 +146,15 @@ def items_for(prop, book) -> dict:
                      "currency": r.currency, "state": state(r)["state"], "finance_reference": state(r)["reference"],
                      "waiting_for": state(r)["waiting_for"]} for r in fixes],
         "deposits_held": held,
+        "building": building_line(prop),
     }
+
+
+def building_line(prop) -> list:
+    """What this property has spent on building, per currency, for its own line "Spent on building": never part of money out as a cost."""
+    from apps.departments.properties import building_money
+
+    return building_money.spent(prop)
 
 
 def is_recorded(row) -> bool:
@@ -300,7 +308,40 @@ def record_repair(*, actor, prop, request_id, account_id, date=None) -> Transact
         fix.finance_transaction_id = tx.id
         fix.save(update_fields=["finance_transaction_id", "updated_at"])
         ps._event(prop, actor, "repair_in_finance", f"{fix.reference} {money_text(fix.currency, fix.actual_cost)} recorded in Finance")
-    fin._check_budget_alert(tx)
+    if tx.status == T.Status.SETTLED:
+        fin._check_budget_alert(tx)  # one that waits for its keeper alerts when they confirm it
+    return tx
+
+
+def may_record(actor, prop) -> bool:
+    """Has this person both the property's money access and the right to record money in its book? (A question, not a refusal.)"""
+    from apps.departments.properties import services as ps
+
+    from .area_money import book_for
+
+    if not ({"finance", "owner"} & ps.actions_for(actor, prop)):
+        return False
+    book, _shared = book_for(prop)
+    if book is None:
+        return False
+    access = fin.access_of(actor, book)
+    return bool(access.summary and not access.minor and not access.via_emergency and (access.keeper or access.manage))
+
+
+def record_building(*, actor, prop, payment, account_id, date) -> Transaction:
+    """A payment against an agreed building cost, as money out to the book's "Property and building" asset (never a running cost). Once:
+    the caller holds the payment's row locked. The keeper rules, closed months, large-payment alerts and notices are Finance's own."""
+    _property_rights(actor, prop)
+    project = payment.cost.stage.project
+    book, fa = _book_and_account(actor, prop, account_id, project.currency)
+    day = _day(date, payment.date)
+    ledger.require_open(book, day)  # a payment waiting for its keeper would only fail later in a month that is closed now
+    from apps.departments.properties import privacy as pv
+
+    what = "Building work" if pv.is_private(prop) else f"Building work: {prop.name}"  # a private property's name never goes into a note
+    tx = _make(actor, book, fa, kind=T.Kind.EXPENSE, amount=payment.amount, date=day, description=what,
+               category=ledger.system_account(book, "property_building"), source_type="building", source_id=payment.id)
+    marks.mark_record(tx, "property", prop.id, actor=actor)
     return tx
 
 

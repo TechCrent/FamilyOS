@@ -1323,6 +1323,8 @@ def change_transaction(*, actor, tx: Transaction, action: str, reason="", date=N
                     "This was made by an investment. Undo it from the investment itself, so its capital stays right.")
             if tx.source_type == "deal":
                 raise ValidationPlatformError("This was made by a deal. Undo it from the deal itself, so its money stays right.")
+            if tx.source_type == "building":
+                raise ValidationPlatformError("This was paid for building work. Undo it from the building project on the property, so what is left to pay stays right.")
             if tx.source_type in ("payment", "loan") or hasattr(tx, "payment"):
                 raise ValidationPlatformError(
                     "This came from a payment or loan; correct it there, so the loan or payment stays in step.")
@@ -1368,7 +1370,7 @@ def may_change_expected(account, tx) -> bool:
 
 
 # Money made by one of these is undone where it was made, so the payment, loan or investment stays in step with the books.
-WORKFLOW_SOURCES = ("payment", "loan", "investment", "deal", "charge")
+WORKFLOW_SOURCES = ("payment", "loan", "investment", "deal", "building", "charge")
 
 
 def tx_actions(account, tx) -> dict:

@@ -75,7 +75,7 @@ export const GROUPS = [
   { id: "record", label: "Record", has: ["record", "parts", "history"] },
   { id: "ownership", label: "Ownership", has: ["ownership", "encumbrances", "valuations", "insurance"] },
   { id: "occupancy", label: "Occupancy", has: ["occupancy", "tenancies"] },
-  { id: "upkeep", label: "Upkeep", has: ["maintenance", "upkeep", "inspections", "contractors", "utilities", "farm"] },
+  { id: "upkeep", label: "Upkeep", has: ["maintenance", "building", "upkeep", "inspections", "contractors", "utilities", "farm"] },
   { id: "money", label: "Money", has: ["money"] },
   { id: "access", label: "Access", has: ["access"] },
   { id: "documents", label: "Documents", has: ["documents"] },
