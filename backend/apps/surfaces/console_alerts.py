@@ -39,7 +39,7 @@ NO_ALERT_ROUTES = {"recent", "conversation-read", "notification-read-all", "conv
                    # A check, a preview, or a file sent ahead of what it's for: the change that follows is told.
                    "file-list", "contact-import", "family-gedcom-import", "document-integrity", "analytics-kpi-evaluate",
                    # Its own flow asks the document's owner.
-                   "document-ask", "conversation-attachment-ask",
+                   "document-ask", "conversation-attachment-ask", "home-asks", "home-ask", "home-ask-action", "household-home-asks",
                    # The console's own view of a chat, and its own vault keys; opening a secret changes nothing.
                    "conversation-pin", "conversation-archive", "vault-step-up", "vault-events", "vault-keyset",
                    "vault-recovery-confirmed", "vault-recovery-key", "vault-passphrase", "vault-device-wrap",

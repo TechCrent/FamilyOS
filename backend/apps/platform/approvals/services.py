@@ -229,6 +229,12 @@ def submit_request(*, request: ApprovalRequest, actor) -> ApprovalRequest:
 
 def withdraw_request(*, request: ApprovalRequest, actor, reason: str = "") -> ApprovalRequest:
     """Requester withdrawal. History is preserved (status change only). Atomic, on the locked row."""
+    if request.source_object_type == "HomeAsk" and (request.metadata or {}).get("answer_elsewhere"):
+        from apps.departments.households import home_asks  # the ask itself is taken back, and this request with it
+
+        home_asks.withdraw(account=actor, ask_id=request.source_object_id)
+        request.refresh_from_db()
+        return request
     with transaction.atomic():
         locked = ApprovalRequest.objects.select_for_update().filter(pk=request.pk).first()
         if locked is not None:
@@ -325,6 +331,8 @@ def _record_decision(
     except ValueError as exc:
         raise ValidationPlatformError("Unsupported approval decision.") from exc
     # A request may allow only some answers (businesses, properties, deals): the rest are refused, wherever they come from.
+    if (request.metadata or {}).get("answer_elsewhere"):
+        raise ValidationPlatformError("Open the request itself to answer it.")
     allowed = (request.metadata or {}).get("decisions")
     if isinstance(allowed, list) and decision_value.value not in allowed:
         raise ValidationPlatformError("That answer isn't available for this request. You can " + _words_for(allowed) + ".")

@@ -16,9 +16,22 @@ export type HouseholdSummary = {
 export type Rule = { id: string; category: string; title: string; text: string; status: string };
 export type Occupant = { id: string; person_id: string; username?: string | null; name: string; occupancy: string; status: string; ended_on: string | null };
 export type HouseholdRole = { id: string; username: string; role: string; title: string; powers: string[]; revoked_at: string | null };
-export type LinkedProperty = { property_id: string; name?: string; basis: string; is_primary: boolean };
+export type LinkedProperty = {
+  property_id: string | null; name?: string; basis: string; is_primary: boolean;
+  /** New: the link's own id, whether it is someone's private home, and the part of it (only for those who may see the home). */
+  id?: string; private_home?: boolean; part?: string | null;
+};
+
+/** A household's request to a person to let it live in their private home. */
+export type HomeAskRow = {
+  id: string; household_id: string; household: string; status: string; status_label: string; basis: string; basis_label: string; note: string;
+  asked_by: string; asked: string | null; created_at: string; answered_at: string | null; answer_note: string; can_answer: boolean; can_withdraw: boolean;
+  homes?: { id: string; name: string; parts: { id: string; name: string }[] }[];
+};
 export type Household = HouseholdSummary & {
   rules: Rule[]; members?: Occupant[]; roles?: HouseholdRole[]; properties?: LinkedProperty[];
+  /** New: only for those who may ask a person for a home. */
+  can_ask?: boolean;
   my_membership?: { id: string; occupancy: string; status: string } | null;
 };
 

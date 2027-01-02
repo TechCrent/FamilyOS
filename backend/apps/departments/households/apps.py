@@ -10,3 +10,8 @@ class HouseholdsConfig(AppConfig):
     def ready(self):
         # Register this department's per-record visibility rule (ADR 0001).
         from . import visibility  # noqa: F401
+        from apps.departments.properties import parts
+
+        from . import home_asks
+
+        parts.holds(home_asks.parts_hold)
