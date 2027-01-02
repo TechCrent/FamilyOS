@@ -20,6 +20,7 @@ import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PeriodPicker, periodQuery, THIS_MONTH, type Period as PickedPeriod } from "./PeriodPicker";
+import { accountChoices } from "@/lib/accountChoices";
 import { accountOption, inPlaces, waitsFor, type FundAccount } from "@/lib/fundAccounts";
 import { FundAccounts } from "./accounts";
 import { BookInvestments } from "./investments";
@@ -48,6 +49,8 @@ type Account = FundAccount;
 type Category = { id: string; code: string; name: string; kind: string; system: boolean };
 type Detail = Entity & {
   accounts: Account[];
+  /** With each multi-account whole, when `accounts` lists its places instead. */
+  all_accounts?: Account[];
   categories: Category[];
   month: { month: string; income: string; spent: string; net: string; expected_income: string; expected_out: string };
   counts?: Record<string, number>;
@@ -286,7 +289,7 @@ function Overview({ d, act, base }: { d: Detail; act: Act; base: string }) {
         {Number(m.expected_out) ? <Stat label="Still to pay this month" value={hide(fmt(m.expected_out, d.primary_currency))} tone={shown ? "expected" : undefined} /> : null}
       </div>
       <AreaLink id={d.id} />
-      <StartedNow base={base} hide={hide} shown={shown} accounts={d.accounts} />
+      <StartedNow base={base} hide={hide} shown={shown} accounts={d.all_accounts || d.accounts} />
       {d.counts ? (() => {
         const waiting = [
           [d.counts.payments_awaiting_approval, "payment awaiting approval", "payments awaiting approval"],
@@ -334,13 +337,13 @@ function StartedNow({ base, hide, shown, accounts }: { base: string; hide: (v: s
     <>
       <div style={{ marginBottom: 8, display: "grid", gap: 8 }}>
         <PeriodPicker value={period} onChange={setPeriod} />
-        {accounts.length > 1 ? (
+        {accountChoices(accounts).length > 1 ? (
           <fieldset style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
             <legend className="muted small">Accounts {picked.length ? "" : "(all)"}</legend>
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px" }}>
-              {accounts.map((x) => (
+              {accountChoices(accounts).map((x) => (
                 <label key={x.id} className="small" style={{ display: "inline-flex", gap: 4, alignItems: "center" }}>
-                  <input type="checkbox" checked={picked.includes(x.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, x.id] : picked.filter((v) => v !== x.id))} /> {x.name}
+                  <input type="checkbox" checked={picked.includes(x.id)} onChange={(e) => setPicked(e.target.checked ? [...picked, x.id] : picked.filter((v) => v !== x.id))} /> {x.label}
                 </label>
               ))}
             </div>
@@ -385,7 +388,8 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
   }, [q]);
   // 10 at a time from the server, with page numbers.
   const [txPage, setTxPage] = useState(1);
-  const txPath = `${base}/transactions/?status=${status}&q=${encodeURIComponent(appliedQ)}`;
+  const [inAccount, setInAccount] = useState("");
+  const txPath = `${base}/transactions/?status=${status}&q=${encodeURIComponent(appliedQ)}${inAccount ? `&account=${inAccount}` : ""}`;
   const [seenPath, setSeenPath] = useState(txPath);
   if (seenPath !== txPath) {
     setSeenPath(txPath);
@@ -536,6 +540,12 @@ function Transactions({ d, act, safeAct, base, startKind }: { d: Detail; act: Ac
           <option value="">All statuses</option>
           {["settled", "expected", "awaiting", "reconciled", "disputed", "reversed", "cancelled"].map((s) => <option key={s} value={s}>{s === "settled" ? "happened" : s === "awaiting" ? "waiting for the keeper" : s}</option>)}
         </SearchSelect>
+        {accountChoices(d.all_accounts || d.accounts).length > 1 ? (
+          <SearchSelect aria-label="Filter by account" value={inAccount} onChange={(e) => setInAccount(e.target.value)}>
+            <option value="">All accounts</option>
+            {accountChoices(d.all_accounts || d.accounts).map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+          </SearchSelect>
+        ) : null}
         <input aria-label="Search transactions" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search description, payee or TX-reference" style={{ flex: 1 }} />
         <EyeToggle shown={shown} onToggle={() => setShown((v) => !v)} />
         <Button type="button" variant="quiet" size="small" onClick={() => { void exportCsv(base, d.name).then(setExportNote); }}>Export CSV</Button>

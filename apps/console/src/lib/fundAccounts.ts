@@ -36,11 +36,11 @@ export function placesOf<T extends FundAccount>(accounts: T[]): T[] {
     ? ((a.places || []) as T[]).filter((p) => p.status === "active").map((p) => ({ ...p, name: `${a.name}, ${p.name}` })) : [a]));
 }
 
-/** The book as the money forms need it: every account a real place, and a default that is one of them. */
-export function inPlaces<T extends FundAccount, D extends { accounts: T[]; default_account_id?: string | null }>(d: D): D {
+/** The book as the money forms need it: every account a real place, and a default that is one of them. `all_accounts` keeps them as they are, for filters. */
+export function inPlaces<T extends FundAccount, D extends { accounts: T[]; default_account_id?: string | null }>(d: D): D & { all_accounts: T[] } {
   const accounts = placesOf(d.accounts);
   const usual = accounts.find((a) => a.id === d.default_account_id || (a.parent_id && a.parent_id === d.default_account_id));
-  return { ...d, accounts, default_account_id: usual?.id ?? null };
+  return { ...d, accounts, all_accounts: d.accounts, default_account_id: usual?.id ?? null };
 }
 
 /** Whose yes money recorded there waits for, or null when it counts at once. */

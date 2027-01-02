@@ -19,6 +19,7 @@ import { type Entity, fmt, send } from "./lib";
 import { groupOfBook } from "./areaMoney";
 import { ALL_TIME, PeriodPicker, periodQuery, type Period } from "./PeriodPicker";
 import { hide } from "./totals";
+import { accountChoices, type Choosable } from "@/lib/accountChoices";
 
 type Row = {
   id: string; reference: string; date: string; direction: "in" | "out" | "move"; amount: string | null; currency: string;
@@ -51,7 +52,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
   const [onlyInvestments, setOnlyInvestments] = useState(false);
   const [typed, setTyped] = useState("");
   const [q, setQ] = useState("");
-  const [accounts, setAccounts] = useState<{ bookId: string; list: { id: string; name: string }[] } | null>(null);
+  const [accounts, setAccounts] = useState<{ bookId: string; list: { id: string; label: string }[] } | null>(null);
   const [got, setGot] = useState<{ key: string; page: Page<Row> } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
@@ -71,8 +72,8 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
   useEffect(() => {
     if (!chosenBook) return;
     let live = true;
-    void send<{ accounts?: { id: string; name: string }[] }>(`/entities/${chosenBook}/`, "GET")
-      .then((b) => { if (live) setAccounts({ bookId: chosenBook, list: b.accounts || [] }); })
+    void send<{ accounts?: Choosable[] }>(`/entities/${chosenBook}/`, "GET")
+      .then((b) => { if (live) setAccounts({ bookId: chosenBook, list: accountChoices(b.accounts) }); })
       .catch(() => { if (live) setAccounts({ bookId: chosenBook, list: [] }); });
     return () => { live = false; };
   }, [chosenBook]);
@@ -129,7 +130,7 @@ export function MoneyHistory({ books }: { books: Entity[] }) {
         {chosenBook && bookAccounts.length > 1 ? (
           <SearchSelect className="ui-input" aria-label="Account" value={chosenAccount} onChange={(e) => setAccount(e.target.value)}>
             <option value="">Every account</option>
-            {bookAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+            {bookAccounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </SearchSelect>
         ) : null}
         <SearchSelect className="ui-input" aria-label="In or out" value={direction} onChange={(e) => setDirection(e.target.value)}>

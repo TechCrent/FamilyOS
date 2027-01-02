@@ -5,6 +5,15 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.89.0] - 2027-01-01
+
+### Added
+
+**To update:** build the console and the family web app, and publish the family app again. The server doesn't change.
+
+- **History for one account.** Choose a fund, then one of its accounts. An account kept in several places can be chosen as a whole, or one place
+  at a time. It works in the family app, on a fund's own page, and in the console.
+
 ## [0.88.0] - 2027-01-01
 
 ### Added
