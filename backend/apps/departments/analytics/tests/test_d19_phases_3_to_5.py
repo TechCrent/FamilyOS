@@ -24,6 +24,7 @@ G = FinancialAccessGrant.AccessLevel
 
 
 def _spend(people, entity, bank, amount="250"):
+    entity.accounts.filter(keeper=None).update(keeper=people["ama"])
     category = entity.ledger_accounts.filter(kind="expense").first()
     return fin.record_transaction(actor=people["ama"], entity=entity, kind="expense", amount=amount,
                                   date=timezone.localdate(), description="Roof repair", account_id=bank.id,

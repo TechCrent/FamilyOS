@@ -32,7 +32,7 @@ def w(family_group):
     house = ps.propose_property(account=p["nana"], family_group=family_group, name="East Legon House", city="Accra")
     ps.review_registration(account=p["admin"], prop=house, decision="approve")
     fund = fin.create_financial_entity(account=p["admin"], family_group=family_group, name="Family fund", entity_type="family_fund")
-    bank = fin.add_account(actor=p["admin"], entity=fund, name="Bank", currency="GHS", opening_balance="10000")
+    bank = fin.add_account(actor=p["admin"], entity=fund, name="Bank", currency="GHS", opening_balance="10000", keeper=p["admin"])
     fin.grant_access(account=p["admin"], entity=fund, grantee=p["yaw"], level=G.MANAGE)
     fin.grant_access(account=p["admin"], entity=fund, grantee=p["nana"], level=G.MANAGE)
     am.set_book(actor=p["nana"], family=family_group, kind="business", area_id=shop.id, entity_id=fund.id)
@@ -112,7 +112,7 @@ def test_only_someone_who_runs_the_place_or_records_in_its_book_may_mark_it(w):
 @pytest.mark.django_db
 def test_a_place_is_marked_only_in_the_book_it_chose(w):
     other = fin.create_financial_entity(account=w["p"]["admin"], family_group=w["family"], name="Other fund", entity_type="family_fund")
-    acct = fin.add_account(actor=w["p"]["admin"], entity=other, name="Bank", currency="GHS", opening_balance="500")
+    acct = fin.add_account(actor=w["p"]["admin"], entity=other, name="Bank", currency="GHS", opening_balance="500", keeper=w["p"]["admin"])
     cat = other.ledger_accounts.filter(kind="expense").first()
     tx = fin.record_transaction(actor=w["p"]["admin"], entity=other, kind="expense", amount="5", date=TODAY, description="x", account_id=acct.id, category_id=cat.id)
     with pytest.raises(ValidationPlatformError, match="another book"):
@@ -178,7 +178,7 @@ def test_figures_count_only_posted_income_and_costs_of_the_place(w):
 @pytest.mark.django_db
 def test_transfers_deposits_and_waiting_or_reversed_records_never_count(w):
     shop = w["shop"]
-    second = fin.add_account(actor=w["p"]["admin"], entity=w["fund"], name="Cash", account_type="cash", currency="GHS", opening_balance="0")
+    second = fin.add_account(actor=w["p"]["admin"], entity=w["fund"], name="Cash", account_type="cash", currency="GHS", opening_balance="0", keeper=w["p"]["admin"])
     xfer = fin.record_transaction(actor=w["p"]["admin"], entity=w["fund"], kind="transfer", amount="50", date=TODAY, description="Move",
                                   account_id=w["bank"].id, to_account_id=second.id)
     marks.set_marks(actor=w["p"]["admin"], carrier=xfer, rows=[_row("business", shop)])
@@ -211,7 +211,7 @@ def test_a_part_counts_in_its_property_once(w):
 @pytest.mark.django_db
 def test_figures_are_per_currency_and_only_this_period(w):
     shop = w["shop"]
-    usd = fin.add_account(actor=w["p"]["admin"], entity=w["fund"], name="Dollars", currency="USD", opening_balance="1000")
+    usd = fin.add_account(actor=w["p"]["admin"], entity=w["fund"], name="Dollars", currency="USD", opening_balance="1000", keeper=w["p"]["admin"])
     cat = w["fund"].ledger_accounts.filter(kind="expense").first()
     t = fin.record_transaction(actor=w["p"]["admin"], entity=w["fund"], kind="expense", amount="10", date=TODAY, description="Import", account_id=usd.id, category_id=cat.id)
     marks.set_marks(actor=w["p"]["admin"], carrier=t, rows=[_row("business", shop)])
@@ -236,7 +236,7 @@ def test_carry_copies_marks_in_proportion_and_never_across_currencies_or_twice(w
     assert sum(m.amount for m in got) == D("50.00") and all(m.amount > 0 for m in got)
     marks.carry(old, new)  # again: the new one already has marks
     assert len(marks.marks_of(new)) == 2
-    usd = fin.add_account(actor=w["p"]["admin"], entity=w["fund"], name="Dollars", currency="USD", opening_balance="1000")
+    usd = fin.add_account(actor=w["p"]["admin"], entity=w["fund"], name="Dollars", currency="USD", opening_balance="1000", keeper=w["p"]["admin"])
     cat = w["fund"].ledger_accounts.filter(kind="expense").first()
     dollars = fin.record_transaction(actor=w["p"]["admin"], entity=w["fund"], kind="expense", amount="10", date=TODAY, description="Imp", account_id=usd.id, category_id=cat.id)
     marks.carry(old, dollars)
@@ -252,7 +252,7 @@ def test_marks_follow_a_payment_into_its_transaction_and_a_refused_mark_makes_no
                               description="Roof", category_id=cat.id, marks_rows=[_row("business", shop, "120.00"), _row("property", house, "80.00")])
     assert sorted(m.amount for m in marks.marks_of(pay)) == [D("80.00"), D("120.00")]
     fin.decide_payment(actor=p["yaw"], payment=pay, decision="approved")
-    fin.change_payment(actor=p["nana"], payment=pay, action="settle")
+    fin.change_payment(actor=p["admin"], payment=pay, action="settle")
     tx = Transaction.objects.get(source_type="payment", source_id=str(pay.id))
     assert sorted(m.amount for m in marks.marks_of(tx)) == [D("80.00"), D("120.00")]
     assert _fig(w, "business", shop)["currencies"][0]["out"] == "120.00"

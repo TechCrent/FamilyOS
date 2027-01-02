@@ -29,6 +29,17 @@ allows it.
 Every account of a fund has one keeper: the person who really holds that money. Only they move it. What a manager or the
 console records in someone else's account waits for its keeper's yes, and counts in no total until then.
 
+**While nobody keeps an account, no money leaves it**: not through an approver, a manager or the console. Choose its keeper first. Undoing a
+wrong record is not spending, so it still works.
+
+### Expense claims
+
+1. Someone claims money they spent: the fund, the kind of expense, the amount and the receipt.
+2. An approver says yes, in part or in full, or no. Nobody approves their own claim.
+3. Every keeper of the fund hears that it is ready. The first to release it picks one of their own accounts, and the money leaves it then.
+
+A keeper can release a claim of their own once someone else has approved it. The record says it was paid to themselves.
+
 ### Money held by a relative who doesn't use the app
 
 An account can be held by a relative instead, such as a grandparent with the cash box. One or more people record it for them.

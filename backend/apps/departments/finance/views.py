@@ -223,7 +223,7 @@ def _name(account):
 
 def payment_dict(p, user) -> dict:
     return {"id": str(p.id), "reference": p.reference, "kind": p.kind, "status": p.status, "amount": str(p.amount),
-            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "from_account_id": str(p.from_account_id) if p.from_account_id else None, "payee": _scrub(p.payee, user, p.entity.family_group),
+            "currency": p.currency, "from_account": keepers.place_label(p.from_account), "from_account_id": str(p.from_account_id) if p.from_account_id else None, "payee": _scrub(payment_rules.payee_of(p), user, p.entity.family_group),
             "description": _scrub(p.description, user, p.entity.family_group),
             "category": p.category.name if p.category_id else None, "required_approvals": p.required_approvals,
             "approvals": [{"approver": a.approver.username, "decision": a.decision, "reason": a.reason, "at": a.created_at}
@@ -231,7 +231,7 @@ def payment_dict(p, user) -> dict:
             "prepared_by": p.prepared_by.username, "executed_by": p.executed_by.username if p.executed_by_id else None,
             "provider_reference": p.provider_reference, "status_reason": p.status_reason,
             "prepared_by_me": p.prepared_by_id == user.id, "created_at": p.created_at,
-            "actions": payment_rules.allowed_actions(user, p)}
+            "actions": payment_rules.allowed_actions(user, p), "to_themselves": p.self_requested, **payment_rules.release_facts(user, p)}
 
 
 def loan_dict(ln, detail=False, account=None) -> dict:
@@ -1136,7 +1136,7 @@ class PaymentListView(APIView):
     def get(self, request, entity_id):
         _, entity, access = _ctx(request, entity_id, "view")
         qs = entity.payment_requests.exclude(kind=PaymentRequest.Kind.MEMBER_REQUEST).select_related(
-            "from_account__parent", "category", "prepared_by", "executed_by").prefetch_related("approvals__approver")
+            "from_account__parent", "from_account__keeper", "category", "prepared_by", "executed_by", "payee_person", "entity").prefetch_related("approvals__approver")
         if request.query_params.get("status"):
             qs = qs.filter(status=request.query_params["status"])
         pays = list(qs[:300])
@@ -1168,7 +1168,7 @@ class PaymentActionView(APIView):
                                           reason=d.get("reason") or "")
         else:
             pay = services.change_payment(actor=request.user, payment=pay, action=action, reason=d.get("reason") or "",
-                                          provider_reference=d.get("provider_reference") or "", date=d.get("date"))
+                                          provider_reference=d.get("provider_reference") or "", date=d.get("date"), account_id=d.get("account_id"))
         return Response(marks_api.add_marks(payment_dict(pay, request.user), pay, request.user))
 
 

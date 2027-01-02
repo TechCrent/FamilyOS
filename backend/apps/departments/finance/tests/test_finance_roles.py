@@ -83,6 +83,7 @@ def test_children_see_that_records_exist_but_never_amounts(family_group, family)
     with pytest.raises(ValidationPlatformError):
         fin.grant_access(account=ama, entity=fund, grantee=abena, level=G.MANAGE)
     fin.grant_access(account=ama, entity=fund, grantee=abena, level=G.VIEW)
+    fund.accounts.update(keeper=ama)
     fin.record_transaction(actor=ama, entity=fund, kind="expense", amount="120", date=TODAY, description="Chairs for the reunion",
                            account_id=bank.id, category_id=_cat(fund, "Food and groceries").id, counterparty="Mr Mensah")
     a = fin.access_of(abena, fund)

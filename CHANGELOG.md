@@ -5,6 +5,26 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.86.0] - 2027-01-01
+
+### Added
+
+**To update:** before you update, give every account of a family fund a keeper (**Finance → the fund → Accounts**). Afterwards no money can
+leave an account nobody keeps. Then update the server, build the console and the family web app, and publish the family app again.
+
+- **Any keeper releases an approved claim.** Whoever approves an expense claim no longer picks the account. Every keeper of the fund hears that
+  it's ready, and the first one to release it picks one of their own accounts.
+- A keeper whose own claim was approved by someone else can release it. The record says "paid to themselves".
+- If nobody can release a claim, the fund's managers are told to choose a keeper.
+
+### Changed
+
+- **Claiming an expense asks for the fund first**, then for the kind of expense, each with a search.
+- **Only a keeper takes money out of a family fund.** While nobody keeps an account, no approver, manager or console can spend from it. Undoing
+  a wrong record still works. Personal books are as before.
+- Nobody approves a payment that refunds their own claim.
+- A claim's payment shows the person's name, not their username.
+
 ## [0.85.0] - 2027-01-01
 
 ### Added

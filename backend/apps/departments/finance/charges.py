@@ -302,7 +302,10 @@ def attach(tx, amount, actor, movement="") -> Transaction:
 
 def _post(child, actor) -> None:
     """The payment's own notices already went out, so the charge sends none. Budgets still hear of it: it is money spent."""
+    from .keepers import check_out
+
     fin = _fin()
+    check_out(actor, child.account)
     child.journal = ledger.post(entity=child.entity, date=child.date, description=child.description, lines=fin._lines_for(child), actor=actor,
                                 source_type="transaction", source_id=child.id)
     child.save(update_fields=["journal", "updated_at"])
