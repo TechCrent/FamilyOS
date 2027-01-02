@@ -37,6 +37,7 @@ import { MarkPicker, markField, marksToSend, TxPlaces, usePlacesToMark } from ".
 import { askChangeCharge, waitForCharges, chargeField, chargeToSend, ChargeLine, type TxCharge } from "./charges";
 import { chargeBody, chargeProblem, encodeCharge, NO_CHARGE } from "@/lib/charges";
 import { claimsNote, claimWaitingFor } from "@/lib/claims";
+import { disputeLine, type DecisionDispute } from "@/lib/disputes";
 import { useAmountsShown } from "@/lib/amountsShown";
 import { hideAmount, maskFigures } from "@/lib/moneyPages";
 import { useClearInner } from "@/components/ui/ListDetail";
@@ -891,7 +892,7 @@ function Contributions({ d, act, base }: { d: Detail; act: Act; base: string }) 
 
 // --- payments ----------------------------------------------------------------------------------
 
-type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; from_account_id?: string | null; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[]; waits_for_keeper?: boolean; release_from?: { id: string; name: string }[]; to_you?: boolean; to_themselves?: boolean };
+type Payment = { id: string; reference: string; kind: string; status: string; amount: string; currency: string; from_account: string; from_account_id?: string | null; payee: string; description: string; category: string | null; required_approvals: number; approvals: { approver: string; decision: string; reason: string }[]; prepared_by: string; executed_by: string | null; status_reason: string; prepared_by_me: boolean; actions?: string[]; waits_for_keeper?: boolean; release_from?: { id: string; name: string }[]; to_you?: boolean; to_themselves?: boolean; dispute?: DecisionDispute | null };
 
 function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [payments, reload] = useData<Payment[]>(`${base}/payments/`, []);
@@ -965,7 +966,7 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
               <tr key={p.id} style={{ borderTop: "1px solid var(--line)" }}>
                 <td>
                   <strong>{fmt(p.amount, p.currency)}</strong> to {p.payee} · {p.description}
-                  <div className="muted">{p.reference} · {label(p.kind)}{p.waits_for_keeper ? "" : ` · from ${p.from_account}`}{p.to_themselves ? " · paid to themselves" : ""} · prepared by {p.prepared_by}{p.executed_by ? ` · sent by ${p.executed_by}` : ""} · approvals {approved}/{p.required_approvals}{p.approvals.length ? ` (${p.approvals.map((x) => `${x.approver} ${x.decision}`).join(", ")})` : ""}{p.status_reason ? ` · ${p.status_reason}` : ""}</div>
+                  <div className="muted">{p.reference} · {label(p.kind)}{p.waits_for_keeper ? "" : ` · from ${p.from_account}`}{p.to_themselves ? " · paid to themselves" : ""} · prepared by {p.prepared_by}{p.executed_by ? ` · sent by ${p.executed_by}` : ""} · approvals {approved}/{p.required_approvals}{p.approvals.length ? ` (${p.approvals.map((x) => `${x.approver} ${x.decision}`).join(", ")})` : ""}{p.status_reason ? ` · ${p.status_reason}` : ""}{disputeLine(p.dispute) ? ` · ${disputeLine(p.dispute)}` : ""}</div>
                 </td>
                 <td>{p.waits_for_keeper ? <Status tone="warning">Waiting for a keeper to release</Status> : <Status tone={statusTone(p.status)}>{label(p.status)}</Status>}</td>
                 <td style={{ whiteSpace: "nowrap" }}>
@@ -996,7 +997,7 @@ function Payments({ d, act, base }: { d: Detail; act: Act; base: string }) {
 
 // --- claims ------------------------------------------------------------------------------------
 
-type ClaimRow = { id: string; reference: string; claimant: string; claimant_name?: string; category: string; amount: string; currency: string; spent_on: string; description: string; status: string; approved_amount: string | null; decision_reason: string; possible_duplicate_of: string | null; payment_status: string | null };
+type ClaimRow = { id: string; reference: string; claimant: string; claimant_name?: string; category: string; amount: string; currency: string; spent_on: string; description: string; status: string; approved_amount: string | null; decision_reason: string; possible_duplicate_of: string | null; payment_status: string | null; dispute?: DecisionDispute | null };
 
 function Claims({ d, act, base }: { d: Detail; act: Act; base: string }) {
   const [claims, reload] = useData<ClaimRow[]>(`${base}/claims/`, []);
@@ -1029,7 +1030,7 @@ function Claims({ d, act, base }: { d: Detail; act: Act; base: string }) {
             <tr key={c.id} style={{ borderTop: "1px solid var(--line)" }}>
               <td>
                 <strong>{fmt(c.amount, c.currency)}</strong> · {c.claimant_name || c.claimant} · {c.description}
-                <div className="muted">{c.reference} · {c.category} · spent {c.spent_on}{c.approved_amount ? ` · approved ${fmt(c.approved_amount)}` : ""}{c.payment_status === "approved" ? " · waiting for a keeper to release" : c.payment_status ? ` · payment ${label(c.payment_status)}` : ""}{c.decision_reason ? ` · ${c.decision_reason}` : ""}</div>
+                <div className="muted">{c.reference} · {c.category} · spent {c.spent_on}{c.approved_amount ? ` · approved ${fmt(c.approved_amount)}` : ""}{c.payment_status === "approved" ? " · waiting for a keeper to release" : c.payment_status ? ` · payment ${label(c.payment_status)}` : ""}{c.decision_reason ? ` · ${c.decision_reason}` : ""}{disputeLine(c.dispute) ? ` · ${disputeLine(c.dispute)}` : ""}</div>
                 {c.possible_duplicate_of ? <div><Status tone="danger">Possible duplicate of {c.possible_duplicate_of}</Status></div> : null}
               </td>
               <td>
@@ -1293,6 +1294,7 @@ type MoneyRequest = {
   acknowledged_by: string | null; reason: string; concern: string; created_at: string;
   decisions: { by: string | null; decision: string; reason: string; at: string }[];
   actions: Record<"approve" | "reject" | "release" | "decline" | "change_account" | "cancel" | "acknowledge" | "concern", boolean>;
+  dispute?: DecisionDispute | null;
 };
 
 const REQUEST_TONE: Record<string, "success" | "warning" | "danger" | "neutral" | "info"> = {
@@ -1367,7 +1369,7 @@ function Requests({ act, base }: { act: Act; base: string }) {
                     r.from_account ? `from ${r.from_account.name}` : null, r.account_change_reason ? `account changed: ${r.account_change_reason}` : null,
                     r.released_by ? `released by ${r.released_by}${r.released_on ? ` on ${formatDate(r.released_on)}` : ""}` : null,
                     r.self_requested ? "self-requested" : null, r.acknowledged_by && r.status === "acknowledged" ? `acknowledged by ${r.acknowledged_by}` : null,
-                    r.reason || null, r.concern ? `Concern: ${r.concern}` : null].filter(Boolean).join(" · ")}
+                    r.reason || null, r.concern ? `Concern: ${r.concern}` : null, disputeLine(r.dispute)].filter(Boolean).join(" · ")}
                 </span>
                 {r.decisions.length ? <span className="muted small block">{r.decisions.map((x) => `${label(x.decision)} by ${x.by}${x.reason ? ` (${x.reason})` : ""}`).join("; ")}</span> : null}
               </span>

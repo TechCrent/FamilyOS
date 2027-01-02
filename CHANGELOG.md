@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.88.0] - 2027-01-01
+
+### Added
+
+**To update:** update the server and run its database step, build the console and the family web app, and publish the family app again.
+
+- **Dispute a decision**: one yes or no is enough for a money request, a payment or a claim. Another approver who thinks it was wrong can now
+  dispute it, with a reason, for 30 days.
+- The console keeps the decision or changes it, under **Activity → Disputes**. If the person behind the console is part of it, the family votes.
+- While a dispute is open, an approved payment that hasn't gone out waits. Money already sent stays where it is and is put right by hand.
+- A fund's page in the family app lists what was decided lately and why.
+
+### Changed
+
+- Whoever runs the console is told when they sit out a family vote, and why.
+- A family vote on a dispute can't be called off, and a question asked during it no longer keeps it open past its deadline.
+
 ## [0.87.0] - 2027-01-01
 
 ### Added

@@ -43,6 +43,8 @@ import { NO_MARKS, marksProblem, withMarks } from "@/lib/marks";
 import { useRefocus } from "@/lib/useRefocus";
 import { ChargeLine, useCharge } from "@/design/ChargeLine";
 import { SettleSheet } from "@/design/SettlePayment";
+import { useDispute } from "@/design/Disputes";
+import { decidedLately, disputeLine, openLabel, outcome } from "@/lib/disputes";
 
 const ALL_PAGES = ["overview", "waiting", "requests", "lending", "history", "reports"] as const;
 /** An "I've paid", waiting for the keeper of the account it went to (finance plan, Part C). */
@@ -114,6 +116,7 @@ export default function BookScreen() {
   }, [load]);
   useRefocus(() => void load());
 
+  const dispute = useDispute(() => void load());
 
   // Record money in or out.
   const [recording, setRecording] = useState(false);
@@ -187,6 +190,10 @@ export default function BookScreen() {
   const cats = b.categories.filter((c) => c.kind === (kind === "income" ? "income" : "expense"));
   const waitingPayments = payments.filter((p) => paymentNeedsYou(p, b.access));
   const otherPayments = payments.filter((p) => !paymentNeedsYou(p, b.access) && ["pending_approval", "approved", "initiated"].includes(p.status));
+  // Already decided, by one approver: the others see the outcome, and can dispute it.
+  const decidedPayments = payments.filter((p) => !["pending_approval", "approved", "initiated"].includes(p.status) && decidedLately(p.dispute));
+  const decidedClaims = claims.filter((c) => !["submitted", "disputed"].includes(c.status) && decidedLately(c.dispute));
+  const decided = [...decidedPayments.map((p) => ({ id: p.id, payment: p, claim: null })), ...decidedClaims.map((c) => ({ id: c.id, payment: null, claim: c }))];
   // Nobody decides their own claim (the server refuses too), so yours are left out here.
   const claimsToDecide = b.access.approve ? claims.filter((c) => ["submitted", "disputed"].includes(c.status) && c.claimant !== session?.username) : [];
   const defaultSpot = spots.find((a) => a.id === b.default_account_id || a.parent_id === b.default_account_id);
@@ -466,7 +473,7 @@ export default function BookScreen() {
         <>
           <Handovers rows={handovers} onChanged={() => void load()} />
           <MoneyToConfirm rows={toConfirm} onChanged={() => void load()} />
-          {!waitingCount && !handovers.length && !otherPayments.length && !requests.length ? <View style={{ marginTop: 16 }}><Empty icon={Inbox}>Nothing is waiting for you.</Empty></View> : null}
+          {!waitingCount && !handovers.length && !otherPayments.length && !decided.length && !requests.length ? <View style={{ marginTop: 16 }}><Empty icon={Inbox}>Nothing is waiting for you.</Empty></View> : null}
 
           {notices.length ? (
             <>
@@ -546,9 +553,28 @@ export default function BookScreen() {
                 {(rows) => (
                   <Rows>
                     {rows.map((p) => (
-                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={`${p.description} · ${p.reference}`} status={p.waits_for_keeper ? { label: paymentStage(p), tone: "warning" } : { label: labelFor(p.status), tone: statusTone(p.status) }}
-                        onPress={paymentActions(p, b.access).cancel ? () => setPaymentMenu(p) : undefined} />
+                      <Row key={p.id} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={[p.description, p.reference, disputeLine(p.dispute)].filter(Boolean).join(" · ")} status={openLabel(p.dispute) || (p.waits_for_keeper ? { label: paymentStage(p), tone: "warning" } : null) || { label: labelFor(p.status), tone: statusTone(p.status) }}
+                        onPress={paymentActions(p, b.access).cancel || p.dispute?.can || p.dispute?.current ? () => setPaymentMenu(p) : undefined} />
                     ))}
+                  </Rows>
+                )}
+              </LocalPages>
+            </>
+          ) : null}
+
+          {decided.length ? (
+            <>
+              <SectionHead title="Decided lately" aside={decided.length} />
+              <LocalPages keepScroll rows={decided}>
+                {(rows) => (
+                  <Rows>
+                    {rows.map(({ id: key, payment: p, claim: c }) => p ? (
+                      <Row key={key} icon={ArrowUpRight} title={`${money(p.amount, p.currency)} to ${p.payee}`} meta={[p.description, ...outcome(p.dispute)].join(" · ")}
+                        status={openLabel(p.dispute) || { label: labelFor(p.status), tone: statusTone(p.status) }} onPress={() => setPaymentMenu(p)} />
+                    ) : c ? (
+                      <Row key={key} icon={Receipt} title={`${money(c.amount, c.currency)}: ${c.description}`} meta={[nameOf(c.claimant), ...outcome(c.dispute)].join(" · ")}
+                        status={openLabel(c.dispute) || { label: labelFor(c.status), tone: statusTone(c.status) }} onPress={() => setClaimMenu(c)} />
+                    ) : null)}
                   </Rows>
                 )}
               </LocalPages>
@@ -699,6 +725,7 @@ export default function BookScreen() {
       <ActionSheet
         open={Boolean(paymentMenu)}
         title={paymentMenu ? `${money(paymentMenu.amount, paymentMenu.currency)} to ${paymentMenu.payee}` : ""}
+        note={outcome(paymentMenu?.dispute)}
         onClose={() => setPaymentMenu(null)}
         actions={paymentMenu ? (() => {
           const pm = paymentMenu;
@@ -715,6 +742,7 @@ export default function BookScreen() {
             ...(can.failed ? [{ label: "It failed", destructive: true, onPress: () => setRejecting({ pay: pm, action: "fail" }) }] : []),
             ...(can.reject ? [{ label: "Reject", destructive: true, onPress: () => setRejecting({ pay: pm, action: "reject" }) }] : []),
             ...(can.cancel ? [{ label: "Cancel this payment", destructive: true, onPress: () => setRejecting({ pay: pm, action: "cancel" }) }] : []),
+            ...dispute.actions({ type: "payment", id: pm.id, dispute: pm.dispute }),
           ];
         })() : []}
       />
@@ -736,8 +764,9 @@ export default function BookScreen() {
       <ActionSheet
         open={Boolean(claimMenu)}
         title={claimMenu ? `${money(claimMenu.amount, claimMenu.currency)}: ${claimMenu.description}` : ""}
+        note={outcome(claimMenu?.dispute)}
         onClose={() => setClaimMenu(null)}
-        actions={claimMenu ? [
+        actions={claimMenu && !["submitted", "disputed"].includes(claimMenu.status) ? dispute.actions({ type: "claim", id: claimMenu.id, dispute: claimMenu.dispute }) : claimMenu ? [
           { label: "Approve the claim", hint: "A keeper then releases the money.", onPress: () => {
             const cm = claimMenu;
             setConfirmStep({ title: `Approve ${money(cm.amount, cm.currency)} for ${nameOf(cm.claimant)}?`, label: "Approve", hint: "A keeper then releases the money.",
@@ -760,6 +789,7 @@ export default function BookScreen() {
           await load();
         }}
       />
+      {dispute.sheet}
       <SettleSheet payment={settling} accountId={settling?.from_account_id || spots.find((a) => a.name === settling?.from_account)?.id || ""} onClose={() => setSettling(null)}
         onSettle={async (fee) => {
           if (!settling) return;

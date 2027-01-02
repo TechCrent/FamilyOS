@@ -124,6 +124,17 @@ for.
 
 A business or property without a book shows **Set up its book**: one step makes the book and its first account.
 
+### Disputing a decision
+
+One approver's yes or no is enough. Another approver who thinks it was wrong can dispute it within 30 days, with a reason. It can't be someone who
+asked for the money or is paid by it, and a personal book has no disputes.
+
+- The console keeps the decision or changes it. This is the one time the console can approve money.
+- If the person behind the console asked, decided, is paid or disputes, the family votes instead. Every adult who votes reads the amount, the
+  fund, what it is for and the reason, unless the fund is restricted: then they read only who decided and who disagrees.
+- An approved payment waits while it is disputed. Money already sent is put right by hand.
+- A changed decision is final.
+
 ### Who hears about money
 
 | Who | What they hear when money is recorded, corrected or undone |
@@ -141,8 +152,9 @@ Whoever manages a book sees **Who can open this book** on its page. They can let
 
 ### What the console sees
 
-The console sees and records in the books of **family** businesses and properties. It never approves payments or keeps an account there. It
-sees nothing of a book that a private place uses, or one whose business hasn't chosen private or family yet.
+The console sees and records in the books of **family** businesses and properties. It never keeps an account there, and approves a
+payment only when it answers a dispute. It sees nothing of a book that a private place uses, or one whose business hasn't chosen private or
+family yet.
 
 ### What goes in
 

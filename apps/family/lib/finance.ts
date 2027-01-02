@@ -123,6 +123,7 @@ export type Payment = {
   release_from?: { id: string; name: string }[];
   /** The keeper releasing it is the person it goes to. */
   to_you?: boolean;
+  dispute?: import("./disputes").DecisionDispute | null;
 };
 
 /** Words for a payment that's still open. */
@@ -143,6 +144,7 @@ export type ClaimRow = {
   status: string;
   approved_amount: string | null;
   decision_reason: string;
+  dispute?: import("./disputes").DecisionDispute | null;
 };
 
 export type DueNotice = { id: string; status: "waiting" | "declined"; amount: string; paid_on: string; reason: string; keeper?: string | null };
