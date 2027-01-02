@@ -12,6 +12,7 @@ import { ErrorText } from "@/components/ui/ErrorText";
 import { Pager, useLocalPages } from "@/components/ui/Pager";
 import { addPayload, addProblem, likelyType, MOST_AT_ONCE, moveTargets, type AddForm, type Part, type PartLevel } from "@/lib/propertyParts";
 import { useResource } from "@/lib/useApi";
+import { PropertyItems } from "./PropertyItems";
 import { call, msg, type Act, type Detail } from "./types";
 
 const form = (v: FormValues): AddForm => ({ type: text(v, "type"), many: text(v, "how") === "many", name: text(v, "name"), count: text(v, "count"), first: text(v, "first") });
@@ -110,6 +111,7 @@ export function PropertyParts({ p, act }: { p: Detail; act: Act }) {
         </ul>
       ) : <p className="empty-line">{here ? "Nothing inside." : "No parts recorded."}</p>}
       <Pager page={view} onChange={setPage} label="Parts pages" />
+      <PropertyItems key={here?.id || "all"} p={p} part={here} act={act} />
     </section>
   );
 }

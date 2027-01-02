@@ -25,6 +25,7 @@ import { allowedReview, claimLabel, foldPages, moneyInReach, openPage, placeActi
 import { MovedOutSheet, PlaceMore } from "@/design/PlaceActions";
 import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
 import { PropertyAccess } from "@/design/PropertyAccess";
+import { PropertyItems } from "@/design/PropertyItems";
 import { PropertyParts } from "@/design/PropertyParts";
 
 type Section = "more" | "access" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
@@ -373,6 +374,7 @@ export default function PropertyScreen() {
       {current === "parts" ? <PropertyParts propertyId={p.id} name={p.name} all={p.components || []} onChanged={() => void load()}
         extra={(part) => (
           <>
+            <PropertyItems key={part?.id || "all"} propertyId={p.id} part={part} all={p.components || []} currency={cur} />
             {part ? <View style={{ marginTop: 16 }}><SecondaryButton label="Report a problem here" onPress={() => { setWhere({ id: part.id, name: part.name }); setReporting(true); }} /></View> : null}
           </>
         )} /> : null}

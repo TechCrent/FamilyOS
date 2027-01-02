@@ -720,3 +720,6 @@ class LivestockMovement(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         ordering = ["created_at"]
+
+
+from .models_items import ItemMove, PropertyItem, RoomCheck, RoomTemplate  # noqa: E402, F401

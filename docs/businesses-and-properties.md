@@ -54,6 +54,16 @@ Under **Access**, the owner gives a person access to the whole property or to on
 - Money and papers belong to the whole property, so they can't be given for a part.
 - Access ends when it is taken back, on its date, or when the person leaves the family.
 
+## Furniture and equipment
+
+Under **Parts**, each room lists what is in it. Each thing has a number, a condition and an owner, which can be the property, a business, a
+household or a person. Move some or all of it to another room, or write down that it was sold, broken or given away.
+
+- A **room check** goes through a room's list and keeps the date and what was wrong.
+- A **template** holds what a kind of room should have, and fills several rooms at once.
+- What something is worth is only a note. It isn't part of Finance, and only the owner's side, the people with the money and whoever it belongs
+  to can see it.
+
 ## Changing your mind
 
 These are under **More** on its page, and in the actions menu in the console.
