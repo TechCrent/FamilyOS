@@ -36,7 +36,14 @@ class LifeStatusReport(UUIDPrimaryKeyModel, TimeStampedModel):
     reported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="life_status_reports")
     confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     confirmed_at = models.DateTimeField(null=True, blank=True)
-    method = models.CharField(max_length=24, blank=True)  # second_person, family_vote, self
+    method = models.CharField(max_length=24, blank=True)  # second_person, family_vote, self, sole_adult
+    alone_from_start = models.BooleanField(default=False, db_default=False, help_text="Nobody else could confirm it when it was reported, and the person was told so.")
+    proof_document_id = models.UUIDField(null=True, blank=True, help_text="Proof the only other adult attached before confirming a death alone.")
+    # The console opens the proof and accepts it before that person may confirm alone.
+    proof_accepted_at = models.DateTimeField(null=True, blank=True)
+    proof_accepted_file = models.UUIDField(null=True, blank=True, help_text="The very file that was accepted, or confirmed with; a newer version is another proof.")
+    proof_checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    proof_refusal = models.CharField(max_length=500, blank=True, default="", db_default="", help_text="Why the console didn't accept the proof.")
     approval_request = models.ForeignKey("approvals.ApprovalRequest", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:

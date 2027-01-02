@@ -74,6 +74,22 @@ money never does.
 
 At 18, a young person takes over what a guardian registered for them, and the guardian's part ends.
 
+### Recording a death
+
+Someone reports it on the person's page in the family tree, and a second adult confirms it, or the family votes. The person themselves can always
+stop a mistaken report there with **I'm alive**.
+
+When only two adults are in the family, nobody is left to confirm it. The one who reported it may then confirm it alone:
+
+- after 72 hours,
+- with proof attached, such as a death certificate, which the console opens and accepts under **Members → Review**, and
+- only if the person's own account hasn't been used in the meantime.
+
+An adult who was suspended, or taken out of the family in the last 30 days, still counts as someone who could confirm it.
+
+The person is told as soon as it is reported. When nobody else holds the console, there is no one to check the proof, and the wait, the proof and
+that notice are what protect them.
+
 ## Private money
 
 In a private book (your own, a child's, or that of a private business or property), the owner corrects and deletes alone, and only the owner

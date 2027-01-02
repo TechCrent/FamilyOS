@@ -1,5 +1,6 @@
 """Reports of a death or incapacity, and their confirmation."""
 
+from django.http import FileResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -53,3 +54,30 @@ class LifeStatusVoteView(APIView):
 class LifeStatusWithdrawView(APIView):
     def post(self, request, report_id):
         return Response(life_status.serialize(life_status.withdraw(account=request.user, row=_row(request, report_id)), request.user))
+
+
+class LifeStatusProofView(APIView):
+    """POST: the only other adult attaches proof (a file) to a death they reported. GET: the console opens it, to check it."""
+
+    def get(self, request, report_id):
+        f = life_status.proof_file(account=request.user, row=_row(request, report_id))
+        return FileResponse(f.file.open("rb"), as_attachment=True, filename=f.original_filename, content_type=f.content_type or "application/octet-stream")
+
+    def post(self, request, report_id):
+        upload = request.FILES.get("file")
+        if upload is None:
+            raise ValidationPlatformError("Choose the file to attach.")
+        row = life_status.attach_proof(account=request.user, row=_row(request, report_id), upload=upload, title=str(request.data.get("title") or ""))
+        return Response(life_status.serialize(row, request.user))
+
+
+class LifeStatusProofCheckView(APIView):
+    """POST {accept, proof_id, reason?}: the console accepts the proof, or says what is wrong with it."""
+
+    def post(self, request, report_id):
+        d = request.data
+        if not isinstance(d, dict) or not isinstance(d.get("accept"), bool):
+            raise ValidationPlatformError("Say whether you accept the proof.")
+        row = life_status.check_proof(account=request.user, row=_row(request, report_id), accept=d["accept"], seen=d.get("proof_id"),
+                                      reason=str(d.get("reason") or ""))
+        return Response(life_status.serialize(row, request.user))

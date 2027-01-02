@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.91.0] - 2027-01-01
+
+### Added
+
+**To update:** back up, update the server and run its database step, build the console and the family web app, and publish the family app.
+
+- **A death can be recorded when only one other adult is left.** Until now that was impossible, because a second person had to confirm it. The one
+  who reported it can now confirm it after 72 hours, with proof the console has accepted, and only if the person's account wasn't used meanwhile.
+- The person is told at once when this happens, and has an **I'm alive** button that stops a mistaken report.
+- An adult who was suspended, or taken out of the family in the last 30 days, still counts as someone who could confirm it.
+- The console opens the proof under **Members → Review** and accepts it, or says what is wrong.
+
+### Fixed
+
+- A mistaken report about someone who is suspended can be seen and stopped by that person.
+- A family vote about a death that nobody else could vote in is no longer opened. It would have waited for ever.
+
 ## [0.90.0] - 2027-01-01
 
 ### Added
