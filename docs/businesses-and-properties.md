@@ -46,6 +46,14 @@ Closing a part closes what is inside it. What was recorded there stays in the hi
 
 Each property, business and household takes up to 40 photos (JPEG, PNG or WebP). They are made smaller and lose their location. Papers stay as they were added.
 
+## Giving someone access
+
+Under **Access**, the owner gives a person access to the whole property or to one part of it, with an end date if they want one.
+
+- Access to a part covers everything inside it and nothing else. The value, money, papers, owners, other parts and who else has access stay hidden.
+- Money and papers belong to the whole property, so they can't be given for a part.
+- Access ends when it is taken back, on its date, or when the person leaves the family.
+
 ## Changing your mind
 
 These are under **More** on its page, and in the actions menu in the console.

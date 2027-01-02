@@ -55,7 +55,7 @@ def basic(p, acts, account=None) -> dict:
     d = {
         "id": str(p.id), "public_id": p.public_id, "name": p.name, "property_type": p.property_type, "status": p.status,
         "status_label": p.get_status_display(), "ownership": p.ownership, "review_status": p.review_status, "city": p.city,
-        "country": p.country, "owner": _name(p.owner_person) if p.ownership == "individual" else None,
+        "country": p.country, "owner": _name(p.owner_person) if p.ownership == "individual" and "parts" not in acts else None,
         "my_access": sorted(acts),
     }
     if account is not None:
@@ -100,6 +100,10 @@ def detail(p, acts, account) -> dict:
         d["maintenance"] = mine
         if "verify_interests" in acts:
             d["interests"] = [interest_dict(i) for i in p.interests.filter(verification_status__in=["reported", "under_review"])]
+        if "parts" in acts:
+            from .part_presenters import part_detail
+
+            d.update(part_detail(p, account))
         return d
     d.update(
         description=p.description, address_line=p.address_line, district=p.district, locality=p.locality, region=p.region,
@@ -138,7 +142,7 @@ def detail(p, acts, account) -> dict:
     if "owner" in acts:
         d["grants"] = [{"id": str(g.id), "grantee": g.grantee.username, "actions": g.actions, "purpose": g.purpose,
                         "expires_on": g.expires_on, "revoked": bool(g.revoked_at), "revoke_reason": g.revoke_reason,
-                        "granted_by": g.granted_by.username if g.granted_by_id else None}
+                        "granted_by": g.granted_by.username if g.granted_by_id else None, "component_ids": g.component_ids}
                        for g in p.grants.select_related("grantee", "granted_by")]
     d.update(_stage2(p))
     return d

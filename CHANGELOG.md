@@ -5,6 +5,22 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.93.0] - 2027-01-02
+
+### Added
+
+**To update:** update the server, build the console and the family web app, and publish the family app again.
+
+- **Give someone access to one property, or to one part of it**, such as a floor or a room. Choose what they can do there: see it, or look after
+  repairs, tenants or inspections, or change its details. It can end by itself on a date you choose.
+- Someone with access to one part learns nothing about the rest: not the other rooms, the value, the money, the papers or who else has access.
+- Money and papers belong to the whole property, so they can't be given for one part.
+- The family app has an **Access** page for the owner. Until now only the console had one.
+
+### Fixed
+
+- Access given for chosen parts opened the whole property. It now opens only those parts.
+
 ## [0.92.0] - 2027-01-02
 
 ### Added

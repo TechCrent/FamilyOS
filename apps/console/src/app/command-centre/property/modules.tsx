@@ -12,6 +12,7 @@ import { CURRENCIES, HOME_CURRENCY, METER_UNITS } from "@/lib/choices";
 import { today } from "@/lib/dates";
 import { apiFetch } from "@/lib/api";
 import { getUsername } from "@/lib/session";
+import { partNames } from "@/lib/propertyParts";
 import { SearchSelect } from "@/components/ui/SearchSelect";
 import { addEach, usePersonNames } from "@/lib/addMany";
 import { useMoneyEye } from "./propertyMoney";
@@ -549,12 +550,13 @@ export function Access({ p, act, post }: { p: Detail; act: Act; post: Post }) {
     moduleDialog(act, "Give someone access", "Grant access", [
       { name: "usernames", label: "People", type: "people", valueKey: "username", required: true, taken: (p.grants || []).filter((g) => !g.revoked).map((g) => g.grantee) },
       { name: "purpose", label: "Purpose", type: "text", required: true },
+      { name: "part", label: "Where", type: "select", defaultValue: "", options: [{ value: "", label: "The whole property" }, ...partNames(p.components || [])], hidden: !p.components?.length },
       ...ACCESS_ACTIONS.map((a): FieldSpec => ({ name: `a_${a}`, label: `May ${a === "view" ? "view the record" : `work on ${a}`}`, type: "checkbox", defaultValue: a === "view" })),
     ], (v) => {
       const actions = ACCESS_ACTIONS.filter((a) => v[`a_${a}`] === true);
       if (!actions.length) throw new Error("Choose at least one thing they may do.");
       const names = Array.isArray(v.usernames) ? v.usernames : [];
-      return addEach("usernames", names, personName, (username) => post("actions/grant/", { username, purpose: text(v, "purpose"), actions }));
+      return addEach("usernames", names, personName, (username) => post("actions/grant/", { username, purpose: text(v, "purpose"), actions, component_ids: text(v, "part") ? [text(v, "part")] : [] }));
     }, "Access granted.");
   }
   const live = (p.grants || []).filter((g) => !g.revoked);
@@ -567,7 +569,7 @@ export function Access({ p, act, post }: { p: Detail; act: Act; post: Post }) {
           {live.map((g) => (
             <li key={g.id}>
               <span>
-                <strong>{g.grantee}</strong> <span className="muted small">{g.actions.map(labelFor).join(", ")}</span>
+                <strong>{g.grantee}</strong> <span className="muted small">{g.actions.map(labelFor).join(", ")}{g.component_ids?.length ? ` · only ${g.component_ids.map((id) => p.components?.find((c) => c.id === id)?.name || "a closed part").join(", ")}` : ""}</span>
                 <span className="muted small block">{g.purpose}{g.expires_on ? ` · Until ${formatDate(g.expires_on)}` : ""}</span>
               </span>
               <Button type="button" size="small" variant="destructive" onClick={() => moduleDialog(act, `Revoke ${g.grantee}'s access`, "Revoke", [{ name: "reason", label: "Why revoke it?", type: "textarea", required: true }],

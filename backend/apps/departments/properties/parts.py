@@ -39,10 +39,10 @@ def _event(prop, account, action, note):
     write(prop, account, action, note)
 
 
-def _require(account, prop, action="edit"):
+def _require(account, prop, action="edit", part=None):
     from .services import require
 
-    return require(account, prop, action)
+    return require(account, prop, action, part)
 
 
 def find(prop, component_id) -> PropertyComponent | None:
@@ -88,7 +88,7 @@ def _locked(prop):
 
 @transaction.atomic
 def add(*, account, prop, name, component_type, parent_id=None, reference="", description="") -> PropertyComponent:
-    _require(account, prop, "edit")
+    _require(account, prop, "edit", parent_id)
     prop = _locked(prop)
     parent = _parent(prop, parent_id, _type(component_type))
     _room_for(prop, 1)
@@ -111,7 +111,7 @@ def _number(value, what, least, most) -> int:
 @transaction.atomic
 def add_many(*, account, prop, component_type, count, first=1, name="", parent_id=None) -> list[PropertyComponent]:
     """Rooms 101 to 120 in one go. All of them or none."""
-    _require(account, prop, "edit")
+    _require(account, prop, "edit", parent_id)
     prop = _locked(prop)
     parent = _parent(prop, parent_id, _type(component_type))
     count, first = _number(count, "how many", 1, MOST_AT_ONCE), _number(first, "the first number", 0, 99_999)
@@ -126,7 +126,7 @@ def add_many(*, account, prop, component_type, count, first=1, name="", parent_i
 
 @transaction.atomic
 def edit(*, account, prop, component, changes: dict) -> PropertyComponent:
-    _require(account, prop, "edit")
+    _require(account, prop, "edit", component.id)
     prop = _locked(prop)
     component = PropertyComponent.objects.select_for_update().get(pk=component.pk)
     before = component.name
@@ -168,7 +168,7 @@ def _stop_if_used(prop, component) -> set[str]:
 
 @transaction.atomic
 def move(*, account, prop, component, parent_id=None) -> PropertyComponent:
-    """To another floor or building."""
+    """To another floor or building. Someone with one part only can't: it would take the part out of, or into, their access."""
     _require(account, prop, "edit")
     prop = _locked(prop)
     component = PropertyComponent.objects.select_for_update().get(pk=component.pk)
@@ -208,23 +208,32 @@ def part_dict(c) -> dict:
             "parent": str(c.parent_id) if c.parent_id else None, "reference": c.reference, "description": c.description}
 
 
-def level(prop, acts, under=None) -> dict:
-    """One level of the property: this part, the way to it, and what is directly inside."""
-    children = pa.children_of(prop) if "view" in acts else {}  # knowing the property isn't knowing its rooms
+def level(account, prop, acts, under=None) -> dict:
+    """One level of the property: this part, the way to it, and what is directly inside. Someone with access to some parts only
+    sees those, starting from the highest of them."""
+    whole = "view" in acts
+    rights = {} if whole else pa.part_rights(account, prop)
+    children = pa.children_of(prop)
     by_id = {str(c.id): c for rows in children.values() for c in rows}
+    seen = set(by_id) if whole else set(rights)
     here = by_id.get(str(under)) if under else None
-    if under and here is None:
+    if under and (here is None or str(here.id) not in seen):
         raise ValidationPlatformError("That part isn't in this property.")
-    rows = children.get(here.id if here is not None else None, [])
+    if here is not None:
+        rows = [c for c in children.get(here.id, []) if str(c.id) in seen]
+    elif whole:
+        rows = children.get(None, [])
+    else:
+        rows = [by_id[i] for i in seen if str(by_id[i].parent_id or "") not in seen]
     path, at = [], by_id.get(str(here.parent_id)) if here is not None and here.parent_id else None
-    while at is not None:
+    while at is not None and str(at.id) in seen:
         path.insert(0, {"id": str(at.id), "name": at.name})
         at = by_id.get(str(at.parent_id)) if at.parent_id else None
-    can_edit = "edit" in acts
+    can_edit = "edit" in acts or (here is not None and "edit" in rights.get(str(here.id), ()))
     rank = LAYERS.get(here.component_type, 0) if here is not None else -1
     return {
         "here": part_dict(here) if here is not None else None, "path": path,
         "parts": [{**part_dict(c), "inside": len(children.get(c.id, []))} for c in sorted(rows, key=lambda c: (LAYERS.get(c.component_type, 9), _natural(c.name)))],
         "types": [{"value": t, "label": LABELS[t]} for t, r in LAYERS.items() if r > rank and t != "portfolio"] if can_edit else [],
-        "can": {"add": can_edit, "edit": can_edit and here is not None, "move": can_edit and here is not None, "close": can_edit and here is not None},
+        "can": {"add": can_edit, "edit": can_edit and here is not None, "move": "edit" in acts and here is not None, "close": "edit" in acts and here is not None},
     }

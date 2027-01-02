@@ -11,6 +11,7 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Sum
 from django.utils import timezone
 
+from . import part_access as pa
 from . import privacy as pv
 from .models import Encumbrance, Property, PropertyAccessGrant, PropertyInterest
 from .access import ACTIONS, PERM_VERIFY, R, _date, _event, _hist, _money, _notify, _perm, actions_for, require
@@ -37,6 +38,8 @@ def grant_access(*, account, prop, grantee, actions: list, purpose: str, expires
     if grantee.id == account.id:
         raise ValidationPlatformError("You already have this access.")
     comps = [str(_component(prop, c).id) for c in component_ids or [] if c]
+    if comps and not set(actions) <= pa.PART_ACTIONS:
+        raise ValidationPlatformError("Money and papers belong to the whole property, so they can't be given for one part.")
     expires = _date(expires_on, "expiry", required=False)
     if expires and expires < timezone.localdate():
         raise ValidationPlatformError("The expiry is in the past.")
@@ -67,7 +70,7 @@ def record_interest(*, account, prop: Property, interest_type: str, holder_perso
                     notes: str = "", component_id=None, effective_from=None, evidence_document_id=None, source="",
                     restrictions="") -> PropertyInterest:
     acts = actions_for(account, prop)
-    if "basic" not in acts:
+    if "basic" not in acts or (pv.is_private(prop) and "parts" in acts and "view" not in acts):  # one part only: no claims on the whole
         raise PermissionDeniedError("Property not found.")
     _not_frozen(prop, "claim")
     if interest_type not in PropertyInterest.InterestType.values:

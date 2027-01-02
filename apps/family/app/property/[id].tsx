@@ -2,7 +2,7 @@ import { AskAboutThis } from "@/design/AskAboutThis";
 import { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { useLocalSearchParams } from "expo-router";
-import { Ellipsis, FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert, Wallet } from "lucide-react-native";
+import { Ellipsis, FileText, Files, Hammer, KeyRound, Layers, Receipt, Scale, TriangleAlert, UsersRound, Wallet } from "lucide-react-native";
 import { AreaMoney } from "@/design/AreaMoney";
 import { AreaBar, useAreaPage, type AreaPage } from "@/design/AreaBar";
 import { LocalPages } from "@/design/PagedList";
@@ -24,9 +24,10 @@ import { dateProblem } from "@/lib/households";
 import { allowedReview, claimLabel, foldPages, moneyInReach, openPage, placeActionIds, placeCan } from "@/lib/place";
 import { MovedOutSheet, PlaceMore } from "@/design/PlaceActions";
 import { MorePage, PlaceHeader, PlaceRequestPanel } from "@/design/PlaceParts";
+import { PropertyAccess } from "@/design/PropertyAccess";
 import { PropertyParts } from "@/design/PropertyParts";
 
-type Section = "more" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
+type Section = "more" | "access" | "about" | "maintenance" | "tenancies" | "ownership" | "parts" | "documents" | "money";
 type Form = { title: string; intro?: string; fields: FormField[]; submitLabel: string; run: (v: Record<string, string>) => Promise<void> };
 
 /** One property: its record, upkeep and tenancies, with only the actions the server allows this person. */
@@ -40,7 +41,7 @@ export default function PropertyScreen() {
   const [p, setP] = useState<Property | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [section, setSection] = useAreaPage<Section>("property", ["more", "about", "maintenance", "tenancies", "ownership", "parts", "documents", "money"]);
+  const [section, setSection] = useAreaPage<Section>("property", ["more", "about", "maintenance", "tenancies", "ownership", "parts", "documents", "money", "access"]);
   const [form, setForm] = useState<Form | null>(null);
   const [menu, setMenu] = useState<{ title: string; actions: SheetAction[] } | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -94,6 +95,7 @@ export default function PropertyScreen() {
     ...(["view", "finance", "owner"].some((a) => p.my_access.includes(a)) ? [{ id: "money" as const, label: "Money", icon: Wallet }] : []),
     ...(p.my_access.includes("view") || p.my_access.includes("documents") ? [{ id: "documents" as const, label: "Documents", icon: Files }] : []),
     ...(partsFirst ? [] : partsPage),
+    ...(p.grants && approved ? [{ id: "access" as const, label: "Access", icon: UsersRound }] : []),
   ];
   // Four pages at most in the bar; what doesn't fit, and what is not needed every day, is under More.
   const MORE: AreaPage<Section> = { id: "more", label: "More", icon: Ellipsis };
@@ -374,6 +376,8 @@ export default function PropertyScreen() {
             {part ? <View style={{ marginTop: 16 }}><SecondaryButton label="Report a problem here" onPress={() => { setWhere({ id: part.id, name: part.name }); setReporting(true); }} /></View> : null}
           </>
         )} /> : null}
+
+      {current === "access" && p.grants ? <PropertyAccess grants={p.grants} parts={p.components || []} send={send} /> : null}
 
       {current === "money" ? <AreaMoney kind="property" id={p.id} name={p.name} isPrivate={p.ownership_choice === "private"} /> : null}
 

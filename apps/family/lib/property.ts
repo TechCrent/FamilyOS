@@ -26,6 +26,7 @@ export type Tenancy = {
   statement: { due_to_date: string; paid_verified: string; awaiting_verification: string; arrears: string; credit: string };
   payments: { id: string; amount: string; paid_on: string; reference: string; kind: string; status: string; recorded_by: string | null; allowed?: string[]; verify_note?: string; in_finance?: boolean }[];
 };
+export type AccessGrant = { id: string; grantee: string; actions: string[]; purpose: string; expires_on: string | null; revoked: boolean; component_ids?: string[] };
 export type Interest = {
   id: string; interest_label: string; holder_name: string; share_percentage: string | null; verification_status: string;
   verified_by: string | null; verification_basis: string; recorded_by: string | null;
@@ -36,6 +37,10 @@ export type Property = PropertyRow & {
   /** Households living there, for "Someone moved out". Older servers don't send it. */
   households?: { id: string; name: string }[];
   components?: { id: string; name: string; component_type: string; parent?: string | null }[];
+  /** This person was given some parts only, so nothing about the rest is sent. */
+  parts_only?: boolean;
+  /** Only for its owner: who else was given access. */
+  grants?: AccessGrant[];
   interests?: Interest[];
   tenancies?: Tenancy[];
   maintenance?: Maintenance[];
