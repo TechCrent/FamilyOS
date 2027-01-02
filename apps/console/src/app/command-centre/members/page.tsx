@@ -39,6 +39,7 @@ import { RelationshipField } from "@/components/RelationshipField";
 import { choiceType, describeChoice, relationshipEnds } from "@/lib/relationships";
 import { useRecordOpened } from "@/lib/navigation";
 import { Part, Split } from "@/components/ui/Split";
+import { ProofChecks } from "./ProofChecks";
 
 type Row = {
   membership_id: string; person_id: string; public_id: string; display_name: string; status: string; branch: string | null;
@@ -345,7 +346,7 @@ export default function MembersPage() {
       {tab === "timeline" ? <Timeline ov={ov} run={run} /> : null}
       {tab === "archive" ? <Archive ov={ov} run={run} /> : null}
       {tab === "stories" ? <Stories run={run} /> : null}
-      {tab === "review" ? <Review ov={ov} run={run} /> : null}
+      {tab === "review" ? <><ProofChecks /><Review ov={ov} run={run} /></> : null}
       {tab === "family" ? <FamilySettings ov={ov} run={run} /> : null}
     </div>
   );
