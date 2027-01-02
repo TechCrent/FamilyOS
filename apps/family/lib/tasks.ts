@@ -12,6 +12,9 @@ export type Task = {
   assignee: string | null;
   /** Everyone it's for: any one of them can do it. The first is `assignee`. */
   assignees?: string[];
+  household?: { id: string; name: string } | null;
+  /** Household work for someone who can't open the app: whoever has the task passes it on. */
+  for_name?: string | null;
   created_by: string;
   requires_verification: boolean;
   category: { id: string; name: string } | null;
@@ -32,6 +35,9 @@ export function taskTone(task: { status: string; overdue?: boolean }): "danger" 
   return ["accepted", "in_progress", "on_hold", "blocked", "under_review"].includes(task.status) ? "warning" : "neutral";
 }
 
+/** A household this person can make tasks for, and who in it can be given one. */
+export type HouseholdChoice = { id: string; name: string; people: { member_id: string | null; username: string | null; name: string; staff: boolean; can_open: boolean }[] };
+
 export type Participant = { id: string; username: string; role: string; response: string; response_reason: string; is_me: boolean };
 
 export type TaskDetail = {
@@ -40,6 +46,8 @@ export type TaskDetail = {
   status: string;
   assignee: string | null;
   assignees?: string[];
+  household?: { id: string; name: string } | null;
+  for_name?: string | null;
   /** Who finished it. */
   completed_by?: string | null;
   due_time?: string | null;
@@ -75,7 +83,7 @@ export type TaskDetail = {
   names?: Record<string, string>;
 };
 
-export type ActionSubject = { id: string; title: string; status: string; is_mine: boolean; can_manage: boolean; requires_verification: boolean; can?: Record<string, boolean> };
+export type ActionSubject = { id: string; title: string; status: string; is_mine: boolean; can_manage: boolean; requires_verification: boolean; household?: { id: string; name: string } | null; can?: Record<string, boolean> };
 export type TaskAction = { action: string; label: string; reason?: boolean; destructive?: boolean };
 
 export const STATUS_LABELS: Record<string, string> = {
@@ -161,7 +169,8 @@ export function actionsFor(t: ActionSubject): TaskAction[] {
   if (t.can) {
     const can = t.can;
     return ORDER.filter((a) => can[a.action]).map((a) =>
-      a.action === "submit" ? { ...a, label: t.requires_verification ? "Submit for review" : "Mark done" } : a);
+      a.action === "submit" ? { ...a, label: t.requires_verification ? "Submit for review" : "Mark done" }
+        : a.action === "decline" && t.household ? { ...a, label: "Give it back" } : a);
   }
   const out: TaskAction[] = [];
   if (t.is_mine) {

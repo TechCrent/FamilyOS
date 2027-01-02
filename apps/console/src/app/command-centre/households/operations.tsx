@@ -17,6 +17,7 @@ import { Notice } from "@/components/ui/Notice";
 import { SectionNav } from "@/components/ui/SectionNav";
 import { Status } from "@/components/ui/Status";
 import { getFamilyGroupId, getToken } from "@/lib/session";
+import { HouseholdTasks } from "./tasks";
 import { Stage3, type Stage3Data } from "./stage3";
 import { formatDate, labelFor, statusTone } from "@/lib/format";
 
@@ -115,6 +116,7 @@ export function Operations({ householdId, me, residents = [], hasProperty = true
     <section aria-label="Household operations" className="household-ops">
       <SectionNav crumb={2} label="Household operations" sections={[
         { id: "running", label: "Routines" },
+        { id: "tasks", label: "Tasks" },
         { id: "meals", label: "Meals" },
         { id: "shopping", label: "Shopping" },
         { id: "supplies", label: "Supplies" },
@@ -130,6 +132,7 @@ export function Operations({ householdId, me, residents = [], hasProperty = true
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {info ? <Notice onDismiss={() => setInfo(null)}>{info}</Notice> : null}
 
+      {section === "tasks" ? <section aria-label="Tasks"><HouseholdTasks householdId={householdId} /></section> : null}
       <section aria-label="Routines" hidden={section !== "running"}>
         <div className="section-head">
           <h3>{limited ? "My responsibilities" : "Routines"}</h3>

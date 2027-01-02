@@ -341,6 +341,9 @@ def revoke_role(*, account, household, view: View, role: HouseholdRole, reason: 
     role.revoke_reason = reason
     role.save()
     _log(household, account, "role_revoked", f"Household role ended for {role.account.username}", {"reason": reason})
+    from .handoff import helper_left
+
+    helper_left(household, role.account, account)
     return role
 
 

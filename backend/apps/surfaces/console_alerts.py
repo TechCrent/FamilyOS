@@ -87,6 +87,10 @@ def concerned(object_type: str, object_id: str):
     obj = model.objects.filter(pk=object_id).first()
     if obj is None:  # removed or never there
         return None, None
+    if object_type == "Task" and obj.owner_type == "household":
+        from apps.departments.tasks.homes import told_of
+
+        return obj, told_of(obj)
     if object_type == "Task":
         if obj.owner_type != PERSONAL:
             return obj, None

@@ -154,10 +154,12 @@ def _task_tone(task, late: bool) -> str:
 def _tasks(account, family_group, today):
     from apps.departments.tasks.models import Task
     from apps.departments.tasks.services import done_by
+    from apps.departments.tasks.homes import not_theirs
     from apps.departments.tasks.views import OPEN_STATUSES
 
+    gone = not_theirs(account, family_group)  # a household they moved out of: its tasks aren't theirs to see
     mine = Task.objects.filter(done_by(account), family_group=family_group, status__in=OPEN_STATUSES - {"draft", "rejected"},
-                               due_date__isnull=False)
+                               due_date__isnull=False).exclude(gone)
     # Late ones (most recently late first) and ones due in the next two days, so old tasks can't crowd out new deadlines.
     from apps.departments.tasks.work import DONE, is_overdue
 
@@ -177,7 +179,7 @@ def _tasks(account, family_group, today):
         }
     # Finished ones stay until the end of that day, so finishing something is seen.
     midnight = timezone.make_aware(datetime.datetime.combine(today, datetime.time.min))
-    finished = (Task.objects.filter(done_by(account), family_group=family_group, status__in=DONE, due_date__lte=horizon)
+    finished = (Task.objects.filter(done_by(account), family_group=family_group, status__in=DONE, due_date__lte=horizon).exclude(gone)
                 .filter(Q(completed_at__gte=midnight) | Q(verified_at__gte=midnight)).order_by("-completed_at")[:3])
     for t in finished:
         yield {

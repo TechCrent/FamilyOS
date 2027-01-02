@@ -2,14 +2,14 @@ import { useState, useEffect } from "react";
 import { View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { CircleCheck, Hourglass, ListTodo, Plus, UserRound, Users } from "lucide-react-native";
-import { Chips, Empty, ErrorNote, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
+import { CheckRow, Chips, Empty, ErrorNote, LinkButton, Meta, PrimaryButton, Row, Rows, OfflineNote, Screen, SecondaryButton, SectionHead, Segmented, Sheet, Skeleton, TextField, useToast } from "@/design/ui";
 import { ChoiceSheet } from "@/design/ChoiceSheet";
 import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDue, formatDueAt, priorityLabel, toDateParam } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
-import { anyOf, doers, newSubtaskBody, PRIORITIES, statusLabel, type NewSubtask, type Task } from "@/lib/tasks";
+import { anyOf, doers, newSubtaskBody, PRIORITIES, type HouseholdChoice, type NewSubtask, type Task } from "@/lib/tasks";
 import { usePaged } from "@/lib/usePaged";
 import { taskStatus } from "@/design/HomeExtras";
 import { useTheme } from "@/design/theme";
@@ -87,7 +87,15 @@ function TasksScreen() {
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [owner, setOwner] = useState<"personal" | "family">("personal");
+  const [owner, setOwner] = useState<"personal" | "family" | "household">("personal");
+  // The households they live in or organise; an older server has none.
+  const homes = useApi<HouseholdChoice[]>("/tasks/households/").data || [];
+  const [homeId, setHomeId] = useState("");
+  const home = owner === "household" ? homes.find((h) => h.id === homeId) : undefined;
+  /** Someone in the household who can't open the app. */
+  const [forMember, setForMember] = useState("");
+  const passOn = (home?.people || []).filter((p) => !p.can_open && p.member_id).map((p) => ({ id: p.member_id as string, label: p.name }));
+  const [check, setCheck] = useState(false);
   const [priority, setPriority] = useState<string>("normal");
   const [due, setDue] = useState<Due>("none");
   const [dueTime, setDueTime] = useState("");
@@ -105,20 +113,23 @@ function TasksScreen() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  // A quick action (Home, search) opens this form straight away (Batch 8.1).
-  const { new: askedNew } = useLocalSearchParams<{ new?: string }>();
+  // A quick action (Home, search) opens this form straight away.
+  const { new: askedNew, household: askedHome } = useLocalSearchParams<{ new?: string; household?: string }>();
   useEffect(() => {
     if (!askedNew) return;
-    startNew();
+    startNew(askedHome);
     // Used once: a revisit doesn't reopen it, and the next quick action does.
-    clearParams({ new: undefined });
+    clearParams({ new: undefined, household: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [askedNew]);
 
-  function startNew() {
+  function startNew(household?: string) {
     setTitle("");
     setDescription("");
-    setOwner("personal");
+    setOwner(household ? "household" : "personal");
+    setHomeId(household || "");
+    setForMember("");
+    setCheck(false);
     setPriority("normal");
     setDue("none");
     setDueTime("");
@@ -152,13 +163,17 @@ function TasksScreen() {
       setFormError(unclear);
       return;
     }
+    if (owner === "household" && !home) {
+      setFormError("You can't add tasks to that household.");
+      return;
+    }
     setBusy(true);
     setFormError(null);
     try {
       // Same payload as the console's New task form.
       const made = await call<{ id: string; undo?: string }>("/tasks/", {
         method: "POST",
-        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined, owner_type: owner, assignees: proposal || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, repeat: rule, subtasks: proposal || !subtasks.length ? undefined : newSubtaskBody(subtasks), requires_verification: false }),
+        body: JSON.stringify({ title: title.trim(), description: description.trim() || undefined, owner_type: owner, owner_object_id: home?.id, for_member_id: (home && forMember) || undefined, assignees: proposal || forMember || !forWhom.length ? undefined : forWhom, priority, due_date, due_time: time || undefined, repeat: rule, subtasks: proposal || !subtasks.length ? undefined : newSubtaskBody(subtasks), requires_verification: Boolean(home) && check }),
       });
       setCreating(false);
       toast("Task created", undoAction(call, made?.undo, () => { void refresh(); router.navigate("/tasks"); }, toast));
@@ -171,7 +186,17 @@ function TasksScreen() {
     }
   }
 
-  const people = (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
+  const people = home ? home.people.filter((p) => p.username).map((p) => ({ id: p.username as string, label: p.name }))
+    : (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
+  /** A new owner means other people to choose from. */
+  const changeOwner = (next: typeof owner, toHome = homeId) => {
+    setOwner(next);
+    setHomeId(toHome);
+    setForWhom([]);
+    setForMember("");
+    setSubtasks((rows) => rows.map((r) => ({ ...r, assignee: "" })));
+  };
+  const forName = passOn.find((p) => p.id === forMember)?.label;
 
   return (
     <Screen
@@ -189,7 +214,7 @@ function TasksScreen() {
             { id: "waiting", label: "Waiting", icon: Hourglass },
             { id: "done", label: "Done", icon: CircleCheck },
           ]}
-          action={{ label: "New task", icon: Plus, onPress: startNew }}
+          action={{ label: "New task", icon: Plus, onPress: () => startNew() }}
         />
       }
     >
@@ -207,7 +232,7 @@ function TasksScreen() {
                   key={t.id}
                   icon={ListTodo}
                   title={t.title}
-                  meta={[t.parent_id ? "Subtask" : null, page === "done" ? null : t.due_date ? formatDueAt(t.due_date, t.due_time, t.overdue) : "No due date", page !== "mine" || doers(t).length > 1 ? anyOf(doers(t).map(nameOf)) : null, t.subtasks_total ? `${t.subtasks_done} of ${t.subtasks_total} subtasks done` : null].filter(Boolean).join(" · ")}
+                  meta={[t.parent_id ? "Subtask" : null, page === "done" ? null : t.due_date ? formatDueAt(t.due_date, t.due_time, t.overdue) : "No due date", t.for_name ? `For ${t.for_name}` : page !== "mine" || doers(t).length > 1 ? anyOf(doers(t).map(nameOf)) : null, t.household?.name, t.subtasks_total ? `${t.subtasks_done} of ${t.subtasks_total} subtasks done` : null].filter(Boolean).join(" · ")}
                   metaDanger={t.overdue}
                   status={taskStatus(t, colors)}
                   onPress={() => openTask({ id: t.id })}
@@ -222,9 +247,17 @@ function TasksScreen() {
         <TextField label="Title" value={title} onChangeText={setTitle} placeholder="What needs doing?" autoFocus error={formError} />
         <TextField label="Description (optional)" value={description} onChangeText={setDescription} placeholder="Anything they need to know" multiline style={{ minHeight: 80, textAlignVertical: "top" }} />
         <Meta style={{ marginBottom: 6 }}>Owned by</Meta>
-        <Segmented label="Owned by" value={owner} onChange={setOwner} options={[{ id: "personal", label: "Me" }, { id: "family", label: "The family" }]} />
+        <Segmented label="Owned by" value={owner === "personal" ? "personal" : "family"} onChange={(v) => changeOwner(v)} options={[{ id: "personal", label: "Me" }, { id: "family", label: "The family" }]} />
         {owner === "personal" ? <Meta style={{ marginTop: 6 }}>Only you can see it, and anyone you add.</Meta> : null}
-        {owner === "family" ? <Meta style={{ marginTop: 6 }}>A proposal unless you manage family tasks.</Meta> : null}
+        {/* A household is part of the family: it is chosen under it. */}
+        {owner !== "personal" && homes.length ? (
+          <View style={{ marginTop: 10 }}>
+            <Chips label="Whose in the family" value={owner === "household" ? homeId : ""} onChange={(v) => changeOwner(v ? "household" : "family", v)}
+              options={[{ id: "", label: "The whole family" }, ...homes.map((h) => ({ id: h.id, label: h.name }))]} />
+          </View>
+        ) : null}
+        {home ? <Meta style={{ marginTop: 6 }}>{`Everyone who lives in ${home.name} can see it.`}</Meta> : null}
+        {owner === "family" ? <Meta style={{ marginTop: 6 }}>{proposal ? "The family decides on it before anyone starts." : "The family can see it, and who it is for."}</Meta> : null}
         <Meta style={{ marginTop: 16, marginBottom: 2 }}>Due</Meta>
         <Chips label="Due" value={due} onChange={setDue} options={DUES} />
         {due === "pick" ? <View style={{ marginTop: 8 }}><DateField label="Date" value={picked} onChange={setPicked} /></View> : null}
@@ -242,7 +275,8 @@ function TasksScreen() {
         <Chips label="Priority" value={priority} onChange={setPriority} options={PRIORITIES.map((p) => ({ id: p, label: priorityLabel(p) }))} />
         {proposal ? <View style={{ marginTop: 16 }} /> : (
           <View style={{ marginTop: 16, marginBottom: 16 }}>
-            <Row title="For" meta={forWhom.length ? anyOf(forWhom.map(nameOf)) : "Nobody yet (optional)"} onPress={() => setChoosing(true)} />
+            <Row title="For" meta={forName || (forWhom.length ? anyOf(forWhom.map(nameOf)) : "Nobody yet (optional)")} onPress={() => setChoosing(true)} />
+            {home ? <CheckRow label="Someone else checks it when it's done" checked={check} onToggle={() => setCheck((c) => !c)} /> : null}
             <SectionHead title="Subtasks (optional)" aside={subtasks.length || undefined} />
             {subtasks.length ? (
               <Rows>
@@ -258,8 +292,14 @@ function TasksScreen() {
         <PrimaryButton label="Create task" onPress={create} busy={busy} />
       </Sheet>
       <ChoiceSheet open={choosing} title="Who is it for?" intro="Choose one or more. Any one of them can do it." submitLabel="Done"
-        fields={[{ name: "people", label: "People", kind: "people", options: people, initial: forWhom.join(",") }]}
-        onSubmit={async (v) => setForWhom(v.people.split(",").filter(Boolean))} onClose={() => setChoosing(false)} />
+        fields={[
+          ...(passOn.length ? [{ name: "member", label: "Someone without the app", kind: "choice" as const, initial: forMember, options: [{ id: "", label: "No" }, ...passOn] }] : []),
+          { name: "people", label: "People", kind: "people" as const, options: people, initial: forWhom.join(","), when: (v: Record<string, string>) => !v.member },
+        ]}
+        onSubmit={async (v) => {
+          setForMember(v.member || "");
+          setForWhom(v.member ? [] : (v.people || "").split(",").filter(Boolean));
+        }} onClose={() => setChoosing(false)} />
       <ChoiceSheet open={editing !== null} title={edited ? "Change the subtask" : "Add a subtask"} submitLabel={edited ? "Save" : "Add"}
         fields={[
           { name: "title", label: "Title", required: true, initial: edited?.title },

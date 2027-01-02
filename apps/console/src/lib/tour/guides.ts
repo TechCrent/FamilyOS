@@ -37,6 +37,9 @@ export const GUIDES: Record<string, Guide[]> = {
       field("Title", "Write what needs doing."), field("For", "Choose who does it. They're told straight away."),
       field("Priority", "Say how important it is."), field("Due", "Choose the day it's due."), end("Create task"),
     ] },
+    { id: "home", title: "Add a household task", words: "house chore home", steps: [
+      ...at("/tasks", "Tasks", tap("New task")), see(".ui-dialog-panel", "Under Whose in the family, choose the home, then say what needs doing."),
+    ] },
     { id: "change", title: "Change, hold or cancel a task", words: "edit repeat hand over", steps: [
       ...at("/tasks", "Tasks", row("Click the task.", "There are no tasks yet.")), see(`tap:${MORE}`, "Edit, repeat, hand over and cancel are in here."), see("tap:Comments", "Talk about it here."),
     ] },

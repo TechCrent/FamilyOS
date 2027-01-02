@@ -41,7 +41,8 @@ import { addEach } from "@/lib/addMany";
 import { formatDate, formatDue, formatRelative, labelFor, priorityLabel, statusTone, formatDueAt } from "@/lib/format";
 import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
-import { actionsFor, anyOf, doers, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, subtaskProgress, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
+import { useApi } from "@/lib/useApi";
+import { actionsFor, anyOf, doers, REASON_PROMPT, ROLE, STATUS_GROUPS, statusLabel, subtaskProgress, type HouseholdChoice, type Task, type TaskAction, type TaskDetail } from "@/lib/tasks";
 import { useRecordNav } from "@/lib/navigation";
 import { useCloseDetail, useDetailParams, useOpenDetail } from "@/design/Split";
 
@@ -62,8 +63,9 @@ export default function TaskScreen() {
   const { call } = useSession();
   const { colors } = useTheme();
   const toast = useToast();
-  const { nameOf: memberName, members } = useMemberNames();
+  const { nameOf: memberName, me, members } = useMemberNames();
   const [d, setD] = useState<TaskDetail | null>(null);
+  const homes = useApi<HouseholdChoice[]>(d?.household ? "/tasks/households/" : null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [menu, setMenu] = useState(false);
@@ -128,7 +130,9 @@ export default function TaskScreen() {
   const nameOf = (u: string) => d.names?.[u] || memberName(u);
   const can = d.can || {};
   const on = doers(d);
-  const people = (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
+  const people = d.household
+    ? (homes.data?.find((h) => h.id === d.household?.id)?.people || []).filter((p) => p.username).map((p) => ({ id: p.username as string, label: p.name }))
+    : (members.data || []).filter((m) => m.username).map((m) => ({ id: m.username as string, label: m.display_name }));
   /** Saves from a sheet: errors stay in the sheet, success says so and reloads. */
   const saveFrom = (fn: () => Promise<unknown>, done: string) => async () => {
     await fn();
@@ -289,6 +293,12 @@ export default function TaskScreen() {
         </View>
       ) : null}
 
+      {can.take ? (
+        <View style={{ marginTop: primary ? 10 : 18 }}>
+          <SecondaryButton label="I'll do it" disabled={busy === "take"} onPress={() => void write("take", () => post(`${base}/assign/`, { assignees: [me] }), "It's yours.")} />
+        </View>
+      ) : null}
+
       {d.description ? (
         <>
           <SectionHead title="Description" />
@@ -301,6 +311,8 @@ export default function TaskScreen() {
         items={[
           ["Accountable", d.accountable.map((u) => nameOf(u)).join(", ") || "Nobody named"],
           [on.length > 1 ? "For any of" : "For", on.map(nameOf).join(", ") || "Nobody yet"],
+          ["Pass it on to", d.for_name],
+          ["Household", d.household?.name],
           ["Done by", d.completed_by ? nameOf(d.completed_by) : null],
           ["Repeats", d.series?.active ? repeatSaid(d.series) : null],
           ["Due", d.due_date ? `${formatDate(d.due_date)}${d.due_time ? ` at ${d.due_time}` : ""}` : null],
@@ -467,7 +479,7 @@ export default function TaskScreen() {
           await post(`${base}/actions/`, { action: asking.action, reason });
           if (asking.action === "decline") {
             // They're no longer on it, so there's nothing to reload.
-            toast("Declined");
+            toast(d.household ? "Given back" : "Declined");
             closeDetail();
             return;
           }

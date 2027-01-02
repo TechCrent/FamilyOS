@@ -52,6 +52,7 @@ class Task(UUIDPrimaryKeyModel, TimeStampedModel):
         BUSINESS = "business", "A business"
         PROPERTY = "property", "A property"
         LEGAL_ENTITY = "legal_entity", "A legal entity"
+        HOUSEHOLD = "household", "A household"  # last: projects only ever use the first two
 
     class Priority(models.TextChoices):  # §5.3
         CRITICAL = "critical", "Critical"
@@ -138,6 +139,8 @@ class Task(UUIDPrimaryKeyModel, TimeStampedModel):
     )
     assigned_at = models.DateTimeField(null=True, blank=True)
 
+    # Household work for someone who can't open the app (a driver, a cleaner): whoever has the task sees it is for them.
+    for_person = models.ForeignKey("identity.Person", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     requires_verification = models.BooleanField(
         default=False, help_text="Completion must be reviewed by someone other than the claimant (§4.2)."
     )

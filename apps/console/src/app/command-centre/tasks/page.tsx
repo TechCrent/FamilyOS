@@ -4,10 +4,10 @@ import { PeopleField, usePeopleFilter } from "@/components/ui/PeopleFilter";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { askForm } from "@/components/ui/ask";
-import { isDialogSubmitting, list, optional, text, type FormValues } from "@/components/ui/FormDialog";
+import { isDialogSubmitting, list, optional, text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { ListDetail, useOpenRecord } from "@/components/ui/ListDetail";
 import { LoadState } from "@/components/ui/LoadState";
-import { repeatFields, repeatFromValues, repeatProblem, TASK_MAX_EVERY } from "@/lib/repeatFields";
+import { householdBody, householdWhoField, type HouseholdChoice } from "@/lib/householdTasks";
 import { NewButton } from "@/components/ui/NewButton";
 import { Notice } from "@/components/ui/Notice";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -17,6 +17,7 @@ import { useMembers } from "@/components/ui/PersonPicker";
 import { SectionNav } from "@/components/ui/SectionNav";
 import { api, apiPost, errorMessage } from "@/lib/useApi";
 import { formatDue, priorityLabel } from "@/lib/format";
+import { repeatFields, repeatFromValues, repeatProblem, TASK_MAX_EVERY } from "@/lib/repeatFields";
 import { subtaskBodies, SubtasksField } from "./subtasks";
 import { ProjectsSection, TaskDetail, type ActionSubject, type Runner } from "./detail";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -30,6 +31,8 @@ export type Task = {
   due_date: string | null;
   due_time?: string | null;
   owner_type: string;
+  household?: { id: string; name: string } | null;
+  for_name?: string | null;
   assignee: string | null;
   /** Everyone it's for: any one of them can do it. The first is `assignee`. */
   assignees: string[];
@@ -149,6 +152,8 @@ export default function TasksPage() {
   const [project, setProject] = useState("");
   const [priority, setPriority] = useState("");
   const [ownerType, setOwnerType] = useState("");
+  // The households whose tasks this person may see: they are part of the family, so they sit under it in "New task" and in the filter.
+  const [homes, setHomes] = useState<HouseholdChoice[]>([]);
   const { members } = useMembers();
   const nameOf = useCallback(
     (username: string | null) => (username ? members.find((m) => m.username === username)?.display_name || username : ""),
@@ -174,7 +179,9 @@ export default function TasksPage() {
     if (category) q.set("category", category);
     if (project) q.set("project", project);
     if (priority) q.set("priority", priority);
-    if (ownerType) q.set("owner_type", ownerType);
+    if (ownerType === "family_all") q.set("owner_type", "family,household");
+    else if (ownerType.startsWith("hh:")) { q.set("owner_type", "household"); q.set("household", ownerType.slice(3)); }
+    else if (ownerType) q.set("owner_type", ownerType);
     return q.toString() ? `?${q}` : "";
   }, [people, role, status, overdue, due, category, project, priority, ownerType]);
   const filtered = Boolean(people.length || status || overdue || due || category || project || priority || ownerType);
@@ -198,6 +205,7 @@ export default function TasksPage() {
     ]);
     setTasks(t);
     setCategories(c);
+    api<HouseholdChoice[]>("/tasks/households/").then(setHomes).catch(() => undefined);
     setProjects(p.map((x) => ({ id: x.id, title: x.name })));
   }, [query]);
 
@@ -235,27 +243,33 @@ export default function TasksPage() {
     router.replace(id === "tasks" ? pathname : `${pathname}?section=${id}`, { scroll: false });
   }
 
-  function newTask() {
+  async function newTask() {
+    const homeList = homes.length ? homes : await api<HouseholdChoice[]>("/tasks/households/").catch(() => [] as HouseholdChoice[]);
+    const whole = (v: FormValues) => !homeList.length || text(v, "whose") === "family";
     void askForm({
       title: "New task",
       submitLabel: "Create task",
       intro: "A task is work someone has to finish. For something people attend, add an event in Calendar. Choose more than one person if any one of them can do it.",
       fields: [
+        ...(homeList.length ? [{ name: "whose", label: "Whose in the family", type: "select", required: true, defaultValue: "family", options: [{ value: "family", label: "The whole family" }, ...homeList.map((h) => ({ value: h.id, label: h.name }))] } satisfies FieldSpec] : []),
         { name: "title", label: "Title", type: "text", required: true },
         { name: "description", label: "Description (optional)", type: "textarea", placeholder: "Anything they need to know" },
-        { name: "assignees", label: "For", type: "people", valueKey: "username" },
-        { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: PRIORITIES.map((p) => ({ value: p, label: priorityLabel(p) })) },
+        { name: "assignees", label: "For", type: "people", valueKey: "username", when: whole },
+        ...homeList.map((h) => householdWhoField(h, `who_${h.id}`, (v) => text(v, "whose") === h.id)),
+        { name: "priority", label: "Priority", type: "select", required: true, defaultValue: "normal", options: PRIORITIES.map((p) => ({ value: p, label: priorityLabel(p) })), when: whole },
         { name: "due_date", label: "Due", type: "date" },
-        { name: "due_time", label: "Due time (optional)", type: "time", help: "Overdue from this time on the day." },
+        { name: "due_time", label: "Due time (optional)", type: "time", help: "Overdue from this time on the day.", when: whole },
         ...repeatFields({ optional: true, max: TASK_MAX_EVERY }),
-        { name: "category_id", label: "Category", type: "select", placeholder: "None", options: categories.map((c) => ({ value: c.id, label: c.name })) },
+        { name: "category_id", label: "Category", type: "select", placeholder: "None", options: categories.map((c) => ({ value: c.id, label: c.name })), when: whole },
         { name: "requires_verification", label: "Completion must be reviewed by someone else", type: "checkbox" },
-        { name: "subtasks", label: "Subtasks (optional)", type: "custom", render: (value, onChange) => <SubtasksField value={value} onChange={onChange} /> },
+        { name: "subtasks", label: "Subtasks (optional)", type: "custom", render: (value, onChange) => <SubtasksField value={value} onChange={onChange} />, when: whole },
       ],
       onSubmit: (v: FormValues) => {
         const problem = repeatProblem(v, { max: TASK_MAX_EVERY, start: optional(v, "due_date") });
         if (problem) throw new Error(problem);
         const repeat = repeatFromValues(v);
+        const home = homeList.find((h) => h.id === text(v, "whose"));
+        if (home) return run(() => apiPost("/tasks/", householdBody(home, v, `who_${home.id}`)), "Task created.");
         return run(
           () =>
             apiPost("/tasks/", {
@@ -301,7 +315,7 @@ export default function TasksPage() {
       <PageHeader
         title="Tasks"
         intro="Every family task, for anyone in the family. Personal tasks stay private unless their owner grants you read-only access. New tasks here belong to the family."
-        action={section === "tasks" ? <NewButton onClick={newTask}>New task</NewButton> : null}
+        action={section === "tasks" ? <NewButton onClick={() => void newTask()}>New task</NewButton> : null}
       />
       {error ? <Notice tone="error" onDismiss={() => setError(null)}>{error}</Notice> : null}
       {notice ? <Notice onDismiss={() => setNotice(null)}>{notice}</Notice> : null}
@@ -370,7 +384,10 @@ export default function TasksPage() {
               <span className="sr-only">Whose task</span>
               <SearchSelect value={ownerType} onChange={(event) => setOwnerType(event.target.value)} aria-label="Whose task">
                 <option value="">Anyone&apos;s</option>
-                <option value="family">The family&apos;s</option>
+                <option value="family_all">The family&apos;s, households too</option>
+                <option value="family">The whole family&apos;s only</option>
+                <option value="household">Any household&apos;s</option>
+                {homes.map((h) => <option key={h.id} value={`hh:${h.id}`}>A household: {h.name}</option>)}
                 <option value="personal">Personal (with access)</option>
                 <option value="property">A property&apos;s</option>
                 <option value="business">A business&apos;s (with access)</option>
@@ -405,6 +422,8 @@ export default function TasksPage() {
                       t.due_date ? `${t.overdue && t.due_time && formatDue(t.due_date) === "Due today" ? `Overdue since ${t.due_time}` : formatDue(t.due_date)}${t.due_time && !t.overdue ? ` at ${t.due_time}` : ""}` : "No due date",
                       t.assignees.length ? `For ${t.assignees.map(nameOf).join(" or ")}` : "Unassigned",
                       t.priority !== "normal" ? `${priorityLabel(t.priority)} priority` : null,
+                      t.household?.name,
+                      t.for_name ? `Pass it on to ${t.for_name}` : null,
                       t.project?.name,
                       t.series_id ? "Repeats" : null,
                       t.parent_id ? "Subtask" : null,
