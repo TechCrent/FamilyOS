@@ -5,6 +5,24 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.97.0] - 2027-01-02
+
+### Changed
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Raising the upkeep limit of a family property needs a yes from one other adult.** Repairs up to that limit need no second yes, and new
+  building projects start with it, so one person could raise it and then approve anything. Lowering it is still free, and a private property's
+  owner still decides alone.
+- The property's page shows a raise that is waiting, and who can answer it. If the property becomes private meanwhile, the request ends.
+- Asking to make a private property a family one now says what its upkeep limit is, so the family knows what it agrees to.
+
+### Fixed
+
+- Saving a property's details from an old form no longer puts back an upkeep limit that someone changed meanwhile.
+- An amount that is far too large, or not a number, is refused with a clear message.
+
 ## [0.96.0] - 2027-01-02
 
 ### Added

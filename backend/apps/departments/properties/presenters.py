@@ -84,6 +84,14 @@ def maintenance_dict(r, acts, account) -> dict:
     return masked(d, hidden(r.property, account))
 
 
+def _limit_request(p, account):
+    from apps.departments.places.requests import brief
+
+    from .upkeep_limit import waiting
+
+    return brief(waiting(p), account)
+
+
 def detail(p, acts, account) -> dict:
     d = basic(p, acts, account)
     d["households"] = households_of(p, acts, account)
@@ -112,7 +120,7 @@ def detail(p, acts, account) -> dict:
         land_area=_s(p.land_area), area_unit=p.area_unit, acquired_on=p.acquired_on, acquisition_method=p.acquisition_method,
         condition=p.condition, review_note=p.review_note, reviewed_by=p.reviewed_by.username if p.reviewed_by_id else None,
         proposed_by=p.proposed_by.username if p.proposed_by_id else None, currency=p.currency,
-        maintenance_limit=str(p.maintenance_limit),
+        maintenance_limit=str(p.maintenance_limit), limit_request=_limit_request(p, account),
         components=[{"id": str(c.id), "name": c.name, "component_type": c.component_type, "parent": _s(c.parent_id),
                      "reference": c.reference} for c in p.components.filter(is_archived=False)],
         interests=[interest_dict(i) for i in p.interests.filter(is_archived=False).select_related("holder_person", "verified_by", "recorded_by")],

@@ -75,7 +75,7 @@ INFO = [
     {"key": "building_limit", "title": "The building limit",
      "what": "What the whole project may cost before each new cost needs a yes from one other adult.",
      "when": "Set it for the whole job when you start, so two people see it if the work costs more.",
-     "when_not": "Don't raise it just to get one cost through. Raising it needs a yes too.",
+     "when_not": "Don't raise it just to get one cost through. Raising it, or the property's upkeep limit, needs a yes too.",
      "example": "The limit is 20,000 and 18,000 is agreed. Paint at 1,500 goes through. A roof at 3,000 waits for another adult."},
     {"key": "operated_by", "title": "A business that runs a property",
      "what": "A business can look after a property, or part of it, for its owner. It handles the rooms, furniture and small repairs. It can't sell or share the property, or see the owner's money.",

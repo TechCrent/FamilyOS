@@ -17,9 +17,9 @@ S = PlaceRequest.Status
 def _limit_note(kobj, record) -> str:
     if kobj.name != "property":
         return ""
-    from apps.departments.properties import building
+    from apps.departments.properties import building, upkeep_limit
 
-    return building.family_note(record)
+    return upkeep_limit.family_note(record) + building.family_note(record)
 
 
 def _context(actor, family_group, kind, target_type, target_id):

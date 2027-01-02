@@ -353,11 +353,12 @@ def _to_private(request, outcome, decided_by, note):
     stop = others_in(b, owner)
     if stop:
         raise ValidationPlatformError(" ".join(stop))
-    from apps.departments.properties import building
+    from apps.departments.properties import building, upkeep_limit
     from apps.departments.properties.privacy import owned_by
 
     for prop in owned_by(b):  # its properties go private with it
         building.call_off(prop, "The property was made private.")
+        upkeep_limit.call_off(prop, "The property was made private.")
     b.ownership, b.owner_person = "private", owner
     b.save(update_fields=["ownership", "owner_person", "updated_at"])
     place_ownership.make_private(b, owner, decided_by)

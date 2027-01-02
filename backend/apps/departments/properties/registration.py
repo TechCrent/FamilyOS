@@ -184,8 +184,11 @@ def update_property(*, account, prop, changes: dict) -> Property:
     if "maintenance_limit" in changes:
         if "owner" not in acts:
             raise PermissionDeniedError("Only the owner's authority sets the maintenance approval limit.")
-        prop.maintenance_limit = _money(changes["maintenance_limit"], "limit", allow_zero=True)
-    prop.save()
+        from .upkeep_limit import change
+
+        change(account, prop, _money(changes["maintenance_limit"], "limit", allow_zero=True))  # a raise waits for another adult
+    # Only what this form may change: a limit agreed or lowered meanwhile by someone else is never put back.
+    prop.save(update_fields=[*DETAIL_FIELDS, "name", "property_type", *(["maintenance_limit"] if "maintenance_limit" in changes else []), "updated_at"])
     # What changed, with the old and the new value, so nothing is lost (the event keeps both).
     said = [f"{f}: {before[f]!r} -> {getattr(prop, f)!r}" for f in before if str(before[f]) != str(getattr(prop, f))]
     _event(prop, account, "updated", "; ".join(said) or ", ".join(f for f in changes if f in before))
