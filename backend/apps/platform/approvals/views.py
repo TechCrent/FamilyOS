@@ -133,10 +133,26 @@ def _finance_change(req, user):
     return changes.detail_for_approval(req, user)
 
 
+def place_ok(value) -> bool:
+    import uuid
+
+    try:
+        uuid.UUID(str(value))
+        return True
+    except (ValueError, TypeError):
+        return False
+
+
 def _place(req, user) -> dict:
     """Requests about businesses, properties and deals: the record they are about (only if this person may open it) and
     which answers this person may give. Anyone can create an approval that names any record, so only the request that holds
     this approval counts."""
+    if req.source_object_type == "HomeAsk":  # answered from its own page, where the home is chosen
+        from apps.departments.households.models import HomeAsk
+
+        ask = HomeAsk.objects.filter(id=req.source_object_id, approval=req).first() if place_ok(req.source_object_id) else None
+        mine = ask is not None and user.id in (ask.asked_id, ask.asked_by_id)
+        return {"record": {"type": "HomeAsk", "id": str(ask.id), "label": "Request", "name": "the request"} if mine else None, "decisions": []}
     if req.source_object_type != "PlaceRequest":
         return {"record": None, "decisions": None}
     from apps.departments.places import requests as place_requests
@@ -297,7 +313,7 @@ class ApprovalDiscussionListCreateView(APIView):
 
 def _private_to_others(req, user) -> bool:
     """A request about someone's private business or property is theirs and its answerers' alone, whoever holds the console."""
-    if not (req.metadata or {}).get("private") or req.source_object_type != "PlaceRequest":
+    if not (req.metadata or {}).get("private") or req.source_object_type not in depth.PRIVATE_SOURCES:
         return False
     return req.requester_id != user.id and not req.assignments.filter(assignee=user).exists()
 

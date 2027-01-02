@@ -19,3 +19,24 @@ It is the same task everywhere: in Tasks, on the household's page and in the con
 - **Checking.** Tick "Someone else checks it when it's done" if another person should look. Nobody checks their own work, and a child
   never checks. If nobody in the household could check it, the task is simply done and says so.
 - Routines and cleaning lists still make their own tasks. If whoever had one moves out, it goes to an organiser.
+
+
+## A home to live in
+
+A household can live in a property of the family, or in someone's private home.
+
+Whoever owns a private home can link their own household to it. For anybody else's home, an organiser asks **a person**, never a property:
+
+1. On the household's page, under People, choose **Ask someone**.
+2. They get a request. They say yes by choosing one of their homes, or one part of it, or they say no.
+3. Either side can end it later with **Moved out**, and the other side is told.
+
+**What stays private**
+
+- Asking someone says nothing about whether they own a home. The answer to the asker is the same either way.
+- People in the household see "Your home". Its name, address, value and papers are shown only to those who may already see that property.
+- The console sees that a request was made and how it ended, not who was asked. It can't ask or answer.
+- Repairs can still be passed on to whoever looks after the home.
+
+A request closes by itself after 14 days, or when the household is closed or the person who asked no longer organises it. A home that is on
+hold, or that someone only looks after for its owner, can't be offered.

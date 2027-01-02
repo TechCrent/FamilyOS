@@ -35,14 +35,15 @@ def audience(household, reporter) -> list:
     return []
 
 
-def _property_repair(prop, *, reporter, passed_on_by, category, description, priority):
+def _property_repair(prop, *, reporter, passed_on_by, category, description, priority, component=None):
     """Open the property's maintenance request for this repair without opening the property to the person passing it on.
     The reporter stays the reporter."""
     from apps.departments.properties import services as ps
 
     made = getattr(ps, "report_maintenance_for_household", None)
     if made is not None:
-        return made(reporter=reporter, passed_on_by=passed_on_by, prop=prop, category=category, description=description, priority=priority)
+        return made(reporter=reporter, passed_on_by=passed_on_by, prop=prop, category=category, description=description, priority=priority,
+                    component=component)
     # Until properties offers that, do the same steps as report_maintenance, without its "can see the property" check.
     from django.db import transaction
 
@@ -51,7 +52,7 @@ def _property_repair(prop, *, reporter, passed_on_by, category, description, pri
     if category not in MaintenanceRequest.Category.values:
         raise ValidationPlatformError("Choose the category.")
     with transaction.atomic():
-        r = MaintenanceRequest.objects.create(property=prop, reference=ps._mref(prop), category=category, description=description.strip(),
+        r = MaintenanceRequest.objects.create(property=prop, component=component, reference=ps._mref(prop), category=category, description=description.strip(),
                                               priority=priority, reported_by=reporter, currency=prop.currency)
         ps._hist(r, reporter, "reported", "passed on from a household")
         r.save(update_fields=["history"])
@@ -70,7 +71,7 @@ def pass_on(*, account, household, request: HouseholdRequest, category="general"
     pr = _property_repair(
         link.property, reporter=reporter, passed_on_by=account, category=category,
         description=f"From household {household.name}: {request.description}" + (f" ({request.location})" if request.location else ""),
-        priority={"emergency": "emergency", "urgent": "urgent", "low": "low"}.get(request.urgency, "normal"))
+        priority={"emergency": "emergency", "urgent": "urgent", "low": "low"}.get(request.urgency, "normal"), component=link.component)
     request.property_request_id, request.status = pr.id, HouseholdRequest.Status.ESCALATED
     request.coordinator = request.coordinator or account
     request.save()

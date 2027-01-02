@@ -1,9 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import home_views, views
 from .operations_views import OperationsView
 
 urlpatterns = [
+    path("home-asks/", home_views.MyHomeAsksView.as_view(), name="home-asks"),
+    path("home-asks/<uuid:ask_id>/", home_views.HomeAskView.as_view(), name="home-ask"),
+    path("home-asks/<uuid:ask_id>/<str:action>/", home_views.HomeAskActionView.as_view(), name="home-ask-action"),
+    path("<uuid:household_id>/home-asks/", home_views.HouseholdHomeAsksView.as_view(), name="household-home-asks"),
     path("", views.HouseholdListCreateView.as_view(), name="households"),
     path("<uuid:household_id>/", views.HouseholdDetailView.as_view(), name="household"),
     path("<uuid:household_id>/properties/", views.PropertyLinkView.as_view(), name="household-properties"),

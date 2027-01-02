@@ -138,6 +138,6 @@ def test_living_there_does_not_show_a_private_propertys_name(folks, family_group
     h = Household.objects.create(family_group=family_group, name="Home", created_by=folks["ada"])
     HouseholdProperty.objects.create(household=h, property=flat)
     seen = {who: _household(h, hs.View(level="admin"), True, folks[who])["properties"][0]["name"] for who in ("ada", "kofi", "console")}
-    assert seen == {"ada": "Secret flat", "kofi": "A private property", "console": "A private property"}
+    assert seen == {"ada": "Secret flat", "kofi": "A private home", "console": "A private home"}
 
 

@@ -5,6 +5,23 @@ What changed in each version, for people who use or run FamilyOS. The format fol
 
 ## [Unreleased]
 
+## [0.99.0] - 2027-01-02
+
+### Added
+
+**To update:** back up first, then update the server and run its database step, build the console and the family web app, and publish the
+family app again.
+
+- **Ask to live in someone's private home.** A household's organiser asks a person, who says yes by choosing one of their homes or a part
+  of it, or says no. Asking never shows whether that person owns a home.
+- People in the household see "Your home". Its name, address and value stay with those who may see that property.
+- Either side can mark the household as moved out, and the other side is told.
+
+### Changed
+
+- A private home that was linked to a household before, or made private since, is no longer named to people who can't see it, and the
+  household's history doesn't name it from now on.
+
 ## [0.98.0] - 2027-01-02
 
 ### Added

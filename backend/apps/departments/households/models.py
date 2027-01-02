@@ -70,6 +70,10 @@ class HouseholdProperty(UUIDPrimaryKeyModel, TimeStampedModel):
     is_primary = models.BooleanField(default=False)
     starts_on = models.DateField(null=True, blank=True)
     ended_on = models.DateField(null=True, blank=True)
+    # A household living in someone's private home, or one part of it (home_asks.py). The people of the household never
+    # learn more of that home than its owner lets them: its name, address, value and id stay with whoever may see it.
+    component = models.ForeignKey("properties.PropertyComponent", null=True, blank=True, on_delete=models.PROTECT, related_name="household_links")
+    private_home = models.BooleanField(default=False)
 
 
 class HouseholdMember(UUIDPrimaryKeyModel, TimeStampedModel):
@@ -617,3 +621,6 @@ class HouseholdBudget(UUIDPrimaryKeyModel, TimeStampedModel):
 
     class Meta:
         ordering = ["-period_start", "name"]
+
+
+from .models_home import HomeAsk  # noqa: E402,F401

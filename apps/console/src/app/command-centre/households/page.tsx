@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { text, type FieldSpec, type FormValues } from "@/components/ui/FormDialog";
 import { NewButton } from "@/components/ui/NewButton";
 import { Status } from "@/components/ui/Status";
-import { labelFor, statusTone } from "@/lib/format";
+import { formatDate, labelFor, statusTone } from "@/lib/format";
 import { getFamilyGroupId, getToken, getUsername } from "@/lib/session";
 import { Operations } from "./operations";
 import { SearchSelect } from "@/components/ui/SearchSelect";
@@ -42,8 +42,9 @@ type Summary = {
 type Rule = { id: string; category: string; title: string; text: string; status: string };
 type Member = { id: string; person_id?: string; username?: string | null; name: string; occupancy: string; status: string; ended_on: string | null };
 type Role = { id: string; username: string; role: string; title: string; powers: string[]; revoked_at: string | null };
-type Linked = { property_id: string; name?: string; basis: string; is_primary: boolean; starts_on: string | null };
-type Detail = Summary & { rules: Rule[]; members?: Member[]; roles?: Role[]; properties?: Linked[] };
+type Linked = { property_id: string | null; id?: string; private_home?: boolean; name?: string; basis: string; is_primary: boolean; starts_on: string | null };
+type HomeAsk = { id: string; status: string; status_label: string; basis_label: string; created_at: string };
+type Detail = Summary & { rules: Rule[]; members?: Member[]; roles?: Role[]; properties?: Linked[]; home_asks?: HomeAsk[] };
 const BASES: [string, string][] = [["family_owned", "Family-owned"], ["individually_owned", "Owned by an individual"], ["rented", "Rented"],
   ["shared", "Shared"], ["managed_by_other", "Managed by another party"], ["other", "Other"]];
 
@@ -276,12 +277,23 @@ export default function HouseholdsPage() {
                   {open.properties?.length ? (
                     <ul className="plain-list">
                       {open.properties.map((l) => (
-                        <li key={l.property_id}>
+                        <li key={l.id || l.property_id}>
                           <span><strong>{l.name || "Property"}</strong> <span className="muted small">{BASES.find(([v]) => v === l.basis)?.[1] || label(l.basis)}{l.is_primary ? " · main home" : ""}</span></span>
+                          {l.private_home && l.id && can("manage_information") ? (
+                            <Button type="button" variant="secondary" size="small" onClick={() => dialog("Moved out", "Moved out", [], () => call(`/${open.id}/properties/${l.id}/moved-out/`, "POST", {}), true, "The household has moved out of this home. Its owner is told.")}>Moved out</Button>
+                          ) : null}
                         </li>
                       ))}
                     </ul>
                   ) : <p className="empty-line">No property linked. Link one so repairs can be passed to property management.</p>}
+                  {open.home_asks?.length ? (
+                    <>
+                      <p className="muted small">Asks to live in a person&apos;s private home (only the person asked can answer):</p>
+                      <ul className="plain-list">
+                        {open.home_asks.map((a) => <li key={a.id}><span>{formatDate(a.created_at)} · {a.basis_label}</span> <span className="muted small">{a.status_label}</span></li>)}
+                      </ul>
+                    </>
+                  ) : null}
                 </section>
               </Part>
             ) : null}

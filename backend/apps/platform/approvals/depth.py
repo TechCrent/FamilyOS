@@ -48,6 +48,10 @@ STATUS_LABEL = {
 VIEWS = ("waiting", "sent", "approved", "rejected", "expired")
 
 
+# Requests about someone's private home, business or property: only the asker and those asked ever see them.
+PRIVATE_SOURCES = ("PlaceRequest", "HomeAsk")
+
+
 def _notify(recipient, req, title, body="", preview="Approval update"):
     from apps.platform.notifications.services import create_notification
 
@@ -657,7 +661,7 @@ def export(*, account, family_group, scope: str, fmt: str) -> dict:
         reqs = list(ApprovalRequest.objects.filter(family_group=family_group, is_archived=False)
                     .exclude(status=S.DRAFT).select_related("requester").order_by("created_at"))
         # Requests about someone's private business or property are theirs and their answerers' alone.
-        reqs = [r for r in reqs if not ((r.metadata or {}).get("private") and r.source_object_type == "PlaceRequest"
+        reqs = [r for r in reqs if not ((r.metadata or {}).get("private") and r.source_object_type in PRIVATE_SOURCES
                                         and r.requester_id != account.id
                                         and not ApprovalAssignment.objects.filter(request=r, assignee=account).exists())]
         shown = shown_titles(account, family_group, reqs)

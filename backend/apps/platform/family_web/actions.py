@@ -38,6 +38,7 @@ EXACT = tuple((re.compile(pattern, re.DOTALL), words) for pattern, words in (
     (r"audit/(disputes|full-log)/.+", "Decide about the family log"),
     (r"families/life-status(/.+)?", "Confirm news about someone"),
     (r"families/(actions|import)/.+", "Change the family tree"),
+    (r"households/home-asks/[^/]+/accept", "Let a household live in your home"),
     (r"properties/[^/]+/(interests|valuations|tenancies|insurance|actions)(/.+)?", "Change a property"),
     (r"properties/[^/]+/building(/.+)?", "Change building work"),
     (r"properties/[^/]+/operators(/.+)?", "Change who runs a property"),

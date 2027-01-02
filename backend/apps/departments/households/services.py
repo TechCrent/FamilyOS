@@ -196,14 +196,19 @@ def link_property(*, account, household, view: View, property_id, basis: str, is
     prop = Property.objects.get(id=property_id)
     if not _may_house_people_in(account, prop):
         raise PermissionDeniedError("Only the owner of a private property can say a household lives there.")
+    from apps.departments.properties import privacy as pv
+
+    private = pv.is_private(prop)
     try:
         basis = HouseholdProperty.Basis(basis).value
     except ValueError as exc:
         raise ValidationPlatformError("Say on what basis the household occupies it.") from exc
     if is_primary:
         household.properties.filter(is_primary=True).update(is_primary=False)
-    link = HouseholdProperty.objects.create(household=household, property=prop, basis=basis, is_primary=bool(is_primary), starts_on=starts_on)
-    _log(household, account, "property_linked", "Property linked to household", {"property_id": str(prop.id), "basis": basis})
+    link = HouseholdProperty.objects.create(household=household, property=prop, basis=basis, is_primary=bool(is_primary), starts_on=starts_on,
+                                            private_home=private)
+    _log(household, None if private else account, "property_linked", "A home was linked to the household" if private else "Property linked to household",
+         {"basis": basis} if private else {"property_id": str(prop.id), "basis": basis})
     return link
 
 
@@ -223,7 +228,13 @@ def end_property_link(*, account, household, link, ended_on=None, view: View | N
         raise ValidationPlatformError("The date they moved out can't be before they moved in.")
     link.ended_on = when
     link.save(update_fields=["ended_on", "updated_at"])
-    _log(household, account, "property_moved_out", "Moved out of a property", {"property_id": str(link.property_id), "ended_on": str(when)})
+    from .home_asks import is_private_home, link_ended
+
+    if is_private_home(link):  # the history never names a private home
+        _log(household, None if by_owner else account, "property_moved_out", "Moved out of a home", {"ended_on": str(when)})
+        link_ended(household=household, link=link, actor=account, by_owner=by_owner)
+    else:
+        _log(household, account, "property_moved_out", "Moved out of a property", {"property_id": str(link.property_id), "ended_on": str(when)})
     return link
 
 

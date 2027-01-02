@@ -32,6 +32,7 @@ import { useMemberNames } from "@/lib/members";
 import { useSession } from "@/lib/session";
 import { useRecordNav } from "@/lib/navigation";
 import { useRefocus } from "@/lib/useRefocus";
+import { HomeAsks } from "@/design/HomeAsks";
 import { HouseholdTasks } from "@/design/HouseholdTasks";
 
 type Section = "today" | "shopping" | "meals" | "repairs" | "visitors" | "people" | "upkeep";
@@ -500,6 +501,7 @@ export default function HouseholdScreen() {
 
     people: (
       <>
+        <HomeAsks householdId={hh.id} canAsk={!!hh.can_ask} homes={hh.properties || []} onChanged={() => void load()} />
         {hh.members ? (
           <>
             <SectionHead title="Who lives here" aside={occupants.length || undefined} />

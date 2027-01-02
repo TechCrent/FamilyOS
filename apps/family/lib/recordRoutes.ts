@@ -1,7 +1,7 @@
 /** The screen of each kind of record and area: apart from the phone, so it can be tested. */
 const RECORD_ROUTES: Record<string, string> = {
   ApprovalRequest: "/approval/", FinancialEntity: "/book/", Business: "/business/", Deal: "/deal/", WelfareCase: "/case/",
-  ContactRecord: "/contact/", Document: "/document/", Event: "/event/", Household: "/household/",
+  ContactRecord: "/contact/", Document: "/document/", Event: "/event/", Household: "/household/", HomeAsk: "/home-ask/",
   Investment: "/investment/", Person: "/person/", Property: "/property/", Task: "/task/", Conversation: "/conversation/",
   Incident: "/incident/", WorkflowInstance: "/workflow/", ReportDefinition: "/report/",
   AssistantBriefing: "/assistant-briefing?id=", AssistantReminder: "/assistant-proactive?reminder=",

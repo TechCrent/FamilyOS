@@ -7,7 +7,7 @@ from apps.platform.common.api.family_context import resolve_family_group
 from apps.platform.common.exceptions import PermissionDeniedError, ValidationPlatformError
 from apps.platform.identity.models import Person, UserAccount
 
-from . import services
+from . import home_asks, services
 from .models import HouseholdMember
 
 
@@ -65,11 +65,11 @@ def _household(h, view: services.View, detail=False, viewer=None) -> dict:
          "responsibilities": m.responsibilities if view.can("manage_membership") or m.person_id == (view.membership.person_id if view.membership else None) else ""}
         for m in h.members.select_related("person").exclude(status=HouseholdMember.Status.ARCHIVED)
     ]
-    # The property's name, so the screen can show it.
-    data["properties"] = [
-        {"property_id": str(p.property_id), "name": _property_name(p.property, viewer), "basis": p.basis, "is_primary": p.is_primary, "starts_on": p.starts_on}
-        for p in h.properties.filter(ended_on__isnull=True).select_related("property")
-    ]
+    # The property's name, so the screen can show it. A private home shows only what its viewer may know.
+    data["properties"] = [home_asks.property_entry(p, view, viewer) for p in h.properties.filter(ended_on__isnull=True).select_related("property", "component")]
+    asks = home_asks.summary_for_household(h, view, viewer) if viewer is not None else None
+    if asks is not None:
+        data.update(asks)
     if view.can("manage_membership"):
         data["roles"] = [
             {"id": str(r.id), "username": r.account.username, "role": r.role, "title": r.title, "powers": r.powers,
