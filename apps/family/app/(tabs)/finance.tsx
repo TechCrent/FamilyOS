@@ -10,6 +10,7 @@ import { FormSheet, ReasonSheet } from "@/design/forms";
 import { clearParams } from "@/lib/usedParams";
 import { errorText } from "@/lib/api";
 import { formatDate, formatDue, labelFor, statusTone, toDateParam } from "@/lib/format";
+import { accountChoices, type Choosable } from "@/lib/accountChoices";
 import { accessWords, isAmount, money, paymentStage, totals, type Entity, type Mine, type MyClaim, type Due } from "@/lib/finance";
 import { useSession } from "@/lib/session";
 import { useApi } from "@/lib/useApi";
@@ -74,7 +75,7 @@ function FinanceScreen() {
   const [hWhat, setHWhat] = useState<"all" | "investments">("all");
   const [hGroup, setHGroup] = useState("");
   const oneBook = hBooks.length === 1 ? hBooks[0] : null;
-  const oneBookDetail = useApi<{ accounts: { id: string; name: string }[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
+  const oneBookDetail = useApi<{ accounts: Choosable[] }>(page === "history" && oneBook ? `/finance/entities/${oneBook}/` : null);
   const historyQuery = [
     periodQuery(hPeriod),
     hBooks.length ? "" : groupQuery(hGroup),
@@ -291,9 +292,9 @@ function FinanceScreen() {
               <MultiPick label="Books" allLabel="All books" value={hBooks} onChange={(v) => { setHBooks(v); setHAccounts([]); }}
                 options={(books.data || []).map((b) => ({ id: b.id, label: b.name }))} />
             ) : null}
-            {oneBook && (oneBookDetail.data?.accounts || []).length > 1 ? (
+            {oneBook && accountChoices(oneBookDetail.data?.accounts).length > 1 ? (
               <MultiPick label="Accounts" allLabel="All accounts" value={hAccounts} onChange={setHAccounts}
-                options={(oneBookDetail.data?.accounts || []).map((a) => ({ id: a.id, label: a.name }))} />
+                options={accountChoices(oneBookDetail.data?.accounts)} />
             ) : null}
           </View>
           <PagedList load={history} empty={hMine === "mine" ? "No money has moved to or from you in this period." : "Nothing moved in this period."} emptyIcon={HandCoins}>
