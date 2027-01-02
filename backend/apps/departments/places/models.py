@@ -23,6 +23,7 @@ class PlaceRequest(UUIDPrimaryKeyModel, TimeStampedModel):
         CLOSE_DEAL = "close_deal", "Close a deal"
         BUILD_COST = "build_cost", "Agree a building cost"
         BUILD_LIMIT = "build_limit", "Raise a building limit"
+        UPKEEP_LIMIT = "upkeep_limit", "Raise an upkeep limit"
 
     class Status(models.TextChoices):
         WAITING = "waiting", "Waiting for an answer"

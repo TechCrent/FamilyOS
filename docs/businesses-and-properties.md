@@ -82,6 +82,11 @@ Under **Building work**, a project has stages, and each stage has costs. Every p
   counted there.
 - Quotes and receipts show only to people who may see the project's money.
 
+## The upkeep limit
+
+Repairs up to this amount need no second yes, and new building projects start with it. On a family property, raising it waits for one other
+adult. Lowering it is free, and ends a raise that is still waiting. On a private property its owner decides alone.
+
 ## A business that runs a property
 
 Under **Run by a business**, the owner's side offers a property, or part of it, to a business. The business answers under **Places it runs** on its

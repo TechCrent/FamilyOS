@@ -125,9 +125,12 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
       onSubmit: async (v) => {
         const changes: Record<string, string> = {};
         for (const f of ["name", "property_type", "address_line", "locality", "city", "district", "region", "title_reference", "parcel_reference", "condition", "description"]) changes[f] = text(v, f);
-        if (can("owner")) changes.maintenance_limit = text(v, "maintenance_limit") || "0";
-        await call<Detail>(`/${p.id}/`, "PATCH", changes);
-        act(async () => undefined, "Details saved.");
+        // Sent only when changed here: an old form must not undo a limit agreed meanwhile.
+        const limit = text(v, "maintenance_limit") || "0";
+        if (can("owner") && Number(limit) !== Number(p.maintenance_limit || 0)) changes.maintenance_limit = limit;
+        const saved = await call<Detail>(`/${p.id}/`, "PATCH", changes);
+        const asked = saved.limit_request && !p.limit_request;
+        act(async () => undefined, asked ? "Saved. Another adult has to say yes to the higher limit." : "Details saved.");
       },
     });
   }
@@ -265,6 +268,7 @@ export function PropertyView({ p, act }: { p: Detail; act: (fn: () => Promise<un
         }
       />
       <PlaceNotes x={p} reload={() => act(async () => undefined)} />
+      {p.limit_request ? <PlaceNotes x={{ request: p.limit_request }} reload={() => act(async () => undefined)} /> : null}
       {p.note ? <p className="muted small">{p.note}</p> : null}
       <SectionNav label="Property sections" kind="line" sections={groups} value={group.id} onChange={(id) => setSection(groups.find((g) => g.id === id)!.inside[0].id)} />
       <SectionNav label={`${group.label} sections`} sections={group.inside} value={current} onChange={setSection} />

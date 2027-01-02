@@ -15,4 +15,4 @@ class PropertiesConfig(AppConfig):
         # Building work, operators and furniture: what holds a part, who may act in one, and how requests are answered.
         from . import building, items, operating  # noqa: F401
         # The photos and papers building work takes.
-        from . import building_papers  # noqa: F401
+        from . import building_papers, upkeep_limit  # noqa: F401

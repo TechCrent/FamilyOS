@@ -27,6 +27,8 @@ export type Detail = Row & {
   note: string; description?: string; address_line?: string; title_reference?: string; review_note?: string; proposed_by?: string;
   locality?: string; district?: string; region?: string; parcel_reference?: string; condition?: string;
   maintenance_limit?: string; currency?: string;
+  /** A higher upkeep limit waiting for another adult's yes. Older servers don't send it. */
+  limit_request?: PlaceFields["request"];
   /** Households living there, for "Someone moved out". Older servers don't send it. */
   households?: { id: string; name: string }[];
   components?: { id: string; name: string; component_type: string; parent?: string | null }[];
